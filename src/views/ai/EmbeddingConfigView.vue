@@ -1,60 +1,34 @@
 <template>
-  <div class="embedding-config-page">
+  <div class="embedding-config-page admin-page">
     <PageTitle />
     <!-- 「这一套归谁」的口径已搬进引导机器人（SPEC-UI-11 R-6）：首访说一句，全文在页头问号里 -->
     <a-spin :spinning="loading">
+      <!-- 指标四片（SPEC 批3）：统计卡统一 .admin-kpi——文档蓝（主）、分片/模型走 AI 紫（AI/模型类
+           的新立分类色）、维度中性；.stat-value 类名保留，守卫测试按它取读数 -->
       <a-row :gutter="16" style="margin-bottom: 16px">
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
-                <FileTextOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ stats.processedDocs }}</div>
-                <div class="stat-title">已向量化文档（全部客户合计）</div>
-              </div>
-            </div>
-          </a-card>
+          <div class="admin-kpi admin-kpi--primary">
+            <div class="stat-value">{{ stats.processedDocs }}</div>
+            <div class="stat-title">已向量化文档（全部客户合计）</div>
+          </div>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1 0%, #b37feb 100%)">
-                <PartitionOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ stats.vectorChunks }}</div>
-                <div class="stat-title">向量分片数（全部客户合计）</div>
-              </div>
-            </div>
-          </a-card>
+          <div class="admin-kpi admin-kpi--ai">
+            <div class="stat-value">{{ stats.vectorChunks }}</div>
+            <div class="stat-title">向量分片数（全部客户合计）</div>
+          </div>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
-                <RobotOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value model-value">{{ currentModelName }}</div>
-                <div class="stat-title">Embedding 模型</div>
-              </div>
-            </div>
-          </a-card>
+          <div class="admin-kpi admin-kpi--ai">
+            <div class="stat-value model-value">{{ currentModelName }}</div>
+            <div class="stat-title">Embedding 模型</div>
+          </div>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffc53d 100%)">
-                <DatabaseOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ form.dimension || '-' }}</div>
-                <div class="stat-title">向量维度</div>
-              </div>
-            </div>
-          </a-card>
+          <div class="admin-kpi">
+            <div class="stat-value">{{ form.dimension || '-' }}</div>
+            <div class="stat-title">向量维度</div>
+          </div>
         </a-col>
       </a-row>
 
@@ -363,10 +337,6 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { message } from 'ant-design-vue'
 import {
-  FileTextOutlined,
-  PartitionOutlined,
-  DatabaseOutlined,
-  RobotOutlined,
   EyeOutlined,
   SettingOutlined,
   ThunderboltOutlined,
@@ -704,82 +674,66 @@ onMounted(() => {
 </script>
 
 <style scoped lang="less">
-/* 字段说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
+/* 字段说明：一行灰字，不占色块（SPEC-UI-11 B 类）；灰阶走 tokens（SPEC 批3） */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
 .embedding-config-page {
   width: 100%;
   padding-bottom: 80px;
+
+  /* 卡片骨架（SPEC 批3）：四块配置 a-card 收进 .admin-card 的圆角 + 描边 */
+  :deep(.ant-card) {
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card);
+  }
+
+  /* .admin-kpi 的数字位由 .stat-value 承担（类名是守卫测试的取数口） */
+  .admin-kpi .stat-value {
+    font-size: var(--admin-font-size-display);
+    font-weight: 700;
+    font-variant-numeric: var(--admin-font-nums);
+    color: var(--admin-text-primary);
+  }
+
+  .admin-kpi--primary .stat-value {
+    color: var(--admin-primary);
+  }
+
+  .admin-kpi--ai .stat-value {
+    color: var(--admin-ai-text);
+  }
 }
 
 .pool-alert {
   margin-bottom: 16px;
 }
 
-.stat-card {
-  cursor: pointer;
-  transition: all 0.3s;
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  }
-}
-
-.stat-content {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  color: #fff;
-  flex-shrink: 0;
-}
-
-.stat-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.stat-value {
-  font-size: 24px;
-  font-weight: 600;
-  color: #1a1a1a;
-  line-height: 1.2;
+.stat-title {
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
+  margin-top: 4px;
 }
 
 .model-value {
-  font-size: 16px;
+  font-size: var(--admin-font-size-title);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
-  margin-top: 4px;
-}
-
+/* 滑杆当前值：主色高亮（这一屏的「状态色」之一），色值走 tokens */
 .param-value {
   text-align: center;
-  color: #1890ff;
+  color: var(--admin-primary);
   font-weight: 500;
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   margin-top: 8px;
+  font-variant-numeric: var(--admin-font-nums);
 }
 
 .model-option {
@@ -793,14 +747,14 @@ onMounted(() => {
 }
 
 .model-desc {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
 }
 
 .empty-hint {
   margin-top: 8px;
-  font-size: 12px;
-  color: #fa8c16;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-warning-text);
 }
 
 .action-bar {
@@ -808,9 +762,9 @@ onMounted(() => {
   bottom: 0;
   left: 240px;
   right: 0;
-  background: #fff;
+  background: var(--admin-surface);
   padding: 16px 24px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-border-soft);
   display: flex;
   justify-content: flex-end;
   z-index: 100;

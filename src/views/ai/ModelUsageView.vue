@@ -80,7 +80,7 @@
         <a-col :span="6">
           <a-card class="stat-card main-stat" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1 0%, #eb2f96 100%)">
+              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
                 <DollarOutlined />
               </div>
               <div class="stat-info">
@@ -100,12 +100,13 @@
                 <div v-if="hasStat('costGrowth')" class="stat-trend up">
                   <ArrowUpOutlined /> {{ costGrowth }}% 较上月
                 </div>
-                <p v-if="!hasStat('totalCost')" class="stat-note">
-                  这一段窗口里的调用全落在没定价的模型上，所以这一格念「未配价」而不报钱，也不念 ¥0。
-                  去「模型配置」那一页给这些模型填每 1000 Token 的单价，之后的调用就开始计钱
-                  （已经落库的那些不回填——单价改一次，历史账就跟着变一次）。
-                  额度与扣费流水在下方那块，按 Token 记，要在右上角选定客户才读得到。
-                </p>
+                <!-- 批 2 UI 收敛：原来四行的口径说明收进 ⓘ（卡片横向溢出就是它撑的）；
+                     class="stat-note" 保留——守卫测试按它取「扣费流水」那句，文本一字不变 -->
+                <ExplainHint
+                  v-if="!hasStat('totalCost')"
+                  class="stat-note"
+                  :text="UNPRICED_HINT"
+                />
               </div>
             </div>
           </a-card>
@@ -113,7 +114,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
+              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
                 <BlockOutlined />
               </div>
               <div class="stat-info">
@@ -129,7 +130,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
+              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
                 <ApiOutlined />
               </div>
               <div class="stat-info">
@@ -145,7 +146,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffc53d 100%)">
+              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
                 <CheckCircleOutlined />
               </div>
               <div class="stat-info">
@@ -578,8 +579,15 @@ import {
   type EmptyReason,
 } from '../../utils/emptyPage'
 import PageTitle from '../../components/PageTitle.vue'
+import ExplainHint from '../../components/ExplainHint.vue'
 
 const authStore = useAuthStore()
+
+/**
+ * 「未配价」那一格的口径（批 2 UI 收敛收进 ⓘ，原文一字未动）：
+ * 0 是一个数、未配价是「没有这个数」，这句解释原先四行常驻，也是费用卡横向溢出的元凶。
+ */
+const UNPRICED_HINT = '这一段窗口里的调用全落在没定价的模型上，所以这一格念「未配价」而不报钱，也不念 ¥0。去「模型配置」那一页给这些模型填每 1000 Token 的单价，之后的调用就开始计钱（已经落库的那些不回填——单价改一次，历史账就跟着变一次）。额度与扣费流水在下方那块，按 Token 记，要在右上角选定客户才读得到。'
 
 /** 平台档 = 超管且右上角没选客户：统计按全部客户合计读，额度按客户分账 → 这一档只出前者 */
 const isPlatformMode = computed(() => authStore.isSuperAdmin && authStore.selectedTenantId === null)
@@ -1281,25 +1289,25 @@ onMounted(() => {
 }
 
 .filter-label {
-  font-size: 14px;
-  color: #666;
+  font-size: var(--admin-font-size-body);
+  color: var(--admin-text-secondary);
   font-weight: 500;
 }
 
 /* 取数区间那一行：数本身没说错，说的是「这是哪一段的数」 */
 .usage-window {
   margin-top: 8px;
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
 }
 
 /* 平台档那一句是「这屏按什么范围读」的交代，别和取数区间一样淡 */
 .usage-window--platform {
-  color: #1677ff;
+  color: var(--admin-primary);
 }
 
 .perf-value--none {
-  color: #8c8c8c;
+  color: var(--admin-text-muted);
   font-weight: 400;
 }
 
@@ -1323,44 +1331,47 @@ onMounted(() => {
 
   .stat-info {
     flex: 1;
+    /* 批 2 UI 收敛：flex 子项默认 min-width:auto，长口径说明会把卡片撑出横向滚动；
+       补上 min-width:0 让文字在卡内折行（说明本身已收进 ⓘ） */
+    min-width: 0;
   }
 
   .stat-value {
-    font-size: 24px;
+    font-size: var(--admin-font-size-display);
     font-weight: 600;
-    color: #1f2937;
+    color: var(--admin-text-primary);
     line-height: 1.2;
   }
 
   // 「未配价」不是一个数，不许长得像读数：褪成灰、不加重，免得这一眼扫过去仍当成 ¥ 的额度
   .stat-value--none {
-    color: #8c8c8c;
+    color: var(--admin-text-muted);
     font-weight: 400;
   }
 
   .stat-note {
     margin: 6px 0 0;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     line-height: 1.5;
-    color: #8c8c8c;
+    color: var(--admin-text-muted);
   }
 
   .stat-title {
-    font-size: 13px;
-    color: #6b7280;
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-secondary);
     margin-top: 4px;
   }
 
   .stat-trend {
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     margin-top: 8px;
 
     &.up {
-      color: #52c41a;
+      color: var(--admin-success-text);
     }
 
     &.down {
-      color: #f5222d;
+      color: var(--admin-danger-text);
     }
   }
 }
@@ -1370,27 +1381,27 @@ onMounted(() => {
   padding: 8px 0;
 
   .mini-value {
-    font-size: 20px;
+    font-size: var(--admin-font-size-display);
     font-weight: 600;
-    color: #1f2937;
+    color: var(--admin-text-primary);
   }
 
   .mini-label {
-    font-size: 12px;
-    color: #6b7280;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
     margin-top: 4px;
   }
 
   .mini-diff {
-    font-size: 11px;
+    font-size: var(--admin-font-size-caption);
     margin-top: 4px;
 
     &.up {
-      color: #52c41a;
+      color: var(--admin-success-text);
     }
 
     &.down {
-      color: #f5222d;
+      color: var(--admin-danger-text);
     }
   }
 }
@@ -1403,19 +1414,19 @@ onMounted(() => {
   }
 
   .budget-label {
-    font-size: 13px;
-    color: #6b7280;
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-secondary);
   }
 
   .budget-value {
-    font-size: 20px;
+    font-size: var(--admin-font-size-display);
     font-weight: 600;
-    color: #1f2937;
+    color: var(--admin-text-primary);
   }
 
   .budget-remaining {
-    font-size: 13px;
-    color: #6b7280;
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-secondary);
     margin-top: 8px;
     display: flex;
     justify-content: space-between;
@@ -1423,7 +1434,7 @@ onMounted(() => {
   }
 
   .budget-days {
-    color: #722ed1;
+    color: var(--admin-ai-text);
     font-weight: 500;
   }
 }
@@ -1436,7 +1447,7 @@ onMounted(() => {
   .pool-row + .pool-row {
     margin-top: 16px;
     padding-top: 16px;
-    border-top: 1px solid #f0f0f0;
+    border-top: 1px solid var(--admin-border-soft);
   }
 
   .pool-head {
@@ -1448,33 +1459,33 @@ onMounted(() => {
   }
 
   .pool-name {
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
-    color: #1f2937;
+    color: var(--admin-text-primary);
   }
 
   .pool-nums {
-    font-size: 12px;
-    color: #6b7280;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 
   .pool-ledger {
     margin-top: 8px;
-    font-size: 12px;
-    color: #6b7280;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 
   .pool-note {
     margin-top: 16px;
-    font-size: 12px;
-    color: #6b7280;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 
   /* 「不限制」那一行替代进度条的位置：没有分母就没有百分比，这里留一句解释而不是画一条 0% 的条子 */
   .pool-unlimited {
     margin-top: 8px;
-    font-size: 12px;
-    color: #389e0d;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-success-text);
   }
 
   /*
@@ -1484,31 +1495,31 @@ onMounted(() => {
   .geo-quota-setter {
     margin-top: 16px;
     padding-top: 16px;
-    border-top: 1px dashed #d9d9d9;
+    border-top: 1px dashed var(--admin-border-soft);
 
     .geo-quota-setter__title {
       margin-bottom: 8px;
-      font-size: 13px;
+      font-size: var(--admin-font-size-dense);
       font-weight: 600;
-      color: #1f2937;
+      color: var(--admin-text-primary);
     }
 
     .geo-quota-setter__now {
       margin-top: 8px;
-      font-size: 12px;
-      color: #1f2937;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-primary);
     }
 
     .geo-quota-setter__note {
       margin-top: 4px;
-      font-size: 12px;
-      color: #6b7280;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-secondary);
     }
 
     .geo-quota-setter__who {
       margin-top: 4px;
-      font-size: 12px;
-      color: #8c8c8c;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-muted);
     }
   }
 }
@@ -1527,8 +1538,8 @@ onMounted(() => {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 13px;
-      color: #6b7280;
+      font-size: var(--admin-font-size-dense);
+      color: var(--admin-text-secondary);
     }
 
     .legend-dot {
@@ -1537,11 +1548,11 @@ onMounted(() => {
       border-radius: 50%;
 
       &.token-dot {
-        background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%);
+        background: var(--admin-primary);
       }
 
       &.cost-dot {
-        background: linear-gradient(135deg, #722ed1 0%, #eb2f96 100%);
+        background: var(--admin-ai-text);
       }
     }
   }
@@ -1576,7 +1587,7 @@ onMounted(() => {
     transition: height 0.3s ease;
 
     &.bar-token {
-      background: linear-gradient(180deg, #1890ff 0%, #36cfc9 100%);
+      background: linear-gradient(180deg, var(--admin-primary) 0%, var(--admin-primary-2) 100%);
     }
 
     .bar-tooltip {
@@ -1584,8 +1595,8 @@ onMounted(() => {
       top: -24px;
       left: 50%;
       transform: translateX(-50%);
-      font-size: 10px;
-      color: #6b7280;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-secondary);
       white-space: nowrap;
       opacity: 0;
       transition: opacity 0.2s;
@@ -1603,8 +1614,8 @@ onMounted(() => {
     .chart-label {
       flex: 1;
       text-align: center;
-      font-size: 12px;
-      color: #9ca3af;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-muted);
     }
   }
 }
@@ -1632,14 +1643,14 @@ onMounted(() => {
     text-align: center;
 
     .pie-total {
-      font-size: 18px;
+      font-size: var(--admin-font-size-display);
       font-weight: 600;
-      color: #1f2937;
+      color: var(--admin-text-primary);
     }
 
     .pie-label {
-      font-size: 11px;
-      color: #6b7280;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-secondary);
     }
   }
 
@@ -1652,7 +1663,7 @@ onMounted(() => {
       align-items: center;
       gap: 8px;
       margin-bottom: 8px;
-      font-size: 13px;
+      font-size: var(--admin-font-size-dense);
     }
 
     .legend-color-block {
@@ -1663,11 +1674,11 @@ onMounted(() => {
 
     .legend-model-name {
       flex: 1;
-      color: #374151;
+      color: var(--admin-text-secondary);
     }
 
     .legend-percent {
-      color: #722ed1;
+      color: var(--admin-ai-text);
       font-weight: 500;
     }
   }
@@ -1679,21 +1690,21 @@ onMounted(() => {
     justify-content: space-between;
     align-items: center;
     padding: 10px 0;
-    border-bottom: 1px solid #f3f4f6;
+    border-bottom: 1px solid var(--admin-surface-subtle);
 
     &:last-child {
       border-bottom: none;
     }
 
     .perf-label {
-      font-size: 13px;
-      color: #6b7280;
+      font-size: var(--admin-font-size-dense);
+      color: var(--admin-text-secondary);
     }
 
     .perf-value {
-      font-size: 15px;
+      font-size: var(--admin-font-size-body);
       font-weight: 600;
-      color: #1f2937;
+      color: var(--admin-text-primary);
     }
   }
 }
@@ -1701,14 +1712,14 @@ onMounted(() => {
 .tokens-badge {
   display: inline-block;
   padding: 2px 8px;
-  background: #f0f5ff;
-  color: #1890ff;
+  background: var(--admin-primary-soft);
+  color: var(--admin-primary);
   border-radius: 4px;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
 }
 
 .cost-value {
-  color: #722ed1;
+  color: var(--admin-ai-text);
   font-weight: 500;
 }
 
@@ -1727,7 +1738,7 @@ onMounted(() => {
 .filter-miss {
   margin: 0;
   text-align: center;
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
 }
 </style>

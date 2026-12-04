@@ -130,9 +130,9 @@ function mountOptions() {
   return { attachTo: document.body, global: { stubs: STUBS } }
 }
 
-/** 按卡名找那一格，读出它显示的数字 */
+/** 按卡名找那一格，读出它显示的数字（批3：Embedding 屏的统计卡是 .admin-kpi 色片，模型屏仍是 a-card） */
 function statValueOfCard(title: string): string | undefined {
-  const card = [...document.querySelectorAll('.ACard-stub')].find(node => (node.textContent || '').includes(title))
+  const card = [...document.querySelectorAll('.admin-kpi, .ACard-stub')].find(node => (node.textContent || '').includes(title))
   expect(card, `应有一张卡写着「${title}」`).toBeTruthy()
   return card?.querySelector('.stat-value')?.textContent?.trim()
 }

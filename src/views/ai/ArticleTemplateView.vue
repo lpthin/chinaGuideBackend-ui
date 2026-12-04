@@ -7,7 +7,7 @@
       <a-col :span="6">
         <a-card class="stat-card" hoverable>
           <div class="stat-content">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1 0%, #eb2f96 100%)">
+            <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
               <FileTextOutlined />
             </div>
             <div class="stat-info">
@@ -20,7 +20,7 @@
       <a-col :span="6">
         <a-card class="stat-card" hoverable>
           <div class="stat-content">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
+            <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
               <EditOutlined />
             </div>
             <div class="stat-info">
@@ -33,7 +33,7 @@
       <a-col :span="6">
         <a-card class="stat-card" hoverable>
           <div class="stat-content">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
+            <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
               <FileDoneOutlined />
             </div>
             <div class="stat-info">
@@ -46,7 +46,7 @@
       <a-col :span="6">
         <a-card class="stat-card" hoverable>
           <div class="stat-content">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffc53d 100%)">
+            <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
               <ClockCircleOutlined />
             </div>
             <div class="stat-info">
@@ -674,13 +674,13 @@ onMounted(() => {
 /* 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 12px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
 .card-header {
-  font-size: 16px;
+  font-size: var(--admin-font-size-title);
   font-weight: 500;
 }
 
@@ -707,32 +707,32 @@ onMounted(() => {
   }
 
   .stat-value {
-    font-size: 22px;
+    font-size: var(--admin-font-size-display);
     font-weight: 600;
-    color: #1f2937;
+    color: var(--admin-text-primary);
     line-height: 1.2;
   }
 
   .stat-title {
-    font-size: 13px;
-    color: #6b7280;
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-secondary);
     margin-top: 4px;
   }
 }
 
 .use-count {
   font-weight: 600;
-  color: #1890ff;
+  color: var(--admin-primary);
 }
 
 .system-badge {
-  color: #52c41a;
-  font-size: 12px;
+  color: var(--admin-success-text);
+  font-size: var(--admin-font-size-caption);
 }
 
 .custom-badge {
-  color: #722ed1;
-  font-size: 12px;
+  color: var(--admin-ai-text);
+  font-size: var(--admin-font-size-caption);
 }
 
 .editor-toolbar {
@@ -742,14 +742,14 @@ onMounted(() => {
   margin-bottom: 8px;
 
   .editor-hint {
-    font-size: 12px;
-    color: #9ca3af;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
   }
 }
 
 .template-editor {
   font-family: 'Monaco', 'Menlo', monospace;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   line-height: 1.6;
 }
 

@@ -7,7 +7,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
+              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
                 <AppstoreOutlined />
               </div>
               <div class="stat-info">
@@ -20,7 +20,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
+              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
                 <CheckCircleOutlined />
               </div>
               <div class="stat-info">
@@ -33,7 +33,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1 0%, #b37feb 100%)">
+              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
                 <ApiOutlined />
               </div>
               <div class="stat-info">
@@ -46,7 +46,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #faad14 0%, #ffd591 100%)">
+              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-warning-text)">
                 <BlockOutlined />
               </div>
               <div class="stat-info">
@@ -244,7 +244,7 @@
             <a-form-item label="API Key" :required="!editingConfig">
               <a-input-password v-model:value="configForm.apiKey" placeholder="输入 API Key" />
               <div v-if="editingConfig && (!editingConfig.apiKey || editingConfig.apiKey.includes('*'))" class="api-key-hint">
-                <span style="color: #999; font-size: 12px">已配置，如需修改请重新输入</span>
+                <span style="color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">已配置，如需修改请重新输入</span>
               </div>
             </a-form-item>
           </a-col>
@@ -1033,15 +1033,15 @@ onMounted(() => {
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: var(--admin-font-size-display);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.2;
 }
 
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
   margin-top: 4px;
 }
 
@@ -1051,16 +1051,16 @@ onMounted(() => {
 }
 
 .health-check-time {
-  color: #8c8c8c;
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
   line-height: 18px;
 }
 
 .param-value {
   text-align: center;
-  color: #1890ff;
+  color: var(--admin-primary);
   font-weight: 500;
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   margin-top: 4px;
 }
 </style>
