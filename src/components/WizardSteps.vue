@@ -70,8 +70,8 @@ async function go(to: number) {
 
   &__hint {
     margin-top: 8px;
-    color: #ff4d4f;
-    font-size: 12px;
+    color: var(--admin-danger-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__nav {

@@ -94,12 +94,12 @@ function reloadForNetwork(): void {
 
   &--offline {
     color: #fff;
-    background: var(--admin-error, #ff4d4f);
+    background: var(--admin-error, var(--admin-danger-text));
   }
 
   &--online {
     color: #fff;
-    background: var(--admin-success, #52c41a);
+    background: var(--admin-success, var(--admin-success-text));
   }
 }
 
@@ -110,7 +110,7 @@ function reloadForNetwork(): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--admin-text-muted);
 
   &__panel {
     width: min(420px, calc(100vw - 32px));
@@ -130,7 +130,7 @@ function reloadForNetwork(): void {
   &__body {
     margin: var(--admin-space-2, 16px) 0 var(--admin-space-3, 24px);
     font-size: 13px;
-    color: var(--admin-text-secondary, rgba(0, 0, 0, 0.65));
+    color: var(--admin-text-secondary);
   }
 }
 </style>

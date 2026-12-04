@@ -76,27 +76,27 @@ const rawDetail = computed(() => (props.state === 'error' ? errorRawDetail(props
   text-align: center;
   color: var(--admin-text-secondary);
 
-  /* 标题比正文深一档这件事靠令牌表达，不靠再抄一支 #595959：
+  /* 标题比正文深一档这件事靠令牌表达，不靠再抄一支 var(--admin-text-secondary)：
      这一支原来和 82 个页面页头用的那支近黑不是同一支，同一屏里两种「深灰字」。 */
   &__title {
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
     color: var(--admin-text-primary);
   }
 
   &__detail {
     margin-top: var(--admin-space-1, 8px);
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
   }
 
   &__next {
     margin-top: var(--admin-space-1, 8px);
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
   }
 
   &__help {
     margin-top: 4px;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
   }
 
   &__help-actions {
@@ -105,7 +105,7 @@ const rawDetail = computed(() => (props.state === 'error' ? errorRawDetail(props
 
   &__hint {
     margin-top: 4px;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     color: var(--admin-text-secondary);
   }
 
@@ -116,7 +116,7 @@ const rawDetail = computed(() => (props.state === 'error' ? errorRawDetail(props
   &__raw {
     margin-top: var(--admin-space-1, 8px);
     text-align: left;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
 
     summary {
       cursor: pointer;
@@ -124,7 +124,7 @@ const rawDetail = computed(() => (props.state === 'error' ? errorRawDetail(props
     }
 
     summary:focus-visible {
-      outline: 2px solid var(--admin-primary, #1677ff);
+      outline: 2px solid var(--admin-primary);
       outline-offset: 2px;
     }
   }
@@ -134,8 +134,8 @@ const rawDetail = computed(() => (props.state === 'error' ? errorRawDetail(props
     padding: 8px;
     max-height: 160px;
     overflow: auto;
-    background: var(--admin-fill-secondary, #f5f5f5);
-    font-size: 12px;
+    background: var(--admin-fill-secondary, var(--admin-border-soft));
+    font-size: var(--admin-font-size-caption);
     white-space: pre-wrap;
     word-break: break-all;
   }

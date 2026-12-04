@@ -64,14 +64,14 @@ const resolvedTitle = computed(() => {
 
   &__title {
     margin: 0;
-    font-size: 18px;
+    font-size: var(--admin-font-size-page);
     font-weight: 600;
   }
 
   &__subtitle {
     margin-top: 8px;
-    color: #8c8c8c;
-    font-size: 13px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-dense);
   }
 
   &__actions {

@@ -10,11 +10,20 @@
   --admin-space-4: 32px;
   --admin-space-5: 40px;
 
-  /* 卡片圆角取 views 里出现最多的 12px；控件圆角仍由 theme.ts 的 borderRadius=6 走 antd 默认 */
-  --admin-radius-card: 12px;
+  /* 卡片圆角 14（墨蓝仪表台方向）；控件圆角由 theme.ts 的 borderRadius=8 走 antd */
+  --admin-radius-card: 14px;
+  --admin-radius-control: 8px;
 
-  /* 表格头底色：views 里表头/占位背景事实值是 #fafafa */
-  --admin-table-header-bg: #fafafa;
+  /* 工作台重构（2026-11-22）补的三支：纸面卡底、浅一档的交互底、以及唯一一级投影。
+     之前每页各写一遍 #fff / #f8fafc / 各种 0 12px 28px 的投影，投影越写越重。
+     2026-11-25 换肤：投影收成「贴边 1px + 大范围负扩散」的双层，近看有边、远看有层次但不糊。 */
+  --admin-surface: #ffffff;
+  --admin-surface-subtle: #f6f8fc;
+  --admin-shadow-soft: 0 1px 2px rgba(16, 32, 58, 0.04), 0 10px 26px -20px rgba(16, 32, 58, 0.28);
+  --admin-shadow-hover: 0 2px 6px rgba(16, 32, 58, 0.06), 0 18px 34px -22px rgba(16, 32, 58, 0.36);
+
+  /* 表格头底色：与画布同一族冷灰，不再用纯中性 #fafafa */
+  --admin-table-header-bg: #f6f8fc;
 
   --admin-page-padding: var(--admin-space-3);
 
@@ -24,21 +33,46 @@
    * 补之前它们只存在于各页自己的 style 块里，所以「次要文字是什么颜色」这件事没有出处，
    * 每页各抄一遍、抄到第四遍就开始漂（PageTitle 抄成 #111827、工作台抄成 #1a1f36）。
    */
-  --admin-text-primary: #1a1a1a;
-  --admin-text-secondary: #8c8c8c;
-  --admin-text-muted: #bfbfbf;
-  --admin-border-soft: #f0f0f0;
+  /*
+   * 2026-11-25 墨蓝仪表台：正文三档从「中性灰」换成偏冷的墨蓝灰，白底上不再发灰发脏。
+   * 三支仍只在令牌里出现一次；页面侧继续只引用 --admin-text-*。
+   */
+  --admin-text-primary: #101b2d;
+  --admin-text-secondary: #56647c;
+  --admin-text-muted: #8c99ae;
+  --admin-border-soft: #e4e9f2;
 
   /* 行悬停底与占位底同一支浅灰：多挑一支就等于多一个「为什么这屏这两块颜色不一样」要答的问题 */
   --admin-fill-hover: var(--admin-table-header-bg);
 
   /* 管理端页面底色（外壳与登录页共用一支）。Spec-UI-1 §3.3：登录页原来自己挑了一支紫蓝渐变，
      与后台的浅灰底不是一个产品；收成令牌之后「管理端底色」只有一个出处。 */
-  --admin-page-bg: #f5f7fa;
+  --admin-page-bg: #f1f4f9;
 
   /* 主色。语义出处仍是 styles/theme.ts 的 ADMIN_THEME_TOKEN.colorPrimary，这里只是给 less 一个能引用的别名；
      两处必须同值——theme.spec.ts 盯的就是「全站一支蓝」，页面里再写第六支就是把它拆掉。 */
-  --admin-primary: #1890ff;
+  --admin-primary: #245bff;
+  --admin-primary-2: #4d7bff;
+  --admin-primary-soft: #eef3ff;
+  --admin-primary-line: #dbe5ff;
+  --admin-primary-glow: rgba(36, 91, 255, 0.32);
+
+  /* ── 外壳（顶栏 / 深墨蓝侧栏）：只在 WorkspaceView 与登录页壳层引用 ── */
+  --admin-shell-header-bg: rgba(255, 255, 255, 0.82);
+  --admin-shell-sidebar-bg: linear-gradient(180deg, #0b1526 0%, #0e1b30 58%, #101f38 100%);
+  --admin-shell-sidebar-text: rgba(214, 226, 244, 0.72);
+  --admin-shell-sidebar-title: rgba(144, 166, 198, 0.6);
+  --admin-shell-sidebar-brand: #f2f7ff;
+  --admin-shell-sidebar-icon: rgba(168, 190, 222, 0.75);
+  --admin-shell-sidebar-hover: rgba(255, 255, 255, 0.055);
+  --admin-shell-sidebar-border: rgba(255, 255, 255, 0.08);
+  --admin-shell-sidebar-active-bg: rgba(36, 91, 255, 0.22);
+  --admin-shell-sidebar-active-line: #6b93ff;
+  /* 2026-11-26 换肤补的三支：选中项文字、选中项内描边、菜单搜索框输入底。
+     深墨蓝侧栏上它们仍是白字 / 淡蓝描边 / 半透明白底；三套浅色侧栏按 html[data-admin-skin] 整族覆盖。 */
+  --admin-shell-sidebar-active-text: #ffffff;
+  --admin-shell-sidebar-active-ring: rgba(107, 147, 255, 0.22);
+  --admin-shell-sidebar-input-bg: rgba(255, 255, 255, 0.055);
 
   /* 「这一格有问题但没坏」那句话的字色（未配图、超出地图点位上限）。语义出处是 theme.ts 的 colorWarning，
      同一支 #faad14 原来在站点内容那几页里各抄各的，改成令牌是往唯一出处靠。 */
@@ -57,4 +91,264 @@
 
   /* 数字对齐：读数行与表格里的条数、金额要能上下对齐，中文默认字面的数字是比例宽度 */
   --admin-font-nums: tabular-nums;
+
+  /**
+   * 字号梯队（2026-11-26 全站收口）。
+   * 页面里原来散着 10 / 10.5 / 11 / 11.5 / 12.5 / 14.5 / 15 / 17 / 18 / 22 / 26 / 30 / 40 这些值，
+   * 同一层级的标题、KPI 读数各页各挑一档。这里只留八档，页面侧不再写裸 px：
+   * - caption 12：辅助说明、弱提示、徽标、图表轴标签；
+   * - dense 13：密集表格与抽屉里的次级行（不盲目并到 14，否则表格行高会再涨一圈）；
+   * - body 14：正文、表格、按钮（与 theme.ts 的 fontSize=14 同值，控件尺寸不跳动）；
+   * - title 16：卡片 / 弹窗 / 区块标题；
+   * - page 20：页面标题与文章内容 h2；
+   * - display 24：KPI 读数与文章内容 h1；
+   * - display-lg 28：主 KPI（仪表盘大块头、账单套餐价）；
+   * - display-xl 32：仪表盘英雄读数与待办总数。
+   * 图标字形（.stat-icon / 空态插画 / 登录页标识）仍写裸 px，它们是图形尺寸不是排版字号。
+   */
+  --admin-font-size-caption: 12px;
+  --admin-font-size-dense: 13px;
+  --admin-font-size-body: 14px;
+  --admin-font-size-title: 16px;
+  --admin-font-size-page: 20px;
+  --admin-font-size-display: 24px;
+  --admin-font-size-display-lg: 28px;
+  --admin-font-size-display-xl: 32px;
+
+  /**
+   * 管理台界面优化（SPEC-管理台界面优化 §3.1，2026-11-21）补齐的功能色：
+   * 语义出处全部挂在 theme.ts 的 ADMIN_THEME_TOKEN 上（成功= colorSuccess、等待= colorWarning、
+   * 失败= colorError、主操作= colorPrimary），底色是各自文字色的浅档；
+   * AI/模型类（初稿、生成、模板）是新立的分类色 #7c3aed，Token/费用沿用既有装饰橙 #fa8c16。
+   * 页面里引用这些变量，不许再散落新的 hex。
+   */
+  --admin-success-text: #52c41a;
+  --admin-success-bg: #f6ffed;
+  --admin-info-bg: var(--admin-primary-soft);
+  --admin-info-line: var(--admin-primary-line);
+  --admin-ai-text: #7c3aed;
+  --admin-ai-bg: #f5f3ff;
+  --admin-burn-text: #fa8c16;
+  --admin-wait-bg: #fffbeb;
+  --admin-fail-bg: #fef2f2;
+  --admin-run-bg: #eaf0ff;
+}
+
+/**
+ * 2026-11-25 换肤的组件层：只补 antd 默认不够「贵」的那几处——
+ * 卡片没有投影、主按钮是一块平色、表头是中性灰。页面自己的样式仍优先，这里不抢。
+ */
+.ant-card {
+  background: var(--admin-surface);
+  border-color: var(--admin-border-soft);
+  border-radius: var(--admin-radius-card);
+  box-shadow: var(--admin-shadow-soft);
+}
+.ant-card-head {
+  border-bottom-color: var(--admin-border-soft);
+}
+.ant-btn.ant-btn-primary:not(.ant-btn-dangerous):not(:disabled) {
+  background: linear-gradient(135deg, var(--admin-primary-2), var(--admin-primary));
+  box-shadow: 0 6px 16px -10px var(--admin-primary-glow);
+  border: none;
+}
+.ant-btn.ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):hover {
+  background: linear-gradient(135deg, #5f88ff, #2f63ff);
+  box-shadow: 0 8px 20px -10px var(--admin-primary-glow);
+}
+.ant-table-thead > tr > th {
+  background: var(--admin-table-header-bg) !important;
+  color: var(--admin-text-secondary) !important;
+  font-weight: 600;
+}
+.ant-table-tbody > tr:hover > td {
+  background: var(--admin-fill-hover) !important;
+}
+/* 表格、弹窗、抽屉的纸面也跟令牌走：宣纸肤下这些大块底如果还是纯白，整页会像贴了几张 A4 纸 */
+.ant-table {
+  background: var(--admin-surface);
+}
+.ant-modal-content,
+.ant-drawer-content {
+  background: var(--admin-surface);
+}
+
+/**
+ * 页面骨架工具类（SPEC-管理台界面优化 §3.4）：裸页修复直接复用，不再每页各写一遍。
+ * .admin-page 页底 / .admin-card 卡片 / .admin-sec 带蓝竖条的区块题 / .admin-kpi 彩色指标卡。
+ */
+.admin-page {
+  padding: var(--admin-page-padding);
+  background: var(--admin-page-bg);
+  min-height: 100%;
+}
+.admin-card {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-card);
+  padding: var(--admin-space-2);
+  margin-bottom: var(--admin-space-2);
+  box-shadow: var(--admin-shadow-soft);
+}
+.admin-sec {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-1);
+  margin: var(--admin-space-2) 0 8px;
+  font-weight: 700;
+  font-size: var(--admin-font-size-body);
+  color: var(--admin-text-primary);
+}
+.admin-sec::before {
+  content: '';
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--admin-primary);
+}
+.admin-kpi {
+  padding: 10px 14px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-left-width: 3px;
+  border-radius: var(--admin-radius-card);
+}
+.admin-kpi b {
+  display: block;
+  font-size: var(--admin-font-size-display);
+  font-weight: 700;
+  font-variant-numeric: var(--admin-font-nums);
+}
+.admin-kpi span {
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
+}
+.admin-kpi--primary {
+  border-left-color: var(--admin-primary);
+}
+.admin-kpi--primary b {
+  color: var(--admin-primary);
+}
+.admin-kpi--ai {
+  border-left-color: var(--admin-ai-text);
+}
+.admin-kpi--ai b {
+  color: var(--admin-ai-text);
+}
+.admin-kpi--success {
+  border-left-color: var(--admin-success-text);
+}
+.admin-kpi--success b {
+  color: var(--admin-success-text);
+}
+.admin-kpi--wait {
+  border-left-color: var(--admin-warning-text);
+}
+.admin-kpi--wait b {
+  color: var(--admin-warning-text);
+}
+.admin-kpi--fail {
+  border-left-color: var(--admin-danger-text);
+}
+.admin-kpi--fail b {
+  color: var(--admin-danger-text);
+}
+.admin-kpi--burn {
+  border-left-color: var(--admin-burn-text);
+}
+.admin-kpi--burn b {
+  color: var(--admin-burn-text);
+}
+
+/**
+ * 2026-11-26 三套浅色肤（霜白 / 宣纸 / 青石）。
+ *
+ * 上面 :root 那一套仍是「墨蓝·深色」的取值，不再另抄一份；换肤只换 html 上的 data-admin-skin，
+ * 这一块按属性整族覆盖令牌，页面与组件（.admin-card、.ant-card、侧栏、顶栏）只引用令牌，不写第二份色值。
+ * 顺序有意义：这三块必须排在 :root 之后，且选择器带 html 元素，特异度高于 :root，覆盖才成立。
+ * 默认肤由 stores/adminSkin.ts 在 mount 之前写入 dataset，所以首屏不会先闪一下墨蓝。
+ */
+html[data-admin-skin='frost'] {
+  --admin-page-bg: #eef2f8;
+  --admin-surface: #ffffff;
+  --admin-surface-subtle: #f5f8fd;
+  --admin-table-header-bg: #f5f8fd;
+  --admin-text-primary: #111e34;
+  --admin-text-secondary: #55627a;
+  --admin-text-muted: #8b98ad;
+  --admin-border-soft: #e4e9f2;
+  --admin-shadow-soft: 0 1px 2px rgba(16, 32, 58, 0.04), 0 14px 30px -24px rgba(16, 32, 58, 0.26);
+  --admin-shadow-hover: 0 2px 6px rgba(16, 32, 58, 0.06), 0 20px 38px -26px rgba(16, 32, 58, 0.34);
+  --admin-radius-card: 14px;
+
+  --admin-shell-header-bg: rgba(255, 255, 255, 0.86);
+  --admin-shell-sidebar-bg: linear-gradient(180deg, #fbfcfe 0%, #f4f7fc 100%);
+  --admin-shell-sidebar-text: #586780;
+  --admin-shell-sidebar-title: #96a3b8;
+  --admin-shell-sidebar-brand: #16233a;
+  --admin-shell-sidebar-icon: #7c8aa1;
+  --admin-shell-sidebar-hover: #eef4fc;
+  --admin-shell-sidebar-border: rgba(16, 32, 58, 0.08);
+  --admin-shell-sidebar-active-bg: #eaf0ff;
+  --admin-shell-sidebar-active-line: #245bff;
+  --admin-shell-sidebar-active-text: #1743c8;
+  --admin-shell-sidebar-active-ring: rgba(36, 91, 255, 0.12);
+  --admin-shell-sidebar-input-bg: #ffffff;
+}
+
+html[data-admin-skin='xuan'] {
+  --admin-page-bg: #f7f2e9;
+  --admin-surface: #fffdf7;
+  --admin-surface-subtle: #faf5ea;
+  --admin-table-header-bg: #faf5ea;
+  --admin-text-primary: #2b2620;
+  --admin-text-secondary: #6d6557;
+  --admin-text-muted: #9c9384;
+  --admin-border-soft: #e9e2d3;
+  --admin-fill-hover: #f3ecdd;
+  --admin-shadow-soft: 0 1px 2px rgba(84, 66, 38, 0.06), 0 18px 32px -26px rgba(84, 66, 38, 0.28);
+  --admin-shadow-hover: 0 2px 6px rgba(84, 66, 38, 0.08), 0 22px 40px -28px rgba(84, 66, 38, 0.36);
+  --admin-radius-card: 8px;
+
+  --admin-shell-header-bg: rgba(255, 253, 247, 0.92);
+  --admin-shell-sidebar-bg: linear-gradient(180deg, #fdfaf2 0%, #faf5ea 100%);
+  --admin-shell-sidebar-text: #6a6252;
+  --admin-shell-sidebar-title: #a2967f;
+  --admin-shell-sidebar-brand: #2b2620;
+  --admin-shell-sidebar-icon: #8d8270;
+  --admin-shell-sidebar-hover: #f3ecdd;
+  --admin-shell-sidebar-border: rgba(84, 66, 38, 0.12);
+  --admin-shell-sidebar-active-bg: #f4ecda;
+  --admin-shell-sidebar-active-line: #245bff;
+  --admin-shell-sidebar-active-text: #1c3fb8;
+  --admin-shell-sidebar-active-ring: rgba(36, 91, 255, 0.1);
+  --admin-shell-sidebar-input-bg: #fffdf7;
+}
+
+html[data-admin-skin='stone'] {
+  --admin-page-bg: #eceff0;
+  --admin-surface: #ffffff;
+  --admin-surface-subtle: #f2f5f4;
+  --admin-table-header-bg: #f2f5f4;
+  --admin-text-primary: #1b2423;
+  --admin-text-secondary: #55615e;
+  --admin-text-muted: #8a9491;
+  --admin-border-soft: #d9e0df;
+  --admin-shadow-soft: none;
+  --admin-shadow-hover: none;
+  --admin-radius-card: 10px;
+
+  --admin-shell-header-bg: #ffffff;
+  --admin-shell-sidebar-bg: linear-gradient(180deg, #e9edec 0%, #e4e9e8 100%);
+  --admin-shell-sidebar-text: #4d5856;
+  --admin-shell-sidebar-title: #8d9794;
+  --admin-shell-sidebar-brand: #1b2423;
+  --admin-shell-sidebar-icon: #6f7b78;
+  --admin-shell-sidebar-hover: #dde4e3;
+  --admin-shell-sidebar-border: rgba(27, 36, 35, 0.12);
+  --admin-shell-sidebar-active-bg: #245bff;
+  --admin-shell-sidebar-active-line: transparent;
+  --admin-shell-sidebar-active-text: #ffffff;
+  --admin-shell-sidebar-active-ring: transparent;
+  --admin-shell-sidebar-input-bg: #f4f7f6;
 }

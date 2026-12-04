@@ -21,8 +21,8 @@ const props = defineProps<{ text?: string | null }>()
 <style scoped lang="less">
 .token-basis-note {
   margin: 6px 0 0;
-  color: #8c8c8c;
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
   line-height: 1.6;
 }
 </style>

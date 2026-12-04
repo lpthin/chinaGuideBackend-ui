@@ -22,10 +22,10 @@ const shown = computed(() => props.text || TREND_NOTE)
 .admin-trend-note {
   margin-bottom: 16px;
   padding: 8px 16px;
-  background: #fafafa;
-  border: 1px solid #f0f0f0;
+  background: var(--admin-surface-subtle);
+  border: 1px solid var(--admin-border-soft);
   border-radius: 6px;
-  color: #595959;
-  font-size: 12px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
 }
 </style>

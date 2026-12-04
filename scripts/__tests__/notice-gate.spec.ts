@@ -56,6 +56,13 @@ describe('提示条硬门', () => {
     expect(result.stderr).toContain('内部 spec 编号')
   })
 
+  it('筛到容器里漏掉的那一类：FilterBar 上的常驻说明照样算页面级提示', () => {
+    const result = runGate('scripts/__tests__/fixtures/notice-filterbar')
+
+    expect(result.status, result.stdout + result.stderr).toBe(1)
+    expect(result.stderr).toContain('首屏常驻提示条还没搬走')
+  })
+
   it('动态插值、条件渲染、容器内说明不算违规', () => {
     const result = runGate('scripts/__tests__/fixtures/notice-clean')
 

@@ -1,0 +1,83 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+
+/**
+ * 行内口径说明（SPEC-管理台界面优化 §3.2）：
+ * 一句话能说清的「这个数是怎么来的」，用一颗感叹号收进去，悬浮展开；
+ * 文字保持挂载——守卫测试锚着的口径句一个字不丢，只是不再常驻占屏。
+ */
+defineProps<{
+  /** 展开的解释文字（悬浮提示）。允许后端回包原话，组件不拼句。 */
+  text: string
+  /** 图标前的短标签（可选）：「口径」「来源」这类两个字的话 */
+  label?: string
+}>()
+
+const hovering = ref(false)
+</script>
+
+<template>
+  <span
+    class="adm-hint"
+    @mouseenter="hovering = true"
+    @mouseleave="hovering = false"
+  >
+    <span v-if="label" class="adm-hint__label">{{ label }}</span>
+    <span class="adm-hint__mark" aria-label="说明">!</span>
+    <!-- 原文常挂文档（守卫测试按 textContent 取），视觉上只在悬浮时露出 -->
+    <span class="adm-hint__pop" :class="{ 'is-open': hovering }" role="tooltip">{{ text }}</span>
+  </span>
+</template>
+
+<style scoped>
+.adm-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+  max-width: 100%;
+  vertical-align: top;
+}
+.adm-hint__label {
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
+}
+.adm-hint__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--admin-run-bg, var(--admin-primary-soft));
+  color: var(--admin-primary);
+  font-size: var(--admin-font-size-caption);
+  font-weight: 700;
+  cursor: help;
+  flex: none;
+}
+.adm-hint__pop {
+  position: absolute;
+  top: 20px;
+  left: 0;
+  z-index: 20;
+  max-width: 420px;
+  padding: 8px 10px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(17, 24, 39, 0.12);
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
+  line-height: 1.6;
+  white-space: normal;
+  word-break: break-word;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.adm-hint__pop.is-open {
+  visibility: visible;
+  opacity: 1;
+}
+</style>

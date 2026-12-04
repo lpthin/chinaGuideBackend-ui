@@ -73,9 +73,9 @@ function clear() {
   width: 96px;
   height: 54px;
   object-fit: cover;
-  border: 1px solid var(--ant-color-border, #d9d9d9);
+  border: 1px solid var(--ant-color-border, var(--admin-border-soft));
   border-radius: 4px;
-  background: #fafafa;
+  background: var(--admin-surface-subtle);
 }
 .media-field__preview-meta {
   display: flex;
@@ -87,12 +87,12 @@ function clear() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 .media-field__empty {
   margin: 6px 0 0;
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 </style>

@@ -15,6 +15,7 @@
  * 2. `type="error"`：错误原样保留（C 类）；
  * 3. 与业务数据绑定的 `:type` / `{{ }}` 插值：由数据决定，静态脚本不猜。
  *    容器里的说明（抽屉、弹窗、卡片、折叠面板）贴着内容讲，也不算「首屏大色块」。
+ *    例外：`<FilterBar>` 上的说明条是页面级口径（不是某一行内容的注解），外面套着卡片/页签也照样查。
  *
  * 豁免清单带「复核到期日」（复用 SPEC-UI-10 G-1）：
  * - 2026-11-12 起转为硬门：未登记的一律失败（观察期到此为止，存量已清零）；
@@ -72,6 +73,8 @@ const CONTAINER_TAGS = new Set([
   'a-descriptions',
   'a-table'
 ])
+/** 筛选栏上的说明条是页面级口径，不是「贴着某一行内容讲」：外面套着卡片与页签也照样查 */
+const PAGE_NOTICE_WRAPPERS = new Set(['filterbar'])
 const TAG = /<(\/?)([a-zA-Z][\w-]*)([^>]*)>/g
 /** 页面壳组件：它们身上的静态 description 就是「标题下那一大段」 */
 const PAGE_SHELL_TAGS = new Set(['pagetitle', 'settingspage', 'recordlistpage', 'checklistpage', 'pageshell'])
@@ -105,7 +108,9 @@ for (const file of vueFiles(SRC)) {
     const conditional = /\sv-(if|else|else-if|show|for)\b/.test(attrs)
     const inConditionalParent = stack.some(item => /\sv-(if|else|else-if|show|for)\b/.test(item.attrs))
     const inContainer = stack.some(item => CONTAINER_TAGS.has(item.tag))
-    const blocked = conditional || inConditionalParent || inContainer
+    // 筛选栏里的说明条不论套在什么容器里都算页面级提示：发布中心那条口径就是这么漏掉的
+    const inPageNoticeSlot = stack.some(item => PAGE_NOTICE_WRAPPERS.has(item.tag))
+    const blocked = conditional || inConditionalParent || (inContainer && !inPageNoticeSlot)
 
     // 第二类命中面之一：页面级说明段落（<p class="...__intro/__lead/__sub"> 或 page-subtitle）
     if (name === 'p' && PAGE_INTRO_CLASS.test(attrs)) {

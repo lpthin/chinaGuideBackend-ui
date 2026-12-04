@@ -14,10 +14,13 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
-const props = defineProps<{ description?: string }>()
+const props = defineProps<{ description?: string; embedded?: boolean }>()
 
 const route = useRoute()
 const title = computed(() => {
+  // 嵌进「写稿工作台」这类外壳的 tab 时，屏名由外壳那一份页头负责，里面不再重复一遍；
+  // 升成独立路由时照旧读 meta.title（2026-11-25 收口 AI 写稿菜单）
+  if (props.embedded) return ''
   const raw = route.meta.title
   return typeof raw === 'string' ? raw : ''
 })
@@ -60,17 +63,17 @@ const title = computed(() => {
 
   &__text {
     margin: 0;
-    font-size: 16px;
+    font-size: var(--admin-font-size-page);
     font-weight: 600;
-    /* Spec-Q P0：原来是 #111827（偏蓝的近黑）。这一支被 82 个页面共用，
-       而「站点内容」那 12 页正文各自抄的是 #1a1a1a ⇒ 同一个产品两支近黑。
+    /* Spec-Q P0：原来是 var(--admin-text-primary)（偏蓝的近黑）。这一支被 82 个页面共用，
+       而「站点内容」那 12 页正文各自抄的是 var(--admin-text-primary) ⇒ 同一个产品两支近黑。
        换成令牌是往多数那一支靠，肉眼差不到，但从此只有一个出处。 */
     color: var(--admin-text-primary);
   }
 
   &__desc {
     margin: 4px 0 0;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: var(--admin-text-secondary);
   }
 }

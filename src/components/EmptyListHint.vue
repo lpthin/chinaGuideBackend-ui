@@ -22,6 +22,23 @@
     :aria-live="readFailed ? 'polite' : undefined"
     :aria-atomic="readFailed ? 'true' : undefined"
   >
+    <!-- 批 2 UI 收敛：真·空的那一档上面摆一颗图标（空表不再只有一行灰字孤零零居中）。
+         读失败 / 没发出去是「出事了」，不是「这一档空着」，不摆图标。
+         SVG 里没有文字节点，textContent 一字不变——守卫测试按 .empty-line 的整句文本核对锚句。 -->
+    <svg
+      v-if="!notSent && !readFailed"
+      class="empty-line__icon"
+      aria-hidden="true"
+      viewBox="0 0 48 48"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <path d="M6 26 L12 10 H36 L42 26 V38 H6 Z" />
+      <path d="M6 26 H16 L19 31 H29 L32 26 H42" />
+    </svg>
     <template v-if="notSent">{{ notSent }}</template>
     <template v-else-if="readFailed">
       这一发读失败：{{ readFailed }}（读失败不是「这一档没有」）
@@ -56,6 +73,9 @@
     <template v-else-if="emptyLine">{{ emptyLine }}</template>
     <template v-else-if="ownLine">{{ ownLine }}</template>
     <template v-else>这一格这一发没有行（后端没回是哪一种空，界面不替它猜）。</template>
+    <!-- 空态的一句引导（批 2 UI 收敛，SPEC §3.3「空态引导：一句 + 图标」）：只补「这句空话之后人该做什么」，
+         不改写、不合并后端那句成因；读失败 / 没发出去不摆（那两种空不是在说「这一档还空着」） -->
+    <span v-if="guide && !notSent && !readFailed" class="empty-line__guide">{{ guide }}</span>
     <!-- 读失败与「没发出去」都不摆新建入口：那两种空不是在说「这一档还空着」，
          摆出来等于让人去补一份根本不缺的东西（M1 空态与失败态分离）。 -->
     <a-button
@@ -89,6 +109,8 @@ const props = withDefaults(
     notSent?: string
     /** 后端没回成因时，这一屏自己那句具体的话（比通用兜底有用；后端一答就让位） */
     ownLine?: string
+    /** 空态那句下面的一句引导（批 2 UI 收敛）：「这句空话之后人该做什么」，不传就不摆 */
+    guide?: string
     /** 读失败时的「重试」按钮：传页面重新加载这张表的函数；不传就只念原因（页面有刷新按钮时可省） */
     retry?: () => unknown
   }>(),
@@ -101,6 +123,7 @@ const props = withDefaults(
     createLabel: '新建',
     notSent: '',
     ownLine: '',
+    guide: '',
     retry: undefined,
   }
 )
@@ -156,19 +179,35 @@ const showRaw = ref(false)
 <style scoped lang="less">
 .empty-line {
   margin: 0;
-  color: rgba(0, 0, 0, 0.45);
+  color: var(--admin-text-muted);
   text-align: center;
+
+  /* 批 2 UI 收敛：空态的图标与引导句，跟那句话一起居中 */
+  &__icon {
+    display: block;
+    width: 36px;
+    height: 36px;
+    margin: 0 auto var(--admin-space-1, 8px);
+    color: var(--admin-text-secondary, var(--admin-text-muted));
+    opacity: 0.6;
+  }
+
+  &__guide {
+    display: block;
+    margin-top: 4px;
+    font-size: var(--admin-font-size-caption);
+  }
 
   /* 错误态里的按钮都在原生 focus 顺序里，补一圈可见焦点环，键盘用户才看得见走到哪了 */
   button:focus-visible {
-    outline: 2px solid var(--admin-primary, #1677ff);
+    outline: 2px solid var(--admin-primary);
     outline-offset: 2px;
   }
 
   &__advice {
     display: block;
     margin-top: 4px;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
   }
 }
 
@@ -183,7 +222,7 @@ const showRaw = ref(false)
   margin: 6px 0 0;
   padding: 6px 8px;
   background: rgba(0, 0, 0, 0.03);
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   text-align: left;
   white-space: pre-wrap;
   word-break: break-all;

@@ -49,6 +49,8 @@ withDefaults(
     emptyReason?: EmptyReason
     /** 后端不回成因的读口，页面自己那句更具体的空话（门店的「还没有录过门店」就是其一） */
     ownLine?: string
+    /** 空态那一行下面的一句引导（批 2 UI 收敛）：「这句空话之后人该做什么」，不传就不摆 */
+    emptyGuide?: string
     notSent?: string
     canCreate?: boolean
     createLabel?: string
@@ -70,6 +72,7 @@ withDefaults(
     emptyLine: '',
     emptyReason: null,
     ownLine: '',
+    emptyGuide: '',
     notSent: '',
     canCreate: false,
     createLabel: '新建',
@@ -128,6 +131,7 @@ const tableSlotNames = computed(() =>
             :empty-line="emptyLine"
             :empty-reason="emptyReason"
             :own-line="ownLine"
+            :empty-guide="emptyGuide"
             :not-sent="notSent"
             :can-create="canCreate"
             :create-label="createLabel"
@@ -155,10 +159,10 @@ const tableSlotNames = computed(() =>
     margin-bottom: var(--admin-space-2);
   }
 
-  /* 读数那一行：原来四页各抄一份（13px/#8c8c8c 与 12px/#8c8c8c 混着用），这里定一处 */
+  /* 读数那一行：原来四页各抄一份（13px/var(--admin-text-muted) 与 12px/var(--admin-text-muted) 混着用），这里定一处 */
   &__count {
     margin: 0 0 var(--admin-space-1);
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: var(--admin-text-secondary);
   }
 

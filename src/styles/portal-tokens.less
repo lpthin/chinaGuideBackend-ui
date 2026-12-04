@@ -6,27 +6,56 @@
  * 经 PortalDynamicPage.vue 写成内联 style；内联优先级高于这里的 :root，所以运行时换肤只有那一个入口；
  * 区块组件一律只消费变量，不再各自硬编码色值（决策 D4）。
  *
- * 键名必须与后端 LayoutValidator 的白名单一致（现下十一个，含 Spec-M D6 加的两个字体标识）：
- * colorPrimary / colorAccent / colorBg / colorText / colorMuted / radius / sectionMaxWidth
- * / fontScale / spacingScale / fontHeading / fontBody
+ * 键名必须与后端 LayoutValidator 的白名单一致（P1 b1 扩到三十三项：十四色、九长度、
+ * 四比例、两字体、四个枚举档位）。
  */
 :root {
   --portal-color-primary: #6366f1;
   /* 品牌辅助色（客户 VI 里那一支）：没下发时逐字等于主色，页面观感与接这个变量之前一致 */
   --portal-color-accent: var(--portal-color-primary);
+  /* 淡强调色：标签底、悬停底；没下发时由强调色稀释派生 */
+  --portal-color-accent-soft: color-mix(in srgb, var(--portal-color-accent) 12%, transparent);
   --portal-color-bg: #ffffff;
+  /* 卡片/浮层这一层「面」：默认与底色只差 5% 文字色，肉眼几乎无差，暖冷色站都自动适配 */
+  --portal-color-surface: color-mix(in srgb, var(--portal-color-text) 5%, var(--portal-color-bg));
   --portal-color-text: #1a1a2e;
+  --portal-color-heading: var(--portal-color-text);
   --portal-color-muted: #64748b;
-  /* 以下三项不在 theme_json 白名单里：它们是排版用的固定值，不让站点随便改 */
-  --portal-color-border: #eef0f3;
+  --portal-color-link: var(--portal-color-accent);
+  --portal-color-danger: #d92d20;
+  /* 主色按钮上的字：默认白字，亮主色站由站点自己改成深字 */
+  --portal-color-on-primary: #ffffff;
+  --portal-color-inverse-bg: #16181d;
+  --portal-color-inverse-text: #f8fafc;
+  /* 以下三项不在 theme_json 白名单里：它们是排版用的固定值，不让站点随便改。
+     描边跟着正文色走而不是写死一种灰：换到暖色站（米白底、墨褐字）时，
+     写死的冷灰会在米白上显出一圈发蓝的边。colorBorder 现在可作为旋钮显式覆盖它。 */
+  --portal-color-border: color-mix(in srgb, var(--portal-color-text) 12%, transparent);
   --portal-radius: 12px;
+  --portal-radius-small: 8px;
+  --portal-radius-large: 20px;
+  --portal-radius-pill: 999px;
+  --portal-border-width: 1px;
   --portal-section-max-width: 1200px;
+  --portal-section-padding: 100px;
+  --portal-content-gap: 24px;
+  --portal-prose-max-width: 760px;
   --portal-font-scale: 1;
   --portal-spacing-scale: 1;
+  --portal-heading-scale: 1;
+  --portal-line-height-scale: 1;
   /* 字体默认栈逐字抄自改造前 PortalDynamicPage.vue 里写死的那一行：接上变量不等于改版式。
      站点下发的是 fontHeading / fontBody 两个枚举标识，标识→栈的翻译只在 portalTheme.ts 一处 */
   --portal-font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
   --portal-font-heading: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --portal-font-heading-weight: 700;
+  /* 动效档位（Phase 2）：none 时系数 0、循环动画暂停；subtle 缩到 0.55；cinematic 原速。
+     区块里的时长一律写成 calc(原时长 * var(--portal-motion-speed))，不再各自写死 */
+  --portal-motion-speed: 1;
+  --portal-motion-play: running;
+  /* 阴影档位：默认 none 保持接这个旋钮之前的观感，soft/strong 由站点显式选 */
+  --portal-shadow-card: none;
+  --portal-image-ratio: 4 / 3;
 }
 
 /**
@@ -42,5 +71,17 @@
 .portal-dynamic-page,
 .pbv__frame {
   --portal-color-accent: var(--portal-color-primary);
+  /* 淡强调色/链接/标题色跟着本层的主色、辅色、正文色重新派生：
+     只改主色或只改正文色的站，这三格不该停在 :root 的默认上。 */
+  --portal-color-accent-soft: color-mix(in srgb, var(--portal-color-accent) 12%, transparent);
+  --portal-color-link: var(--portal-color-accent);
+  --portal-color-heading: var(--portal-color-text);
+  --portal-color-surface: color-mix(in srgb, var(--portal-color-text) 5%, var(--portal-color-bg));
+  /* 深色反底/反字也由本层正文色与底色推导：深色站不会掉回默认浅底 */
+  --portal-color-inverse-bg: color-mix(in srgb, var(--portal-color-text) 94%, #000000);
+  --portal-color-inverse-text: var(--portal-color-bg);
   --portal-font-heading: var(--portal-font-body);
+  /* 描边与淡底也在这一层重算：它们由正文色/主色派生的 color-mix 写在 :root，
+     不在这里补一遍就会一直取 :root 的默认墨蓝，暖色站上所有边线仍是冷灰。 */
+  --portal-color-border: color-mix(in srgb, var(--portal-color-text) 12%, transparent);
 }

@@ -48,6 +48,9 @@ const props = withDefaults(
     groups?: readonly SettingsGroup[]
     /** 读数前面那个词。默认「已填」；AI 先填好的那一屏传「AI 已填」，不让人以为是自己没填 */
     progressWord?: string
+    /** 分组进度条（批 2 UI 收敛）：按信息域把几组合成一条彩条（5-6 组），替代锚点那排纯文字。
+     *  不传就摆原来的锚点排（站点设置那页不受影响）。 */
+    progressBands?: ReadonlyArray<{ label: string; keys: readonly string[] }>
   }>(),
   {
     description: '',
@@ -58,6 +61,7 @@ const props = withDefaults(
     notRead: '',
     groups: () => [],
     progressWord: '已填',
+    progressBands: () => [],
   }
 )
 
@@ -80,6 +84,28 @@ const sideGroups = computed(() =>
 /** 锚点那一排：把「这一组齐了几项」先算好，模板里不做非空断言 */
 const anchorRows = computed(() =>
   props.groups.map(group => ({ ...group, progress: groupProgress(group) }))
+)
+
+/**
+ * 分组进度条（批 2 UI 收敛）：把传进来的组键聚合成 5-6 条彩条——
+ * 分子分母仍由 settingsPageModel 那套纯函数口径算（页面的字段清单是唯一事实源），
+ * 模板里只摆结果；一组一格都没声明的带子不摆，免得出现「0/0」。
+ */
+const bandRows = computed(() =>
+  props.progressBands
+    .map(band => {
+      const fields = band.keys.flatMap(key => props.groups.find(group => group.key === key)?.fields ?? [])
+      let filled = 0
+      for (const field of fields) if (field.done) filled += 1
+      return {
+        label: band.label,
+        target: band.keys[0],
+        filled,
+        total: fields.length,
+        pct: fields.length ? Math.round((filled / fields.length) * 100) : 0
+      }
+    })
+    .filter(band => band.total > 0)
 )
 
 function jump(groupKey: string) {
@@ -114,7 +140,30 @@ function jump(groupKey: string) {
 
     <template v-else>
       <div v-if="hasFields" class="settings-page__bar">
-        <nav class="settings-page__anchors" aria-label="分组跳转">
+        <!-- 分组进度条（批 2 UI 收敛）：传了 progressBands 就摆彩条；没传摆原来的锚点排 -->
+        <div v-if="progressBands.length" class="settings-page__bands" role="list" aria-label="按信息域看完成度">
+          <a
+            v-for="band in bandRows"
+            :key="band.label"
+            class="settings-page__band"
+            role="listitem"
+            href="#"
+            @click.prevent="jump(band.target)"
+          >
+            <span class="settings-page__band-head">
+              <span class="settings-page__band-label">{{ band.label }}</span>
+              <span class="settings-page__band-num">{{ band.filled }}/{{ band.total }}</span>
+            </span>
+            <span class="settings-page__band-track">
+              <span
+                class="settings-page__band-fill"
+                :class="{ 'settings-page__band-fill--done': band.filled === band.total }"
+                :style="{ width: `${band.pct}%` }"
+              />
+            </span>
+          </a>
+        </div>
+        <nav v-else class="settings-page__anchors" aria-label="分组跳转">
           <a
             v-for="group in anchorRows"
             :key="group.key"
@@ -233,7 +282,7 @@ function jump(groupKey: string) {
   }
 
   &__anchor {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: var(--admin-primary);
   }
 
@@ -243,9 +292,60 @@ function jump(groupKey: string) {
     font-variant-numeric: var(--admin-font-nums);
   }
 
+  /* 分组进度条（批 2 UI 收敛）：一条信息域一条彩条，齐了的走绿，没齐的走主色；
+     色只取 tokens 变量，不抄十六进制（theme.spec 的 P3 禁令管着这一组页） */
+  &__bands {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: var(--admin-space-2);
+    margin-bottom: var(--admin-space-2);
+  }
+
+  &__band {
+    display: block;
+  }
+
+  &__band-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 4px;
+  }
+
+  &__band-label {
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-primary);
+  }
+
+  &__band-num {
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
+    font-variant-numeric: var(--admin-font-nums);
+  }
+
+  &__band-track {
+    display: block;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--admin-border-soft);
+    overflow: hidden;
+  }
+
+  &__band-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--admin-primary);
+    transition: width 0.2s ease;
+  }
+
+  &__band-fill--done {
+    background: var(--admin-success-text);
+  }
+
   &__progress {
     margin: var(--admin-space-1) 0 0;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: var(--admin-text-secondary);
   }
 
@@ -265,7 +365,7 @@ function jump(groupKey: string) {
     display: flex;
     flex-wrap: wrap;
     gap: var(--admin-space-1) var(--admin-space-2);
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
   }
 
   &__jump {
@@ -298,7 +398,7 @@ function jump(groupKey: string) {
 
   &__card-note {
     margin-left: var(--admin-space-1);
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 400;
     color: var(--admin-text-secondary);
   }

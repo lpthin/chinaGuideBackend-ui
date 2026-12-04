@@ -121,7 +121,7 @@ function relogin(): void {
   gap: 4px;
 
   &__fail {
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     color: var(--admin-text-secondary);
   }
 }

@@ -45,7 +45,7 @@ const fraction = computed(() =>
 .admin-stat-card {
   padding: 16px;
   border-radius: var(--admin-radius-card, 12px);
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--admin-border-soft);
 
   &__head {
     display: flex;
@@ -54,19 +54,19 @@ const fraction = computed(() =>
   }
 
   &__label {
-    color: #8c8c8c;
-    font-size: 13px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-dense);
   }
 
   &__metric-name {
-    color: #bfbfbf;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
     cursor: help;
   }
 
   &__value {
     margin-top: 8px;
-    font-size: 24px;
+    font-size: var(--admin-font-size-display);
     font-weight: 600;
     text-align: right;
   }
@@ -74,8 +74,8 @@ const fraction = computed(() =>
   &__fraction,
   &__ci {
     margin-top: 8px;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
     text-align: right;
   }
 }

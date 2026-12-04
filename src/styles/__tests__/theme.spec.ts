@@ -40,8 +40,10 @@ describe('后台主题单源（styles/theme.ts）', () => {
     expect(ADMIN_THEME_TOKEN.colorInfo).toBe(ADMIN_THEME_TOKEN.colorPrimary)
   })
 
-  it('控件尺寸跟 antd v4 默认一致，挂 token 那天不许让控件跳动', () => {
-    expect(ADMIN_THEME_TOKEN.borderRadius).toBe(6)
+  it('控件尺寸不变；圆角按 2026-11-25 墨蓝仪表台方向定在 8', () => {
+    // 圆角 6 → 8 是视觉方向拍板后的有意改动（配合 --admin-radius-card=14）。
+    // 字号与控件高度仍钉死：这两支决定「33 颗按钮排一行会不会错位」，不跟换肤一起动。
+    expect(ADMIN_THEME_TOKEN.borderRadius).toBe(8)
     expect(ADMIN_THEME_TOKEN.fontSize).toBe(14)
     expect(ADMIN_THEME_TOKEN.controlHeight).toBe(32)
   })
@@ -140,7 +142,9 @@ describe('后台主题单源（styles/theme.ts）', () => {
       .slice(from, panel.indexOf('}', from))
       .replace(/\/\*[\s\S]*?\*\//g, '')
     expect(block).not.toMatch(/#e6f4ff|#91caff|#1677ff/)
-    expect(block).toMatch(/#e6f7ff/)
+    // 2026-11-25 墨蓝仪表台收口后这两格也走令牌：底色 --admin-primary-soft、描边 --admin-primary-line
+    expect(block).toMatch(/background:\s*var\(--admin-primary-soft\)/)
+    expect(block).toMatch(/border-color:\s*var\(--admin-primary-line\)/)
   })
 
   it('折叠轨靠 SubMenu 自己收，不再给分组标题打 height:0 的补丁', () => {

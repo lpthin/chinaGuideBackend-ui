@@ -208,8 +208,8 @@ watch(() => props.open, (opened) => {
 }
 .media-library__count {
   margin-left: auto;
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 .media-library__grid {
   display: grid;
@@ -222,30 +222,30 @@ watch(() => props.open, (opened) => {
   flex-direction: column;
   gap: 4px;
   padding: 6px;
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--admin-border-soft);
   border-radius: 6px;
-  background: #fff;
+  background: var(--admin-surface);
   cursor: pointer;
   text-align: left;
 }
 .media-library__cell:hover {
-  border-color: var(--ant-color-primary, #1677ff);
+  border-color: var(--ant-color-primary, var(--admin-primary));
 }
 .media-library__cell img {
   width: 100%;
   height: 92px;
   object-fit: cover;
   border-radius: 4px;
-  background: #fafafa;
+  background: var(--admin-surface-subtle);
 }
 .media-library__name,
 .media-library__meta {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
 }
 .media-library__meta {
-  color: rgba(0, 0, 0, 0.45);
+  color: var(--admin-text-muted);
 }
 </style>

@@ -11,6 +11,7 @@ import './styles/admin-tokens.less'
 import './styles/global.less'
 import App from './App.vue'
 import { router } from './router'
+import { useAdminSkinStore } from './stores/adminSkin'
 import { setupPortalTracking } from './portal/usePortalTrack'
 import { ADMIN_THEME_TOKEN } from './styles/theme'
 import { logError } from './utils/errorLog'
@@ -70,7 +71,11 @@ router.onError((error) => {
 // 现场排障（SPEC-UI-9 H4-2）：浏览器控制台 `__uiErrorMetrics.getErrorMetrics()` 即可取数
 window.__uiErrorMetrics = { getErrorMetrics, getErrorMetricsByPage }
 
-app.use(createPinia())
+// 皮肤（2026-11-26）：pinia 装好、挂载之前先把 data-admin-skin 落到 html 上，
+// 首屏直接是记住的那套肤（默认霜白），不会先闪一下墨蓝再切
+const pinia = createPinia()
+app.use(pinia)
+useAdminSkinStore(pinia).init()
 app.use(router)
 // 门户访客埋点：注册在挂载之前，首屏那一次 afterEach 才不会漏
 setupPortalTracking(router)

@@ -146,7 +146,7 @@ function jump(key: string) {
 }
 
 .checklist-page__summary-num {
-  font-size: 15px;
+  font-size: var(--admin-font-size-title);
   font-variant-numeric: var(--admin-font-nums);
 }
 
@@ -157,7 +157,7 @@ function jump(key: string) {
   padding: 2px 10px;
   border: 1px solid var(--admin-border-soft);
   border-radius: 999px;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   line-height: 18px;
   color: var(--admin-text-primary);
   background: var(--admin-fill-hover);
@@ -177,7 +177,7 @@ function jump(key: string) {
   color: #fff;
   text-align: center;
   line-height: 16px;
-  font-size: 11px;
+  font-size: var(--admin-font-size-caption);
 }
 
 /* 那一排圆点不按档位上色：档位已经由卡片右上角的角标（a-tag）说过一遍，
@@ -186,7 +186,7 @@ function jump(key: string) {
 .checklist-page__pending,
 .checklist-page__unknown {
   margin: 0 0 var(--admin-space-2);
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   color: var(--admin-text-secondary);
 }
 
@@ -209,18 +209,18 @@ function jump(key: string) {
   color: #fff;
   text-align: center;
   line-height: 22px;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
 }
 
 .checklist-page__gap {
   margin: var(--admin-space-1) 0 0;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   color: var(--admin-warning-text);
 }
 
 .checklist-page__links {
   margin: var(--admin-space-1) 0 0;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   color: var(--admin-text-secondary);
 }
 

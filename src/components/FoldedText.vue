@@ -76,24 +76,24 @@ const openKeys = ref<string[]>([])
 <style scoped>
 .folded-text__line {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   line-height: 1.6;
-  color: #1f2937;
+  color: var(--admin-text-primary);
   word-break: break-word;
 }
 .folded-text--error .folded-text__line {
-  color: #cf1322;
+  color: var(--admin-danger-text);
 }
 .folded-text--empty .folded-text__line {
-  color: #9ca3af;
+  color: var(--admin-text-muted);
 }
 .folded-text__fold {
   margin-top: 4px;
 }
 .folded-text__fold :deep(.ant-collapse-header) {
   padding: 4px 0 4px 20px !important;
-  font-size: 12px;
-  color: #6b7280;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
 }
 .folded-text__fold :deep(.ant-collapse-content-box) {
   padding: 4px 0 8px 20px !important;
@@ -103,9 +103,9 @@ const openKeys = ref<string[]>([])
   padding: 8px 10px;
   background: #f6f7f9;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   line-height: 1.55;
-  color: #4b5563;
+  color: var(--admin-text-secondary);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 320px;

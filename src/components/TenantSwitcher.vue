@@ -222,8 +222,8 @@ onMounted(() => {
   border: 1px solid rgba(250, 173, 20, 0.45);
   border-radius: var(--cg-radius, 6px);
   background-color: rgba(250, 173, 20, 0.12);
-  color: var(--cg-warning, #faad14);
-  font-size: 12px;
+  color: var(--cg-warning, var(--admin-warning-text));
+  font-size: var(--admin-font-size-caption);
   line-height: 20px;
 }
 
@@ -239,7 +239,7 @@ onMounted(() => {
   flex: none;
   padding: 0 2px;
   height: auto;
-  font-size: 12px;
-  color: var(--cg-warning, #faad14);
+  font-size: var(--admin-font-size-caption);
+  color: var(--cg-warning, var(--admin-warning-text));
 }
 </style>

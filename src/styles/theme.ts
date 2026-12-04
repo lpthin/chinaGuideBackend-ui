@@ -1,13 +1,14 @@
 /**
  * 后台唯一主题出处（Spec-F §9.2-1）。
  *
- * 色值不是设计拍脑袋：全部取仓库里现有硬编码值中出现频次最高的那一支，
- * 保证「挂上 config-provider 的今天」与「昨天」观感一致。
- * - colorPrimary #1890ff：src 内 112 处硬编码蓝（stat-icon 渐变、链接色），是事实主色；
+ * 2026-11-25 视觉方向拍板（墨蓝仪表台）：主色从 antd 默认蓝 #1890ff 换成品牌蓝 #245bff，
+ * 控件圆角 6 → 8。这两处是**有意**改动，不是又造了第二支蓝：
+ * 页面里 112 处硬编码 #1890ff 仍按计划分批迁到 --admin-primary，令牌先定成新值，
+ * 迁一处就少一处旧蓝；theme.spec.ts 里的圆角断言同步改成 8。
+ * - colorPrimary #245bff：更深、更沉，与深墨蓝侧栏同一色系；
  * - colorSuccess #52c41a（75 处）、colorWarning #faad14（23 处；#fa8c16 那 46 处是装饰橙不算警告语义）、
  *   colorError #ff4d4f（37 处）；
- * - colorTextPlaceholder #bfbfbf、borderRadius 6 / fontSize 14 / controlHeight 32
- *   与 antd v4 默认一致，避免控件尺寸与字号今天跳动。
+ * - colorTextPlaceholder #bfbfbf、fontSize 14 / controlHeight 32 保持不变，控件尺寸不跳动。
  * - colorInfo 必须显式写：antd 的 seed 里 `colorInfo: '#1677ff'` 是**独立的一支**，
  *   不跟 colorPrimary 走（`es/theme/themes/seed.js` 定 seed，`shared/genColorMapToken.js`
  *   再按它单独生成 info 色板）。浏览器 UI 验收量到的事实：诊断工作台 14 处、品牌档案 2 处、
@@ -31,13 +32,13 @@ export const ADMIN_FONT_FAMILY =
   "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Source Han Sans SC', 'Noto Sans CJK SC', sans-serif"
 
 export const ADMIN_THEME_TOKEN = {
-  colorPrimary: '#1890ff',
-  colorInfo: '#1890ff',
+  colorPrimary: '#245bff',
+  colorInfo: '#245bff',
   colorSuccess: '#52c41a',
   colorWarning: '#faad14',
   colorError: '#ff4d4f',
   colorTextPlaceholder: '#bfbfbf',
-  borderRadius: 6,
+  borderRadius: 8,
   fontSize: 14,
   controlHeight: 32,
   fontFamily: ADMIN_FONT_FAMILY,
