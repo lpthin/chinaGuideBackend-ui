@@ -2197,7 +2197,6 @@
 
 .pbv__frame.pb-style-flight-path {
   background: #ffffff;
-  counter-reset: fp-section;
 
   /* ---- 页头：白底一条细线，导航回到海军蓝 ---- */
   .pb-header {
@@ -2277,23 +2276,6 @@
     color: #0b1f3a;
     font-weight: 700;
     letter-spacing: -0.01em;
-
-    &::before {
-      counter-increment: fp-section;
-      content: counter(fp-section, decimal-leading-zero);
-      display: block;
-      margin-bottom: 10px;
-      font-size: calc(11px * var(--portal-font-scale));
-      font-weight: 600;
-      letter-spacing: 0.16em;
-      color: #06b6d4;
-      font-variant-numeric: tabular-nums;
-    }
-  }
-
-  /* 数字条是计数，不参与航段编号 */
-  .pb-stats__heading::before {
-    display: none;
   }
 
   /* ---- 卡片：一像素描边，悬停只换描边色与微抬 ---- */
@@ -2333,10 +2315,10 @@
     transition: filter calc(0.18s * var(--portal-motion-speed)) ease-out;
   }
 
-  /* ---- 数字条：白卡，首页从首屏下沿压上来 ---- */
+  /* ---- 数字条：白卡，和首屏之间留出呼吸 ---- */
   .pb-stats {
     background: transparent;
-    padding: 0;
+    padding: calc(96px * var(--portal-spacing-scale)) 0 calc(80px * var(--portal-spacing-scale));
   }
 
   .pb-stats__row {
@@ -2359,11 +2341,6 @@
   .pbv__block:has(> .pb-stats) {
     position: relative;
     z-index: 3;
-  }
-
-  .pbv__block:has(> .pb-cinematic) + .pbv__block:has(> .pb-stats) .pb-stats,
-  .pb-cinematic + .pb-stats {
-    margin-top: -48px;
   }
 
   /* ---- 电影感首屏：深海军蓝 + 航线网格 + 底部航线 ---- */
@@ -2603,12 +2580,12 @@
     letter-spacing: 0.06em;
   }
 
-  /* ---- 尾部 CTA：深色航段，按钮落在航线末端 ---- */
+  /* ---- 尾部 CTA：浅色航段，和页脚深底明确分层 ---- */
   .pb-cta {
     position: relative;
     overflow: hidden;
-    background: #0b1f3a;
-    color: #ffffff;
+    background: #eef5fa;
+    color: #0b1f3a;
     padding: calc(88px * var(--portal-spacing-scale)) 0;
 
     &::before {
@@ -2618,7 +2595,7 @@
       top: 22%;
       width: 48%;
       height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(6, 182, 212, 0.55));
+      background: linear-gradient(90deg, transparent, rgba(6, 182, 212, 0.7));
       transform: rotate(-14deg);
     }
 
@@ -2628,11 +2605,11 @@
     }
 
     &__title {
-      color: #ffffff;
+      color: #0b1f3a;
     }
 
     &__text {
-      color: #cbd8ea;
+      color: #5b6b85;
     }
 
     &__btn {
@@ -2641,11 +2618,11 @@
     }
   }
 
-  /* ---- 页脚：与首屏同一块海军蓝，顶边一条航线 ---- */
+  /* ---- 页脚：比首屏更深的墨蓝，不放分隔线 ---- */
   .pb-footer {
-    background: #0b1f3a;
+    background: #071a30;
     color: #cbd8ea;
-    border-top: 1px solid rgba(6, 182, 212, 0.45);
+    border-top: none;
 
     &__links a {
       color: #dbe6f5;
@@ -3010,9 +2987,8 @@
       letter-spacing: 0.08em;
     }
 
-    .pbv__block:has(> .pb-cinematic) + .pbv__block:has(> .pb-stats) .pb-stats,
-    .pb-cinematic + .pb-stats {
-      margin-top: 0;
+    .pb-stats {
+      padding: calc(56px * var(--portal-spacing-scale)) 0 calc(44px * var(--portal-spacing-scale));
     }
 
     .pb-stats__row {
@@ -3028,10 +3004,6 @@
     .pb-section-header {
       padding-left: 16px;
       margin-bottom: 28px;
-    }
-
-    .pb-section-title::before {
-      margin-bottom: 6px;
     }
 
     .pb-story {

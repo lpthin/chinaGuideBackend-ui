@@ -7,20 +7,21 @@ import { describe, expect, it } from 'vitest'
  * theme_json 的枚举值最终要真的有一支 CSS 分支，否则访客页挂上 class 也只是默认皮肤。
  *
  * 这里钉两件事：
- * 1) 第 10 套 flight-path 的分支存在，且带自己的航段编号与首屏航线；
+ * 1) 第 10 套 flight-path 的分支存在，且带自己的首屏航线；
  * 2) 分支里的动效有 prefers-reduced-motion 收口——动效再轻，也不能绕过平台的减弱动效守卫。
  */
 const css = readFileSync(resolve(process.cwd(), 'src/portal/blocks/portal-design-packs.less'), 'utf8')
 
 describe('flight-path 设计包样式', () => {
-  it('有独立的根 class 分支与航段编号', () => {
+  it('有独立的根 class 分支与首屏航线', () => {
     expect(css).toContain('.pbv__frame.pb-style-flight-path')
-    expect(css).toContain('counter-increment: fp-section')
     expect(css).toContain('animation: fp-route-in')
   })
 
-  it('首屏与尾部 CTA 都落在海军蓝底上', () => {
+  it('首屏深色、尾部 CTA 浅色、页脚更深，三段明确分层', () => {
     expect(css).toContain('background: #0b1f3a')
+    expect(css).toContain('background: #eef5fa')
+    expect(css).toContain('background: #071a30')
     expect(css).toContain('background: #1664ff')
   })
 
