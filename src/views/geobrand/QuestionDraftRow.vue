@@ -71,7 +71,7 @@ const canSubmit = computed(() => !violation.value && props.questionText.trim().l
 
 .geobrand-question-warning {
   margin-top: 8px;
-  color: #ff4d4f;
-  font-size: 12px;
+  color: var(--admin-danger-text);
+  font-size: var(--admin-font-size-caption);
 }
 </style>

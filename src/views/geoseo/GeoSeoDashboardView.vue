@@ -1,63 +1,47 @@
 <template>
-  <div class="geoseo-dashboard-page">
+  <div class="geoseo-dashboard-page admin-page">
     <PageTitle description="生成引擎优化全局视图" />
     <a-spin :spinning="loading">
       <div class="dashboard-content">
         <!-- 1. 分数那一格：Q2-A 定稿删总分，这里只留「为什么空着」 -->
-        <a-card title="GEO总分" class="section-card">
+        <section class="admin-card">
+          <div class="admin-sec">GEO 总分</div>
           <state-block
             state="not-measured"
             :title="GEO_SCORE_TITLE"
             :detail="GEO_SCORE_DETAIL"
             :next="GEO_SCORE_NEXT"
           />
-          <div class="geo-hard-rule">{{ METRIC_HARD_RULES.noCombinedScore }}</div>
-        </a-card>
+          <!-- 那句硬性纪律是多行的口径说明：收进折叠保挂载，不再常驻占屏（SPEC-管理台界面优化 §3.3） -->
+          <fold-note summary="为什么这里不做总分">{{ METRIC_HARD_RULES.noCombinedScore }}</fold-note>
+        </section>
 
         <!-- 2. 索引状态统计：这一屏剩下的四个数都是库里的真实行数，不是算出来的 -->
-        <a-card title="索引状态统计" class="section-card">
-          <a-row :gutter="16">
-            <a-col :xs="12" :sm="6">
-              <a-statistic
-                title="文章总数"
-                :value="dashboardData?.articleCount ?? 0"
-                :value-style="{ color: '#1890ff' }"
-              >
-                <template #prefix><FileTextOutlined /></template>
-              </a-statistic>
-            </a-col>
-            <a-col :xs="12" :sm="6">
-              <a-statistic
-                title="已发布文章"
-                :value="dashboardData?.publishedCount ?? 0"
-                :value-style="{ color: '#52c41a' }"
-              >
-                <template #prefix><CheckCircleOutlined /></template>
-              </a-statistic>
-            </a-col>
-            <a-col :xs="12" :sm="6">
-              <a-statistic
-                title="竞品数量"
-                :value="dashboardData?.competitorCount ?? 0"
-                :value-style="{ color: '#fa8c16' }"
-              >
-                <template #prefix><TeamOutlined /></template>
-              </a-statistic>
-            </a-col>
-            <a-col :xs="12" :sm="6">
-              <a-statistic
-                title="追踪关键词"
-                :value="dashboardData?.keywordCount ?? 0"
-                :value-style="{ color: '#722ed1' }"
-              >
-                <template #prefix><KeyOutlined /></template>
-              </a-statistic>
-            </a-col>
-          </a-row>
-        </a-card>
+        <section class="admin-card">
+          <div class="admin-sec">索引状态统计</div>
+          <div class="kpi-row">
+            <div class="admin-kpi admin-kpi--primary">
+              <b>{{ dashboardData?.articleCount ?? 0 }}</b>
+              <span><FileTextOutlined /> 文章总数</span>
+            </div>
+            <div class="admin-kpi admin-kpi--success">
+              <b>{{ dashboardData?.publishedCount ?? 0 }}</b>
+              <span><CheckCircleOutlined /> 已发布文章</span>
+            </div>
+            <div class="admin-kpi admin-kpi--burn">
+              <b>{{ dashboardData?.competitorCount ?? 0 }}</b>
+              <span><TeamOutlined /> 竞品数量</span>
+            </div>
+            <div class="admin-kpi admin-kpi--ai">
+              <b>{{ dashboardData?.keywordCount ?? 0 }}</b>
+              <span><KeyOutlined /> 追踪关键词</span>
+            </div>
+          </div>
+        </section>
 
         <!-- 3. 待优化建议列表 -->
-        <a-card title="待优化建议" class="section-card">
+        <section class="admin-card">
+          <div class="admin-sec">待优化建议</div>
           <data-table
             :data-source="sortedSuggestions"
             :columns="suggestionColumns"
@@ -79,7 +63,7 @@
               </template>
             </template>
           </data-table>
-        </a-card>
+        </section>
       </div>
     </a-spin>
   </div>
@@ -95,6 +79,7 @@ import {
 } from '@ant-design/icons-vue'
 import StateBlock from '../../components/StateBlock.vue'
 import DataTable from '../../components/DataTable.vue'
+import FoldNote from '../../components/FoldNote.vue'
 import { METRIC_HARD_RULES } from '../../copy/metrics'
 import { logError } from '../../utils/errorLog'
 import { geoDashboardApi } from '../../api/geoseo'
@@ -185,25 +170,51 @@ onMounted(() => {
 </script>
 
 <style lang="less" scoped>
+/* 留白归外壳（.workspace-area 给一次 32px）：admin-page 在这里只负责页底色，不再叠第二层 padding
+   （同 components/PageShell.vue 的做法，避免外壳 32 + 本页 24 又摞回 56） */
+.geoseo-dashboard-page.admin-page {
+  padding: 0;
+}
+
 .dashboard-content {
-  .section-card {
-    margin-bottom: 16px;
+  .admin-card {
+    .admin-sec {
+      margin-top: 0;
+    }
   }
 
-  .geo-hard-rule {
-    margin-top: 8px;
-    color: #8c8c8c;
-    font-size: 12px;
-    text-align: center;
+  .admin-card:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--admin-space-2);
+
+  @media (max-width: 960px) {
+    grid-template-columns: repeat(2, 1fr);
   }
 
-  .suggestion-message {
-    color: #262626;
+  @media (max-width: 600px) {
+    grid-template-columns: 1fr;
   }
 
-  .suggestion-index {
-    font-size: 12px;
-    color: #8c8c8c;
+  .admin-kpi span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
   }
+}
+
+.suggestion-message {
+  color: var(--admin-text-primary);
+}
+
+.suggestion-index {
+  margin-top: 2px;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
 }
 </style>

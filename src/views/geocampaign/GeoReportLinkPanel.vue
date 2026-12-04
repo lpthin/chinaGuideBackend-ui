@@ -183,12 +183,12 @@ watch(() => props.runId, () => {
 .geo-report-link {
   margin: 16px 0;
   padding: 12px 16px;
-  border: 1px solid var(--geo-border, #e5e7eb);
+  border: 1px solid var(--geo-border, var(--admin-border-soft));
   border-radius: 8px;
 
   &__title {
     margin: 0 0 4px;
-    font-size: 15px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
   }
 
@@ -196,7 +196,7 @@ watch(() => props.runId, () => {
   &__note {
     margin: 6px 0;
     color: rgba(0, 0, 0, 0.55);
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     line-height: 1.6;
   }
 
@@ -214,26 +214,26 @@ watch(() => props.runId, () => {
   }
 
   &__until {
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     color: rgba(0, 0, 0, 0.55);
   }
 
   &__error {
     margin-top: 8px;
-    color: #cf1322;
-    font-size: 12px;
+    color: var(--admin-danger-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__table {
     width: 100%;
     margin-top: 12px;
     border-collapse: collapse;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
 
     th,
     td {
       padding: 6px 8px;
-      border-bottom: 1px solid var(--geo-border, #f0f0f0);
+      border-bottom: 1px solid var(--geo-border, var(--admin-border-soft));
       text-align: left;
       white-space: nowrap;
     }

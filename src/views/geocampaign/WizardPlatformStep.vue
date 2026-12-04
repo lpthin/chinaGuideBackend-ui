@@ -273,26 +273,26 @@ onMounted(async () => {
   &__block {
     margin-bottom: 20px;
     padding: 16px;
-    border: 1px solid #f0f0f0;
+    border: 1px solid var(--admin-border-soft);
     border-radius: var(--admin-radius-card, 12px);
   }
 
   &__title {
     margin: 0 0 8px;
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
   }
 
   &__note {
     margin: 0 0 12px;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__loading {
     margin: 0 0 12px;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__cards {
@@ -306,19 +306,19 @@ onMounted(async () => {
     align-items: flex-start;
     margin-left: 0;
     padding: 12px;
-    border: 1px solid #f0f0f0;
+    border: 1px solid var(--admin-border-soft);
     border-radius: 8px;
   }
 
   &__card-model {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__hint {
     margin: 12px 0 0;
-    color: #faad14;
-    font-size: 12px;
+    color: var(--admin-warning-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__fields {
@@ -327,8 +327,8 @@ onMounted(async () => {
 
   &__field-note {
     margin-left: 8px;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__plans {
@@ -341,18 +341,18 @@ onMounted(async () => {
       align-items: center;
       gap: 8px;
       padding: 6px 0;
-      border-bottom: 1px solid #fafafa;
+      border-bottom: 1px solid var(--admin-surface-subtle);
     }
   }
 
   &__plan-name {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
   }
 
   &__plan-meta {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 }
 </style>

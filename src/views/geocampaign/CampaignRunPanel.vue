@@ -314,7 +314,7 @@ defineExpose({ loadEstimate, loadRuns, reset })
 .geo-run-panel {
   margin-top: 16px;
   padding: 16px;
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--admin-border-soft);
   border-radius: var(--admin-radius-card, 12px);
 
   &__head {
@@ -326,7 +326,7 @@ defineExpose({ loadEstimate, loadRuns, reset })
 
   &__title {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
   }
 
@@ -337,19 +337,19 @@ defineExpose({ loadEstimate, loadRuns, reset })
 
   &__note {
     margin: 8px 0 16px;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__estimate {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
 
     th {
       width: 96px;
       padding: 6px 8px 6px 0;
-      color: #8c8c8c;
+      color: var(--admin-text-muted);
       font-weight: 400;
       text-align: left;
       vertical-align: top;
@@ -367,20 +367,20 @@ defineExpose({ loadEstimate, loadRuns, reset })
   }
 
   &__estimate-note {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__empty-estimate {
     margin: 0 0 12px;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__billing {
     margin: 8px 0 0;
-    font-size: 12px;
-    color: #595959;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 
   &__notice {
@@ -391,27 +391,27 @@ defineExpose({ loadEstimate, loadRuns, reset })
   &__unmeasurable {
     margin-top: 12px;
     padding: 12px;
-    border: 1px solid #ffe58f;
-    border-left: 3px solid #faad14;
-    background: #fffbe6;
+    border: 1px solid var(--admin-warning-text);
+    border-left: 3px solid var(--admin-warning-text);
+    background: var(--admin-wait-bg);
   }
 
   &__unmeasurable-title {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
-    color: #595959;
+    color: var(--admin-text-secondary);
   }
 
   &__unmeasurable-body {
     margin: 6px 0 0;
-    font-size: 12px;
-    color: #595959;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 
   &__unmeasurable-hint {
     margin: 6px 0 0;
-    font-size: 12px;
-    color: #8c8c8c;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
   }
 
   &__confirm {
@@ -420,8 +420,8 @@ defineExpose({ loadEstimate, loadRuns, reset })
 
   &__confirm-note {
     margin: 6px 0 0;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__actions {
@@ -432,19 +432,19 @@ defineExpose({ loadEstimate, loadRuns, reset })
   }
 
   &__denied {
-    color: #ff4d4f;
-    font-size: 12px;
+    color: var(--admin-danger-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__runs {
     margin-top: 20px;
     padding-top: 16px;
-    border-top: 1px dashed #f0f0f0;
+    border-top: 1px dashed var(--admin-border-soft);
   }
 
   &__runs-title {
     margin: 0 0 8px;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
   }
 
@@ -456,7 +456,7 @@ defineExpose({ loadEstimate, loadRuns, reset })
 
   &__run {
     padding: 8px 0;
-    border-bottom: 1px solid #fafafa;
+    border-bottom: 1px solid var(--admin-surface-subtle);
   }
 
   &__run-head {
@@ -467,26 +467,26 @@ defineExpose({ loadEstimate, loadRuns, reset })
 
   &__run-meta,
   &__run-stage {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__run-error {
     margin-top: 4px;
-    color: #ff4d4f;
-    font-size: 12px;
+    color: var(--admin-danger-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__waiting {
-    color: #d46b08;
-    font-size: 12px;
+    color: var(--admin-burn-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   // 「停着不动」是警告不是失败：这一轮的状态词一个字没改（#108），界面只补一句出路
   &__run-stalled {
     margin-top: 4px;
-    color: #d46b08;
-    font-size: 12px;
+    color: var(--admin-burn-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   /*
@@ -495,8 +495,8 @@ defineExpose({ loadEstimate, loadRuns, reset })
    */
   &__run-queued {
     margin-top: 4px;
-    color: #595959;
-    font-size: 12px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
   }
 }
 </style>

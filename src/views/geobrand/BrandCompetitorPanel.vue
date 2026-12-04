@@ -155,14 +155,14 @@ defineExpose({ reload })
 
   &__title {
     margin: 0 0 8px;
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
   }
 
   &__hint {
     margin-bottom: 8px;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__add {

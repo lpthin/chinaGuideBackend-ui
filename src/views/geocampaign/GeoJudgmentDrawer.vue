@@ -233,14 +233,14 @@ function sentimentLabel(row: GeoJudgment): string {
   }
 
   &__question {
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
   }
 
   &__meta,
   &__summary {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__meta {
@@ -249,21 +249,21 @@ function sentimentLabel(row: GeoJudgment): string {
 
   &__verdict {
     margin: 12px 0 0;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
   }
 
   &__quote,
   &__reason {
     margin: 6px 0 0;
-    color: #595959;
-    font-size: 12px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__unmeasured {
     margin: 6px 0 0;
-    color: #d46b08;
-    font-size: 12px;
+    color: var(--admin-burn-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__answer {
@@ -271,7 +271,7 @@ function sentimentLabel(row: GeoJudgment): string {
   }
 
   &__answer-title {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
     margin-bottom: 6px;
   }
@@ -283,22 +283,22 @@ function sentimentLabel(row: GeoJudgment): string {
     overflow: auto;
     white-space: pre-wrap;
     word-break: break-word;
-    background: #fafafa;
-    border: 1px solid #f0f0f0;
+    background: var(--admin-surface-subtle);
+    border: 1px solid var(--admin-border-soft);
     border-radius: 8px;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     line-height: 1.7;
   }
 
   &__hit {
-    background: #ffe58f;
+    background: var(--admin-warning-text);
     border-radius: 3px;
     padding: 0 2px;
   }
 
   &__empty {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__others {
@@ -308,26 +308,26 @@ function sentimentLabel(row: GeoJudgment): string {
   &__table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
 
     th {
       padding: 6px 8px;
-      color: #8c8c8c;
+      color: var(--admin-text-muted);
       font-weight: 400;
       text-align: left;
-      border-bottom: 1px solid #f0f0f0;
+      border-bottom: 1px solid var(--admin-border-soft);
     }
 
     td {
       padding: 8px;
-      border-bottom: 1px solid #fafafa;
+      border-bottom: 1px solid var(--admin-surface-subtle);
       vertical-align: top;
     }
   }
 
   &__cell-note {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 }
 </style>

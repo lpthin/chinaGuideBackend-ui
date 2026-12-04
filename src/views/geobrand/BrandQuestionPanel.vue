@@ -176,19 +176,19 @@ defineExpose({ reload })
 
   &__title {
     margin: 0 0 8px;
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
   }
 
   &__section {
     margin-bottom: 8px;
-    color: #595959;
-    font-size: 12px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__readonly-mark {
     margin-left: 8px;
-    color: #8c8c8c;
+    color: var(--admin-text-muted);
   }
 }
 </style>

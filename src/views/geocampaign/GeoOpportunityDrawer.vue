@@ -148,14 +148,14 @@ function moveText(entry: GeoOpportunityStateLog): string {
   }
 
   &__question {
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
   }
 
   &__meta,
   &__summary {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__meta {
@@ -171,45 +171,45 @@ function moveText(entry: GeoOpportunityStateLog): string {
   }
 
   &__action {
-    font-size: 12px;
-    color: #595959;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 
   &__definition {
     margin: 8px 0 0;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   // 「未验证」与「放弃理由」都是橙色：它们是「这事还没完」，不是「出了错」
   &__unverified,
   &__dismissed {
     margin: 6px 0 0;
-    color: #d46b08;
-    font-size: 12px;
+    color: var(--admin-burn-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__section {
     margin: 16px 0 8px;
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
   }
 
   &__move {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
   }
 
   &__who {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
     font-weight: 400;
   }
 
   &__reason {
     margin-top: 2px;
-    color: #595959;
-    font-size: 12px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
   }
 }
 </style>

@@ -352,25 +352,25 @@ watch(includeResolved, () => void load())
 .geo-opp {
   margin-bottom: 20px;
   padding: 16px;
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--admin-border-soft);
   border-radius: var(--admin-radius-card, 12px);
 
   &__title {
     margin: 0 0 8px;
-    font-size: 15px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
   }
 
   &__summary {
     margin: 0 0 4px;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
   }
 
   &__scope,
   &__meta {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__scope {
@@ -379,8 +379,8 @@ watch(includeResolved, () => void load())
 
   &__unmeasured {
     margin: 0 0 4px;
-    color: #d46b08;
-    font-size: 12px;
+    color: var(--admin-burn-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__toolbar {
@@ -391,26 +391,26 @@ watch(includeResolved, () => void load())
   }
 
   &__toolbar-label {
-    font-size: 12px;
-    color: #595959;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 
   &__table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
 
     th {
       padding: 6px 8px;
-      color: #8c8c8c;
+      color: var(--admin-text-muted);
       font-weight: 400;
       text-align: left;
-      border-bottom: 1px solid #f0f0f0;
+      border-bottom: 1px solid var(--admin-border-soft);
     }
 
     td {
       padding: 8px;
-      border-bottom: 1px solid #fafafa;
+      border-bottom: 1px solid var(--admin-surface-subtle);
       vertical-align: top;
     }
   }
@@ -421,14 +421,14 @@ watch(includeResolved, () => void load())
 
   &__definition {
     margin-top: 4px;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__unverified {
     margin-top: 4px;
-    color: #d46b08;
-    font-size: 12px;
+    color: var(--admin-burn-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__row-actions {
@@ -441,19 +441,19 @@ watch(includeResolved, () => void load())
   &__panel {
     margin-top: 16px;
     padding: 12px;
-    border: 1px dashed #d9d9d9;
+    border: 1px dashed var(--admin-border-soft);
     border-radius: var(--admin-radius-card, 12px);
   }
 
   &__panel-title {
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
   }
 
   &__panel-note {
     margin: 6px 0 0;
-    color: #595959;
-    font-size: 12px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__actions {
@@ -470,8 +470,8 @@ watch(includeResolved, () => void load())
     flex: 1 1 200px;
     padding: 8px 10px;
     text-align: left;
-    background: #fafafa;
-    border: 1px solid #f0f0f0;
+    background: var(--admin-surface-subtle);
+    border: 1px solid var(--admin-border-soft);
     border-radius: 8px;
     cursor: pointer;
 
@@ -482,21 +482,21 @@ watch(includeResolved, () => void load())
   }
 
   &__action--on {
-    /* 这两格原来抄的是 antd 默认那支蓝的色板（#e6f4ff / #91caff = #1677ff 的 blue-1/blue-3），
-       而后台主色是 #1890ff（styles/theme.ts 唯一出处）⇒ 选中态跟全站其它地方差一档。
+    /* 这两格原来抄的是 antd 默认那支蓝的色板（var(--admin-primary-soft) / #91caff = var(--admin-primary) 的 blue-1/blue-3），
+       而后台主色是 var(--admin-primary)（styles/theme.ts 唯一出处）⇒ 选中态跟全站其它地方差一档。
        浏览器 UI 验收在 375/1440 两档都量到这一格（rgb(230,244,255)）。 */
-    background: #e6f7ff;
-    border-color: #91d5ff;
+    background: var(--admin-primary-soft);
+    border-color: var(--admin-primary-line);
   }
 
   &__action-label {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
   }
 
   &__action-def {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__quote {
@@ -509,11 +509,11 @@ watch(includeResolved, () => void load())
   &__estimate {
     margin-top: 12px;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
 
     th {
       padding: 4px 12px 4px 0;
-      color: #8c8c8c;
+      color: var(--admin-text-muted);
       font-weight: 400;
       text-align: left;
       white-space: nowrap;
@@ -530,10 +530,10 @@ watch(includeResolved, () => void load())
   &__notice {
     margin: 12px 0 0;
     padding: 8px 10px;
-    color: #d46b08;
-    font-size: 12px;
+    color: var(--admin-burn-text);
+    font-size: var(--admin-font-size-caption);
     background: #fff7e6;
-    border: 1px solid #ffd591;
+    border: 1px solid var(--admin-warning-text);
     border-radius: 8px;
   }
 
@@ -552,7 +552,7 @@ watch(includeResolved, () => void load())
 
   &__dismiss-title {
     margin-bottom: 6px;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
   }
 }

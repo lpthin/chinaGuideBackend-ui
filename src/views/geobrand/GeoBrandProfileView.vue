@@ -83,7 +83,7 @@ async function loadProfiles() {
 
 async function loadSites() {
   try {
-    const list = await siteApi.list()
+    const list = await siteApi.list({ scope: 'content' })
     sites.value = (list || []).map((site: any) => ({ id: site.id, name: site.name }))
     siteId.value = sites.value[0]?.id ?? null
   } catch (e) {
@@ -289,33 +289,33 @@ onMounted(async () => {
   &__form {
     margin-bottom: 24px;
     padding: 16px;
-    border: 1px solid #f0f0f0;
+    border: 1px solid var(--admin-border-soft);
     border-radius: var(--admin-radius-card, 12px);
   }
 
   &__form-title {
     margin: 0 0 16px;
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
   }
 
   &__detail {
     margin-top: 24px;
     padding: 16px;
-    border: 1px solid #f0f0f0;
+    border: 1px solid var(--admin-border-soft);
     border-radius: var(--admin-radius-card, 12px);
   }
 
   &__detail-title {
     margin: 0 0 8px;
-    font-size: 15px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
   }
 
   &__detail-meta {
     margin: 0 0 16px;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__url {

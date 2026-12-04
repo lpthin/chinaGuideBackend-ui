@@ -5,6 +5,15 @@
       <template #extra>
         <a-space>
           <a-button :loading="loading" :disabled="loading" @click="loadAll">刷新</a-button>
+          <a-tooltip :title="BACKFILL_HINT">
+            <a-button
+              :disabled="!canRun || needsTenant || running || backfilling || !snapshot?.siteId"
+              :loading="backfilling"
+              @click="backfillSchema"
+            >
+              补齐结构化数据
+            </a-button>
+          </a-tooltip>
           <a-tooltip :title="RUN_HINT">
             <a-button type="primary" :disabled="!canRun || needsTenant" :loading="running" @click="runOnce">跑一次</a-button>
           </a-tooltip>
@@ -35,6 +44,52 @@
         <div v-if="countChips.length" class="audit-counts">
           <a-tag v-for="chip in countChips" :key="chip.key" :color="chip.color">{{ chip.text }}</a-tag>
         </div>
+
+        <!-- 首包正文覆盖率（FR-08）：独立卡片，与六项并列；缺失清单 ≤50 条，超出的只给状态分布 -->
+        <a-card v-if="coverage" class="audit-row audit-coverage" size="small">
+          <template #title>
+            <span class="audit-row__label">首包正文覆盖率</span>
+          </template>
+          <template #extra>
+            <a-tooltip :title="REBUILD_HINT">
+              <a-button
+                size="small"
+                :disabled="!canRun || rebuilding || !coverage.snapshotEnabled"
+                :loading="rebuilding"
+                @click="rebuildSnapshots"
+              >
+                重建本站快照
+              </a-button>
+            </a-tooltip>
+          </template>
+          <div class="audit-coverage__stats">
+            <template v-if="coverage.snapshotEnabled">
+              <span>已发布页面 {{ coverage.publishedPages }} 页 × 语言 {{ coverage.locales.length }} 档</span>
+              <span>ok {{ coverage.ok }} / stale {{ coverage.stale }} / error {{ coverage.error }}</span>
+              <span class="audit-coverage__ratio">
+                覆盖率 {{ coverage.coverage == null ? PH_DASH : `${coverage.coverage}%` }}
+              </span>
+            </template>
+            <template v-else>
+              <span>快照开关未开启，或这一站不在灰度名单里（app.portal.snapshot.enabled / site-ids）</span>
+            </template>
+          </div>
+          <a-collapse v-if="coverage.missing.length" ghost class="audit-coverage__missing">
+            <a-collapse-panel key="missing" :header="`缺失与异常清单（${coverage.missing.length} 条）`">
+              <div v-for="entry in coverage.missing" :key="`${entry.locale}|${entry.path}`" class="audit-coverage__missing-line">
+                <a-tag
+                  :color="entry.status === 'stale' ? 'gold' : entry.status === 'error' ? 'red' : 'default'"
+                  class="audit-coverage__missing-status"
+                >
+                  {{ entry.status }}
+                </a-tag>
+                <span class="audit-coverage__missing-path">{{ entry.path }}</span>
+                <span class="audit-coverage__missing-locale">{{ entry.locale }}</span>
+                <span v-if="entry.reason" class="audit-coverage__missing-reason">{{ entry.reason }}</span>
+              </div>
+            </a-collapse-panel>
+          </a-collapse>
+        </a-card>
 
         <a-card
           v-for="row in rows"
@@ -117,23 +172,27 @@
  * 没有 `?tenantId=`：租户由登录上下文决定，前端传参数会造成「读按 A、写按 B」的错位留痕。
  */
 import { computed, onMounted, ref } from 'vue'
-import { message } from 'ant-design-vue'
+import { message, Modal } from 'ant-design-vue'
 import StateBlock from '../../components/StateBlock.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import {
   geoCrawlabilityApi,
+  portalSnapshotApi,
   type CrawlabilitySnapshot,
   type CrawlabilityVocabulary,
+  type SnapshotCoverage,
 } from '../../api/geoCrawlability'
 import { describeHttpError } from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
 import { logError } from '../../utils/errorLog'
 import { PH_DASH, PH_NOT_RUN } from '../../utils/display'
 import {
+  BACKFILL_HINT,
   NEVER_RUN_NEXT,
   NEVER_RUN_TITLE,
   NO_TENANT_NEXT,
   NO_TENANT_TITLE,
+  REBUILD_HINT,
   RUN_HINT,
   displayRows,
   evidenceLines,
@@ -166,9 +225,13 @@ const needsTenant = computed(() => auth.isSuperAdmin && auth.selectedTenantId ==
 
 const loading = ref(false)
 const running = ref(false)
+const backfilling = ref(false)
+const rebuilding = ref(false)
 const loadError = ref<string | null>(null)
 const vocabulary = ref<CrawlabilityVocabulary | null>(null)
 const snapshot = ref<CrawlabilitySnapshot | null>(null)
+/** 首包正文覆盖率（FR-08）：体检页自己的独立卡片；读不到（老后端/无站点）就不出这一格 */
+const coverage = ref<SnapshotCoverage | null>(null)
 
 const rows = computed(() => displayRows(vocabulary.value, snapshot.value))
 
@@ -209,6 +272,8 @@ async function loadAll() {
     const [v, s] = await Promise.all([geoCrawlabilityApi.vocabulary(), geoCrawlabilityApi.latest()])
     vocabulary.value = v
     snapshot.value = s
+    // 覆盖率是附属卡片：读不到不打断体检主列表（老后端 / 没有对公众开着的站）
+    coverage.value = s.siteId == null ? null : await portalSnapshotApi.coverage(s.siteId).catch(() => null)
   } catch (error) {
     loadError.value = describeHttpError(error) || '读取体检结果失败'
     logError('geoseo-crawlability-load', error)
@@ -231,6 +296,78 @@ async function runOnce() {
   }
 }
 
+/**
+ * 存量补结构化数据：体检里覆盖率那一行只读列，补完必须再跑一次才看得到新读数。
+ * 这一发不调模型、不花配额，所以确认框里照实说；只补空值，已有值不覆盖。
+ */
+function backfillSchema() {
+  const site = snapshot.value?.siteId
+  if (!site) {
+    message.warning('先跑一次体检，确认要补哪一套站的结构化数据')
+    return
+  }
+  Modal.confirm({
+    title: '补齐已发布文章的结构化数据？',
+    content: '只从已有正文与摘要生成 schema / FAQ / llmsSummary，不调用模型、不花配额；只补空值，已有值不覆盖。补完会自动再跑一次体检。',
+    okText: '开始补齐',
+    cancelText: '取消',
+    onOk: async () => {
+      backfilling.value = true
+      loadError.value = null
+      try {
+        const result = await geoCrawlabilityApi.backfillSchema(site)
+        message.success(
+          `处理 ${result.scanned} 条：写入 ${result.updated} 条，跳过 ${result.skipped} 条，剩余 ${result.remaining} 条`
+        )
+        if (result.remaining > 0) {
+          message.info('还有剩余的行，可以再点一次补齐')
+        }
+        await runOnce()
+      } catch (error) {
+        loadError.value = describeHttpError(error) || '补齐结构化数据失败'
+        logError('geoseo-crawlability-backfill', error)
+      } finally {
+        backfilling.value = false
+      }
+    },
+  })
+}
+
+/**
+ * 重建本站快照（FR-08/FR-10）：枚举已发布页面逐条渲染并 upsert，幂等、不调模型、不花配额。
+ * 重建完自动刷新覆盖率并再跑一次体检——ssr_first_packet 是否升 PASS 要看最新一轮。
+ */
+function rebuildSnapshots() {
+  const site = coverage.value?.siteId
+  if (!site) {
+    message.warning('先跑一次体检，确认要重建哪一套站的快照')
+    return
+  }
+  Modal.confirm({
+    title: '重建本站的正文快照？',
+    content: '枚举已发布页面重新生成 head/body 片段，幂等；不调用模型、不花配额。重建完会自动刷新覆盖率并再跑一次体检。',
+    okText: '开始重建',
+    cancelText: '取消',
+    onOk: async () => {
+      rebuilding.value = true
+      loadError.value = null
+      try {
+        const result = await portalSnapshotApi.rebuild(site)
+        message.success(`扫描 ${result.scanned} 页：更新 ${result.updated} 档，失败 ${result.failed} 档，剩余 ${result.remaining} 页`)
+        if (result.failed > 0) {
+          message.warning('有生成失败的档，缺失清单里可见原因')
+        }
+        await runOnce()
+      } catch (error) {
+        loadError.value = describeHttpError(error) || '重建快照失败'
+        logError('geoseo-crawlability-rebuild', error)
+      } finally {
+        rebuilding.value = false
+      }
+    },
+  })
+}
+
 onMounted(() => {
   // 这一页做什么与这一屏的数据无关，挂载说一句；同会话只说一次
   const card = ROBOT_PAGE_CARDS['page.geo-crawlability.intro']
@@ -245,8 +382,8 @@ onMounted(() => {
 <style scoped lang="less">
 .audit-headline {
   margin-bottom: 12px;
-  color: #595959;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
 }
 
 .audit-permission-note,
@@ -255,12 +392,61 @@ onMounted(() => {
 }
 
 .audit-permission-note {
-  color: #8c8c8c;
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 
 .audit-counts {
   margin-bottom: 16px;
+}
+
+/* 首包正文覆盖率卡片（FR-08）：与六项并列的独立卡片，不在行内挤 */
+.audit-coverage {
+  margin-bottom: 12px;
+
+  &__stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-dense);
+  }
+
+  &__ratio {
+    font-weight: 600;
+    color: var(--admin-text-primary);
+  }
+
+  &__missing {
+    margin-top: 8px;
+
+    &-line {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 2px 0;
+      font-size: var(--admin-font-size-caption);
+    }
+
+    &-status {
+      flex-shrink: 0;
+      margin-right: 0;
+    }
+
+    &-path {
+      color: var(--admin-text-primary);
+      word-break: break-all;
+    }
+
+    &-locale {
+      color: var(--admin-text-muted);
+      flex-shrink: 0;
+    }
+
+    &-reason {
+      color: var(--admin-burn-text);
+    }
+  }
 }
 
 .audit-row {
@@ -277,17 +463,17 @@ onMounted(() => {
   }
 
   &__observed-text {
-    color: #262626;
+    color: var(--admin-text-primary);
   }
 
   &__fraction {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__reason {
     margin: 8px 0 0;
-    color: #d46b08;
+    color: var(--admin-burn-text);
   }
 
   &__criteria {
@@ -297,16 +483,16 @@ onMounted(() => {
   &__evidence-line {
     display: flex;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
   }
 
   &__evidence-key {
-    color: #8c8c8c;
+    color: var(--admin-text-muted);
     flex-shrink: 0;
   }
 
   &__evidence-value {
-    color: #262626;
+    color: var(--admin-text-primary);
     word-break: break-all;
   }
 }

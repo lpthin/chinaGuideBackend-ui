@@ -70,7 +70,7 @@ function statusLabel(status: string | null | undefined): string {
 
 async function loadSites() {
   try {
-    const list = await siteApi.list()
+    const list = await siteApi.list({ scope: 'content' })
     sites.value = (list || []).map((site: any) => ({ id: site.id, name: site.name }))
     siteId.value = sites.value[0]?.id ?? null
   } catch (e) {
@@ -285,7 +285,7 @@ onMounted(async () => {
 
   &__recent-title {
     margin: 0 0 8px;
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
   }
 
@@ -297,7 +297,7 @@ onMounted(async () => {
 
   &__recent-card {
     padding: 12px;
-    border: 1px solid #f0f0f0;
+    border: 1px solid var(--admin-border-soft);
     border-radius: var(--admin-radius-card, 12px);
   }
 
@@ -308,49 +308,49 @@ onMounted(async () => {
   }
 
   &__recent-name {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
   }
 
   &__recent-meta,
   &__recent-stage {
     margin: 8px 0 0;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__recent-error {
     margin: 8px 0 0;
-    color: #ff4d4f;
-    font-size: 12px;
+    color: var(--admin-danger-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   // 「停着不动」是警告不是失败：状态词一个字没改（#108），这里只补那句出路
   &__recent-stalled {
     margin: 8px 0 0;
-    color: #d46b08;
-    font-size: 12px;
+    color: var(--admin-burn-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__shape {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
   }
 
   &__shape-estimate {
     display: block;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__run {
-    font-size: 12px;
-    color: #595959;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 
   &__note {
     margin: 16px 0 0;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 }
 </style>

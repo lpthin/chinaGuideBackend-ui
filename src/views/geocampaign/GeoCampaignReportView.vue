@@ -590,19 +590,19 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__head-title {
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
   }
 
   &__head-sep {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__head-meta,
   &__head-note {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__head-note {
@@ -612,20 +612,20 @@ watch(() => [id.value, props.token], () => void load())
   // 「停着不动」是警告，不是失败：这一轮的状态词一个字没改（#108），这里只补一句出路
   &__head-stalled {
     margin: 4px 0 0;
-    color: #d46b08;
-    font-size: 12px;
+    color: var(--admin-burn-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__head-unmeasured {
     margin: 4px 0 0;
-    color: #595959;
-    font-size: 12px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__judge {
     margin-top: 12px;
     padding: 12px;
-    border: 1px dashed #f0f0f0;
+    border: 1px dashed var(--admin-border-soft);
     border-radius: var(--admin-radius-card, 12px);
   }
 
@@ -642,14 +642,14 @@ watch(() => [id.value, props.token], () => void load())
 
   &__judge-hint {
     margin: 8px 0 0;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__judge-error {
     margin: 6px 0 0;
-    color: #ff4d4f;
-    font-size: 12px;
+    color: var(--admin-danger-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__bar-block {
@@ -657,14 +657,14 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__bar-title {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
   }
 
   &__bar-meta {
     margin-left: 8px;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
     font-weight: 400;
   }
 
@@ -674,7 +674,7 @@ watch(() => [id.value, props.token], () => void load())
     height: 22px;
     margin: 6px 0;
     border-radius: 6px;
-    background: #fafafa;
+    background: var(--admin-surface-subtle);
   }
 
   &__seg {
@@ -683,39 +683,39 @@ watch(() => [id.value, props.token], () => void load())
     justify-content: center;
     min-width: 0;
     color: #fff;
-    font-size: 11px;
+    font-size: var(--admin-font-size-caption);
     white-space: nowrap;
     overflow: hidden;
   }
 
   &__seg--pos {
-    background: #52c41a;
+    background: var(--admin-success-text);
   }
 
   &__seg--neu {
-    background: #bfbfbf;
-    color: #333;
+    background: var(--admin-text-muted);
+    color: var(--admin-text-primary);
   }
 
   &__seg--neg {
-    background: #ff4d4f;
+    background: var(--admin-danger-text);
   }
 
   // 判不成那一段用斜纹：它不是「又一档」，是这一条没被判成，视觉上也不能像一档
   &__seg--unmeasured {
-    background: repeating-linear-gradient(45deg, #f0f0f0, #f0f0f0 4px, #e3e3e3 4px, #e3e3e3 8px);
-    color: #595959;
+    background: repeating-linear-gradient(45deg, var(--admin-border-soft), var(--admin-border-soft) 4px, var(--admin-border-soft) 4px, var(--admin-border-soft) 8px);
+    color: var(--admin-text-secondary);
   }
 
   // 词表里认不出来的档位：画成中性灰，不借正面/负面那两色把没定义的码说成有态度
   &__seg--other {
-    background: #8c8c8c;
+    background: var(--admin-text-muted);
   }
 
   &__bar-note {
     margin: 4px 0 8px;
-    color: #d46b08;
-    font-size: 12px;
+    color: var(--admin-burn-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__sov-action {
@@ -727,51 +727,51 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__sov-hint {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__scope {
     margin: 8px 0 0;
-    color: #595959;
-    font-size: 12px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__card {
     margin-bottom: 20px;
     padding: 16px;
-    border: 1px solid #f0f0f0;
+    border: 1px solid var(--admin-border-soft);
     border-radius: var(--admin-radius-card, 12px);
   }
 
   &__card-title {
     margin: 0 0 8px;
-    font-size: 15px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
   }
 
   &__card-note {
     margin: 12px 0 0;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
 
     th {
       padding: 6px 8px;
-      color: #8c8c8c;
+      color: var(--admin-text-muted);
       font-weight: 400;
       text-align: left;
-      border-bottom: 1px solid #f0f0f0;
+      border-bottom: 1px solid var(--admin-border-soft);
     }
 
     td {
       padding: 8px;
-      border-bottom: 1px solid #fafafa;
+      border-bottom: 1px solid var(--admin-surface-subtle);
       vertical-align: top;
     }
   }
@@ -783,7 +783,7 @@ watch(() => [id.value, props.token], () => void load())
   /* 「对象」那一格：一家模型判本品牌 + 竞品时，它是唯一能把六行分开的字 */
   &__object {
     font-weight: 500;
-    color: #262626;
+    color: var(--admin-text-primary);
   }
 
   /* 窄屏（375 那一档）不许把六列表压成「每列一个字宽」：量到过，那一屏的字是竖着排的。
@@ -798,8 +798,8 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__definition {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__gap {
@@ -807,23 +807,23 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__gap-title {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
   }
 
   &__gap-text {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__error {
-    color: #ff4d4f;
-    font-size: 12px;
+    color: var(--admin-danger-text);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__computed {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 }
 </style>

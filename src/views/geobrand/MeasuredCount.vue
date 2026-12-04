@@ -19,3 +19,16 @@ const measured = computed(() => props.value !== null && props.value !== undefine
     {{ measured ? value : PH_NOT_MEASURED }}
   </span>
 </template>
+
+<style scoped>
+/* 数字对齐走令牌（admin-tokens.less §--admin-font-nums）；「没测过」那一档要一眼看出来是
+   「还没量」而不是真值 0：弱化成灰字小一号（§9.6 不许谎报的退化显示纪律） */
+.geobrand-measured {
+  font-variant-numeric: var(--admin-font-nums, tabular-nums);
+}
+
+.geobrand-measured[data-measured='false'] {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
+}
+</style>

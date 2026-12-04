@@ -211,7 +211,7 @@ function beforeNext(to: number) {
 
 onMounted(async () => {
   try {
-    const list = await siteApi.list()
+    const list = await siteApi.list({ scope: 'content' })
     sites.value = (list || []).map((site: any) => ({ id: site.id, name: site.name }))
   } catch (e) {
     logError('geobrand/诊断向导', e)
@@ -315,8 +315,8 @@ onMounted(async () => {
 .geobrand-wizard {
   &__step-note {
     margin: 16px 0 0;
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 }
 </style>

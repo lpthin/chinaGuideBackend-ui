@@ -60,6 +60,35 @@ export interface CrawlabilitySnapshot {
   neverRun: boolean
 }
 
+/** 存量补结构化数据的结果：处理了几行、真的写了几行、跳过几行、还剩几行 */
+export interface BackfillResult {
+  scanned: number
+  updated: number
+  skipped: number
+  remaining: number
+}
+
+/** 首包正文快照的覆盖率与缺失清单（SPEC-门户首包正文快照 §8.1 / FR-08） */
+export interface SnapshotCoverage {
+  siteId: number
+  snapshotEnabled: boolean
+  publishedPages: number
+  locales: string[]
+  denominator: number
+  ok: number
+  stale: number
+  error: number
+  /** 百分数保留一位小数；分母为 0 时为 null（没东西可测，不报 0%） */
+  coverage: number | null
+  missing: Array<{
+    path: string
+    locale: string
+    title: string | null
+    status: 'missing' | 'stale' | 'error' | string
+    reason: string | null
+  }>
+}
+
 export const geoCrawlabilityApi = {
   vocabulary: () => http.get<CrawlabilityVocabulary>('/geoseo/crawlability/vocabulary'),
   latest: () => http.get<CrawlabilitySnapshot>('/geoseo/crawlability/latest'),
@@ -67,6 +96,37 @@ export const geoCrawlabilityApi = {
   run: (siteId?: number | null) =>
     http.post<CrawlabilitySnapshot>('/geoseo/crawlability/run', null, {
       params: siteId == null ? undefined : { siteId },
+    }),
+  /**
+   * 存量为已发布文章补 schema / FAQ / llmsSummary：只从已有正文与摘要生成，一次模型都不调。
+   * 只补 `schema_json` 为空的行，已有值不覆盖。挂的是与「跑一次」同一个平台写码。
+   */
+  backfillSchema: (siteId: number, limit = 200) =>
+    http.post<BackfillResult>('/geoseo/crawlability/backfill-schema', null, {
+      params: { siteId, limit },
+    }),
+}
+
+/** 重建快照的四个数（FR-10）：扫描页数 / 更新档数 / 失败档数 / 因 limit 没扫到的页数 */
+export interface SnapshotRebuildResult {
+  scanned: number
+  updated: number
+  failed: number
+  remaining: number
+}
+
+/** 首包正文快照的三个口（FR-08 / FR-10）：读挂 seo:audit:view，重建挂 seo:audit:run */
+export const portalSnapshotApi = {
+  coverage: (siteId: number) =>
+    http.get<SnapshotCoverage>(`/portal/render-snapshots/site/${siteId}`),
+  /** 重建本站快照：幂等，不调模型不花配额；locale/slug 给了就是单页单档重建 */
+  rebuild: (siteId: number, locale?: string | null, slug?: string | null, limit = 100) =>
+    http.post<SnapshotRebuildResult>(`/portal/render-snapshots/site/${siteId}/rebuild`, null, {
+      params: { locale: locale || undefined, slug: slug || undefined, limit },
+    }),
+  status: (siteId: number, slug: string, locale?: string | null) =>
+    http.get<Record<string, unknown>>(`/portal/render-snapshots/site/${siteId}/status`, {
+      params: { slug, locale: locale || undefined },
     }),
 }
 
