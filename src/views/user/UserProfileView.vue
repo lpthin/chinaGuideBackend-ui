@@ -391,7 +391,7 @@ onMounted(() => {
 }
 
 .user-avatar {
-  border: 3px solid #f0f0f0;
+  border: 3px solid var(--admin-border-soft);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
   transition: all 0.3s ease;
 
@@ -402,21 +402,21 @@ onMounted(() => {
 
 .change-avatar-btn {
   margin-top: 8px;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 
 .user-name {
   text-align: center;
-  font-size: 20px;
+  font-size: var(--admin-font-size-page);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   margin-bottom: 4px;
 }
 
 .user-role {
   text-align: center;
-  font-size: 14px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-body);
+  color: var(--admin-text-muted);
   margin-bottom: 16px;
 }
 
@@ -425,7 +425,7 @@ onMounted(() => {
     display: flex;
     align-items: center;
     padding: 10px 0;
-    border-bottom: 1px solid #f5f5f5;
+    border-bottom: 1px solid var(--admin-border-soft);
 
     &:last-child {
       border-bottom: none;
@@ -433,7 +433,7 @@ onMounted(() => {
   }
 
   .info-icon {
-    color: #1890ff;
+    color: var(--admin-primary);
     font-size: 16px;
     margin-right: 12px;
     width: 20px;
@@ -441,15 +441,15 @@ onMounted(() => {
   }
 
   .info-label {
-    color: #8c8c8c;
-    font-size: 14px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-body);
     width: 70px;
     flex-shrink: 0;
   }
 
   .info-value {
-    color: #1a1a1a;
-    font-size: 14px;
+    color: var(--admin-text-primary);
+    font-size: var(--admin-font-size-body);
     flex: 1;
     text-align: right;
     overflow: hidden;
@@ -488,16 +488,16 @@ onMounted(() => {
 }
 
 .section-title {
-  font-size: 16px;
+  font-size: var(--admin-font-size-title);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   margin-bottom: 20px;
   display: flex;
   align-items: center;
   gap: 8px;
 
   .anticon {
-    color: #1890ff;
+    color: var(--admin-primary);
   }
 }
 
@@ -507,6 +507,6 @@ onMounted(() => {
 
 :deep(.ant-form-item-label > label) {
   font-weight: 500;
-  color: #595959;
+  color: var(--admin-text-secondary);
 }
 </style>

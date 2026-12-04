@@ -1,9 +1,7 @@
 <template>
-  <div class="alert-record">
-    <a-card :bordered="false">
-      <template #title>
-        <h3>报警记录</h3>
-      </template>
+  <div class="admin-page alert-record">
+    <div class="admin-card">
+      <div class="admin-sec">报警记录</div>
 
       <!-- 统计卡片 -->
       <a-row :gutter="16" style="margin-bottom: 16px">
@@ -11,7 +9,7 @@
           <a-statistic
             title="报警总数"
             :value="stats.total"
-            :value-style="{ color: '#1890ff' }"
+            :value-style="{ color: 'var(--admin-primary)' }"
           >
             <template #prefix><FileTextOutlined /></template>
           </a-statistic>
@@ -20,7 +18,7 @@
           <a-statistic
             title="今日报警"
             :value="stats.todayCount"
-            :value-style="{ color: '#faad14' }"
+            :value-style="{ color: 'var(--admin-warning-text)' }"
           >
             <template #prefix><ClockCircleOutlined /></template>
           </a-statistic>
@@ -29,7 +27,7 @@
           <a-statistic
             title="待处理"
             :value="stats.pendingCount"
-            :value-style="{ color: '#ff4d4f' }"
+            :value-style="{ color: 'var(--admin-danger-text)' }"
           >
             <template #prefix><ExclamationCircleOutlined /></template>
           </a-statistic>
@@ -38,7 +36,7 @@
           <a-statistic
             title="处理中"
             :value="stats.processingCount"
-            :value-style="{ color: '#1890ff' }"
+            :value-style="{ color: 'var(--admin-primary)' }"
           >
             <template #prefix><SyncOutlined /></template>
           </a-statistic>
@@ -51,7 +49,7 @@
           <a-statistic
             title="严重"
             :value="stats.criticalCount"
-            :value-style="{ color: '#ff4d4f' }"
+            :value-style="{ color: 'var(--admin-danger-text)' }"
           />
         </a-col>
       </a-row>
@@ -172,7 +170,7 @@
           </template>
         </template>
       </DataTable>
-    </a-card>
+    </div>
 
     <!-- 详情抽屉 -->
     <a-drawer
@@ -507,17 +505,9 @@ onMounted(() => {
 <style scoped lang="less">
 .alert-record {
 
-  h3 {
-    margin: 0 0 20px;
-    font-size: 18px;
-    font-weight: 600;
-  }
-
+  /* 卡片里不再垫灰底：.admin-card 已经是白卡（Spec-Q 那支 var(--admin-surface-subtle) 收进 --admin-table-header-bg） */
   .filter-form {
-    margin-bottom: 24px;
-    padding: 16px;
-    background: #fafafa;
-    border-radius: 8px;
+    margin-bottom: 16px;
   }
 }
 

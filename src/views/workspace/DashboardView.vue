@@ -2,32 +2,18 @@
   <div class="dashboard">
     <PageTitle />
 
-    <!-- Q2a：平台档不调任何租户效果口，整页引导 -->
-    <div v-if="isPlatformMode" class="platform-guide">
-      <div class="guide-icon"><GlobalOutlined /></div>
-      <h3>工作台是客户视角的效果首页</h3>
-      <p>这里展示的是某一家站点的被 AI 引用、搜索引擎抓取、今日访问与 GEO/SEO 状态；平台档没有「这一家站」的口径。</p>
-      <p class="guide-hint">请在顶栏切换到一家客户后再看。</p>
-    </div>
+    <!-- 平台档：超管未选客户，整页是跨客户的平台总览；点客户行后切租户，这里换成租户视角 -->
+    <PlatformOverview v-if="isPlatformMode" />
 
     <template v-else>
-      <!-- 主视觉：访问趋势（浏览量 + 搜索/AI 爬虫命中），窗口 KPI 直接嵌在头部 -->
-      <section class="hero-card">
-        <div class="hero-head">
-          <div class="hero-title">
-            <div class="hero-badge"><RiseOutlined /></div>
-            <div>
-              <h3>访问趋势</h3>
-              <p v-if="trendCard.data" class="hero-range">{{ trendCard.data.from }} ~ {{ trendCard.data.to }}</p>
-            </div>
+      <!-- 数字带：窗口概览。窗口控件只影响趋势与窗口类读数，口径差异收在 ⓘ -->
+      <section class="metric-band">
+        <div class="mb-head">
+          <div class="mb-title">
+            近 {{ trendDays }} 天概览
+            <span v-if="trendCard.data" class="mb-range">{{ trendCard.data.from }} ~ {{ trendCard.data.to }}</span>
           </div>
-          <div class="hero-metrics">
-            <div class="hm"><b>{{ fmt(pvToday) }}</b><span>今日浏览</span></div>
-            <div class="hm"><b>{{ fmt(pvWindow) }}</b><span>近 {{ trendDays }} 天浏览</span></div>
-            <div class="hm hm--amber"><b>{{ fmt(botWindow) }}</b><span>搜索爬虫命中</span></div>
-            <div class="hm hm--violet"><b>{{ fmt(aiWindow) }}</b><span>AI 爬虫命中</span></div>
-          </div>
-          <div class="hero-tools">
+          <div class="mb-tools">
             <a-radio-group v-model:value="trendDays" size="small" button-style="solid" class="chart-toggle">
               <a-radio-button :value="7">7天</a-radio-button>
               <a-radio-button :value="30">30天</a-radio-button>
@@ -41,27 +27,71 @@
             </a-tooltip>
           </div>
         </div>
-        <div class="hero-body">
-          <div v-if="trendCard.loading && !trendCard.data" class="hero-state">加载中…</div>
-          <div v-else-if="trendCard.denied" class="hero-state hero-state--denied">当前账号没有访问趋势的查看权限</div>
-          <div v-else-if="trendCard.error" class="hero-state hero-state--error" :title="trendCard.error">趋势读取失败</div>
-          <template v-else>
-            <div ref="trendChartRef" class="hero-chart"></div>
-            <div v-if="trendCard.data && trendCard.data.empty" class="hero-empty">
-              近 {{ trendDays }} 天没有采集到访问数据
-            </div>
-          </template>
+        <div class="hero-metrics">
+          <div class="hm"><b>{{ fmt(pvToday) }}</b><span>今日浏览</span></div>
+          <div class="hm"><b>{{ fmt(pvWindow) }}</b><span>近 {{ trendDays }} 天浏览</span></div>
+          <div class="hm"><b>{{ fmt(botWindow) }}</b><span>搜索爬虫命中</span></div>
+          <div class="hm hm--ai"><b>{{ fmt(aiWindow) }}</b><span>AI 爬虫命中</span></div>
         </div>
       </section>
 
-      <!-- 效果五块：数字优先，口径长句收进 ⓘ 悬浮 -->
+      <!-- 趋势 + 待办并排：左边看效果，右边看今天要处理什么 -->
+      <div class="main-grid">
+        <section class="hero-card">
+          <div class="card-head">
+            <h3 class="card-title">访问趋势</h3>
+            <span class="card-caption">埋点浏览与爬虫抓取分开算</span>
+          </div>
+          <div class="hero-body">
+            <div v-if="trendCard.loading && !trendCard.data" class="chart-skeleton">
+              <i></i><i></i><i></i>
+            </div>
+            <div v-else-if="trendCard.denied" class="hero-state hero-state--denied">当前账号没有访问趋势的查看权限</div>
+            <div v-else-if="trendCard.error" class="hero-state hero-state--error" :title="trendCard.error">读取失败</div>
+            <template v-else>
+              <div ref="trendChartRef" class="hero-chart"></div>
+              <div v-if="trendCard.data && trendCard.data.empty" class="hero-empty">
+                近 {{ trendDays }} 天没有采集到访问数据
+              </div>
+            </template>
+          </div>
+        </section>
+
+        <aside class="todo-card">
+          <div class="card-head">
+            <h3 class="card-title">待办</h3>
+            <span class="card-caption">审核优先</span>
+          </div>
+          <div class="todo-main">
+            <div class="todo-num">{{ statsCard.data ? formatMoney(statsCard.data.pendingReview) : '—' }}</div>
+            <div class="todo-meta">
+              <ClockCircleOutlined />
+              <span>待审核</span>
+            </div>
+            <a-button type="primary" class="todo-btn" @click="goto('workspace-review')">
+              去审核
+            </a-button>
+          </div>
+          <div class="todo-links">
+            <button class="todo-link" @click="goto('workspace-portal-citations')">
+              <span>引用探测</span>
+              <ArrowRightOutlined />
+            </button>
+            <button class="todo-link" @click="goto('workspace-geo-diagnostic', { tab: 'campaign' })">
+              <span>GEO 战役</span>
+              <ArrowRightOutlined />
+            </button>
+            <button class="todo-link" @click="goto('workspace-publish')">
+              <span>发布记录</span>
+              <ArrowRightOutlined />
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      <!-- 效果记分板：五块不等宽，主效果在前，语义色只走左侧细条 -->
       <section class="stat-row">
-        <div
-          class="stat-tile stat-tile--citation"
-          style="--tile-color: #4f46e5; --tile-soft: rgba(79, 70, 229, 0.1)"
-          :style="{ animationDelay: '0.04s' }"
-          @click="goto('workspace-portal-citations')"
-        >
+        <div class="stat-tile stat-tile--citation" @click="goto('workspace-portal-citations')">
           <div class="st-head">
             <span class="st-icon"><RobotOutlined /></span>
             <span class="st-label">被 AI 引用</span>
@@ -75,8 +105,9 @@
               </template>
               <span class="st-note" @click.stop><InfoCircleOutlined /></span>
             </a-tooltip>
+            <ArrowRightOutlined class="st-arrow" />
           </div>
-          <div v-if="citation.loading && !citation.data" class="st-state">加载中…</div>
+          <div v-if="citation.loading && !citation.data" class="st-loading"><i></i><i></i></div>
           <div v-else-if="citation.denied" class="st-state st-state--denied">没有查看权限</div>
           <div v-else-if="citation.error" class="st-state st-state--error" :title="citation.error">读取失败</div>
           <template v-else-if="citation.data">
@@ -97,12 +128,7 @@
           </template>
         </div>
 
-        <div
-          class="stat-tile stat-tile--bot"
-          style="--tile-color: #0ea5e9; --tile-soft: rgba(14, 165, 233, 0.1)"
-          :style="{ animationDelay: '0.1s' }"
-          @click="goto('workspace-portal-analytics')"
-        >
+        <div class="stat-tile stat-tile--bot" @click="goto('workspace-portal-analytics')">
           <div class="st-head">
             <span class="st-icon"><GlobalOutlined /></span>
             <span class="st-label">搜索引擎收录抓取</span>
@@ -110,8 +136,9 @@
               <template #title>服务端按 User-Agent 识别的抓取命中，不是页面浏览量，也不是搜索排名</template>
               <span class="st-note" @click.stop><InfoCircleOutlined /></span>
             </a-tooltip>
+            <ArrowRightOutlined class="st-arrow" />
           </div>
-          <div v-if="botCard.loading && !botCard.data" class="st-state">加载中…</div>
+          <div v-if="botCard.loading && !botCard.data" class="st-loading"><i></i><i></i></div>
           <div v-else-if="botCard.denied" class="st-state st-state--denied">没有查看权限</div>
           <div v-else-if="botCard.error" class="st-state st-state--error" :title="botCard.error">读取失败</div>
           <template v-else-if="botCard.data">
@@ -123,12 +150,7 @@
           </template>
         </div>
 
-        <div
-          class="stat-tile stat-tile--today"
-          style="--tile-color: #10b981; --tile-soft: rgba(16, 185, 129, 0.1)"
-          :style="{ animationDelay: '0.16s' }"
-          @click="goto('workspace-portal-analytics')"
-        >
+        <div class="stat-tile stat-tile--today" @click="goto('workspace-portal-analytics')">
           <div class="st-head">
             <span class="st-icon"><EyeOutlined /></span>
             <span class="st-label">今日访问</span>
@@ -137,8 +159,9 @@
               <template #title>门户前端埋点 · 今日 {{ todayCard.data.from }} · 每分钟自动刷新</template>
               <span class="st-note" @click.stop><InfoCircleOutlined /></span>
             </a-tooltip>
+            <ArrowRightOutlined class="st-arrow" />
           </div>
-          <div v-if="todayCard.loading && !todayCard.data" class="st-state">加载中…</div>
+          <div v-if="todayCard.loading && !todayCard.data" class="st-loading"><i></i><i></i></div>
           <div v-else-if="todayCard.denied" class="st-state st-state--denied">没有查看权限</div>
           <div v-else-if="todayCard.error" class="st-state st-state--error" :title="todayCard.error">读取失败</div>
           <template v-else-if="todayCard.data">
@@ -153,12 +176,7 @@
           </template>
         </div>
 
-        <div
-          class="stat-tile stat-tile--geo"
-          style="--tile-color: #f59e0b; --tile-soft: rgba(245, 158, 11, 0.12)"
-          :style="{ animationDelay: '0.22s' }"
-          @click="goto('workspace-geo-diagnostic', { tab: 'campaign' })"
-        >
+        <div class="stat-tile stat-tile--geo" @click="goto('workspace-geo-diagnostic', { tab: 'campaign' })">
           <div class="st-head">
             <span class="st-icon"><ThunderboltOutlined /></span>
             <span class="st-label">GEO 诊断</span>
@@ -166,8 +184,9 @@
               <template #title>截至轮次完成时刻 {{ formatDateTime(geoCard.data.report.generatedAt) }}；比率明细在报告页</template>
               <span class="st-note" @click.stop><InfoCircleOutlined /></span>
             </a-tooltip>
+            <ArrowRightOutlined class="st-arrow" />
           </div>
-          <div v-if="geoCard.loading && !geoCard.data" class="st-state">加载中…</div>
+          <div v-if="geoCard.loading && !geoCard.data" class="st-loading"><i></i><i></i></div>
           <div v-else-if="geoCard.denied" class="st-state st-state--denied">没有查看权限</div>
           <div v-else-if="geoCard.error" class="st-state st-state--error" :title="geoCard.error">读取失败</div>
           <template v-else-if="geoCard.data">
@@ -189,12 +208,7 @@
           </template>
         </div>
 
-        <div
-          class="stat-tile stat-tile--seo"
-          style="--tile-color: #8b5cf6; --tile-soft: rgba(139, 92, 246, 0.1)"
-          :style="{ animationDelay: '0.28s' }"
-          @click="goto('workspace-geoseo-crawlability')"
-        >
+        <div class="stat-tile stat-tile--seo" @click="goto('workspace-geoseo-crawlability')">
           <div class="st-head">
             <span class="st-icon"><SafetyCertificateOutlined /></span>
             <span class="st-label">SEO 体检</span>
@@ -202,8 +216,9 @@
               <template #title>体检于 {{ formatDateTime(seoCard.data.measuredAt) }}；六项判据明细在体检页</template>
               <span class="st-note" @click.stop><InfoCircleOutlined /></span>
             </a-tooltip>
+            <ArrowRightOutlined class="st-arrow" />
           </div>
-          <div v-if="seoCard.loading && !seoCard.data" class="st-state">加载中…</div>
+          <div v-if="seoCard.loading && !seoCard.data" class="st-loading"><i></i><i></i></div>
           <div v-else-if="seoCard.denied" class="st-state st-state--denied">没有查看权限</div>
           <div v-else-if="seoCard.error" class="st-state st-state--error" :title="seoCard.error">读取失败</div>
           <template v-else-if="seoCard.data">
@@ -229,43 +244,35 @@
         </div>
       </section>
 
-      <!-- 生产量一行 + 待办 -->
-      <section class="bottom-row">
-        <div class="prod-bar">
-          <button class="pb-seg" @click="goto('workspace-keywords')">
-            <span class="pb-num">{{ kwCard.data ? formatMoney(kwCard.data.total) : '—' }}</span>
+      <!-- 内容生产线：三段用箭头表达管线，而不是三个等分按钮 -->
+      <section class="prod-line">
+        <div class="card-head">
+          <h3 class="card-title">内容生产线</h3>
+          <span class="card-caption">热词 → 成文 → 发布</span>
+        </div>
+        <div class="pl-body">
+          <button class="pb-seg" @click="goto('workspace-content-studio', { tab: 'topics', view: 'keywords' })">
             <span class="pb-label">热词库</span>
+            <span class="pb-num">{{ kwCard.data ? formatMoney(kwCard.data.total) : '—' }}</span>
             <span class="pb-sub" v-if="kwCard.data">已成文 {{ kwCard.data.stage_articled }}</span>
           </button>
+          <span class="pl-arrow"><ArrowRightOutlined /></span>
           <button class="pb-seg" @click="goto('workspace-articles')">
-            <span class="pb-num">{{ statsCard.data ? formatMoney(statsCard.data.totalArticles) : '—' }}</span>
             <span class="pb-label">篇文章</span>
+            <span class="pb-num">{{ statsCard.data ? formatMoney(statsCard.data.totalArticles) : '—' }}</span>
             <span class="pb-sub" v-if="statsCard.data">今日 {{ statsCard.data.todayCount }} · 本月 {{ statsCard.data.monthCount }}</span>
           </button>
+          <span class="pl-arrow"><ArrowRightOutlined /></span>
           <button class="pb-seg" @click="goto('workspace-publish')">
+            <span class="pb-label">平台发布</span>
             <span class="pb-num">
               <span class="ok">{{ publishCard.data ? formatMoney(publishCard.data.successCount) : '—' }}</span>
               <span class="pb-unit">成</span>
               <span class="bad">{{ publishCard.data ? formatMoney(publishCard.data.failedCount) : '' }}</span>
               <span v-if="publishCard.data" class="pb-unit">败</span>
             </span>
-            <span class="pb-label">平台发布</span>
             <span class="pb-sub" v-if="publishCard.data">按发布任务计数 · 累计 {{ publishCard.data.total }}</span>
           </button>
-        </div>
-        <div class="todo-bar">
-          <span class="tb-num">{{ statsCard.data ? formatMoney(statsCard.data.pendingReview) : '—' }}</span>
-          <span class="tb-label">
-            <ClockCircleOutlined /> 待审核
-          </span>
-          <a-button type="primary" size="small" class="tb-btn" @click="goto('workspace-review')">
-            去审核
-          </a-button>
-          <span class="tb-links">
-            <button class="tb-link" @click="goto('workspace-portal-citations')">引用探测</button>
-            <button class="tb-link" @click="goto('workspace-geo-diagnostic', { tab: 'campaign' })">GEO 战役</button>
-            <button class="tb-link" @click="goto('workspace-publish')">发布记录</button>
-          </span>
         </div>
       </section>
     </template>
@@ -282,9 +289,9 @@ import {
   EyeOutlined,
   ThunderboltOutlined,
   SafetyCertificateOutlined,
-  RiseOutlined,
   InfoCircleOutlined,
   ClockCircleOutlined,
+  ArrowRightOutlined,
 } from '@ant-design/icons-vue'
 import { dashboardApi, keywordApi, publishApi } from '../../api'
 import { citationApi, type CitationLatestSummary } from '../../api/citation'
@@ -297,6 +304,7 @@ import type { DashboardStats } from '../../types/workspace'
 import { formatDateTime, formatMoney } from '@/utils/format'
 import { logError } from '../../utils/errorLog'
 import PageTitle from '../../components/PageTitle.vue'
+import PlatformOverview from './PlatformOverview.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -404,27 +412,55 @@ const loadTrend = () => loadIfAllowed(trendCard, 'analytics:view', () => analyti
 const trendDays = ref(7)
 const trendChartRef = ref<HTMLElement>()
 let trendChart: echarts.ECharts | null = null
+let trendObserver: ResizeObserver | null = null
+
+/** 图表颜色也从令牌读，页面与图不再各挑一支蓝；令牌没加载时用兜底值（单测环境无 getComputedStyle 取值） */
+function cssVar(name: string, fallback: string): string {
+  if (typeof document === 'undefined') return fallback
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return value || fallback
+}
+
+function withAlpha(hex: string, alpha: number): string {
+  const matched = /^#([0-9a-f]{6})$/i.exec(hex)
+  if (!matched) return hex
+  const n = parseInt(matched[1], 16)
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
+}
 
 function renderTrendChart() {
   const result = trendCard.data
   if (!trendChartRef.value || !result) return
   if (!trendChart) {
     trendChart = echarts.init(trendChartRef.value)
+    // 卡片列宽由 grid 决定，进页那一下量到的宽度可能还不是最终值：跟着容器尺寸走，避免画布比内容区宽出去把末位刻度裁掉
+    if (typeof ResizeObserver !== 'undefined') {
+      trendObserver = new ResizeObserver(() => trendChart?.resize())
+      trendObserver.observe(trendChartRef.value)
+    }
   }
   const points = result.points || []
   const dates = points.map(p => p.date.slice(5))
-  const area = (top: string, bottom: string) => new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-    { offset: 0, color: top },
-    { offset: 1, color: bottom },
+  const cPrimary = cssVar('--admin-primary', '#1890ff')
+  const cText2 = cssVar('--admin-text-secondary', '#8c8c8c')
+  const cMuted = cssVar('--admin-text-muted', '#bfbfbf')
+  const cAi = cssVar('--admin-ai-text', '#7c3aed')
+  const cLine = cssVar('--admin-border-soft', '#f0f0f0')
+  const cSurface = cssVar('--admin-surface', '#ffffff')
+  const area = new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+    { offset: 0, color: withAlpha(cPrimary, 0.14) },
+    { offset: 1, color: withAlpha(cPrimary, 0) },
   ])
   const option: echarts.EChartsOption = {
-    animationDuration: 700,
+    animationDuration: 500,
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(15, 23, 42, 0.92)',
-      borderColor: 'rgba(148, 163, 184, 0.3)',
-      textStyle: { color: '#e2e8f0', fontSize: 12 },
+      backgroundColor: cSurface,
+      borderColor: cLine,
+      borderWidth: 1,
+      textStyle: { color: cssVar('--admin-text-primary', '#1a1a1a'), fontSize: 12 },
       padding: [10, 14],
+      extraCssText: 'box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08); border-radius: 8px;',
     },
     legend: {
       data: ['浏览量', '独立访客', 'bot 抓取', 'AI 抓取'],
@@ -433,45 +469,45 @@ function renderTrendChart() {
       icon: 'circle',
       itemWidth: 8,
       itemHeight: 8,
-      itemGap: 16,
-      textStyle: { color: 'rgba(203, 213, 225, 0.85)', fontSize: 12 },
+      itemGap: 18,
+      textStyle: { color: cText2, fontSize: 12 },
     },
-    grid: { left: 0, right: 0, top: 36, bottom: 0, containLabel: true },
+    grid: { left: 8, right: 8, top: 40, bottom: 4, containLabel: true },
     xAxis: {
       type: 'category',
       boundaryGap: false,
       data: dates,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: 'rgba(203, 213, 225, 0.55)', fontSize: 11 },
+      axisLabel: { color: cText2, fontSize: 12 },
     },
     yAxis: {
       type: 'value',
-      splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)', type: 'dashed' } },
+      splitLine: { lineStyle: { color: cLine, type: 'dashed' } },
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: 'rgba(203, 213, 225, 0.55)', fontSize: 11 },
+      axisLabel: { color: cText2, fontSize: 12 },
     },
     series: [
       {
-        name: '浏览量', type: 'line', smooth: 0.4, data: points.map(p => p.pageviews),
-        lineStyle: { color: '#818cf8', width: 2.5 }, itemStyle: { color: '#818cf8' },
-        showSymbol: false, areaStyle: { color: area('rgba(129, 140, 248, 0.32)', 'rgba(129, 140, 248, 0)') },
+        name: '浏览量', type: 'line', smooth: 0.35, data: points.map(p => p.pageviews),
+        lineStyle: { color: cPrimary, width: 2 }, itemStyle: { color: cPrimary },
+        showSymbol: false, areaStyle: { color: area },
       },
       {
-        name: '独立访客', type: 'line', smooth: 0.4, data: points.map(p => p.uniqueVisitors),
-        lineStyle: { color: '#34d399', width: 2.5 }, itemStyle: { color: '#34d399' },
-        showSymbol: false, areaStyle: { color: area('rgba(52, 211, 153, 0.2)', 'rgba(52, 211, 153, 0)') },
-      },
-      {
-        name: 'bot 抓取', type: 'line', smooth: 0.4, data: points.map(p => p.botHits),
-        lineStyle: { color: '#fbbf24', width: 2, type: 'dashed' }, itemStyle: { color: '#fbbf24' },
+        name: '独立访客', type: 'line', smooth: 0.35, data: points.map(p => p.uniqueVisitors),
+        lineStyle: { color: cText2, width: 1.5 }, itemStyle: { color: cText2 },
         showSymbol: false,
       },
       {
-        name: 'AI 抓取', type: 'line', smooth: 0.4, data: points.map(p => p.aiCrawlerHits),
-        lineStyle: { color: '#c084fc', width: 2.5 }, itemStyle: { color: '#c084fc' },
-        showSymbol: false, areaStyle: { color: area('rgba(192, 132, 252, 0.24)', 'rgba(192, 132, 252, 0)') },
+        name: 'bot 抓取', type: 'line', smooth: 0.35, data: points.map(p => p.botHits),
+        lineStyle: { color: cMuted, width: 1.5, type: 'dashed' }, itemStyle: { color: cMuted },
+        showSymbol: false,
+      },
+      {
+        name: 'AI 抓取', type: 'line', smooth: 0.35, data: points.map(p => p.aiCrawlerHits),
+        lineStyle: { color: cAi, width: 1.5, type: 'dashed' }, itemStyle: { color: cAi },
+        showSymbol: false,
       },
     ],
   }
@@ -537,178 +573,201 @@ onMounted(() => {
 onUnmounted(() => {
   stopPolling()
   window.removeEventListener('resize', handleResize)
+  trendObserver?.disconnect()
+  trendObserver = null
   trendChart?.dispose()
   trendChart = null
 })
 </script>
 
 <style lang="less" scoped>
-@blue: #6366f1;
-@indigo: #4f46e5;
-@purple: #8b5cf6;
-@green: #10b981;
-@green-600: #16a34a;
-@cyan: #0ea5e9;
-@orange: #f59e0b;
-@red: #ef4444;
-@slate: #64748b;
-@ink: #1a1f36;
-
 .dashboard {
   width: 100%;
   min-height: 100%;
-  padding: 4px;
 }
 
-.platform-guide {
-  background: #fff;
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  border-radius: 16px;
-  padding: 64px 24px;
-  text-align: center;
-  color: @slate;
+/* ---------- 通用卡头 ---------- */
 
-  .guide-icon {
-    font-size: 38px;
-    color: #cbd5e1;
-    margin-bottom: 14px;
-  }
-
-  h3 {
-    margin: 0 0 10px;
-    color: @ink;
-    font-size: 17px;
-  }
-
-  p {
-    margin: 4px 0;
-    font-size: 13px;
-  }
-
-  .guide-hint {
-    color: @indigo;
-    font-weight: 500;
-  }
+.card-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--admin-space-1);
+  margin-bottom: var(--admin-space-2);
 }
 
-/* ---------- 主视觉：访问趋势 ---------- */
+.card-title {
+  margin: 0;
+  font-size: var(--admin-font-size-body);
+  font-weight: 600;
+  color: var(--admin-text-primary);
+}
 
-.hero-card {
-  position: relative;
+.card-caption {
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
+  white-space: nowrap;
   overflow: hidden;
-  border-radius: 20px;
-  padding: 20px 24px 12px;
-  margin-bottom: 18px;
-  background:
-    radial-gradient(900px 300px at 85% -40%, rgba(139, 92, 246, 0.35), transparent 60%),
-    radial-gradient(700px 260px at 10% 120%, rgba(14, 165, 233, 0.25), transparent 60%),
-    linear-gradient(120deg, #131a33 0%, #1c2450 55%, #2a2560 100%);
-  box-shadow: 0 18px 40px rgba(19, 26, 51, 0.35);
-  animation: fadeInUp 0.55s ease both;
+  text-overflow: ellipsis;
 }
 
-.hero-head {
+.note-dot {
+  color: var(--admin-text-muted);
+  cursor: help;
+  font-size: var(--admin-font-size-caption);
+  line-height: 1;
+
+  &:hover { color: var(--admin-primary); }
+}
+
+/* ---------- 数字带 ---------- */
+
+.metric-band {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-card);
+  box-shadow: var(--admin-shadow-soft);
+  padding: var(--admin-space-2) var(--admin-space-3) 14px;
+  margin-bottom: var(--admin-space-2);
+  animation: enter 0.4s ease both;
+  animation-delay: 0s;
+}
+
+.mb-head {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: var(--admin-space-2);
   flex-wrap: wrap;
+  padding-bottom: 12px;
 }
 
-.hero-title {
+.mb-title {
+  font-size: var(--admin-font-size-dense);
+  font-weight: 600;
+  color: var(--admin-text-primary);
+  display: flex;
+  align-items: baseline;
+  gap: var(--admin-space-1);
+  flex: 1;
+  min-width: 0;
+
+  .mb-range {
+    font-size: var(--admin-font-size-caption);
+    font-weight: 400;
+    color: var(--admin-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+.mb-tools {
   display: flex;
   align-items: center;
-  gap: 12px;
-
-  .hero-badge {
-    width: 40px;
-    height: 40px;
-    border-radius: 13px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 19px;
-    color: #fff;
-    background: linear-gradient(135deg, @blue 0%, @purple 100%);
-    box-shadow: 0 6px 18px rgba(99, 102, 241, 0.45);
-  }
-
-  h3 {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 700;
-    color: #f1f5f9;
-  }
-
-  .hero-range {
-    margin: 2px 0 0;
-    font-size: 11px;
-    color: rgba(203, 213, 225, 0.6);
-    font-variant-numeric: tabular-nums;
-  }
+  gap: 10px;
 }
 
 .hero-metrics {
   display: flex;
-  gap: 26px;
-  margin-left: auto;
+  align-items: stretch;
 
   .hm {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 2px;
+    min-width: 0;
+    padding-left: var(--admin-space-3);
+
+    & + .hm { border-left: 1px solid var(--admin-border-soft); }
 
     b {
-      font-size: 26px;
+      font-size: var(--admin-font-size-display-xl);
       line-height: 1.1;
       font-weight: 700;
-      color: #fff;
-      font-variant-numeric: tabular-nums;
+      color: var(--admin-text-primary);
+      font-variant-numeric: var(--admin-font-nums);
     }
 
     span {
-      font-size: 11px;
-      color: rgba(203, 213, 225, 0.65);
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-secondary);
     }
 
-    &--amber b { color: #fcd34d; }
-    &--violet b { color: #d8b4fe; }
+    &--ai b { color: var(--admin-ai-text); }
   }
 }
 
-.hero-tools {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+:deep(.chart-toggle) {
+  .ant-radio-button-wrapper {
+    background: var(--admin-surface);
+    border-color: var(--admin-border-soft);
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
 
-  .note-dot {
-    color: rgba(203, 213, 225, 0.6);
-    cursor: help;
-
-    &:hover { color: #fff; }
+    &:not(.ant-radio-button-wrapper-checked):hover { color: var(--admin-primary); }
   }
+
+  .ant-radio-button-wrapper-checked {
+    background: var(--admin-primary);
+    border-color: var(--admin-primary);
+    color: #fff;
+  }
+}
+
+/* ---------- 趋势 + 待办 ---------- */
+
+.main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: var(--admin-space-2);
+  margin-bottom: var(--admin-space-2);
+  align-items: stretch;
+}
+
+.hero-card,
+.todo-card {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-card);
+  box-shadow: var(--admin-shadow-soft);
+  padding: var(--admin-space-2) var(--admin-space-3);
+  min-width: 0;
+  animation: enter 0.4s ease both;
+}
+
+.hero-card {
+  animation-delay: 0.05s;
+  display: flex;
+  flex-direction: column;
+}
+
+.todo-card {
+  animation-delay: 0.1s;
+  display: flex;
+  flex-direction: column;
 }
 
 .hero-body {
   position: relative;
-  margin-top: 8px;
+  flex: 1;
+  min-height: 0;
 }
 
 .hero-chart {
-  height: 300px;
+  height: 264px;
   width: 100%;
 }
 
 .hero-state {
-  height: 300px;
+  height: 264px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(203, 213, 225, 0.65);
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
 
-  &--error { color: #fca5a5; }
+  &--error { color: var(--admin-danger-text); }
   /* 没有权限不是坏了：灰色说「这块不给这个账号看」，别用报错的红去骗运营 */
-  &--denied { color: rgba(203, 213, 225, 0.45); }
+  &--denied { color: var(--admin-text-muted); }
 }
 
 .hero-empty {
@@ -717,96 +776,144 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(203, 213, 225, 0.55);
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
+  background: var(--admin-surface);
 }
 
-:deep(.chart-toggle) {
-  .ant-radio-button-wrapper {
-    background: rgba(255, 255, 255, 0.07);
-    border-color: rgba(255, 255, 255, 0.16);
-    color: rgba(226, 232, 240, 0.75);
-    font-size: 12px;
+/* 骨架屏：数据没到也不摆一句「加载中…」 */
+.chart-skeleton {
+  height: 264px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--admin-space-2);
+  padding: var(--admin-space-2) 0;
 
-    &:not(.ant-radio-button-wrapper-checked):hover { color: #fff; }
+  i {
+    display: block;
+    height: 10px;
+    border-radius: 4px;
+    background: var(--admin-surface-subtle);
+    animation: shimmer 1.4s ease-in-out infinite;
   }
 
-  .ant-radio-button-wrapper-checked {
-    background: @blue;
-    border-color: @blue;
-    color: #fff;
-  }
-
-  .ant-radio-button-wrapper:first-child { border-radius: 8px 0 0 8px; }
-  .ant-radio-button-wrapper:last-child { border-radius: 0 8px 8px 0; }
+  i:nth-child(1) { width: 62%; }
+  i:nth-child(2) { width: 88%; }
+  i:nth-child(3) { width: 46%; }
 }
 
-/* ---------- 效果五块 ---------- */
+/* 待办卡 */
+.todo-main {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-2);
+  padding-bottom: var(--admin-space-2);
+  border-bottom: 1px solid var(--admin-border-soft);
+}
+
+.todo-num {
+  font-size: var(--admin-font-size-display-xl);
+  line-height: 1;
+  font-weight: 700;
+  color: var(--admin-warning-text);
+  font-variant-numeric: var(--admin-font-nums);
+}
+
+.todo-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
+  margin-right: auto;
+}
+
+.todo-btn {
+  border-radius: 6px;
+}
+
+.todo-links {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--admin-space-1);
+}
+
+.todo-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--admin-space-1);
+  border: none;
+  background: transparent;
+  padding: 10px 4px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-primary);
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+
+  & + .todo-link { border-top: 1px solid var(--admin-border-soft); }
+
+  :deep(.anticon) { color: var(--admin-text-muted); font-size: 12px; }
+
+  &:hover {
+    background: var(--admin-surface-subtle);
+    color: var(--admin-primary);
+
+    :deep(.anticon) { color: var(--admin-primary); }
+  }
+}
+
+/* ---------- 效果记分板 ---------- */
 
 .stat-row {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 14px;
-  margin-bottom: 18px;
+  grid-template-columns: 1.35fr 1fr 1fr 1.15fr 1.15fr;
+  gap: var(--admin-space-2);
+  margin-bottom: var(--admin-space-2);
 }
 
 .stat-tile {
-  --tile-color: @slate;
-  --tile-soft: rgba(100, 116, 139, 0.1);
+  --tile-color: var(--admin-text-secondary);
   position: relative;
-  background: #fff;
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  border-radius: 16px;
-  padding: 14px 16px 16px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-left: 3px solid var(--tile-color);
+  border-radius: var(--admin-radius-card);
+  box-shadow: var(--admin-shadow-soft);
+  padding: 14px var(--admin-space-2) var(--admin-space-2);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
   cursor: pointer;
-  overflow: hidden;
-  animation: fadeInUp 0.5s ease both;
-  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
-
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 3px;
-    background: var(--tile-color);
-    opacity: 0.85;
-    transform: scaleX(0);
-    transform-origin: left;
-    transition: transform 0.3s ease;
-  }
+  animation: enter 0.4s ease both;
+  transition: border-color 0.18s ease, background 0.18s ease;
 
   &:hover {
-    transform: translateY(-3px);
-    border-color: var(--tile-color);
-    box-shadow: 0 12px 28px var(--tile-soft);
+    background: var(--admin-surface-subtle);
 
-    &::before { transform: scaleX(1); }
+    .st-arrow { opacity: 1; transform: translateX(0); }
   }
 
   .st-head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
 
     .st-icon {
-      width: 26px;
-      height: 26px;
-      border-radius: 8px;
+      font-size: 15px;
+      color: var(--tile-color);
       display: flex;
       align-items: center;
-      justify-content: center;
-      font-size: 13px;
-      color: var(--tile-color);
-      background: var(--tile-soft);
     }
 
     .st-label {
-      font-size: 12px;
+      font-size: var(--admin-font-size-caption);
       font-weight: 600;
-      color: #475069;
+      color: var(--admin-text-secondary);
       flex: 1;
       white-space: nowrap;
       overflow: hidden;
@@ -814,19 +921,27 @@ onUnmounted(() => {
     }
 
     .st-note {
-      color: #b6bfcd;
-      font-size: 12px;
+      color: var(--admin-text-muted);
+      font-size: var(--admin-font-size-caption);
       cursor: help;
 
       &:hover { color: var(--tile-color); }
     }
   }
 
+  .st-arrow {
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
+    opacity: 0;
+    transform: translateX(-4px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+
   .live-dot {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
-    background: @green;
+    background: var(--admin-success-text);
     animation: livePulse 1.8s ease-in-out infinite;
   }
 
@@ -834,31 +949,37 @@ onUnmounted(() => {
     display: flex;
     align-items: baseline;
     gap: 6px;
+    min-height: 38px;
 
     .st-num {
-      font-size: 28px;
+      font-size: var(--admin-font-size-display-lg);
       font-weight: 700;
-      color: @ink;
-      line-height: 1.15;
-      font-variant-numeric: tabular-nums;
+      color: var(--admin-text-primary);
+      line-height: 1.1;
+      font-variant-numeric: var(--admin-font-nums);
     }
 
     .st-unit {
-      font-size: 11px;
-      color: @slate;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-secondary);
     }
 
     .st-plain {
-      font-size: 14px;
+      font-size: var(--admin-font-size-body);
       font-weight: 600;
-      color: #475069;
-      line-height: 1.4;
+      color: var(--admin-text-primary);
+      line-height: 1.5;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
     }
   }
 
   .st-sub {
-    font-size: 11px;
-    color: @slate;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
+    line-height: 1.5;
 
     .inline-link {
       color: var(--tile-color);
@@ -870,12 +991,30 @@ onUnmounted(() => {
   }
 
   .st-state {
-    font-size: 13px;
-    color: #94a3b8;
-    padding: 12px 0;
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-secondary);
+    padding: 14px 0;
 
-    &--error { color: @red; }
-    &--denied { color: @slate; }
+    &--error { color: var(--admin-danger-text); }
+    &--denied { color: var(--admin-text-muted); }
+  }
+
+  .st-loading {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 0 14px;
+
+    i {
+      display: block;
+      height: 10px;
+      border-radius: 4px;
+      background: var(--admin-surface-subtle);
+      animation: shimmer 1.4s ease-in-out infinite;
+    }
+
+    i:nth-child(1) { width: 46%; }
+    i:nth-child(2) { width: 72%; }
   }
 
   .seo-dots {
@@ -883,143 +1022,108 @@ onUnmounted(() => {
     gap: 6px;
 
     .seo-dot {
-      width: 10px;
-      height: 10px;
+      width: 12px;
+      height: 12px;
       border-radius: 50%;
-      background: #94a3b8;
-      transition: transform 0.2s ease;
+      background: var(--admin-text-muted);
+      transition: transform 0.18s ease;
       cursor: help;
 
-      &:hover { transform: scale(1.35); }
+      &:hover { transform: scale(1.25); }
 
-      &--pass { background: @green; }
-      &--warn { background: @orange; }
-      &--fail { background: @red; }
+      &--pass { background: var(--admin-success-text); }
+      &--warn { background: var(--admin-warning-text); }
+      &--fail { background: var(--admin-danger-text); }
     }
   }
+
+  &--citation { --tile-color: var(--admin-ai-text); animation-delay: 0.15s; }
+  &--bot { --tile-color: var(--admin-primary); animation-delay: 0.18s; }
+  &--today { --tile-color: var(--admin-success-text); animation-delay: 0.21s; }
+  &--geo { --tile-color: var(--admin-warning-text); animation-delay: 0.24s; }
+  &--seo { --tile-color: var(--admin-text-secondary); animation-delay: 0.27s; }
 }
 
-/* ---------- 生产一行 + 待办 ---------- */
+/* ---------- 内容生产线 ---------- */
 
-.bottom-row {
+.prod-line {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-card);
+  box-shadow: var(--admin-shadow-soft);
+  padding: var(--admin-space-2) var(--admin-space-3);
+  animation: enter 0.4s ease both;
+  animation-delay: 0.3s;
+}
+
+.pl-body {
   display: grid;
-  grid-template-columns: 1fr 300px;
-  gap: 14px;
+  grid-template-columns: 1fr 24px 1fr 24px 1fr;
+  align-items: center;
 }
 
-.prod-bar {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  background: #fff;
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  border-radius: 16px;
-  overflow: hidden;
-  animation: fadeInUp 0.5s ease 0.1s both;
-
-  .pb-seg {
-    border: none;
-    background: transparent;
-    padding: 14px 16px;
-    text-align: left;
-    cursor: pointer;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    font-family: inherit;
-    transition: background 0.2s ease;
-
-    & + .pb-seg { border-left: 1px solid #f1f5f9; }
-
-    &:hover { background: #f8fafc; }
-
-    .pb-num {
-      font-size: 20px;
-      font-weight: 700;
-      color: @ink;
-      font-variant-numeric: tabular-nums;
-      display: flex;
-      align-items: baseline;
-      gap: 3px;
-
-      .pb-unit {
-        font-size: 11px;
-        font-weight: 400;
-        color: @slate;
-      }
-
-      .pb-unit + .bad { margin-left: 8px; }
-
-      .ok { color: @green-600; }
-      .bad { color: @red; }
-    }
-
-    .pb-label {
-      font-size: 12px;
-      font-weight: 500;
-      color: #475069;
-    }
-
-    .pb-sub {
-      font-size: 11px;
-      color: #98a1b3;
-    }
-  }
-}
-
-.todo-bar {
+.pl-arrow {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  background: #fff;
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  border-radius: 16px;
-  padding: 14px 16px;
-  animation: fadeInUp 0.5s ease 0.16s both;
+  justify-content: center;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
+}
 
-  .tb-num {
-    font-size: 24px;
+.pb-seg {
+  border: none;
+  background: transparent;
+  padding: var(--admin-space-1) 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-family: inherit;
+  border-radius: 6px;
+  transition: background 0.18s ease;
+
+  &:hover { background: var(--admin-surface-subtle); }
+
+  .pb-label {
+    font-size: var(--admin-font-size-caption);
+    font-weight: 600;
+    color: var(--admin-text-secondary);
+  }
+
+  .pb-num {
+    font-size: var(--admin-font-size-display);
     font-weight: 700;
-    color: @orange;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .tb-label {
-    font-size: 12px;
-    color: @slate;
-    margin-right: auto;
-  }
-
-  .tb-links {
+    color: var(--admin-text-primary);
+    line-height: 1.2;
+    font-variant-numeric: var(--admin-font-nums);
     display: flex;
-    gap: 6px;
-    flex-basis: 100%;
+    align-items: baseline;
+    gap: 3px;
 
-    .tb-link {
-      flex: 1;
-      border: 1px solid #e8ecf4;
-      background: #f8fafc;
-      border-radius: 9px;
-      padding: 5px 4px;
-      font-size: 11px;
-      color: #475069;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      font-family: inherit;
-
-      &:hover {
-        border-color: @indigo;
-        color: @indigo;
-        background: rgba(99, 102, 241, 0.06);
-      }
+    .pb-unit {
+      font-size: var(--admin-font-size-caption);
+      font-weight: 400;
+      color: var(--admin-text-secondary);
     }
+
+    .pb-unit + .bad { margin-left: var(--admin-space-1); }
+
+    .ok { color: var(--admin-success-text); }
+    .bad { color: var(--admin-danger-text); }
+  }
+
+  .pb-sub {
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
   }
 }
 
-@keyframes fadeInUp {
+@keyframes enter {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -1027,23 +1131,35 @@ onUnmounted(() => {
   }
 }
 
-
-@keyframes livePulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
-  55% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+@keyframes shimmer {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 
-@media (max-width: 1200px) {
+@keyframes livePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(82, 196, 26, 0.4); }
+  55% { box-shadow: 0 0 0 5px rgba(82, 196, 26, 0); }
+}
+
+@media (max-width: 1280px) {
   .stat-row {
     grid-template-columns: repeat(3, 1fr);
   }
 
-  .bottom-row {
-    grid-template-columns: 1fr;
+  .main-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .hero-metrics {
-    margin-left: 0;
+    flex-wrap: wrap;
+    gap: var(--admin-space-2);
+
+    .hm {
+      flex: 1 1 40%;
+      padding-left: 0;
+
+      & + .hm { border-left: none; }
+    }
   }
 }
 
@@ -1052,14 +1168,14 @@ onUnmounted(() => {
     grid-template-columns: 1fr;
   }
 
-  .prod-bar {
+  .pl-body {
     grid-template-columns: 1fr;
+    gap: var(--admin-space-1);
 
-    .pb-seg + .pb-seg {
-      border-left: none;
-      border-top: 1px solid #f1f5f9;
-    }
+    .pl-arrow { transform: rotate(90deg); }
   }
+
+  .hero-metrics .hm b { font-size: var(--admin-font-size-display-lg); }
 }
 
 @media (prefers-reduced-motion: reduce) {

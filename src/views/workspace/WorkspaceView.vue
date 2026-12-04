@@ -7,8 +7,13 @@
         <a-button type="text" @click="toggleCollapse" class="collapse-btn">
           <component :is="siderCollapsed ? MenuUnfoldOutlined : MenuFoldOutlined" />
         </a-button>
-        <div class="logo">
-          <span class="logo-text">{{ APP_SHORT_NAME }}</span>
+        <!-- 面包屑从侧栏挪到顶栏：深色侧栏只留品牌与导航，层级信息交给顶栏的浅色面 -->
+        <div v-if="crumb.current" class="header-crumb">
+          <span v-if="crumb.parent" class="header-crumb__parent" @click="router.push('/workspace/dashboard')">
+            {{ crumb.parent }}
+          </span>
+          <span v-if="crumb.parent" class="header-crumb__sep">/</span>
+          <b>{{ crumb.current }}</b>
         </div>
       </div>
       <div class="header-right">
@@ -33,6 +38,7 @@
           <a @click="openPortalHome" style="margin-right: 12px; color: var(--admin-primary); font-weight: 500; cursor: pointer;">
             查看前端
           </a>
+          <AdminSkinSwitcher />
           <a-dropdown>
             <a-button type="text" class="user-dropdown-btn">
               <a-avatar
@@ -67,16 +73,13 @@
       <a-layout-sider width="240" :collapsed-width="narrow ? 56 : 80" class="side-menu"
         :collapsed="siderCollapsed" collapsible :trigger="null">
         <nav class="sidebar-nav">
-          <!-- 面包屑：放在搜索框上面 -->
-          <div v-if="!siderCollapsed && crumb.current" class="sidebar-breadcrumb">
-            <a-breadcrumb>
-              <a-breadcrumb-item v-if="crumb.parent" @click="router.push('/workspace/dashboard')">
-                {{ crumb.parent }}
-              </a-breadcrumb-item>
-              <a-breadcrumb-item>
-                {{ crumb.current }}
-              </a-breadcrumb-item>
-            </a-breadcrumb>
+          <!-- 品牌块：深色侧栏的视觉锚点，收起时只留一枚字标 -->
+          <div class="sidebar-brand" :class="{ 'sidebar-brand--rail': siderCollapsed }">
+            <span class="sidebar-brand__mark">G</span>
+            <span v-if="!siderCollapsed" class="sidebar-brand__text">
+              <b>{{ APP_SHORT_NAME }}</b>
+              <span>AI 内容增长中台</span>
+            </span>
           </div>
 
           <!--
@@ -226,6 +229,29 @@
 
     <!-- 引导机器人：只挂后台壳这一处（SPEC-UI-11 §4.4），登录页与门户访客页没有它 -->
     <RobotHost />
+
+    <!--
+      站点停用挡住「查看前端」时不再只闪一条 toast：弹出说明 + 一个能直接去启用的去处。
+      启用入口只在平台侧「站点与客户 → 站点清单」，租户账号到不了那里，文案里说清找平台。
+    -->
+    <a-modal
+      :open="disabledSite !== null"
+      title="站点已停用"
+      :mask-closable="true"
+      @cancel="closeDisabledSite"
+    >
+      <p class="site-disabled-line">
+        站点「{{ disabledSite?.name }}」现在是停用状态，门户对外整站 404。
+      </p>
+      <p class="site-disabled-line">
+        <template v-if="auth.isSuperAdmin">启用入口在「站点与客户 → 站点清单」：找到这一行，点「启用」。</template>
+        <template v-else>启用与停用由平台管理员操作，请联系平台侧。</template>
+      </p>
+      <template #footer>
+        <a-button @click="closeDisabledSite">关闭</a-button>
+        <a-button v-if="auth.isSuperAdmin" type="primary" @click="goEnableSite">去站点清单启用</a-button>
+      </template>
+    </a-modal>
   </a-layout>
 </template>
 
@@ -234,6 +260,7 @@ import { ref, computed, onMounted, onUnmounted, provide, watch, h } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import TenantSwitcher from '../../components/TenantSwitcher.vue'
+import AdminSkinSwitcher from '../../components/AdminSkinSwitcher.vue'
 import RobotHost from '../../components/robot/RobotHost.vue'
 import { moduleNotice } from '../../components/robot/robotRegistry'
 import { useRobotNotices } from '../../composables/useRobotNotices'
@@ -275,6 +302,7 @@ import {
 } from '../../navigation/navState'
 import { menuGroupGlyph as groupGlyph } from '../../navigation/menuGroupGlyphs'
 import { portalSectionsApi } from '../../api/portalSections'
+import { portalSitesApi } from '../../api/portalSites'
 import { message } from 'ant-design-vue'
 import { describeHttpError } from '../../api/http'
 import { logError, logWarn } from '../../utils/errorLog'
@@ -342,11 +370,9 @@ function visibleFixedLeaf(routeName: string) {
   return leaf && leafVisible(leaf, visibility.value) ? leaf : null
 }
 
-// 平台模式下不显示固定项（工作台、联系平台/平台工单队列）
-const topLeaf = computed(() => {
-  if (isPlatformMode.value) return null
-  return visibleFixedLeaf(MENU_TOP_ROUTE)
-})
+// 平台模式下也要有「工作台」这颗固定入口：平台档首页就是跨客户的平台总览（DashboardView 的平台分支），
+// 藏掉它等于让超管只能靠顶栏那颗统计图标才找得到自己的首页。下方那颗工单入口仍不在平台档出现。
+const topLeaf = computed(() => visibleFixedLeaf(MENU_TOP_ROUTE))
 
 // 下方那一颗按角色取（Spec-H H-6）：超管 = 平台工单队列，租户 = 联系平台，同一个位置只留一颗
 const bottomLeaf = computed(() => {
@@ -474,8 +500,6 @@ watch(currentMenuKey, () => {
   menuQuery.value = ''
 })
 
-const showImportBtn = computed(() => currentMenuKey.value === 'keywords')
-
 const toggleCollapse = () => {
   collapsed.value = !collapsed.value
   writeStoredSiderCollapsed(collapsed.value)
@@ -529,8 +553,74 @@ const handleReturnToAdmin = () => {
   message.success('已切换到管理员视角')
 }
 
-const openPortalHome = () => {
-  window.open('/', '_blank')
+/** 站点停用挡住「查看前端」时的弹窗内容；null = 不显示 */
+const disabledSite = ref<{ name: string } | null>(null)
+
+function closeDisabledSite() {
+  disabledSite.value = null
+}
+
+/** 启用入口只在平台侧的站点清单：弹窗上那颗主按钮把超管直接送过去 */
+function goEnableSite() {
+  disabledSite.value = null
+  router.push({ name: 'workspace-sites' })
+}
+
+const openPortalHome = () => {  // 超管没选客户时 /api/portal/sites 不带租户谓词，会返回全平台的站；
+  // 这时候没有「客户自己那一套」可开，先让他把客户选好
+  if (auth.isSuperAdmin && auth.selectedTenantId === null) {
+    message.warning('请先在右上角选择客户，再查看这一家的前端')
+    return
+  }
+  // 先把窗口抓在手里：await 之后再 open 会被浏览器当成非用户手势，直接拦掉
+  const tab = window.open('about:blank', '_blank')
+  if (!tab) {
+    message.warning('浏览器拦住了新窗口，请允许本站弹窗后再点「查看前端」')
+    return
+  }
+  void (async () => {
+    try {
+      const rows = await portalSitesApi.listMine()
+      const sites = (Array.isArray(rows) ? rows : []).filter(row => row && row.code)
+      // 站点判序不在前端再抄一份：`primary` 就是后端 PrimarySitePicker 判出来的
+      // 「客户点头交付的那一套」。按 id 最小或第一条 enabled 取，多站租户会打开占位站
+      const site = sites.find(row => row.primary)
+        ?? sites.find(row => row.status === 'enabled' || row.status === 'active')
+      if (!site) {
+        tab.close()
+        message.warning('这家还没有站点，先去「站点设置」建一站再回来查看前端')
+        return
+      }
+      if (site.status !== 'enabled' && site.status !== 'active') {
+        tab.close()
+        disabledSite.value = { name: site.name || site.code }
+        return
+      }
+      const domain = (site.domain || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+      if (isLocalPreviewHost(window.location.hostname)) {
+        // 本地/内网：门户与后台同一台 Vite，站点身份只能靠 ?site= 带过去
+        tab.location.href = `${window.location.origin}/?site=${encodeURIComponent(site.code)}`
+      } else if (domain) {
+        // 线上：门户由域名认站，?site= 在后端是关掉的
+        tab.location.href = `https://${domain}/`
+      } else {
+        tab.close()
+        message.warning(`站点「${site.name || site.code}」还没绑定域名，线上打不开；请先在站点设置里绑定域名`)
+      }
+    } catch (error) {
+      tab.close()
+      logError('workspace/workspace-view', '打开前端失败:', error)
+      message.error(`打不开前端：${describeHttpError(error)}`)
+    }
+  })()
+}
+
+/** 本地/内网预览：门户只能靠 ?site= 认站；线上由域名认站，这个参数在后端不生效 */
+function isLocalPreviewHost(host: string): boolean {
+  return host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0'
+    || host.endsWith('.local')
+    || host.startsWith('192.168.') || host.startsWith('10.')
+    || /^172\.(1[6-9]|2\d|3[01])\./.test(host)
 }
 
 const handleLogout = async () => {
@@ -578,6 +668,16 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
 </script>
 
 <style scoped>
+.site-disabled-line {
+  margin: 0 0 8px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-body);
+  line-height: 1.7;
+}
+
+.site-disabled-line:last-child {
+  margin-bottom: 0;
+}
 .workspace-layout {
   height: 100vh;
   background: var(--admin-page-bg);
@@ -589,44 +689,62 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
 }
 
 .header {
-  background: #fff;
-  padding: 0 24px;
+  /* 顶栏不再是一块死白板：半透明 + 毛玻璃，让画布的冷灰透上来一层，和深侧栏拉开材质差 */
+  background: var(--admin-shell-header-bg);
+  padding: 0 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
-  height: 64px;
-  line-height: 64px;
-  border-bottom: 1px solid #e8e8e8;
+  box-shadow: 0 1px 0 rgba(16, 32, 58, 0.03);
+  height: 60px;
+  line-height: 60px;
+  border-bottom: 1px solid var(--admin-border-soft);
+  backdrop-filter: saturate(180%) blur(16px);
   z-index: 10;
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+}
+
+.header-crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
+  line-height: 1.5;
+}
+
+.header-crumb__parent {
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.header-crumb__parent:hover {
+  color: var(--admin-primary);
+}
+
+.header-crumb__sep {
+  opacity: 0.55;
+}
+
+.header-crumb b {
+  color: var(--admin-text-primary);
+  font-weight: 600;
 }
 
 .collapse-btn {
-  font-size: 16px;
+  font-size: var(--admin-font-size-title);
   /* 现场量出来这一颗是 38 高，而后台所有按钮是 32：padding 8 + 16 号图标把方形撑大了。
      钉成 32 之后顶栏那一排才是同一条基线（Spec-F §9.2 控件高度一处口径） */
   height: 32px;
   padding: 0 8px;
   display: inline-flex;
   align-items: center;
-}
-
-.logo {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.logo-text {
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--admin-text-primary);
+  color: var(--admin-text-secondary);
 }
 
 .header-right {
@@ -649,8 +767,9 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
 }
 
 .side-menu {
-  background: #fff;
-  border-right: 1px solid #e8e8e8;
+  background: var(--admin-shell-sidebar-bg);
+  border-right: none;
+  box-shadow: inset -1px 0 0 var(--admin-shell-sidebar-border);
   overflow-y: auto;
   overflow-x: hidden;
   height: 100%;
@@ -666,38 +785,121 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
   padding-bottom: 8px;
 }
 
-/* 侧边栏面包屑：放在搜索框上面 */
-.sidebar-breadcrumb {
+/* 品牌块：深侧栏的第一眼落点，也是「这不是模板」最便宜的一处差异化 */
+.sidebar-brand {
   flex: none;
-  padding: 12px 16px 8px;
-  border-bottom: 1px solid #f0f0f0;
-  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 16px 14px;
 }
 
-.sidebar-breadcrumb :deep(.ant-breadcrumb) {
-  font-size: 12px;
+.sidebar-brand--rail {
+  justify-content: center;
+  padding: 18px 0 14px;
 }
 
-.sidebar-breadcrumb :deep(.ant-breadcrumb-separator) {
-  margin: 0 4px;
+.sidebar-brand__mark {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--admin-primary-2), var(--admin-primary));
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  box-shadow: 0 8px 18px -8px rgba(36, 91, 255, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
-.sidebar-breadcrumb :deep(.ant-breadcrumb-link) {
-  color: rgba(0, 0, 0, 0.45);
-  cursor: pointer;
+.sidebar-brand__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
 }
 
-.sidebar-breadcrumb :deep(.ant-breadcrumb-link:hover) {
-  color: #1890ff;
+.sidebar-brand__text b {
+  font-size: var(--admin-font-size-body);
+  font-weight: 600;
+  color: var(--admin-shell-sidebar-brand);
+  letter-spacing: 0.3px;
+  white-space: nowrap;
 }
 
-.sidebar-breadcrumb :deep(.ant-breadcrumb-last) {
-  color: rgba(0, 0, 0, 0.88);
-  cursor: default;
+.sidebar-brand__text span {
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-shell-sidebar-title);
+  letter-spacing: 0.6px;
+  white-space: nowrap;
 }
 
 .sidebar-menu {
   border-right: none;
+}
+
+/*
+ * 深墨蓝侧栏上的菜单（2026-11-25 墨蓝仪表台）：
+ * 浅色文字 + 药丸底 + 左侧 3px 光条；组标题只做字重区分，不另加底色。
+ * antd 的 light 菜单主题在这些选择器上被压掉（scoped 属性选择器 + !important 只用于底色与关键色）。
+ */
+.side-menu :deep(.ant-menu) {
+  background: transparent;
+  color: var(--admin-shell-sidebar-text);
+  border-inline-end: none;
+}
+
+.side-menu :deep(.ant-menu-item),
+.side-menu :deep(.ant-menu-submenu-title) {
+  width: calc(100% - 16px);
+  margin: 2px 8px;
+  border-radius: var(--admin-radius-control);
+  color: var(--admin-shell-sidebar-text);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.side-menu :deep(.ant-menu-item) {
+  height: 38px;
+  line-height: 38px;
+}
+
+.side-menu :deep(.ant-menu-submenu-title) {
+  height: 36px;
+  line-height: 36px;
+}
+
+.side-menu :deep(.ant-menu-item:hover),
+.side-menu :deep(.ant-menu-submenu-title:hover) {
+  background: var(--admin-shell-sidebar-hover) !important;
+  color: var(--admin-shell-sidebar-brand) !important;
+}
+
+.side-menu :deep(.ant-menu-item-selected) {
+  background: var(--admin-shell-sidebar-active-bg) !important;
+  color: var(--admin-shell-sidebar-active-text) !important;
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--admin-shell-sidebar-active-line),
+    inset 0 0 0 1px var(--admin-shell-sidebar-active-ring);
+}
+
+/* antd 会在选中项右侧再画一条 3px 主色条；药丸底上那一条是「另一个系统的选中态」 */
+.side-menu :deep(.ant-menu-item-selected::after) {
+  display: none;
+}
+
+.side-menu :deep(.ant-menu-item .anticon) {
+  color: var(--admin-shell-sidebar-icon);
+}
+
+.side-menu :deep(.ant-menu-item-selected .anticon) {
+  color: var(--admin-shell-sidebar-active-text);
+}
+
+.side-menu :deep(.ant-menu-submenu-arrow) {
+  color: var(--admin-shell-sidebar-title);
 }
 
 /*
@@ -706,16 +908,37 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
  */
 .menu-search {
   flex: none;
-  padding: 12px 16px 8px;
-  border-bottom: 1px solid #f0f0f0;
+  padding: 4px 16px 10px;
+  border-bottom: 1px solid var(--admin-shell-sidebar-border);
   margin-bottom: 4px;
+}
+
+.menu-search :deep(.ant-input-affix-wrapper) {
+  background: var(--admin-shell-sidebar-input-bg);
+  border-color: var(--admin-shell-sidebar-border);
+  border-radius: var(--admin-radius-control);
+}
+
+.menu-search :deep(.ant-input-affix-wrapper:hover),
+.menu-search :deep(.ant-input-affix-wrapper-focused) {
+  border-color: var(--admin-primary);
+}
+
+.menu-search :deep(.ant-input) {
+  background: transparent;
+  color: var(--admin-shell-sidebar-brand);
+}
+
+.menu-search :deep(.ant-input::placeholder),
+.menu-search :deep(.ant-input-prefix) {
+  color: var(--admin-shell-sidebar-title);
 }
 
 /* 命中项右侧那 little 组名：让用户知道这一项从哪一组来（H-2 判据「只剩含"引用"的项 + 其组名」） */
 .menu-hit__group {
   margin-left: 8px;
-  font-size: 12px;
-  color: rgba(0, 0, 0, 0.45);
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-shell-sidebar-title);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -724,9 +947,9 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
 /* 无结果那一行是明说的，不是留白 */
 .menu-search__empty {
   padding: 16px;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
-  color: rgba(0, 0, 0, 0.45);
+  color: var(--admin-shell-sidebar-title);
 }
 
 .sidebar-menu--single {
@@ -736,7 +959,7 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
 /* 菜单最下方那一颗（租户 = 联系平台，超管 = 平台工单队列）：压在最后，不该混在内容项中间 */
 .sidebar-menu--bottom {
   margin-top: auto;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-shell-sidebar-border);
 }
 
 .menu-domain {
@@ -744,7 +967,7 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
 }
 
 .menu-domain + .menu-domain {
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-shell-sidebar-border);
   margin-top: 4px;
   padding-top: 4px;
 }
@@ -755,16 +978,17 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
  * 折叠成窄栏时连这一行也收掉，只留一条分隔线——窄栏里塞说明会把菜单挤成一团。
  */
 .menu-domain__label {
-  padding: 10px 16px 2px;
-  font-size: 12px;
-  font-weight: 600;
-  color: rgba(0, 0, 0, 0.45);
+  padding: 12px 16px 4px;
+  font-size: var(--admin-font-size-caption);
+  font-weight: 500;
+  color: var(--admin-shell-sidebar-title);
+  letter-spacing: 1.2px;
   line-height: 18px;
 }
 
 .menu-domain__rule {
   margin: 10px 12px 4px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-shell-sidebar-border);
 }
 
 /*
@@ -784,7 +1008,7 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
 
 :deep(.ant-menu-submenu-title .menu-group__label) {
   font-weight: 500;
-  color: rgba(0, 0, 0, 0.75);
+  color: var(--admin-shell-sidebar-text);
 }
 
 /*
@@ -823,30 +1047,31 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
   justify-content: space-between;
   align-items: center;
   margin-bottom: 12px;
-  background: #fff;
+  background: var(--admin-surface);
   padding: 12px 16px;
-  border-radius: 8px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  border-radius: var(--admin-radius-card);
+  box-shadow: var(--admin-shadow-soft);
 }
 
+/* 白纸只留在「卡片」这一级：容器改回画布色，页面之间的留白才能透出来 */
 .workspace-area {
-  background: #fff;
-  border-radius: var(--admin-radius-card);
-  padding: var(--admin-space-4);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  background: transparent;
+  border-radius: 0;
+  padding: var(--admin-space-3) var(--admin-space-3) var(--admin-space-5);
+  box-shadow: none;
   overflow: visible;
   box-sizing: border-box;
 }
 
-/* TenantSwitcher 样式适配白色导航栏 */
+/* TenantSwitcher 样式适配浅色玻璃顶栏 */
 :deep(.tenant-switcher__mode) {
-  background-color: #f5f7fa;
-  border: 1px solid #e8e8e8;
-  border-radius: 4px;
+  background-color: var(--admin-surface-subtle);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-control);
 }
 
 :deep(.tenant-switcher__mode .ant-segmented-item-selected) {
-  background-color: #1890ff;
+  background-color: var(--admin-primary);
   color: #fff;
 }
 
@@ -855,29 +1080,29 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
 }
 
 :deep(.tenant-switcher .ant-select-selector) {
-  background-color: #f5f7fa !important;
-  border: 1px solid #e8e8e8 !important;
-  color: #1a1a1a !important;
-  border-radius: 4px;
+  background-color: var(--admin-surface-subtle) !important;
+  border: 1px solid var(--admin-border-soft) !important;
+  color: var(--admin-text-primary) !important;
+  border-radius: var(--admin-radius-control);
   height: 32px !important;
 }
 
 :deep(.tenant-switcher .ant-select-arrow) {
-  color: #666 !important;
+  color: var(--admin-text-secondary) !important;
 }
 
 :deep(.tenant-switcher .ant-select-selection-placeholder) {
-  color: #999 !important;
+  color: var(--admin-text-muted) !important;
 }
 
 :deep(.tenant-switcher .ant-select-selection-item) {
-  color: #1a1a1a !important;
+  color: var(--admin-text-primary) !important;
   line-height: 32px !important;
 }
 
 :deep(.tenant-switcher:hover .ant-select-selector) {
-  background-color: #e8f0fe !important;
-  border-color: #1890ff !important;
+  background-color: var(--admin-primary-soft) !important;
+  border-color: var(--admin-primary) !important;
 }
 
 /* 页面切换动画 */
@@ -906,7 +1131,7 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
 
 .header-avatar {
   flex-shrink: 0;
-  border: 1px solid #e8e8e8;
+  border: 1px solid var(--admin-border-soft);
 }
 
 .username-text {
@@ -947,6 +1172,11 @@ watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSect
 
   .logo-text,
   .username-text {
+    display: none;
+  }
+
+  .header-crumb__parent,
+  .header-crumb__sep {
     display: none;
   }
 

@@ -434,8 +434,8 @@ onMounted(() => {
 /* 筛选口径说明：多行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -450,7 +450,7 @@ onMounted(() => {
   }
 
   .tenant-list-failed {
-    color: rgba(0, 0, 0, 0.45);
+    color: var(--admin-text-muted);
   }
 }
 </style>

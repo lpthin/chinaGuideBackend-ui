@@ -17,12 +17,32 @@
       互动设置、互动总账、待审评论与排产计划都按客户分开：请先在右上角切到「客户」并选一家，再读、再改。平台档这里不发业务请求。
     </p>
 
-    <!-- 十格总账收进抽屉之后，首屏至少留这一格：它是「等我处理」里只数读者写的那一个数。
-         旁边那句「只数读者写的」必须写出来——下面队列那一行数的是全部评论，两个数天生不一样。 -->
+    <!-- 页头收成四张数字卡（批 2 UI 收敛，样式走 admin-tokens.less 的 .admin-kpi）：
+         第一张是「等我处理」里只数读者写的那一个数，后三张是队列 counts 里的待审/已对外/已驳回。
+         「只数读者写的」必须写出来——下面队列那一行数的是全部评论，两个数天生不一样，口径收进 ⓘ。 -->
     <div class="interaction-head">
-      <span class="interaction-head__value">{{ pendingReaderValue }}</span>
-      <span class="interaction-head__label">等我处理的读者评论</span>
-      <span class="interaction-head__note">只数读者写的，不含系统补的；十格全账在「互动总账」里</span>
+      <div class="admin-kpi admin-kpi--primary">
+        <b class="interaction-head__value">{{ pendingReaderValue }}</b>
+        <span class="interaction-head__label">等我处理的读者评论
+          <ExplainHint text="只数读者写的，不含系统补的；十格全账在「互动总账」里" />
+        </span>
+      </div>
+      <div class="admin-kpi admin-kpi--wait">
+        <b>{{ queueCountValue('pending') }}</b>
+        <span class="interaction-head__label">待审（全部评论）</span>
+      </div>
+      <div class="admin-kpi admin-kpi--success">
+        <b>{{ queueCountValue('approved') }}</b>
+        <span class="interaction-head__label">已对外</span>
+      </div>
+      <div class="admin-kpi admin-kpi--fail">
+        <b>{{ queueCountValue('rejected') }}</b>
+        <span class="interaction-head__label">已驳回</span>
+      </div>
+      <!-- 原来缀在读数行尾的括号注释收进这颗 ⓘ（批 2）；读数行本身仍整句挂载（见 style 块说明） -->
+      <div v-if="queueCountLine" class="interaction-head__hint">
+        <ExplainHint label="口径" :text="QUEUE_COUNT_PAREN" />
+      </div>
     </div>
 
     <!-- 这句实话是后端发的（`disclosure`）：开关开着系统会替你补评论、前台又不标 AI，
@@ -224,6 +244,7 @@ import { useAuthStore } from '../../stores/auth'
 import { formatNumber } from '../../utils/format'
 import { JUMP_BACK_NOTICE, asEmptyReason, shouldJumpBackToFirstPage, type EmptyReason } from '../../utils/emptyPage'
 import PageTitle from '../../components/PageTitle.vue'
+import ExplainHint from '../../components/ExplainHint.vue'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
@@ -330,6 +351,9 @@ const pendingReaderValue = computed(() => {
   return formatNumber(stats.value?.pendingReaderComments ?? 0)
 })
 
+/** 原来缀在读数行尾的括号注释（批 2 收进口径 ⓘ）：整句原文不变，界面只把它从行尾挪进 tooltip */
+const QUEUE_COUNT_PAREN = '（这四个数按这一家全部评论分开数，读者写的和系统补的都在内，不随下面的状态筛选变）'
+
 /**
  * 待审队列的读数（Spec-Q §4.1 的 B 型：第一条摆「等我处理」，不是总数）。
  * 这四个数只认后端 `counts` 那一格——它按状态分开数，所以跟下面那颗下拉无关，
@@ -343,9 +367,15 @@ const queueCountLine = computed(() => {
     `等我处理：待审 ${formatNumber(counts.pending)} 条。` +
     `已对外 ${formatNumber(counts.approved)} 条、已驳回 ${formatNumber(counts.rejected)} 条、` +
     `已摘除 ${formatNumber(counts.removed)} 条` +
-    '（这四个数按这一家全部评论分开数，读者写的和系统补的都在内，不随下面的状态筛选变）'
+    QUEUE_COUNT_PAREN
   )
 })
+
+/** 页头数字卡里的队列三个键：读不到（平台档/读失败/counts 没回来）摆 —，不编 0 */
+function queueCountValue(key: 'pending' | 'approved' | 'rejected'): string {
+  if (isPlatformMode.value || queueError.value || !queueCounts.value) return '—'
+  return formatNumber(queueCounts.value[key])
+}
 
 /**
  * 队列与排产都按客户分开存：平台档（超管没选客户）那一发不发出去。
@@ -667,38 +697,37 @@ onMounted(() => {
 .scope-hint {
   margin: 0;
   color: var(--admin-text-secondary);
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
-/* 页头留的那一格：只占一行，不做成一张卡（十格全账在抽屉里） */
+/* 页头收成四张数字卡（.admin-kpi）：主卡=读者写的待评，橙/绿/红=队列 counts 的待审/已对外/已驳回 */
 .interaction-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--admin-space-1);
-
-  &__value {
-    font-size: 22px;
-    font-weight: 600;
-    color: var(--admin-text-primary);
-    font-variant-numeric: var(--admin-font-nums);
-  }
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--admin-space-2);
 
   &__label {
-    font-size: 14px;
-    color: var(--admin-text-primary);
-  }
-
-  &__note {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: var(--admin-text-secondary);
   }
+
+  &__hint {
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+  }
+}
+
+/* 读数那一行已被上面四张数字卡替代：原话（含括号注释）仍整句挂载——守卫测试按
+   textContent 取整句核对后端 counts（SPEC-Q §4.1），视觉上由数字卡 + 口径 ⓘ 接管 */
+.interaction-page :deep(.record-list-page__count) {
+  display: none;
 }
 
 .muted {
   color: var(--admin-text-secondary);
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 
 /* Q8：五个档平铺成一排，计数跟在档名后面；选中的那颗反白 */
@@ -710,11 +739,11 @@ onMounted(() => {
 }
 
 .status-chip {
-  border: 1px solid var(--admin-border-color, #d9d9d9);
+  border: 1px solid var(--admin-border-color, var(--admin-border-soft));
   background: transparent;
   border-radius: 999px;
   padding: 2px 12px;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   color: var(--admin-text-secondary);
   cursor: pointer;
 

@@ -1,24 +1,27 @@
 <template>
-  <div class="notification-inbox">
+  <div class="admin-page notification-inbox">
     <PageTitle />
     <!-- 页面口径已搬进机器人（SPEC-UI-11 R-7）：首访说一句，页头问号可复看全文 -->
 
     <!-- 筛选靠左、动作靠右由 FilterBar 一处定（Spec-UI-2 规则 3）：不再手写 a-form inline + toolbar-actions -->
-    <FilterBar class="notification-inbox__toolbar">
-      <a-select v-model:value="status" style="width: 140px" :options="statusOptions" @change="reload" />
-      <a-input v-model:value="typeFilter" style="width: 200px" placeholder="照后端写入时那个类型码填"
-               allow-clear @press-enter="reload" />
-      <template #actions>
-        <a-button @click="reload">刷新</a-button>
-        <a-button type="primary"
-                  :disabled="loading || unread === null || unread === 0 || status === READ"
-                  :title="status === READ
-                    ? '列表现在看的是已读，这一屏没有可标为未读的行；要标请把状态切回「未读」或「全部」'
-                    : `只动${scopeWhat}的未读行`"
-                  :loading="readingAll" @click="readAll">全部标为已读</a-button>
-      </template>
-    </FilterBar>
+    <div class="admin-card">
+      <FilterBar>
+        <a-select v-model:value="status" style="width: 140px" :options="statusOptions" @change="reload" />
+        <a-input v-model:value="typeFilter" style="width: 200px" placeholder="照后端写入时那个类型码填"
+                 allow-clear @press-enter="reload" />
+        <template #actions>
+          <a-button @click="reload">刷新</a-button>
+          <a-button type="primary"
+                    :disabled="loading || unread === null || unread === 0 || status === READ"
+                    :title="status === READ
+                      ? '列表现在看的是已读，这一屏没有可标为未读的行；要标请把状态切回「未读」或「全部」'
+                      : `只动${scopeWhat}的未读行`"
+                    :loading="readingAll" @click="readAll">全部标为已读</a-button>
+        </template>
+      </FilterBar>
+    </div>
 
+    <div class="admin-card">
     <DataTable :data-source="records" :columns="columns" :loading="loading" row-key="id"
              :pagination="pagination" @change="onTableChange">
       <template #bodyCell="{ column, record }">
@@ -56,6 +59,7 @@
         />
       </template>
     </DataTable>
+    </div>
 
     <p class="notification-inbox__count">
       未读 {{ unread === null ? '没取到' : unread }} 条，{{ scopeText }}（未读数与列表分开取，任一失败都只说自己的那段）。
@@ -245,12 +249,7 @@ onMounted(() => {
 
 <style scoped lang="less">
 .notification-inbox {
-  /* 留白归外壳（.workspace-area 一处 32，Spec-UI-1）：页面不再自写 padding */
-  padding: 0;
-
-  &__toolbar {
-    margin-bottom: 12px;
-  }
+  /* 页底与留白由 .admin-page 一处给（admin-tokens.less），页面不再自写 padding */
 
   &__content {
     white-space: pre-wrap;
@@ -258,13 +257,13 @@ onMounted(() => {
 
   &__type {
     font-family: Consolas, Monaco, monospace;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
   }
 
   &__count {
     margin-top: 8px;
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
   }
 }
 </style>

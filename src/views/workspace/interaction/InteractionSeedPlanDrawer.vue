@@ -89,15 +89,15 @@ function statusColor(status: string) {
 </script>
 
 <style scoped lang="less">
-/* 这一支橙是 antd 的 orange-7，比令牌里那支 colorWarning 深；换成 #faad14 在白底上对比度不够 */
+/* 这一支橙是 antd 的 orange-7，比令牌里那支 colorWarning 深；换成 var(--admin-warning-text) 在白底上对比度不够 */
 .skip-reason {
-  color: #d46b08;
-  font-size: 13px;
+  color: var(--admin-burn-text);
+  font-size: var(--admin-font-size-dense);
 }
 
 .note-text,
 .muted {
   color: var(--admin-text-secondary);
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 </style>

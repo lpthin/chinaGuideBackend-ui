@@ -1,7 +1,7 @@
 <template>
-  <div class="roles-panel">
+  <div class="admin-page roles-panel">
     <PageTitle />
-    <a-card :bordered="false">
+    <div class="admin-card">
       <!-- #title 槽只留文字标题：搜索框与新增按钮移进 FilterBar，免得被卡片头 overflow:hidden 裁掉；
            卡片头那句「角色管理」撤了：屏名上面刚念过一遍，这里再摆就是同一屏两个标题 -->
       <filter-bar>
@@ -79,7 +79,7 @@
           </template>
         </template>
       </DataTable>
-    </a-card>
+    </div>
 
     <!-- 角色编辑弹窗 -->
     <a-modal

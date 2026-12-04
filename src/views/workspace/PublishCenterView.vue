@@ -9,33 +9,33 @@
     <a-row :gutter="16" class="stat-row">
       <!-- 统计那一发没答回来时摆 `—` 不摆 0：0 说的是「查过了，结果就是空」，而那一发根本没答
            （M-P79，与 M-P77 聚类那一屏同一个缺陷形状）。 -->
-      <a-col :span="4">
-        <a-card class="stat-card" hoverable @click="filterQueue('pending')">
+      <a-col :xs="12" :sm="8" :md="4">
+        <a-card class="stat-card stat-card--wait" hoverable @click="filterQueue('pending')">
           <a-statistic title="队列待发布" :value="queueCardsUnreadable ? '—' : queueStats.pending" />
         </a-card>
       </a-col>
-      <a-col :span="4">
-        <a-card class="stat-card" hoverable @click="filterQueue('publishing')">
+      <a-col :xs="12" :sm="8" :md="4">
+        <a-card class="stat-card stat-card--info" hoverable @click="filterQueue('publishing')">
           <a-statistic title="发布中" :value="queueCardsUnreadable ? '—' : queueStats.publishing" />
         </a-card>
       </a-col>
-      <a-col :span="4">
-        <a-card class="stat-card" hoverable @click="filterQueue('failed')">
+      <a-col :xs="12" :sm="8" :md="4">
+        <a-card class="stat-card stat-card--fail" hoverable @click="filterQueue('failed')">
           <a-statistic title="发布失败" :value="queueCardsUnreadable ? '—' : queueStats.failed" />
         </a-card>
       </a-col>
-      <a-col :span="4">
+      <a-col :xs="12" :sm="8" :md="4">
         <a-card class="stat-card">
           <a-statistic title="今日队列完成" :value="queueCardsUnreadable ? '—' : queueStats.todayPublished" />
         </a-card>
       </a-col>
-      <a-col :span="4">
-        <a-card class="stat-card" hoverable @click="filterRecords('success')">
+      <a-col :xs="12" :sm="8" :md="4">
+        <a-card class="stat-card stat-card--success" hoverable @click="filterRecords('success')">
           <a-statistic title="发布记录成功" :value="recordCardsUnreadable ? '—' : recordStats.successCount" />
         </a-card>
       </a-col>
-      <a-col :span="4">
-        <a-card class="stat-card">
+      <a-col :xs="12" :sm="8" :md="4">
+        <a-card class="stat-card stat-card--success">
           <a-statistic
             title="成功率"
             :value="recordCardsUnreadable ? '—' : recordStats.successRate"
@@ -51,11 +51,7 @@
         <!-- ===================== 发布候选 ===================== -->
         <a-tab-pane key="candidates" tab="发布候选">
           <FilterBar class="toolbar">
-            <a-alert
-              message="仅「审核通过」的文章可发布；定时发布写入队列后由调度器每分钟扫描执行"
-              type="info"
-              show-icon
-            />
+            <!-- 发布口径（哪些能发、排期怎么执行）已搬进引导机器人：首访说一句，全文留在页头问号里 -->
             <template #actions>
               <a-space>
                 <a-button :disabled="!selectedArticleIds.length || isPlatformMode" @click="openScheduleModal(selectedArticleIds)">
@@ -340,6 +336,11 @@
             </template>
           </DataTable>
         </a-tab-pane>
+
+        <!-- 发布设置：原独立菜单「发布配置」收进这里（导航收口 7→3，旧路由已删除） -->
+        <a-tab-pane key="config" tab="发布设置">
+          <PublishConfigView embedded />
+        </a-tab-pane>
       </a-tabs>
     </a-card>
 
@@ -402,6 +403,7 @@ import {
 import { useRouter } from 'vue-router'
 import { articleApi, publishApi, publishQueueApi } from '../../api/workspace'
 import { describeHttpError } from '../../api/http'
+import { confirmStaleBeforePublish } from '../../composables/confirmStalePublish'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'
@@ -417,16 +419,21 @@ import { formatDateTime } from '../../utils/format'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import { useAuthStore } from '../../stores/auth'
 import PageTitle from '../../components/PageTitle.vue'
+import PublishConfigView from './PublishConfigView.vue'
+import { ROBOT_PAGE_CARDS } from '../../copy/robot'
+import { useRobotNotices } from '../../composables/useRobotNotices'
 
 const router = useRouter()
 const authStore = useAuthStore()
+// 发布口径（哪些能发、排期怎么执行）只在 copy/robot.ts 写一份：首访说一句，全文靠页头问号复看
+const robot = useRobotNotices()
 
 /** 这一屏的请求会打到哪一家：超管跟右上角走，租户用户由登录态定 */
 const requestedTenantId = computed(() => (authStore.isSuperAdmin ? authStore.selectedTenantId : authStore.tenantId))
 /** 平台档 = 超管没选客户：候选 / 队列 / 记录都按客户存，这一档不发请求、写口全灰 */
 const isPlatformMode = computed(() => requestedTenantId.value === null)
 
-const activeTab = ref<'candidates' | 'queue' | 'records'>('candidates')
+const activeTab = ref<'candidates' | 'queue' | 'records' | 'config'>('candidates')
 const submitting = ref(false)
 /** 发布 / 立即发布 / 删队列记录是同一类不可逆写入（SPEC-UI-9 B3）：在途一律只发一次 */
 const publishGuard = createSubmitGuard()
@@ -458,6 +465,7 @@ const recordCardsUnreadable = computed(() => isPlatformMode.value || recordStats
 const candidateColumns = [
   { title: 'ID', dataIndex: 'id', key: 'id', width: 90 },
   { title: '文章标题', key: 'title', ellipsis: true },
+  { title: '栏目', dataIndex: 'categoryName', key: 'category', width: 130 },
   { title: '状态', key: 'status', width: 110 },
   { title: '字数', dataIndex: 'wordCount', key: 'wordCount', width: 90 },
   { title: 'AI 模型', dataIndex: 'aiModel', key: 'aiModel', width: 160 },
@@ -536,8 +544,11 @@ async function publishNow(article: any) {
   }
   // 发布是不可逆写入（SPEC-UI-9 B3）：同一篇文章连点两次会造两条发布任务
   await publishGuard.run(async () => {
+    if (!(await confirmStaleBeforePublish(article.id, requestedTenantId.value ?? undefined))) {
+      return
+    }
     try {
-      const result = await publishApi.publish(article.id, {}, requestedTenantId.value ?? undefined)
+      const result = await publishApi.publish(article.id, { confirmStaleTranslations: true }, requestedTenantId.value ?? undefined)
       if (result?.status === 'success') {
         message.success(`「${article.title || article.id}」已发布`)
       } else {
@@ -606,7 +617,14 @@ async function confirmSchedule() {
   try {
     const options = { scheduledTime: scheduleForm.scheduledTime, priority: scheduleForm.priority }
     if (scheduleArticleIds.value.length === 1) {
-      const result = await publishApi.publish(scheduleArticleIds.value[0], options, requestedTenantId.value ?? undefined)
+      if (!(await confirmStaleBeforePublish(scheduleArticleIds.value[0], requestedTenantId.value ?? undefined))) {
+        submitting.value = false
+        return
+      }
+      const result = await publishApi.publish(scheduleArticleIds.value[0], {
+        ...options,
+        confirmStaleTranslations: true,
+      }, requestedTenantId.value ?? undefined)
       if (result?.queueId) {
         message.success(`已加入队列，计划 ${formatDateTime(result.scheduledAt)} 发布`)
       } else if (result?.status === 'success') {
@@ -978,6 +996,8 @@ function filterRecords(status: string) {
 
 function handleTabChange(key: string | number) {
   selectedArticleIds.value = []
+  // 发布设置是内嵌的独立一页：它自己按客户加载，这里不再替它触发候选 / 队列 / 记录
+  if (key === 'config') return
   if (key === 'candidates') loadCandidates()
   else if (key === 'queue') loadQueue()
   else loadRecords()
@@ -993,10 +1013,17 @@ function refreshAll() {
   loadStats()
   if (activeTab.value === 'candidates') loadCandidates()
   else if (activeTab.value === 'queue') loadQueue()
-  else loadRecords()
+  else if (activeTab.value === 'records') loadRecords()
+  // config 由内嵌的发布设置页自己 watch 客户切换
 }
 
 onMounted(() => {
+  // 口径与数据无关，挂载就说一句；同会话只说一次，全文靠页头问号复看
+  const card = ROBOT_PAGE_CARDS['workspace.publish-center.intro']
+  robot.announce(
+    { key: 'workspace.publish-center.intro', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
+    { ready: true }
+  )
   loadStats()
   loadCandidates()
   loadQueue()
@@ -1015,8 +1042,8 @@ watch(requestedTenantId, () => {
 
   .scope-hint {
     margin-bottom: 16px;
-    color: #8c8c8c;
-    font-size: 13px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-dense);
     line-height: 20px;
   }
 }
@@ -1025,10 +1052,62 @@ watch(requestedTenantId, () => {
   margin-bottom: 16px;
 
   .stat-card {
-    cursor: pointer;
+    cursor: default;
+    min-height: 92px;
+    border-left: 3px solid transparent;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+
+    &.ant-card-hoverable {
+      cursor: pointer;
+    }
+
+    :deep(.ant-card-body) {
+      padding: 18px 20px;
+    }
 
     :deep(.ant-statistic-title) {
-      font-size: 13px;
+      font-size: var(--admin-font-size-caption);
+      letter-spacing: 0.02em;
+      color: var(--admin-text-secondary);
+      margin-bottom: 6px;
+    }
+
+    :deep(.ant-statistic-content) {
+      font-size: var(--admin-font-size-display);
+      font-weight: 700;
+      line-height: 1.2;
+      font-variant-numeric: var(--admin-font-nums);
+      color: var(--admin-text-primary);
+    }
+
+    &:hover {
+      transform: translateY(-2px);
+      border-color: var(--admin-primary-line);
+      box-shadow: var(--admin-shadow-hover);
+    }
+
+    &--wait {
+      border-left-color: var(--admin-warning-text);
+
+      :deep(.ant-statistic-content) { color: var(--admin-warning-text); }
+    }
+
+    &--info {
+      border-left-color: var(--admin-primary);
+
+      :deep(.ant-statistic-content) { color: var(--admin-primary); }
+    }
+
+    &--fail {
+      border-left-color: var(--admin-danger-text);
+
+      :deep(.ant-statistic-content) { color: var(--admin-danger-text); }
+    }
+
+    &--success {
+      border-left-color: var(--admin-success-text);
+
+      :deep(.ant-statistic-content) { color: var(--admin-success-text); }
     }
   }
 }
@@ -1044,8 +1123,8 @@ watch(requestedTenantId, () => {
   gap: 8px;
 
   .priority-value {
-    font-size: 13px;
-    color: #666;
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-secondary);
   }
 }
 
@@ -1066,7 +1145,7 @@ watch(requestedTenantId, () => {
 .error-text {
   display: inline-block;
   max-width: 160px;
-  color: #f5222d;
+  color: var(--admin-danger-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1074,11 +1153,11 @@ watch(requestedTenantId, () => {
 }
 
 .muted {
-  color: #999;
+  color: var(--admin-text-muted);
 }
 
 .mono {
   font-family: Consolas, Monaco, 'Courier New', monospace;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
 }
 </style>

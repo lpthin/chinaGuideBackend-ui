@@ -515,8 +515,8 @@ onMounted(() => {
 
   &__subtitle {
     margin-left: 8px;
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
     font-weight: normal;
   }
 
@@ -529,8 +529,8 @@ onMounted(() => {
   }
 
   &__secret-line {
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__toolbar {
@@ -549,26 +549,26 @@ onMounted(() => {
   &__hint {
     display: block;
     margin-left: 8px;
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__note {
     margin-top: 4px;
-    color: rgba(0, 0, 0, 0.65);
-    font-size: 12px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__error-line {
     font-family: Consolas, Monaco, monospace;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     white-space: pre-wrap;
   }
 
   &__loading {
     margin-bottom: 12px;
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 }
 </style>

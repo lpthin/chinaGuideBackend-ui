@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import type { Router } from 'vue-router'
 import WorkspaceView from '../WorkspaceView.vue'
 import { useAuthStore } from '../../../stores/auth'
 import { portalSectionsApi } from '../../../api/portalSections'
+import { portalSitesApi } from '../../../api/portalSites'
 import { routes } from '../../../router'
 import { MENU_GROUPS, collectMenuLeaves } from '../../../navigation/workspaceMenu'
 
@@ -19,6 +20,10 @@ import { MENU_GROUPS, collectMenuLeaves } from '../../../navigation/workspaceMen
 
 vi.mock('../../../api/portalSections', () => ({
   portalSectionsApi: { list: vi.fn(), summary: vi.fn(), adminList: vi.fn(), adminUpdate: vi.fn() }
+}))
+
+vi.mock('../../../api/portalSites', () => ({
+  portalSitesApi: { listMine: vi.fn() }
 }))
 
 // 布局类 stub 必须渲染默认插槽并带上组件名，否则嵌套的 header/sider/content/breadcrumb 既不会出现在 wrapper 里，也无法按名称查找到
@@ -59,7 +64,7 @@ const MENU_STUBS = {
   },
 }
 
-const TENANT_CODES = ['portal:siteinfo:manage', 'media:manage', 'analytics:view', 'portal:ticket:submit', 'case:manage']
+const TENANT_CODES = ['portal:siteinfo:manage', 'portal:page:manage', 'media:manage', 'analytics:view', 'portal:ticket:submit', 'case:manage']
 
 /**
  * 租户档（超管选中租户 / 租户管理员）看得见的组：超管专属组（搭建与设置）整组退场——
@@ -93,11 +98,18 @@ function mountView(user: Record<string, any>) {
         'a-breadcrumb': layoutStub('ABreadcrumb'),
         'a-breadcrumb-item': { name: 'ABreadcrumbItem', template: '<span><slot /></span>' },
         ...MENU_STUBS,
-        'a-button': true,
         'a-dropdown': true,
         'a-divider': true,
         'a-avatar': true,
         'a-space': { name: 'ASpace', template: '<div class="a-space-stub"><slot /></div>' },
+        // 站点停用弹窗：antd 的 Modal 会 Teleport，用例里换成「open 才渲染」的替身；
+        // 按钮也要渲出默认槽，否则弹窗里那颗「去站点清单启用」在用例里没有字
+        'a-modal': {
+          name: 'AModal',
+          props: ['open', 'title'],
+          template: '<div v-if="open" class="modal-stub"><div class="modal-title">{{ title }}</div><slot /><slot name="footer" /></div>'
+        },
+        'a-button': { name: 'AButton', template: '<button class="btn-stub"><slot /></button>' },
         'router-view': true,
         'router-link': true,
         TenantSwitcher: true
@@ -120,7 +132,7 @@ describe('WorkspaceView 侧边菜单', () => {
     ])
   })
 
-  it('平台模式（默认状态）：只显示平台段，不显示租户段和固定项', async () => {
+  it('平台模式（默认状态）：显示平台段与「工作台」固定入口，不显示租户段和下方工单入口', async () => {
     const wrapper = mountView({
       username: 'admin',
       roles: ['SUPER_ADMIN'],
@@ -131,10 +143,10 @@ describe('WorkspaceView 侧边菜单', () => {
     // 平台模式：只显示平台段
     expect(text).not.toContain('客户日常')
     expect(text).toContain('平台管理')
-    // 不显示固定项（工作台、联系平台/平台工单队列）。判菜单项而不是整页文字：
-    // 顶栏品牌名是「内容工作台」（APP_SHORT_NAME），整页 text 里天然带着「工作台」三个字
+    // 平台档的首页就是跨客户总览，固定项「工作台」必须留着；下方那颗工单入口仍在平台档退场。
+    // 判菜单项而不是整页文字：顶栏品牌名是「内容工作台」（APP_SHORT_NAME），整页 text 里天然带着「工作台」三个字
     const menuItemTexts = wrapper.findAll('.menu-item-stub').map(node => node.text())
-    expect(menuItemTexts).not.toContain('工作台')
+    expect(menuItemTexts).toContain('工作台')
     expect(text).not.toContain('联系平台')
     expect(text).not.toContain('平台工单队列')
     // 平台段的项应该还在
@@ -189,7 +201,9 @@ describe('WorkspaceView 侧边菜单', () => {
     // 留着就是一条点了 404 的假入口
     expect(text).not.toContain('建站流水线')
     expect(text).not.toContain('新建站点')
-    expect(text).toContain('文章分类')
+    // 2026-11-16 拍板：文章分类这一层删掉（页面即栏目），菜单里它必须随之绝迹
+    expect(text).not.toContain('文章分类')
+    expect(text).toContain('文章列表')
     // 2026-11-11 拍板：超管切进租户视角 = 与租户管理员一模一样，超管专属的组整组退场
     expect(text).not.toContain('搭建与设置')
     expect(text).not.toContain('站点设置')
@@ -206,6 +220,8 @@ describe('WorkspaceView 侧边菜单', () => {
     expect(items).not.toContain('新建站点')
     expect(items).not.toContain('栏目开通')
     expect(items).not.toContain('页面搭建')
+    // 2026-11-16「页面即栏目」：租户菜单多了「栏目页」这一颗（复用页面搭建视图、只列 column 页）
+    expect(items).toContain('栏目页')
     expect(items).not.toContain('站点清单')
     expect(items).not.toContain('模型配置')
     // 该看的还在：AI 写稿那组、企业信息、以及固定在菜单最下方的「联系平台」
@@ -226,10 +242,9 @@ describe('WorkspaceView 侧边菜单', () => {
     expect(items).not.toContain('企业信息')
     expect(items).toContain('文章列表')
     expect(items).toContain('横幅')
-    // Q5-a：括号那半句现在只在 tooltip 上，项名就是干净的三个字
-    expect(items).not.toContain('热词库（搜索联想）')
-    expect(items).toContain('热词库')
-    expect(wrapper.find('[data-tip*="搜索联想"]').exists()).toBe(true)
+    // 2026-11 导航收口（7 颗 → 3 颗）：热词库已收进「写稿工作台」的页内 tab，菜单里只剩合并后的入口
+    expect(items).not.toContain('热词库')
+    expect(items).toContain('写稿工作台')
   })
 
   it('每一项只渲染一次，且渲染出来的项数等于可见叶子数（视图不再手抄第二份清单）', async () => {
@@ -673,7 +688,7 @@ describe('WorkspaceView 侧边菜单', () => {
   // 平台模式（selectedTenantId = null）：只显示平台段
   // 租户模式（selectedTenantId 有值）：只显示租户段 + 固定项
 
-  it('平台模式：只显示平台段，不显示租户段和固定项', async () => {
+  it('平台模式：显示平台段与「工作台」入口，不显示租户段和下方工单入口', async () => {
     // mountView 默认 selectedTenantId = null，即平台模式
     const wrapper = mountView(SUPER_USER)
     await flushPromises()
@@ -681,8 +696,8 @@ describe('WorkspaceView 侧边菜单', () => {
     // 平台模式：只显示平台段
     expect(text).not.toContain('客户日常')
     expect(text).toContain('平台管理')
-    // 不显示固定项。判菜单项而不是整页文字：顶栏品牌名是「内容工作台」，整页 text 里天然带「工作台」
-    expect(wrapper.findAll('.menu-item-stub').map(node => node.text())).not.toContain('工作台')
+    // 平台档首页就是跨客户总览，「工作台」固定入口必须留着；下方工单那颗仍退场
+    expect(wrapper.findAll('.menu-item-stub').map(node => node.text())).toContain('工作台')
     expect(text).not.toContain('联系平台')
     expect(text).not.toContain('平台工单队列')
   })
@@ -722,6 +737,85 @@ describe('WorkspaceView 侧边菜单', () => {
     // 固定项也显示
     expect(text).toContain('工作台')
     expect(text).toContain('平台工单队列')
+  })
+})
+
+/**
+ * 顶栏「查看前端」（2026-11-17 现场：租户点开看到的是空壳占位站）。
+ *
+ * 一次交付在同一租户下会留下占位站 + 选中站两类 enabled 行：占位站 id 更小、域名带
+ * `placeholder.`，按 id 最小或第一条 enabled 取都会打开它。主站判序在后端，
+ * `/api/portal/sites` 的 `primary` 就是客户点头交付的那一套；这一档钉前端真的按它打开。
+ */
+describe('顶栏「查看前端」打开客户自己那一套站', () => {
+  const PLACEHOLDER_SITE = {
+    id: 1132, code: 'china-survival-guide', name: 'China Survival Guide',
+    domain: 'placeholder.chinasurevivalguide.com', status: 'enabled', primary: false
+  }
+  const DELIVERY_SITE = {
+    id: 1146, code: 'brief-1690-a2-c2', name: 'China Survival Guide',
+    domain: 'chinasurevivalguide.com', status: 'enabled', primary: true
+  }
+
+  let openSpy: ReturnType<typeof vi.spyOn>
+  let tab: { close: ReturnType<typeof vi.fn>, location: { href: string } }
+
+  beforeEach(() => {
+    tab = { close: vi.fn(), location: { href: '' } }
+    openSpy = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    ;(portalSitesApi.listMine as any).mockResolvedValue([PLACEHOLDER_SITE, DELIVERY_SITE])
+  })
+
+  afterEach(() => {
+    openSpy.mockRestore()
+  })
+
+  async function clickViewPortal() {
+    const wrapper = mountView({ username: 'siteadmin', roles: ['SITE_ADMIN'], permissions: TENANT_CODES })
+    await flushPromises()
+    const link = wrapper.findAll('a').find(node => node.text() === '查看前端')
+    expect(link).toBeTruthy()
+    await link!.trigger('click')
+    await flushPromises()
+    wrapper.unmount()
+  }
+
+  it('按 primary 打开交付站，本地带 ?site= 让门户认得出是哪一家', async () => {
+    await clickViewPortal()
+    expect(openSpy).toHaveBeenCalledWith('about:blank', '_blank')
+    expect(tab.location.href).toBe(`${window.location.origin}/?site=brief-1690-a2-c2`)
+    // 占位站那一行 id 更小，但这一次不许落在它上面
+    expect(tab.location.href).not.toContain('china-survival-guide')
+    expect(tab.close).not.toHaveBeenCalled()
+  })
+
+  it('这家没有站点时关掉空窗口并给出中文提示，而不是把人丢进后台上', async () => {
+    ;(portalSitesApi.listMine as any).mockResolvedValue([])
+    await clickViewPortal()
+    expect(tab.close).toHaveBeenCalled()
+    expect(tab.location.href).toBe('')
+  })
+
+  it('站点停用时弹窗说明整站 404，并给出去站点清单启用的入口', async () => {
+    ;(portalSitesApi.listMine as any).mockResolvedValue([
+      { id: 9001, code: 'henan-xifei', name: '河南析飞', domain: '', status: 'disabled', primary: true }
+    ])
+    const wrapper = mountView(SUPER_USER)
+    // 平台档（没选客户）会在读到站点之前就退回；这一条要验的是「选客户后遇到停用站」
+    useAuthStore().selectedTenantId = 1
+    await flushPromises()
+    const link = wrapper.findAll('a').find(node => node.text() === '查看前端')
+    await link!.trigger('click')
+    await flushPromises()
+
+    expect(tab.close).toHaveBeenCalled()
+    const modal = wrapper.find('.modal-stub')
+    expect(modal.exists()).toBe(true)
+    expect(modal.text()).toContain('站点已停用')
+    expect(modal.text()).toContain('河南析飞')
+    expect(modal.text()).toContain('整站 404')
+    expect(modal.text()).toContain('去站点清单启用')
+    wrapper.unmount()
   })
 })
 

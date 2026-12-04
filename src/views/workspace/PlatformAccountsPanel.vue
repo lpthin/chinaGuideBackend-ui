@@ -1,8 +1,8 @@
 <template>
-  <div class="platform-accounts-panel">
+  <div class="admin-page platform-accounts-panel">
     <PageTitle />
     <!-- 口径说明不摆在首屏（SPEC-UI-11 R-9）：首访由机器人说一句，全文在页头问号里，正文只在 copy/robot.ts 一份 -->
-    <a-card :bordered="false">
+    <div class="admin-card">
 
       <filter-bar>
         <a-input-search
@@ -95,7 +95,7 @@
           </template>
         </template>
       </DataTable>
-    </a-card>
+    </div>
 
     <!-- 创建平台账号弹窗：不问客户归属（身份就是平台），角色固定 SUPER_ADMIN -->
     <a-modal
@@ -415,7 +415,7 @@ onMounted(() => {
 <style scoped>
 .role-note {
   margin-left: 8px;
-  color: var(--text-tertiary, #999);
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 </style>

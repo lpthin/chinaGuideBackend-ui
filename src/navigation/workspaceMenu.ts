@@ -100,7 +100,7 @@ export interface MenuGroupDef {
 export const MENU_GROUPS: MenuGroupDef[] = [
   // ===== 客户日常（7 组 39 项）=====
   { key: 'content', label: 'AI 写稿', domain: 'tenant', icon: 'funnel', hint: '从热词到发布的一条流水线' },
-  { key: 'article', label: '文章与案例', domain: 'tenant', icon: 'file-text', hint: '文章、分类、模板、素材库与案例' },
+  { key: 'article', label: '文章与案例', domain: 'tenant', icon: 'file-text', hint: '文章、模板、素材库与案例' },
   { key: 'knowledge', label: '知识库', domain: 'tenant', icon: 'book', hint: 'AI 写作与答疑的资料来源' },
   // Spec-Q Q1/Q8（§4.3）：原来 12 项全塞在「站点内容」一组里，「外面进来的东西要处理」
   // 与「我站点上摆出去的东西」与「把站点搭起来改设置」三件事共用一个名字，翻到第三屏才找到招聘。
@@ -118,7 +118,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // 以前这两组的上下顺序是反的，用户先进「建站」再回头找客户从哪来。
   { key: 'build-assets', label: '站点与客户', domain: 'platform', icon: 'database', hint: '先开客户，再建站点，然后给站点开栏目' },
   { key: 'build', label: '建站', domain: 'platform', icon: 'rocket', hint: '新建站点向导（需求单 → 说明书 → 出方案 → 候选 → 转正），含提示词、区块与骨架' },
-  { key: 'build-quality', label: '平台质量', domain: 'platform', icon: 'safety', hint: '页面巡检、引用探测、整站组装与改版工单' },
+  { key: 'build-quality', label: '平台质量', domain: 'platform', icon: 'safety', hint: '页面巡检、引用探测、整站组装、改版工单、配方质量与模型评测' },
   { key: 'billing', label: '计费', domain: 'platform', icon: 'account-book', hint: '账单、订单、钱包与发票' },
   { key: 'ai', label: 'AI 配置', domain: 'platform', icon: 'robot', hint: '模型、向量化、用量与生成模板' },
   { key: 'system', label: '系统与告警', domain: 'platform', icon: 'setting', hint: '账号权限、系统设置、报警与待办' }
@@ -129,18 +129,16 @@ export const MENU_GROUPS: MenuGroupDef[] = [
  * `meta.hidden` 的可见路由会被用例判为「漏挂菜单」（那等于页面做完了但没人进得去）。
  */
 export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
-  // AI 写稿（原「内容生产」，一项没动：这条本来就是关键词 → 生成 → 审 → 发布六步）
-  'workspace-keywords': 'content',
-  // P9-B（G-04）：自动写稿是这条流水线的第一环的自动化版，跟着热词库进「AI 写稿」组
-  'workspace-daily-output': 'content',
-  'workspace-cluster': 'content',
-  'workspace-article-generate': 'content',
+  // AI 写稿（2026-11 导航收口：7 颗 → 3 颗）。热词库 / 聚类选题 / AI生成 收进「写稿工作台」的页内 tab
+  // （?tab=topics|writing），每日产出收进「自动写稿」tab（?tab=auto）；发布配置收进「发布中心」的
+  // 「发布设置」tab。旧五颗栏目连同路由一并下线，不再保留旧地址（栏目都没了，地址也就没有存在的意义）。
+  'workspace-content-studio': 'content',
   'workspace-review': 'content',
   'workspace-publish': 'content',
-  'workspace-publish-config': 'content',
   // 文章与案例（原「文章管理」4 项 + 原「客户案例」那个单项组 C-1，案例并入内容对象）
   'workspace-articles': 'article',
-  'workspace-categories': 'article',
+  // 2026-11-16「页面即栏目」：文章分类这份副本已整体下线——`category` 表与 `article.category_id`
+  // 都已删除（V218），租户侧的分类页、路由与接口一并移除；栏目只在「站点内容 → 栏目页」维护。
   'workspace-article-templates': 'article',
   'workspace-media-library': 'article',
   'workspace-case-list': 'article',
@@ -177,6 +175,12 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   // 跟横幅、展示内容、门店同一条命。原先所在的「搭建与设置」整组改成仅超管可见后，
   // 留在原组等于把租户每天要维护的一页藏起来。
   'workspace-portal-company': 'site-content',
+  // 法务页（隐私政策 / 服务条款）跟着企业信息同组：同一家企业的对外文本，租户自己维护；
+  // 系统默认生成只是起点，改文案与改公司名、电话、地址在同一个工作面上完成。
+  'workspace-portal-legal': 'site-content',
+  // 2026-11-16「页面即栏目」：租户侧的「栏目页」入口。它维护的是访客在站点上读到的栏目，
+  // 归「站点内容」而不是超管专属的「搭建与设置」——租户要自己改栏目名、发栏目页、挂文章。
+  'workspace-portal-columns': 'site-content',
   'workspace-portal-site-info': 'site-setup',
   // Q-P7-3：页面搭建对 SITE_ADMIN 是「读自己的页、改页面信息、发布/下线」，建站那半
   // （新建页、区块装配、检查结构、回滚）在视图里按 `portal:build:manage` 守卫。
@@ -212,6 +216,9 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-portal-blocks': 'build',
   'workspace-portal-presets': 'build',
   'workspace-portal-skeletons': 'build',
+  // 模板配方库（SPEC-T T-07）：配方是建站的上游资产，跟着「造一个站」这一组走；
+  // 它回答的是「这一站该长成什么样、能复用哪些素材」，与骨架库相邻但不互相替代。
+  'workspace-portal-recipes': 'build',
   // 站点与客户（治理三件）
   'workspace-sites': 'build-assets',
   'workspace-tenant': 'build-assets',
@@ -222,6 +229,12 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-portal-assemble-jobs': 'build-quality',
   'workspace-portal-citation-probes': 'build-quality',
   'workspace-portal-tickets': 'build-quality',
+  // 配方质量看板（SPEC-T b4）：它是配方库的读数页，与配方库一样只给平台超管，
+  // 归「平台质量」——这一组回答的正是「做出来的东西现在质量怎么样」。
+  'workspace-portal-recipe-quality': 'build-quality',
+  // 模型评测台（SPEC-T b5）：同样是配方族读口 + 平台超管，回答的也是「这套做法现在质量怎么样」，
+  // 归「平台质量」而不进「AI 配置」——它不是配模型的地方，是拿 30 格事实挑模型的地方。
+  'workspace-ai-model-evals': 'build-quality',
   // Spec-H P3 的 H-6：「平台工单队列」原来在这一组、菜单最下方又有一颗「联系平台」，
   // 两项是同一个视图 `SupportTicketView` 的两个 mode ⇒ 超管在同一侧边栏里看到两个入口、
   // 点进去是同一张表。现在队列挪去下方那一颗（按角色取标题），这里摘掉。

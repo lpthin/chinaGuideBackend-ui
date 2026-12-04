@@ -1,5 +1,5 @@
 <template>
-  <div class="prompt-page">
+  <div class="prompt-page admin-page">
     <!-- 标题只认路由 meta.title 那一份：从前卡片写着「平台提示词」、菜单写着「建站提示词」，
          同一条链路两个名字（Spec-M UIB-3）。 -->
     <PageTitle />
@@ -102,7 +102,7 @@
                   />
 
                   <div class="prompt-page__actions">
-                    <span :class="{ 'prompt-page__over': detail.summary.unknownPlaceholders.length > 0 }">
+                    <span class="prompt-page__count" :class="{ 'prompt-page__over': detail.summary.unknownPlaceholders.length > 0 }">
                       {{ (form.templateText || '').length }} 字
                     </span>
                     <a-button
@@ -119,7 +119,8 @@
 
                   <p v-if="!canWrite" class="prompt-page__muted">{{ writeHint }}</p>
 
-                  <h4 class="prompt-page__sub">这份能占的位（后端回的那一份，不是前端抄的）</h4>
+                  <!-- 区块题统一走 .admin-sec（SPEC 批3）：蓝竖条 + 加粗，模板的三个区各领一个 -->
+                  <h4 class="admin-sec">这份能占的位（后端回的那一份，不是前端抄的）</h4>
                   <DataTable
                     :data-source="variableRows"
                     :columns="variableColumns"
@@ -134,7 +135,7 @@
                     </template>
                   </DataTable>
 
-                  <h4 class="prompt-page__sub">这一份里现在占着的位</h4>
+                  <h4 class="admin-sec">这一份里现在占着的位</h4>
                   <p v-if="!detail.summary.placeholders.length" class="prompt-page__muted">
                     一个都没占：这一份是纯措辞，模型看不到任何现场变量。
                   </p>
@@ -148,7 +149,7 @@
                     </a-tag>
                   </p>
 
-                  <h4 class="prompt-page__sub">各站盖着这一份的行（只读）</h4>
+                  <h4 class="admin-sec">各站盖着这一份的行（只读）</h4>
                   <a-spin :spinning="overridesLoading">
                     <p v-if="overrideError" class="prompt-page__muted">
                       覆盖行没读到（后端原话：{{ overrideError }}）
@@ -404,16 +405,16 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* 空选态说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
+/* 空选态说明：一行灰字，不占色块（SPEC-UI-11 B 类）；灰阶统一走 tokens（SPEC 批3） */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 .prompt-page__muted {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
 }
 .prompt-page__list {
   display: flex;
@@ -427,21 +428,21 @@ onMounted(() => {
   width: 100%;
   padding: 8px 10px;
   text-align: left;
-  background: #fff;
-  border: 1px solid #f0f0f0;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
   border-radius: 6px;
   cursor: pointer;
 }
 .prompt-page__item--active {
-  border-color: #1677ff;
-  background: #e6f4ff;
+  border-color: var(--admin-primary);
+  background: var(--admin-run-bg);
 }
 .prompt-page__item-title {
   font-weight: 600;
 }
 .prompt-page__item-stage {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
 }
 .prompt-page__item-badges {
   display: flex;
@@ -449,9 +450,11 @@ onMounted(() => {
   align-items: center;
   gap: 4px;
 }
+/* 字数（列表行与正文编辑器下那条）统一 token 灰阶 */
 .prompt-page__count {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
+  font-variant-numeric: var(--admin-font-nums);
 }
 .prompt-page__reload {
   margin-top: 8px;
@@ -462,8 +465,8 @@ onMounted(() => {
   gap: 8px;
 }
 .prompt-page__note {
-  color: rgba(0, 0, 0, 0.65);
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
 }
 .prompt-page__notice {
   margin-bottom: 0;
@@ -474,11 +477,7 @@ onMounted(() => {
   gap: 8px;
 }
 .prompt-page__over {
-  color: #cf1322;
+  color: var(--admin-danger-text);
   font-weight: 600;
-}
-.prompt-page__sub {
-  margin: 12px 0 4px;
-  font-size: 13px;
 }
 </style>

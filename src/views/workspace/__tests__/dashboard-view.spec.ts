@@ -10,7 +10,7 @@ import { geoCampaignApi } from '../../../api/geoCampaign'
 
 /**
  * Spec-I 工作台的三条验收契约（AC-1 / AC-2 / AC-3 / AC-4）：
- * 1. **平台档不调租户口**：isSuperAdmin 且 selectedTenantId=null 时整页只出引导，
+ * 1. **平台档不调租户口**：isSuperAdmin 且 selectedTenantId=null 时整页只出平台总览，
  *    citations/analytics/geoseo 那一排口一次都不许打（Q2a）；
  * 2. **每卡带口径标注、空态不许谎报成 0**：引用探测没跑过显示「未探测」而不是 0 次，
  *    GEO 没轮次显示后端那句 notice（Q5b、P6-B 纪律）；
@@ -18,6 +18,18 @@ import { geoCampaignApi } from '../../../api/geoCampaign'
  *
  * echarts 换成壳：happy-dom 没有 canvas，这里要钉的是「调了 setOption」而不是像素。
  */
+
+/**
+ * 全局 setup 里那个 ResizeObserver 桩是 `vi.fn()`，图表跟着容器尺寸 resize 时用 `new` 调它会直接被拒；
+ * 所以这份必须顶到 import 之前换成可 `new` 的类。
+ */
+vi.hoisted(() => {
+  ;(globalThis as any).ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+})
 
 const authState = reactive({
   isSuperAdmin: true,
@@ -137,6 +149,8 @@ function mountDashboard() {
         'a-radio-button': { template: '<span><slot /></span>' },
         // a-tooltip 真组件要点开才渲染；这里把 title 槽直接摊平，钉「口径标注在 DOM 里」
         'a-tooltip': { template: '<span class="tt-stub"><slot name="title" /><slot /></span>' },
+        // 平台总览自己的拉数与交互在 platform-overview.spec.ts 钉；这里只钉平台档换成了它
+        PlatformOverview: { template: '<section class="po-stub">平台总览</section>' },
       },
     },
   })
@@ -155,12 +169,12 @@ afterEach(() => {
 })
 
 describe('工作台 · 平台档（Q2a）', () => {
-  it('平台档整页只出引导，一个租户效果口都不调', async () => {
+  it('平台档整页只出平台总览，一个租户效果口都不调', async () => {
     authState.selectedTenantId = null
     const wrapper = mountDashboard()
     await flushPromises()
 
-    expect(wrapper.text()).toContain('工作台是客户视角')
+    expect(wrapper.find('.po-stub').exists()).toBe(true)
     expect(citationApi.summaryLatest).not.toHaveBeenCalled()
     expect(analyticsApi.bot).not.toHaveBeenCalled()
     expect(analyticsApi.overview).not.toHaveBeenCalled()
@@ -185,7 +199,7 @@ describe('工作台 · 租户档（趋势图置顶 + 效果五块）', () => {
     wrapper.unmount()
   })
 
-  it('趋势图是主视觉，窗口 KPI 直接嵌在图头部，数据来自 trend 口', async () => {
+  it('趋势图仍是主视觉，窗口 KPI 独立成数字带，数据来自 trend 口', async () => {
     const wrapper = mountDashboard()
     await flushPromises()
 
@@ -197,7 +211,7 @@ describe('工作台 · 租户档（趋势图置顶 + 效果五块）', () => {
     expect(wrapper.find('.hero-chart').exists()).toBe(true)
     expect(chartInstance.setOption).toHaveBeenCalled()
 
-    const metrics = hero.findAll('.hero-metrics .hm').map(n => n.text())
+    const metrics = wrapper.findAll('.hero-metrics .hm').map(n => n.text())
     expect(metrics.length).toBe(4)
     // 今日浏览 42；窗口 1 天：PV 3 / bot 1 / AI 0（来自 trend mock 的那一个点）
     expect(metrics[0]).toContain('42')

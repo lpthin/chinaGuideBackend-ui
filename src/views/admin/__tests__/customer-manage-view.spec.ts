@@ -36,13 +36,19 @@ vi.mock('../../../api/billing', () => ({
   }
 }))
 
+const authState = vi.hoisted(() => ({
+  selectedTenantId: 15 as number | null,
+  tenantId: 15 as number | null,
+  isSuperAdmin: false,
+  user: { id: 1, tenantId: 15 as number | null }
+}))
+
 vi.mock('../../../stores/auth', () => ({
-  useAuthStore: () => ({
-    selectedTenantId: 15,
-    tenantId: 15,
-    isSuperAdmin: false,
-    user: { id: 1, tenantId: 15 }
-  })
+  useAuthStore: () => authState
+}))
+
+vi.mock('../../../api/workspace', () => ({
+  tenantApi: { list: vi.fn().mockResolvedValue([{ id: 15, name: '演示客户', code: 'demo' }]) }
 }))
 
 const PASS_THROUGH = (name: string) => ({
@@ -238,6 +244,22 @@ describe('统计卡说的是什么口径', () => {
     const titles = wrapper.findAll('.stat-title').map((node: any) => node.text())
     expect(titles).toEqual(['客户总数', '本页活跃', '本页本月新增', '本页未激活'])
     expect(stats(wrapper)).toEqual(['37', '1', '1', '1'])
+  })
+})
+
+describe('平台视角不要求先选客户', () => {
+  it('超管未选客户：直接读全量（不传 tenantId），屏上写明是平台视角', async () => {
+    authState.isSuperAdmin = true
+    authState.selectedTenantId = null
+    try {
+      const wrapper = await mountView()
+      const calls = vi.mocked(customerApi.list).mock.calls
+      expect(calls[calls.length - 1]?.[0]).toEqual({ page: 1, size: 10 })
+      expect(wrapper.text()).toContain('平台视角')
+    } finally {
+      authState.isSuperAdmin = false
+      authState.selectedTenantId = 15
+    }
   })
 })
 

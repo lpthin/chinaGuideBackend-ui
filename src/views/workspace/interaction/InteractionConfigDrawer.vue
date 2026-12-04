@@ -128,14 +128,14 @@ watch(() => props.config, cfg => {
 .field-hint {
   margin-top: 4px;
   color: var(--admin-text-secondary);
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 
 .permission-hint,
 .updated-hint {
   margin-top: var(--admin-space-1);
   color: var(--admin-text-secondary);
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 
 .range-sep {

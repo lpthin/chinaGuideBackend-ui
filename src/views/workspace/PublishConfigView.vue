@@ -1,6 +1,6 @@
 <template>
   <div class="publish-config-page">
-    <PageTitle />
+    <PageTitle :embedded="embedded" />
     <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
     <p v-if="isPlatformMode" class="scope-hint">
       发布配置按客户分开存：请先在右上角切到「客户」并选一家，再读、再改。平台档这里不发业务请求。
@@ -156,6 +156,9 @@ import { useAuthStore } from '../../stores/auth'
 import { formatDateTime } from '../../utils/format'
 import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
+
+// 嵌进「发布中心 → 发布设置」tab 时不重复渲染屏名；独立成页时仍是普通页头（2026-11-25）
+defineProps<{ embedded?: boolean }>()
 
 const authStore = useAuthStore()
 
@@ -416,14 +419,14 @@ watch(requestedTenantId, () => {
 
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
 .switch-hint {
   margin-left: 12px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
 }
 </style>

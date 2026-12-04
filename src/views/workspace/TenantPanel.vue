@@ -6,7 +6,7 @@
       <a-col :span="8">
         <a-card class="stat-card">
           <div class="stat-content">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%)">
+            <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
               <ApartmentOutlined />
             </div>
             <div class="stat-info">
@@ -19,7 +19,7 @@
       <a-col :span="8">
         <a-card class="stat-card">
           <div class="stat-content">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #13c2c2 0%, #08979c 100%)">
+            <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
               <CheckCircleOutlined />
             </div>
             <div class="stat-info">
@@ -32,7 +32,7 @@
       <a-col :span="8">
         <a-card class="stat-card">
           <div class="stat-content">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #d46b08 100%)">
+            <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
               <RiseOutlined />
             </div>
             <div class="stat-info">
@@ -196,6 +196,20 @@
               />
             </a-form-item>
           </a-col>
+          <a-col v-if="!isEdit" :span="24">
+            <a-form-item
+              label="站点语言方案"
+              name="languagePlan"
+              extra="决定开通时自动创建的那套默认站：默认语言不带语言前缀；启用第二种语言后会多一条 /en（或 /zh）路径。文章生成时自动翻译，页面需逐页点「翻译此页」。建好后也能在「站点清单」里改。"
+            >
+              <a-radio-group v-model:value="formData.languagePlan" button-style="solid">
+                <a-radio-button value="zh">中文站</a-radio-button>
+                <a-radio-button value="en">英文站</a-radio-button>
+                <a-radio-button value="zh-en">中英双语（中文为主）</a-radio-button>
+                <a-radio-button value="en-zh">中英双语（英文为主）</a-radio-button>
+              </a-radio-group>
+            </a-form-item>
+          </a-col>
           <template v-if="!isEdit">
             <a-col :span="12">
               <a-form-item label="管理员账号" name="adminUsername" extra="留空则自动使用 客户代码_admin">
@@ -273,7 +287,7 @@
               :loading="deliveryOptionsLoading"
               placeholder="选一档"
             />
-            <p v-if="deliveryStateUnchanged" style="margin: 6px 0 0; color: #8c8c8c; font-size: 12px">
+            <p v-if="deliveryStateUnchanged" style="margin: 6px 0 0; color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">
               这一家本来就是这一档：提交也不会写库，后端会回一句「没改」。
             </p>
           </a-form-item>
@@ -283,7 +297,7 @@
               v-model:value="deliveryForm.expectedCode"
               :placeholder="`最后一道闸：把 ${deliveryTarget.code} 逐字打进来`"
             />
-            <p class="delivery-modal__hint" style="margin: 6px 0 0; color: #8c8c8c; font-size: 12px">
+            <p class="delivery-modal__hint" style="margin: 6px 0 0; color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">
               这一格拦的是「从一张过期的列表上点错行」：只有你打的这一串与库里那一行逐字相等，后端才动数据。
             </p>
           </a-form-item>
@@ -303,7 +317,7 @@
               v-model:value="deliveryForm.confirm"
               :placeholder="`打 ${DELIVERY_STATE_CONFIRM_TOKEN}`"
             />
-            <p class="delivery-modal__hint" style="margin: 6px 0 0; color: #8c8c8c; font-size: 12px">这一串要逐字打对，少一个字后端就当没收到确认。</p>
+            <p class="delivery-modal__hint" style="margin: 6px 0 0; color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">这一串要逐字打对，少一个字后端就当没收到确认。</p>
           </a-form-item>
         </a-form>
       </template>
@@ -466,7 +480,22 @@ const formData = reactive({
   status: 1,
   adminUsername: '',
   adminPassword: '',
+  /** 站点语言方案：只在新客户开通时生效，落到自动创建的默认站 */
+  languagePlan: 'zh' as LanguagePlan,
 })
+
+type LanguagePlan = 'zh' | 'en' | 'zh-en' | 'en-zh'
+
+/**
+ * 语言方案 = （默认语言，启用语言）这一对站点字段。
+ * 默认语言不带 URL 前缀，其余语言多一条 /<语言> 路径；判定与后端 PortalLocales 同一口径。
+ */
+const LANGUAGE_PLANS: Record<LanguagePlan, { defaultLocale: string; enabledLocales: string }> = {
+  zh: { defaultLocale: 'zh-CN', enabledLocales: 'zh-CN' },
+  en: { defaultLocale: 'en', enabledLocales: 'en' },
+  'zh-en': { defaultLocale: 'zh-CN', enabledLocales: 'zh-CN,en' },
+  'en-zh': { defaultLocale: 'en', enabledLocales: 'en,zh-CN' },
+}
 
 interface ProvisionedTenant {
   id: number
@@ -478,11 +507,27 @@ interface ProvisionedTenant {
 }
 
 const formRules = {
-  name: [{ required: true, message: '请输入客户名称' }],
+  name: [
+    { required: true, message: '请输入客户名称' },
+    // 与 tenant.name VARCHAR(100) 同一把尺：超长在库里会炸 500，界面上先拦住
+    { max: 100, message: '客户名称最多 100 个字符' },
+  ],
   // whitespace: true 与后端 `!code.trim()` 那把空闸同一把尺：只敲空格的代码不许在界面显成「这栏过了」
   code: [{ required: true, whitespace: true, message: '请输入客户代码' }],
-  contactEmail: [{ required: true, message: '请输入联系邮箱' }],
-  adminPassword: [{ required: true, message: '请设置管理员初始密码，至少 6 位' }],
+  contactEmail: [
+    { required: true, message: '请输入联系邮箱' },
+    { type: 'email', message: '邮箱格式不对，请填形如 name@example.com 的邮箱' },
+    { max: 100, message: '联系邮箱最多 100 个字符' },
+  ],
+  contactPhone: [
+    { pattern: /^[0-9+()\-\s]{6,20}$/, message: '电话请填 6~20 位号码，可带 +、括号、连字符与空格' },
+  ],
+  // 校验顺序按表单从上到下走：名称 → 代码 → 邮箱 → 密码；密码长度也在字段下说，
+  // 不能像改前那样先弹一句「请设置管理员初始密码」，把上面的空栏全盖过去
+  adminPassword: [
+    { required: true, message: '请设置管理员初始密码' },
+    { min: 6, message: '管理员初始密码至少 6 位' },
+  ],
 }
 
 /**
@@ -650,6 +695,7 @@ const showCreateModal = () => {
     status: 1,
     adminUsername: '',
     adminPassword: '',
+    languagePlan: 'zh',
   })
   modalVisible.value = true
   formRef.value?.clearValidate()
@@ -681,6 +727,7 @@ const showProvisionResult = (created: ProvisionedTenant) => {
       h('p', { style: 'font-weight:600;font-family:monospace' }, created.adminUsername),
       h('p', { style: 'color:#888' }, '初始密码即上面填写的密码，请交付客户后提醒其尽快修改。'),
       h('p', { style: 'color:#888' }, '客户侧没有「申请建站」这一说（分配即建站）：要给它建门户，下一步是平台录一份前采需求单。'),
+      h('p', { style: 'color:#888' }, `开通时会自动带一条同代码的占位站（${created.code}，已停用），它就是以后要交付的那一站，不用再手工建同码站点。`),
       h('a', {
         style: 'font-weight:600',
         onClick: () => {
@@ -693,6 +740,15 @@ const showProvisionResult = (created: ProvisionedTenant) => {
 }
 
 const submitTenant = async () => {
+  // 先按表单顺序逐栏校验：名称/代码/邮箱缺哪一栏就在那一栏下面红字说，
+  // 校验没过就不发请求（改前只有密码一句 toast，前面全空着也照样往下走）
+  try {
+    await formRef.value?.validate()
+  } catch (e: any) {
+    const first = e?.errorFields?.[0]?.errors?.[0]
+    if (first) message.warning(first)
+    return
+  }
   try {
     if (isEdit.value) {
       await http.put(`/admin/tenants/${editingId.value}`, {
@@ -717,6 +773,7 @@ const submitTenant = async () => {
         description: formData.description,
         adminUsername: formData.adminUsername || undefined,
         adminPassword: formData.adminPassword || undefined,
+        ...LANGUAGE_PLANS[formData.languagePlan],
       })
       showProvisionResult(created)
     }
@@ -854,15 +911,15 @@ onMounted(() => {
       flex: 1;
       
       .stat-value {
-        font-size: 24px;
+        font-size: var(--admin-font-size-display);
         font-weight: 600;
-        color: #1a1a1a;
+        color: var(--admin-text-primary);
         line-height: 1.2;
       }
       
       .stat-label {
-        font-size: 12px;
-        color: #8c8c8c;
+        font-size: var(--admin-font-size-caption);
+        color: var(--admin-text-muted);
         margin-top: 4px;
       }
     }

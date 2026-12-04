@@ -90,7 +90,8 @@ export interface GeneratedContent {
   content: string
   summary: string
   keywords: string
-  categoryId: number
+  /** 所属栏目页（页面即栏目，V218 起文章分类已删除） */
+  columnPageId?: number | null
   status: ArticleStatus
   createdAt: string
   createdBy: string
@@ -224,7 +225,7 @@ export interface PublishQuery {
 // 内容生成参数
 export interface GenerateContentParams {
   keyword: string
-  categoryId: number
+  columnPageId: number
   language: string
   tone: 'formal' | 'casual' | 'professional'
   wordCount: number

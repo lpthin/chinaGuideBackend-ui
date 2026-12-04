@@ -5,6 +5,7 @@ import {
   clusterApi,
   articleApi,
   reviewApi,
+  columnGapApi,
   publishApi,
   publishQueueApi,
   publishConfigApi,
@@ -119,6 +120,13 @@ describe('Workspace API Module', () => {
     })
   })
 
+  describe('columnGapApi', () => {
+    it('list 读 /workspace/column-gaps 并带租户号', async () => {
+      await columnGapApi.list(15)
+      expect((await httpMock()).get).toHaveBeenCalledWith('/workspace/column-gaps', { params: { tenantId: 15 } })
+    })
+  })
+
   describe('reviewApi', () => {
     it('approve should call the plural reviews path', async () => {
       await reviewApi.approve(1, 'Looks good', 15)
@@ -172,9 +180,14 @@ describe('Workspace API Module', () => {
   })
 
   describe('adminApi', () => {
-    it('sites.list should call correct endpoint', async () => {
+    it('sites.list 不带 scope 时读全量站点清单（站点清单页要看见候选/归档）', async () => {
       await adminApi.sites.list()
-      expect((await httpMock()).get).toHaveBeenCalledWith('/admin/sites')
+      expect((await httpMock()).get).toHaveBeenCalledWith('/admin/sites', { params: undefined })
+    })
+
+    it('sites.list 带 scope=content 时交给后端筛正式站（内容管理下拉）', async () => {
+      await adminApi.sites.list({ scope: 'content' })
+      expect((await httpMock()).get).toHaveBeenCalledWith('/admin/sites', { params: { scope: 'content' } })
     })
 
     it('roles.all should call correct endpoint', async () => {

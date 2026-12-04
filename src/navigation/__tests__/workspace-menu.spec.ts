@@ -144,9 +144,10 @@ describe('菜单从路由单源生成', () => {
     })
   })
 
-  it('「文章分类」与「栏目开通」是两项：名字不再互相冒充', () => {
+  it('「文章分类」已下线、「栏目开通」仍在：栏目不再有两个入口互相冒充', () => {
     const labels = grouped.map(leaf => leaf.label)
-    expect(labels).toContain('文章分类')
+    // 页面即栏目（2026-11-16）：文章分类副本不再进菜单，栏目只在「页面搭建」的栏目页里维护
+    expect(labels).not.toContain('文章分类')
     expect(labels).toContain('栏目开通')
     expect(labels).not.toContain('栏目管理')
     expect(labels).not.toContain('建站工作台')
@@ -205,6 +206,8 @@ describe('平台段与租户段分家', () => {
     expect(buildPages?.permission).toBe('portal:page:manage')
     expect(leafVisible(buildPages!, TENANT)).toBe(true)
     expect(visibleNames).not.toContain('页面搭建')
+    // 租户侧的「栏目页」入口在：它归「站点内容」，只持 portal:page:manage 就能进
+    expect(visibleNames).toContain('栏目页')
     expect(visibleNames).not.toContain('站点设置')
     const buildLeaves = grouped.filter(leaf => leaf.permission?.startsWith('portal:build:'))
     expect(buildLeaves.length).toBeGreaterThan(0)
@@ -465,7 +468,6 @@ describe('选中态与面包屑', () => {
     const crumb = menuCrumb('portal/assemble-jobs', leaves)
     expect(crumb.current).toBe('整站组装')
     expect(crumb.parent).toBe('平台质量')
-    expect(menuCrumb('categories', leaves)).toEqual({ parent: '文章与案例', current: '文章分类' })
   })
 
   it('Spec-H C-2：两级面包屑永远是两句不同的话（撞名的补丁已经删掉，靠归组表保证）', () => {
@@ -492,21 +494,27 @@ describe('选中态与面包屑', () => {
       expect(meta, `${String(child.name)} 的 meta 又长出 breadcrumb`).not.toHaveProperty('breadcrumb')
     })
     // 删了那批字符串之后，界面那一行还是算得出来：当前级 = meta.title，父级 = 组表
-    expect(menuCrumb('keywords', leaves)).toEqual({ parent: 'AI 写稿', current: '热词库' })
+    expect(menuCrumb('content-studio', leaves)).toEqual({ parent: 'AI 写稿', current: '写稿工作台' })
     expect(menuCrumb('geoseo/dashboard', leaves)).toEqual({ parent: '效果与经营', current: 'GEO 总览' })
     // 跨组再验一条（巡检项挪过组）：父级跟着组表走，不是跟着某个写死的数组走
     expect(menuCrumb('portal/health', leaves).parent).toBe('平台质量')
   })
 
-  it('Spec-H Q5-a：菜单里这一项叫「热词库」，被砍掉的括号语活在 tooltip 里（推翻 Spec-F Q11-A）', () => {
-    const keywords = grouped.find(leaf => leaf.routeName === 'workspace-keywords')
-    expect(keywords, '热词库没进菜单').toBeTruthy()
-    expect(keywords?.label).toBe('热词库')
-    // 说明不许消失，只许换地方（§4.2 规则 6）：搜索联想这个用途点仍在 desc → tip 里
-    expect(keywords?.tip, '「搜索联想」那半句被删掉了，界面开始说谎').toContain('搜索联想')
-    // 组还是原来那一组：只改名，没挪位置（挪组会让用户找不到它）
-    expect(keywords?.group).toBe('content')
-    expect(grouped.map(leaf => leaf.label)).not.toContain('关键词库')
+  it('导航收口：AI 写稿组正是三颗（写稿工作台 / 审核管理 / 发布中心），旧五颗栏目连路由一起下线', () => {
+    const contentLabels = grouped.filter(leaf => leaf.group === 'content').map(leaf => leaf.label)
+    expect(contentLabels).toEqual(['写稿工作台', '审核管理', '发布中心'])
+    const studio = grouped.find(leaf => leaf.routeName === 'workspace-content-studio')
+    expect(studio, '写稿工作台没进菜单').toBeTruthy()
+    // 收进页内 tab 的三块（找选题/写文章/自动写稿）只在说明里说；说明不许消失，只许换地方（§4.2 规则 6）
+    expect(studio?.tip, '「找选题」那半句被删掉了，界面开始说谎').toContain('找选题')
+    // 旧五颗栏目（热词库/聚类选题/AI生成/每日产出/发布配置）连同路由一并下线：
+    // 栏目都没了，不再保留旧地址（2026-11-25 拍板「旧地址不保留」）
+    const workspace = routes.find(route => route.name === 'workspace')
+    const childNames = (workspace?.children ?? []).map(child => child.name)
+    ;['workspace-keywords', 'workspace-cluster', 'workspace-article-generate', 'workspace-daily-output', 'workspace-publish-config'].forEach(name => {
+      expect(childNames, `${name} 的旧地址还留着，但栏目已经没了`).not.toContain(name)
+    })
+    expect(grouped.map(leaf => leaf.label)).not.toContain('热词库')
     // 全仓菜单标签里不再有任何带括号的项（规则 3）
     expect(grouped.filter(leaf => /[（）()]/.test(leaf.label))).toEqual([])
   })
@@ -564,7 +572,7 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     expect(domains.slice(7).every(d => d === 'platform')).toBe(true)
   })
 
-  it('项数账：73 项 −H-6(1) −H-5(2) −H-4(2) +P9-B(1) +P9-C(1) +M-P1(1) +M-P33-D(1) +M-P110(1) = 73（租户 40 + 平台 33）', () => {
+  it('项数账：导航收口后 73 项（租户 37 + 平台 36）', () => {
     // 16 组时是 39 + 34 = 73 项（再加固定两项 = 75）。P0 归组一个页面都没动；
     // P3 往下每摘一颗都要在这里减一个数，并且 `MENU_EXCLUDED` 里要多一行理由——
     // 以后谁借着「合并栏目」把页面从菜单里摘掉却不留地址、不留理由，这条会直接问他要。
@@ -586,9 +594,24 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // FR-P4-1（2026-11-12）加的是「平台账号」：平台自己的人（admin_user.tenant_id 为空），
     // 与 users（客户账号）同组两颗；只有 requiresSuperAdmin、没有权限码，
     // 多的仍是平台段那一颗（33 → 34），租户段一个入口都没多。
+    // 2026-11-16「页面即栏目」：文章分类下线（页面即栏目，栏目在页面搭建里维护），租户段 40 → 39，总数 73
+    // 2026-11-16（同日）：补上租户「栏目页」入口（`portal/columns`，复用页面搭建、只列 column 页），
+    // 归「站点内容」组 ⇒ 租户段 39 → 40，总数 73 → 74。它挂的是 portal:page:manage，SITE_ADMIN 已持有。
+    // 2026-11-24：补上租户「法务页面」入口（`portal/legal`，隐私政策/服务条款默认生成 + 受控改正文），
+    // 归「站点内容」组 ⇒ 租户段 40 → 41，总数 74 → 75。它挂的是 portal:siteinfo:manage，与企业信息同一道闸。
+    // 2026-11-25 导航收口：AI 写稿 7 颗 → 3 颗（热词库/聚类选题/AI生成 收进「写稿工作台」页内 tab，
+    // 每日产出收进「自动写稿」tab，发布配置收进「发布中心」的「发布设置」tab），
+    // 旧五颗连路由一并下线 ⇒ 租户段 41 → 37，总数 75 → 71。这里是唯一一处允许项数下降的地方：
+    // 降下去的是同一条流水线的重复入口，能力一个都没少（都在新外壳的 tab 里）。
+    // 2026-11-27 加的是「模板配方库」（SPEC-T T-07 的读口页面）：挂 portal:recipe:read + requiresSuperAdmin，
+    // V224 只把两枚配方码发给 SUPER_ADMIN ⇒ 多的是平台段那一颗，租户段一个入口都没多。
+    // 2026-12-02 加的是「配方质量看板」（SPEC-T b4）：同样是配方码 + 超管，进「平台质量」组
+    // ⇒ 平台段 35 → 36，总数 72 → 73；租户段还是 37。
+    // 同日再加「模型评测台」（SPEC-T b5）：也是配方码 + 超管、也归「平台质量」
+    // ⇒ 平台段 36 → 37，总数 73 → 74；租户段不变。
     expect(grouped).toHaveLength(74)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(40)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(34)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(37)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(37)
   })
 
   /**
@@ -601,7 +624,8 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     const labelsOf = (key: string) => itemsOf(key).map(leaf => leaf.label)
     // 组内上下顺序跟着路由表声明顺序（buildMenuSections 不另排序），这里念的是界面上真读到的顺序
     // 2026-11-11 拍板：企业信息从「搭建与设置」挪进来（它是租户要填的内容底稿，详见组表注释）
-    expect(labelsOf('site-content')).toEqual(['内容工作台', '横幅', '展示内容', '门店', '招聘管理', '企业信息'])
+    // 2026-11-24：法务页面跟在企业信息之后——默认文案就按这一家的主体信息生成，同一张工作面改
+    expect(labelsOf('site-content')).toEqual(['内容工作台', '横幅', '展示内容', '门店', '招聘管理', '企业信息', '法务页面', '栏目页'])
     expect(labelsOf('visitor-interaction')).toEqual(['站内信', '留言管理', '读者互动'])
     expect(labelsOf('site-setup')).toEqual(['门户上线', '站点设置', '页面搭建'])
     // 拆组不许改域名归属：三组都还在租户段，租户视角才谈得上「看不到门户上线」这一说
@@ -647,7 +671,7 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     })
     // 名字被砍短的那些项，砍掉的信息必须还在（否则界面就开始说谎：看得见的名词认不出是哪个页面）
     // H-4 把品牌档案/诊断向导/诊断工作台三颗收成一颗「诊断工作台」，所以只保留 workspace-geo-diagnostic
-    const renamed = ['workspace-keywords', 'workspace-portal-banners', 'workspace-portal-site-info',
+    const renamed = ['workspace-content-studio', 'workspace-portal-banners', 'workspace-portal-site-info',
       'workspace-system-prompt', 'workspace-geo-diagnostic',
       'workspace-knowledge-dashboard', 'workspace-case-list', 'workspace-operation-cases']
     renamed.forEach(routeName => {

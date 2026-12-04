@@ -1,11 +1,11 @@
 <template>
-  <div class="system-settings">
+  <div class="admin-page system-settings">
     <PageTitle />
     <!-- 平台档前置条件：一行灰字，不占色块（SPEC-UI-11 B 类） -->
     <p v-if="isPlatformMode" class="scope-hint">
       这里的站点信息、AI 配置与工作流配置都按客户分开存：请先在右上角切到「客户」并选一家，再读、再改。平台档这里不发业务请求。
     </p>
-    <a-card :bordered="false">
+    <div class="admin-card">
       <a-tabs v-model:activeKey="activeTab" type="card">
         <!-- 站点设置 -->
         <a-tab-pane key="site" tab="站点设置">
@@ -219,7 +219,7 @@
           </a-form>
         </a-tab-pane>
       </a-tabs>
-    </a-card>
+    </div>
   </div>
 </template>
 
@@ -586,8 +586,8 @@ onMounted(() => {
 /* 前置条件说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 .system-settings {
@@ -598,13 +598,13 @@ onMounted(() => {
 
   h3 {
     margin: 0 0 20px;
-    font-size: 18px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
   }
 
   .slider-value {
     margin-left: 16px;
-    color: #1890ff;
+    color: var(--admin-primary);
     font-weight: 500;
   }
 }

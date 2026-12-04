@@ -1,7 +1,7 @@
 <template>
-  <div class="permissions-panel">
+  <div class="admin-page permissions-panel">
     <PageTitle />
-    <a-card :bordered="false">
+    <div class="admin-card">
       <!-- 筛选与按钮原先塞在卡片 #title 槽（overflow:hidden 会裁切），改走统一的 FilterBar；
            卡片头那句「权限管理」撤了：屏名上面刚念过一遍，这里再摆就是同一屏两个标题 -->
       <filter-bar>
@@ -70,7 +70,7 @@
           </template>
         </template>
       </DataTable>
-    </a-card>
+    </div>
 
     <!-- 权限编辑弹窗 -->
     <a-modal

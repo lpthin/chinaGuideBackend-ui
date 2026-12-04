@@ -1,7 +1,7 @@
 <template>
-  <div class="users-panel">
+  <div class="admin-page users-panel">
     <PageTitle />
-    <a-card :bordered="false">
+    <div class="admin-card">
       <!-- 卡片 #title 槽是 overflow:hidden，塞控件会被裁；搜索/状态筛选与新增按钮改走 FilterBar。
            卡片头那句「用户管理」撤了：屏名上面刚念过一遍，这里再摆就是同一屏两个标题 -->
       <filter-bar>
@@ -104,7 +104,7 @@
           </template>
         </template>
       </DataTable>
-    </a-card>
+    </div>
 
     <!-- 用户编辑弹窗 -->
     <a-modal

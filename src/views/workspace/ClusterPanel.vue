@@ -1,7 +1,7 @@
 <template>
   <div class="cluster-panel-page">
     <!-- 屏名只认路由那一份：原来这块页头自己写了「聚类蒸馏」，菜单和菜单名都不叫这个 -->
-    <PageTitle description="智能聚类，一键生成优质内容建议" />
+    <PageTitle :embedded="embedded" description="智能聚类，一键生成优质内容建议" />
     <a-spin :spinning="loading">
 
       <!-- Stats Row -->
@@ -137,6 +137,13 @@
               </div>
             </template>
 
+            <template v-else-if="column.key === 'suggestedColumn'">
+              <a-tag v-if="columnLabel(record.suggestedCategory)" color="purple">
+                {{ columnLabel(record.suggestedCategory) }}
+              </a-tag>
+              <span v-else class="gray-hint">—</span>
+            </template>
+
             <template v-else-if="column.key === 'keywords'">
               <div class="kw-tag-cloud-sm">
                 <a-tag
@@ -228,6 +235,15 @@
           <div class="detail-row">
             <div class="detail-label">文章方向</div>
             <div class="detail-value">{{ selectedCluster.articleDirection || '-' }}</div>
+          </div>
+          <div class="detail-row">
+            <div class="detail-label">建议栏目</div>
+            <div class="detail-value">
+              <a-tag v-if="columnLabel(selectedCluster.suggestedCategory)" color="purple">
+                {{ columnLabel(selectedCluster.suggestedCategory) }}
+              </a-tag>
+              <span v-else class="gray-hint">—</span>
+            </div>
           </div>
           <div class="detail-row">
             <div class="detail-label">关键词列表</div>
@@ -477,7 +493,9 @@
               </template>
 
               <template v-else-if="column.key === 'cat'">
-                <a-tag v-if="record.suggestedCategory" color="purple">{{ record.suggestedCategory }}</a-tag>
+                <a-tag v-if="columnLabel(record.suggestedCategory)" color="purple">
+                  {{ columnLabel(record.suggestedCategory) }}
+                </a-tag>
                 <span v-else class="gray-hint">—</span>
               </template>
 
@@ -618,6 +636,7 @@ import {
   SaveOutlined,
 } from '@ant-design/icons-vue'
 import { clusterApi, suggestionApi } from '../../api'
+import { portalPagesApi } from '../../api/portalPages'
 import http, { describeHttpError } from '../../api/http'
 import { formatDate } from '../../utils/format'
 import { useRouter } from 'vue-router'
@@ -629,11 +648,15 @@ import EmptyListHint from '../../components/EmptyListHint.vue'
 import DataTable from '../../components/DataTable.vue'
 import PageTitle from '../../components/PageTitle.vue'
 
+// 嵌进「写稿工作台 → 找选题 → 聚类选题」时由外壳负责屏名（2026-11-25）
+defineProps<{ embedded?: boolean }>()
+
 const authStore = useAuthStore()
 const router = useRouter()
 
 watch(() => authStore.selectedTenantId, () => {
   loadData()
+  loadColumnPages()
 })
 
 const loading = ref(false)
@@ -672,6 +695,7 @@ let priorityRankChart: echarts.ECharts | null = null
 // Table columns
 const tableColumns = [
   { title: '聚类名称', dataIndex: 'name', key: 'name', ellipsis: true, width: 180 },
+  { title: '建议栏目', dataIndex: 'suggestedCategory', key: 'suggestedColumn', width: 170, align: 'center' as const },
   { title: '优先级', dataIndex: 'priority', key: 'priority', width: 170, align: 'center' as const },
   { title: '关键词', dataIndex: 'keywords', key: 'keywords' },
   { title: '内容建议', dataIndex: 'suggestions', key: 'suggestions', width: 140, align: 'center' as const },
@@ -788,6 +812,39 @@ const suggestionsUnreadable = computed(() => unreadable(suggestionsReadFailed.va
 
 const clusters = ref<KeywordCluster[]>([])
 const suggestionsMap = ref<Record<number, KeywordContentSuggestion[]>>({})
+// 「建议栏目」的唯一真相是本站已发布的栏目页：聚类里存的 suggestedCategory 是蒸馏当时的 slug 或标题，
+// 直接把 slug 贴到屏上，管理员看不出它对应哪一栏。匹配不到就回退原值，绝不凭空换成一个栏目名。
+const columnPages = ref<{ id: number; slug: string; title: string }[]>([])
+
+async function loadColumnPages() {
+  if (authStore.selectedTenantId === null) {
+    columnPages.value = []
+    return
+  }
+  try {
+    const res = await portalPagesApi.list({ status: 'published', pageKind: 'column' })
+    const records = Array.isArray(res?.records) ? res.records : []
+    columnPages.value = records
+      .filter((page: any) => page && page.pageKind === 'column' && page.isDemo !== true)
+      .map((page: any) => ({
+        id: page.id as number,
+        slug: (page.slug || '') as string,
+        title: (page.title || page.slug || '') as string,
+      }))
+  } catch (error) {
+    columnPages.value = []
+    logError('workspace/cluster-panel', '加载栏目页失败', error)
+  }
+}
+
+function columnLabel(suggested?: string | null) {
+  const value = (suggested || '').trim()
+  if (!value) return ''
+  const page = columnPages.value.find(
+    item => item.slug === value || item.title === value
+  )
+  return page ? page.title : value
+}
 
 const clustersWithSuggestions = computed(() => {
   return clusters.value.map((cluster: any) => ({
@@ -1064,7 +1121,7 @@ async function confirmSave(onlySelected = true) {
 const previewDrawerTableColumns = [
   { title: '聚类名称', dataIndex: 'name', key: 'name', width: 260, ellipsis: true },
   { title: '优先级', dataIndex: 'priority', key: 'priority', width: 150, align: 'center' as const },
-  { title: '建议分类', dataIndex: 'suggestedCategory', key: 'cat', width: 110, align: 'center' as const },
+  { title: '建议栏目', dataIndex: 'suggestedCategory', key: 'cat', width: 170, align: 'center' as const },
   { title: '搜索意图', dataIndex: 'searchIntent', key: 'intent', ellipsis: true },
   { title: '内容建议', dataIndex: 'contentSuggestions', key: 'sugg', width: 110, align: 'center' as const },
   { title: '涉及关键词', dataIndex: 'keywords', key: 'kws', width: 230 },
@@ -1153,11 +1210,12 @@ async function saveSuggestions() {
 }
 
 function generateSingleArticle(cluster: any) {
+  // 写稿工作台把「聚类 → 写文章」收进同一页：换 query 切 tab，不再跳一张独立路由
   router.push({
-    name: 'workspace-article-generate',
+    name: 'workspace-content-studio',
     query: {
+      tab: 'writing',
       clusterId: cluster.id,
-      clusterName: cluster.name,
     },
   })
 }
@@ -1290,13 +1348,13 @@ const initPriorityRankChart = () => {
     xAxis: {
       type: 'value',
       max: 100,
-      axisLabel: { fontSize: 11, color: '#64748b' },
+      axisLabel: { fontSize: 12, color: '#64748b' },
       splitLine: { lineStyle: { color: '#f1f5f9' } },
     },
     yAxis: {
       type: 'category',
       data: d.names,
-      axisLabel: { fontSize: 11, color: '#475569' },
+      axisLabel: { fontSize: 12, color: '#475569' },
       axisTick: { show: false },
       axisLine: { show: false },
     },
@@ -1311,7 +1369,7 @@ const initPriorityRankChart = () => {
         show: true,
         position: 'right',
         formatter: (p: any) => `P${p.value}`,
-        fontSize: 11,
+        fontSize: 12,
         color: '#475569',
       },
       emphasis: { itemStyle: { shadowBlur: 8, shadowColor: 'rgba(0,0,0,0.15)' } },
@@ -1350,6 +1408,7 @@ watch([radarData, priorityRankData], () => {
 
 onMounted(() => {
   loadData()
+  loadColumnPages()
   setTimeout(() => {
     initRadarChart()
     initPriorityRankChart()
@@ -1366,23 +1425,23 @@ onUnmounted(() => {
 
 <style scoped lang="less">
 // Design tokens
-@purple-500: #722ed1;
-@purple-600: #531dab;
-@purple-light: #f9f0ff;
+@purple-500: var(--admin-ai-text);
+@purple-600: var(--admin-ai-text);
+@purple-light: var(--admin-ai-bg);
 
-@blue-500: #1890ff;
-@green-500: #52c41a;
-@orange-500: #fa8c16;
-@red-500: #ff4d4f;
+@blue-500: var(--admin-primary);
+@green-500: var(--admin-success-text);
+@orange-500: var(--admin-burn-text);
+@red-500: var(--admin-danger-text);
 
-@gray-100: #fafafa;
-@gray-200: #f0f0f0;
-@gray-300: #d9d9d9;
-@gray-400: #bfbfbf;
-@gray-500: #8c8c8c;
-@gray-600: #595959;
-@gray-700: #434343;
-@gray-900: #1a1a1a;
+@gray-100: var(--admin-surface-subtle);
+@gray-200: var(--admin-border-soft);
+@gray-300: var(--admin-border-soft);
+@gray-400: var(--admin-text-muted);
+@gray-500: var(--admin-text-muted);
+@gray-600: var(--admin-text-secondary);
+@gray-700: var(--admin-text-primary);
+@gray-900: var(--admin-text-primary);
 
 @radius-md: 10px;
 @radius-lg: 12px;
@@ -1403,7 +1462,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: #fff;
+  background: var(--admin-surface);
   border: 1px solid @gray-200;
   border-radius: @radius-md;
   padding: 14px 16px;
@@ -1418,30 +1477,30 @@ onUnmounted(() => {
     width: 38px; height: 38px;
     border-radius: @radius-md;
     display: flex; align-items: center; justify-content: center;
-    font-size: 18px; color: #fff;
+    font-size: 18px;
     flex-shrink: 0;
   }
 
   &__body { display: flex; flex-direction: column; min-width: 0; }
 
   &__value {
-    font-size: 22px; font-weight: 700;
+    font-size: var(--admin-font-size-display); font-weight: 700;
     line-height: 1.1; color: @gray-900;
   }
 
   &__label {
-    font-size: 12px; color: @gray-500; margin-top: 2px;
+    font-size: var(--admin-font-size-caption); color: @gray-500; margin-top: 2px;
   }
 
-  &--blue &__icon { background: @blue-500; }
-  &--red &__icon { background: @red-500; }
-  &--green &__icon { background: @green-500; }
-  &--orange &__icon { background: @orange-500; }
+  &--blue &__icon { background: var(--admin-primary-soft); color: @blue-500; }
+  &--red &__icon { background: var(--admin-fail-bg); color: @red-500; }
+  &--green &__icon { background: var(--admin-success-bg); color: @green-500; }
+  &--orange &__icon { background: var(--admin-wait-bg); color: @orange-500; }
 }
 
 // Section Card
 .section-card {
-  background: #fff;
+  background: var(--admin-surface);
   border: 1px solid @gray-200;
   border-radius: @radius-lg;
   overflow: hidden;
@@ -1451,7 +1510,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   font-weight: 600;
   color: @gray-700;
   padding: 14px 18px 0 18px;
@@ -1528,7 +1587,7 @@ onUnmounted(() => {
   :deep(.ant-progress) { flex: 1; max-width: 520px; }
 
   .progress-text {
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     color: @gray-600;
     white-space: nowrap;
   }
@@ -1570,7 +1629,7 @@ onUnmounted(() => {
 }
 
 .expand-link {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   margin-left: 6px;
   color: @purple-500;
   cursor: pointer;
@@ -1583,7 +1642,7 @@ onUnmounted(() => {
 }
 
 .empty-hint {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: @gray-400;
 }
 
@@ -1612,7 +1671,7 @@ onUnmounted(() => {
 }
 
 .suggestion-title {
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   font-weight: 600;
   color: @gray-900;
   overflow: hidden;
@@ -1623,7 +1682,7 @@ onUnmounted(() => {
 }
 
 .suggestion-desc {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: @gray-500;
   margin: 0 0 10px 0;
   line-height: 1.55;
@@ -1665,15 +1724,15 @@ onUnmounted(() => {
 
   &__index {
     font-weight: 600;
-    color: #1677ff;
-    font-size: 14px;
+    color: var(--admin-primary);
+    font-size: var(--admin-font-size-body);
     flex-shrink: 0;
   }
 
   &__title {
     flex: 1;
     font-weight: 500;
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
 
     :deep(.ant-input) {
       padding: 0 4px;
@@ -1690,13 +1749,13 @@ onUnmounted(() => {
 
   &__textarea {
     :deep(.ant-input) {
-      font-size: 13px;
+      font-size: var(--admin-font-size-dense);
     }
   }
 
   &__reason {
     :deep(.ant-input) {
-      font-size: 12px;
+      font-size: var(--admin-font-size-caption);
       color: @gray-500;
     }
   }
@@ -1734,7 +1793,7 @@ onUnmounted(() => {
 
   .detail-label {
     width: 100px;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
     color: @gray-500;
     flex-shrink: 0;
@@ -1742,7 +1801,7 @@ onUnmounted(() => {
 
   .detail-value {
     flex: 1;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: @gray-900;
   }
 
@@ -1786,33 +1845,33 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  color: #475569;
-  &__title { font-size: 18px; font-weight: 600; color: #1e293b; margin-top: 8px; }
-  &__desc  { margin: 0; color: #64748b; }
-  &__steps { color: #94a3b8; font-size: 12px; }
+  color: var(--admin-text-secondary);
+  &__title { font-size: var(--admin-font-size-title); font-weight: 600; color: var(--admin-text-primary); margin-top: 8px; }
+  &__desc  { margin: 0; color: var(--admin-text-secondary); }
+  &__steps { color: var(--admin-text-muted); font-size: var(--admin-font-size-caption); }
 }
 .drawer-empty {
   min-height: 50vh;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  color: #64748b;
-  .empty-icon { font-size: 48px; color: #94a3b8; }
-  .empty-title { font-size: 17px; font-weight: 600; color: #1e293b; }
+  color: var(--admin-text-secondary);
+  .empty-icon { font-size: 48px; color: var(--admin-text-muted); }
+  .empty-title { font-size: var(--admin-font-size-title); font-weight: 600; color: var(--admin-text-primary); }
   .empty-desc { max-width: 540px; text-align: center; margin: 0; }
 }
 .drawer-summary {
   .mini-stat {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
+    background: var(--admin-surface-subtle);
+    border: 1px solid var(--admin-border-soft);
     border-radius: 10px;
     padding: 12px 14px;
     display: flex; flex-direction: column; gap: 4px;
-    &__value { font-size: 22px; font-weight: 700; }
-    &__label { font-size: 12px; color: #64748b; }
+    &__value { font-size: var(--admin-font-size-display); font-weight: 700; }
+    &__label { font-size: var(--admin-font-size-caption); color: var(--admin-text-secondary); }
   }
-  .mini-stat--total    &__value { color: #2563eb; }
-  .mini-stat--selected &__value { color: #16a34a; }
+  .mini-stat--total    &__value { color: var(--admin-primary); }
+  .mini-stat--selected &__value { color: var(--admin-success-text); }
   .mini-stat--high     &__value { color: #dc2626; }
-  .mini-stat--sugg     &__value { color: #722ed1; }
+  .mini-stat--sugg     &__value { color: var(--admin-ai-text); }
   .drawer-alert { margin-top: 12px; }
 }
 .drawer-toolbar {
@@ -1822,24 +1881,24 @@ onUnmounted(() => {
 }
 .drawer-footer {
   display: flex; justify-content: flex-end; align-items: center; gap: 10px;
-  .footer-sub { font-size: 12px; opacity: 0.92; margin-left: 2px; }
+  .footer-sub { font-size: var(--admin-font-size-caption); opacity: 0.92; margin-left: 2px; }
 }
 .preview-expand {
   padding: 4px 8px 8px;
   .expand-block {
-    background: #f8fafc;
+    background: var(--admin-surface-subtle);
     border: 1px solid #eef2f7;
     border-radius: 8px;
     padding: 10px 12px;
     margin-top: 8px;
-    &__title { font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px; }
-    &__text  { margin: 0; color: #475569; line-height: 1.65; }
+    &__title { font-size: var(--admin-font-size-dense); font-weight: 600; color: #334155; margin-bottom: 6px; }
+    &__text  { margin: 0; color: var(--admin-text-secondary); line-height: 1.65; }
   }
 }
 .suggestion-reason {
   margin-top: 6px;
-  font-size: 12px;
-  color: #64748b;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
   display: flex; align-items: center; gap: 4px;
 }
 </style>

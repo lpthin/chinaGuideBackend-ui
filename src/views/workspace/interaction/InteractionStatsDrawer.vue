@@ -76,7 +76,7 @@ const cells = computed(() => CELLS.map(cell => ({
   padding: 12px var(--admin-space-2);
 
   &__value {
-    font-size: 22px;
+    font-size: var(--admin-font-size-display);
     font-weight: 600;
     color: var(--admin-text-primary);
     font-variant-numeric: var(--admin-font-nums);
@@ -84,13 +84,13 @@ const cells = computed(() => CELLS.map(cell => ({
 
   &__label {
     margin-top: 2px;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: var(--admin-text-primary);
   }
 
   &__note {
     margin-top: 2px;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     color: var(--admin-text-secondary);
   }
 }

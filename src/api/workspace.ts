@@ -258,6 +258,13 @@ export const articleApi = {
   update: (id: number, data: any, tenantId?: number) =>
     http.put<GeneratedContent>(`/workspace/articles/${id}`, data, { params: { tenantId } }),
 
+  /**
+   * 给已有文章补正文配图（生成链路之外的入口）。
+   * 与自动生成用同一套判据：素材库优先、缺则生图并落进素材库；已有图的文章回 added=0。
+   */
+  backfillInlineImages: (id: number, tenantId?: number) =>
+    http.post<{ added: number; contentMd: string }>(`/workspace/articles/${id}/inline-images`, {}, { params: { tenantId } }),
+
   // 删除文章
   delete: (id: number, tenantId?: number) =>
     http.delete<void>(`/workspace/articles/${id}`, { params: { tenantId } }),
@@ -273,6 +280,18 @@ export const articleApi = {
       { ids, ...options },
       { params: { tenantId } }
     ),
+}
+
+/** 栏目缺口（页面即栏目）：每个已发布栏目页已有几篇，出稿前按缺口挑默认栏目 */
+export interface ColumnGapItem {
+  id: number
+  title: string
+  publishedCount: number
+}
+
+export const columnGapApi = {
+  list: (tenantId?: number) =>
+    http.get<ColumnGapItem[]>('/workspace/column-gaps', { params: { tenantId } }),
 }
 
 // ==================== 内容审核 API ====================
@@ -327,7 +346,7 @@ export const reviewApi = {
 // 队列的增删改查走 publishQueueApi，历史记录走 publishApi.records。
 export const publishApi = {
   // 发布单篇：不传 scheduledTime 即立即发布，传未来时间即入队
-  publish: (articleId: number, options?: { scheduledTime?: string; priority?: number }, tenantId?: number) =>
+  publish: (articleId: number, options?: { scheduledTime?: string; priority?: number; confirmStaleTranslations?: boolean }, tenantId?: number) =>
     http.post<{ articleId: number; jobId?: number; queueId?: number; status: string; scheduledAt: string }>(
       `/workspace/publish/${articleId}`, options ?? {}, { params: { tenantId } }),
 
@@ -496,14 +515,15 @@ export const adminApi = {
 
   // 站点管理
   sites: {
-    list: () =>
-      http.get<any[]>('/admin/sites'),
+    // scope=content：只回对访客开放的正式站（候选/归档/停用不出现在内容管理下拉）
+    list: (params?: { scope?: 'content' }) =>
+      http.get<any[]>('/admin/sites', { params }),
     get: (id: number) =>
       http.get<any>(`/admin/sites/${id}`),
     create: (data: any) =>
       http.post<any>('/admin/sites', data),
-    update: (id: number, data: any) =>
-      http.put<any>(`/admin/sites/${id}`, data),
+    update: (id: number, data: any, params?: { confirmLocaleSwitch?: boolean }) =>
+      http.put<any>(`/admin/sites/${id}`, data, { params }),
     domainCheck: (id: number, domain: string) =>
       http.get<{
         status: 'OK' | 'NOT_MATCHED' | 'INVALID' | 'ROOT_NOT_CONFIGURED' | 'ERROR'
@@ -662,20 +682,6 @@ export const siteApi = adminApi.sites
 // ==================== 系统提示词 API ====================
 export const systemPromptApi = adminApi.prompts
 
-// ==================== 分类管理 API ====================
-export const categoryApi = {
-  list: (params: any) =>
-    http.get<any>('/article/categories', { params }),
-  get: (id: number) =>
-    http.get<any>(`/article/categories/${id}`),
-  create: (data: any) =>
-    http.post<any>('/article/categories', data),
-  update: (id: number, data: any) =>
-    http.put<any>(`/article/categories/${id}`, data),
-  delete: (id: number) =>
-    http.delete<void>(`/article/categories/${id}`),
-}
-
 // 统一导出
 export default {
   dashboard: dashboardApi,
@@ -692,6 +698,5 @@ export default {
   admin: adminApi,
   site: siteApi,
   systemPrompt: systemPromptApi,
-  category: categoryApi,
   alert: alertApi,
 }

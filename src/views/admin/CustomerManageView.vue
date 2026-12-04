@@ -9,7 +9,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
+              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
                 <TeamOutlined />
               </div>
               <div class="stat-info">
@@ -22,7 +22,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
+              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
                 <CheckCircleOutlined />
               </div>
               <div class="stat-info">
@@ -35,7 +35,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffc53d 100%)">
+              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
                 <UserOutlined />
               </div>
               <div class="stat-info">
@@ -48,7 +48,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1 0%, #b37feb 100%)">
+              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
                 <ExclamationCircleOutlined />
               </div>
               <div class="stat-info">
@@ -84,7 +84,7 @@
           </a-select>
           <!-- 这一页的表单一直有「新建」那一路，但界面上没有入口：按钮摆在这里，空态那一句也指回来 -->
           <template #actions>
-            <a-button v-if="requestedTenantId !== null" type="primary" @click="openCreate">新建客户</a-button>
+            <a-button v-if="authStore.isSuperAdmin || requestedTenantId !== null" type="primary" @click="openCreate">新建客户</a-button>
           </template>
         </filter-bar>
       </a-card>
@@ -183,7 +183,11 @@
       width="520px"
       @ok="handleConfirmEdit"
     >
-      <a-form :model="editForm" layout="vertical">
+      <a-form ref="editFormRef" :model="editForm" :rules="editFormRules" layout="vertical">
+        <!-- 平台视角下没有「当前客户」，这一格决定这条客户记录记在哪一家名下 -->
+        <a-form-item v-if="authStore.isSuperAdmin && requestedTenantId === null" label="归属客户" required>
+          <a-select v-model:value="editForm.tenantId" placeholder="这条客户记录记在哪一家名下" :options="tenantOptions" />
+        </a-form-item>
         <a-form-item label="公司名称" required>
           <a-input v-model:value="editForm.companyName" placeholder="请输入公司名称" />
         </a-form-item>
@@ -222,6 +226,7 @@ import {
   ExclamationCircleOutlined,
 } from '@ant-design/icons-vue'
 import { customerApi } from '../../api/billing'
+import { tenantApi } from '../../api/workspace'
 import { describeHttpError } from '../../api/http'
 import { formatDate, formatDateTime } from '../../utils/format'
 import { useAuthStore } from '../../stores/auth'
@@ -249,8 +254,9 @@ const requestedTenantId = computed<number | null>(() => {
 const scopeNotice = computed(() => {
   const id = requestedTenantId.value
   if (id === null) {
+    // 平台视角（超管未选客户）看全量，不存在「先选一家才能读」这道前置条件
     return authStore.isSuperAdmin
-      ? '当前没有选定客户，这一屏不发请求、也不摆任何一家的客户列表。请在右上角选一家客户。'
+      ? '平台视角：下面列出所有客户名下的客户记录。要只看某一家，在右上角切客户。'
       : '登录信息里没有客户编号，这一屏不发请求、也不摆数。'
   }
   const code = authStore.selectedTenantCode
@@ -332,6 +338,7 @@ function statText(count: number): string | number {
 }
 
 const editForm = reactive({
+  tenantId: null as number | null,
   companyName: '',
   contactPerson: '',
   phone: '',
@@ -339,6 +346,38 @@ const editForm = reactive({
   level: 'normal',
   remark: '',
 })
+
+const editFormRef = ref()
+
+/** 与客户开通共用同一把尺：名称 ≤100、邮箱形状、电话 6~20 位；字段下出红字 */
+const editFormRules = {
+  companyName: [
+    { required: true, message: '请输入公司名称' },
+    { max: 100, message: '公司名称最多 100 个字符' },
+  ],
+  contactPerson: [{ required: true, message: '请输入联系人' }],
+  phone: [
+    { required: true, message: '请输入联系电话' },
+    { pattern: /^[0-9+()\-\s]{6,20}$/, message: '电话请填 6~20 位号码，可带 +、括号、连字符与空格' },
+  ],
+  email: [{ type: 'email', message: '邮箱格式不对，请填形如 name@example.com 的邮箱' }],
+}
+
+/** 平台视角新建时用来挑「这一条记在谁名下」；客户视角这个下拉不出现（归属就是自己那一家） */
+const tenants = ref<Array<{ id: number; name: string; code?: string }>>([])
+const tenantOptions = computed(() =>
+  tenants.value.map(t => ({ label: t.code ? `${t.name}（${t.code}）` : t.name, value: t.id }))
+)
+
+async function loadTenants() {
+  try {
+    tenants.value = ((await tenantApi.list()) as any) ?? []
+  } catch (error) {
+    // 客户名字段读不到就不摆下拉，别让人挑一个空名单
+    logError('admin/customer-manage-view', 'Failed to load tenants:', error)
+    tenants.value = []
+  }
+}
 
 function getStatusName(status: string): string {
   const map: Record<string, string> = {
@@ -380,16 +419,14 @@ function getLevelColor(level: string): string {
 
 async function loadCustomerList() {
   const tenantId = requestedTenantId.value
-  if (tenantId === null) {
+  if (tenantId === null && !authStore.isSuperAdmin) {
     customerListData.value = []
     paginationConfig.total = 0
     updateStats()
     readFailed.value = ''
     emptyLine.value = ''
     emptyReason.value = null
-    notSentLine.value = authStore.isSuperAdmin
-      ? '当前没有选定客户，这一发没发出去，所以这里的客户一条都不是（不是「这一家没有客户」）。请在右上角选一家客户。'
-      : '登录信息里没有客户编号，这一发没发出去，所以这里的客户一条都不是。'
+    notSentLine.value = '登录信息里没有客户编号，这一发没发出去，所以这里的客户一条都不是。'
     return
   }
   notSentLine.value = ''
@@ -399,10 +436,11 @@ async function loadCustomerList() {
   emptyReason.value = null
   try {
     const params: any = {
-      tenantId,
       page: paginationConfig.current,
       size: paginationConfig.pageSize,
     }
+    // 超管平台视角不传 tenantId，后端按全量读；选中客户后照旧只看那一家
+    if (tenantId !== null) params.tenantId = tenantId
     if (queryParams.keyword) params.keyword = queryParams.keyword
     if (queryParams.status) params.status = queryParams.status
 
@@ -433,6 +471,7 @@ async function loadCustomerList() {
 /** 「新建客户」：表单一直有这一路，M-P89 起界面上有入口（筛选栏右侧 + 空态那一句下面） */
 function openCreate() {
   editingCustomer.value = null
+  editForm.tenantId = null
   editForm.companyName = ''
   editForm.contactPerson = ''
   editForm.phone = ''
@@ -456,6 +495,7 @@ function showCustomerDetail(customer: any) {
 
 function editCustomer(customer: any) {
   editingCustomer.value = customer
+  editForm.tenantId = customer.tenantId ?? null
   editForm.companyName = customer.companyName
   editForm.contactPerson = customer.contactPerson
   editForm.phone = customer.phone
@@ -486,22 +526,19 @@ async function toggleStatus(customer: any) {
 }
 
 async function handleConfirmEdit() {
-  if (!editForm.companyName) {
-    message.error('请输入公司名称')
-    return
-  }
-  if (!editForm.contactPerson) {
-    message.error('请输入联系人')
-    return
-  }
-  if (!editForm.phone) {
-    message.error('请输入联系电话')
+  // 逐栏校验（与客户开通同一口径）：空栏与格式错误都在字段下出红字，不再一栏一条 toast
+  try {
+    await editFormRef.value?.validate()
+  } catch (e: any) {
+    const first = e?.errorFields?.[0]?.errors?.[0]
+    if (first) message.warning(first)
     return
   }
 
-  const tenantId = requestedTenantId.value
+  // 平台视角没有当前客户，归属由弹窗里那一格决定；选中客户后仍以选中的那一家为准
+  const tenantId = requestedTenantId.value ?? editForm.tenantId
   if (tenantId === null) {
-    message.warning('还没选定客户：这条客户记录要记在谁名下？先在右上角选一家客户')
+    message.warning('这条客户记录要记在谁名下？先选归属客户')
     return
   }
 
@@ -539,6 +576,7 @@ async function handleConfirmEdit() {
 }
 
 onMounted(() => {
+  loadTenants()
   loadCustomerList()
 })
 </script>
@@ -555,8 +593,8 @@ onMounted(() => {
 /* 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 12px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -592,15 +630,15 @@ onMounted(() => {
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: var(--admin-font-size-display);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.2;
 }
 
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
   margin-top: 4px;
 }
 </style>

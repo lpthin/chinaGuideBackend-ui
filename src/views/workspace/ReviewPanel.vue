@@ -14,7 +14,7 @@
         <a-col :xs="24" :sm="12" :md="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
+              <div class="stat-icon stat-icon--pending">
                 <ClockCircleOutlined />
               </div>
               <div class="stat-info">
@@ -27,7 +27,7 @@
         <a-col :xs="24" :sm="12" :md="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
+              <div class="stat-icon stat-icon--passed">
                 <CheckCircleOutlined />
               </div>
               <div class="stat-info">
@@ -40,7 +40,7 @@
         <a-col :xs="24" :sm="12" :md="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #ff4d4f 0%, #ff7875 100%)">
+              <div class="stat-icon stat-icon--rejected">
                 <CloseCircleOutlined />
               </div>
               <div class="stat-info">
@@ -53,7 +53,7 @@
         <a-col :xs="24" :sm="12" :md="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffc53d 100%)">
+              <div class="stat-icon stat-icon--rate">
                 <DashboardOutlined />
               </div>
               <div class="stat-info">
@@ -152,6 +152,7 @@
                 <div class="card-item-meta">
                   <span><UserOutlined /> {{ article.reviewer || '未分配' }}</span>
                   <span><FileTextOutlined /> {{ article.wordCount }}字</span>
+                  <span><FolderOutlined /> {{ article.columnName || '未挂栏目' }}</span>
                 </div>
                 <div class="card-item-footer">
                   <span class="submit-time">
@@ -211,13 +212,27 @@
                     <span class="meta-text"><UserOutlined /> {{ currentArticle.reviewer || '未分配' }}</span>
                     <span class="meta-text"><CalendarOutlined /> {{ formatDateTime(currentArticle.createdAt) }}</span>
                     <span class="meta-text"><FileTextOutlined /> {{ currentArticle.wordCount }}字</span>
+                    <span class="meta-text"><FolderOutlined /> 所属栏目：{{ currentArticle.columnName || '未挂栏目' }}</span>
                   </div>
                 </div>
                 <div class="detail-actions">
-                  <a-button :disabled="isPlatformMode" @click="editArticle(currentArticle)">
-                    <template #icon><EditOutlined /></template>
-                    编辑文章
-                  </a-button>
+                  <a-space :size="8">
+                    <span class="meta-text">所属栏目</span>
+                    <a-select
+                      v-model:value="selectedColumnPageId"
+                      style="width: 200px"
+                      allow-clear
+                      show-search
+                      option-filter-prop="label"
+                      placeholder="挂到栏目（可留空）"
+                      :options="columnPageOptions"
+                    />
+                    <a-button :disabled="isPlatformMode" @click="saveColumn">保存栏目</a-button>
+                    <a-button :disabled="isPlatformMode" @click="editArticle(currentArticle)">
+                      <template #icon><EditOutlined /></template>
+                      编辑文章
+                    </a-button>
+                  </a-space>
                 </div>
               </div>
             </a-card>
@@ -248,7 +263,7 @@
                 <a-row :gutter="16">
                   <a-col :xs="12" :md="8">
                     <div class="score-card">
-                      <div class="score-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
+                      <div class="score-icon score-icon--original">
                         <CopyOutlined />
                       </div>
                       <div class="score-info">
@@ -261,7 +276,7 @@
                   </a-col>
                   <a-col :xs="12" :md="8">
                     <div class="score-card">
-                      <div class="score-icon" style="background: linear-gradient(135deg, #722ed1 0%, #b37feb 100%)">
+                      <div class="score-icon score-icon--quality">
                         <StarOutlined />
                       </div>
                       <div class="score-info">
@@ -378,7 +393,7 @@
               </div>
             </a-card>
           </div>
-          <a-empty v-else description="请选择一篇文章进行审核" class="empty-detail" />
+          <a-empty v-else description="从左侧选一篇待审文章，这里会显示正文、AI 预审和通过/驳回操作" class="empty-detail" />
         </a-col>
       </a-row>
 
@@ -476,6 +491,7 @@ import {
   AuditOutlined,
   InfoCircleOutlined,
   FileTextOutlined,
+  FolderOutlined,
   UserOutlined,
   CopyOutlined,
   StarOutlined,
@@ -490,6 +506,8 @@ import {
   UnorderedListOutlined,
 } from '@ant-design/icons-vue'
 import { reviewApi } from '../../api'
+import { articleApi } from '../../api/workspace'
+import { portalPagesApi } from '../../api/portalPages'
 import { describeHttpError } from '../../api/http'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import { asEmptyReason, type EmptyReason } from '../../utils/emptyPage'
@@ -545,6 +563,52 @@ const stats = reactive({
 const articles = ref<any[]>([])
 const currentArticle = ref<any>(null)
 const selectedRows = ref<any[]>([])
+
+/** 所属栏目（页面即栏目）：属性从 pendingList 的 columnPageId/columnName 来，下拉只列已发布、非演示的栏目页 */
+const columnPages = ref<Array<{ id: number; title: string }>>([])
+const selectedColumnPageId = ref<number | null>(null)
+const columnPagesLoaded = ref(false)
+const columnPageOptions = computed(() =>
+  columnPages.value.map(page => ({ value: page.id, label: page.title }))
+)
+
+async function loadColumnPages() {
+  if (columnPagesLoaded.value) return
+  columnPagesLoaded.value = true
+  try {
+    const res = await portalPagesApi.list({ status: 'published', pageKind: 'column' }) as any
+    const list = Array.isArray(res) ? res : (res?.records || [])
+    columnPages.value = (Array.isArray(list) ? list : [])
+      .filter((page: any) => page && page.pageKind === 'column' && page.isDemo !== true)
+      .map((page: any) => ({ id: page.id as number, title: (page.title || page.slug || '') as string }))
+  } catch (error) {
+    columnPages.value = []
+    logError('workspace/review-panel', error)
+  }
+}
+
+async function saveColumn() {
+  if (isPlatformMode.value) {
+    message.warning('请先在右上角选择客户')
+    return
+  }
+  const article = currentArticle.value
+  if (!article) return
+  try {
+    await articleApi.update(
+      articleIdOf(article),
+      { columnPageId: selectedColumnPageId.value ?? null },
+      requestedTenantId.value ?? undefined
+    )
+    const picked = columnPages.value.find(page => page.id === selectedColumnPageId.value)
+    article.columnPageId = selectedColumnPageId.value ?? null
+    article.columnName = picked?.title || ''
+    message.success('栏目已保存')
+  } catch (error) {
+    message.error((error as Error)?.message || '保存失败')
+    logError('workspace/review-panel', error)
+  }
+}
 
 // 待审列表这一发读回来的成因（M-P82）：那一句「这一种空是哪一种」由后端答，界面逐字念。
 // 这一屏没有分页控件、每次只读第一页，所以「这一页翻过了头」那一档在这一屏读不到；
@@ -625,7 +689,8 @@ function verdictColor(verdict?: string | null) {
 
 function verdictStyle(verdict?: string | null) {
   const color = verdictColor(verdict)
-  return `background: linear-gradient(135deg, ${color} 0%, ${color}99 100%)`
+  // 浅色块 + 彩色笔画：预审结论仍是那一档的语义色，但不再是一块实心饱和渐变
+  return `background: ${color}1a; color: ${color}`
 }
 
 function hasPreReview(article: any) {
@@ -658,7 +723,9 @@ async function runPreReview() {
 
 function selectArticle(article: any) {
   currentArticle.value = article
+  selectedColumnPageId.value = article?.columnPageId ?? null
   reviewOpinion.value = ''
+  if (!isPlatformMode.value) loadColumnPages()
 }
 
 function toggleSelect(article: any) {
@@ -775,7 +842,7 @@ async function passArticle() {
     await loadData()
     currentArticle.value = null
   } catch (error) {
-    message.error('操作失败')
+    message.error((error as Error)?.message || '操作失败')
     logError('workspace/review-panel', error)
   }
 }
@@ -870,7 +937,7 @@ const updateRejectChartData = () => {
       right: 10,
       top: 'center',
       textStyle: {
-        fontSize: 10
+        fontSize: 12
       }
     },
     series: [
@@ -959,8 +1026,8 @@ onUnmounted(() => {
 
   .scope-hint {
     margin-bottom: 16px;
-    color: #8c8c8c;
-    font-size: 13px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-dense);
     line-height: 20px;
   }
 }
@@ -971,35 +1038,56 @@ onUnmounted(() => {
 
 .stat-card {
   cursor: pointer;
-  transition: all 0.3s;
-  border-radius: 12px;
+  border-radius: var(--admin-radius-card);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 
   :deep(.ant-card-body) {
-    padding: 20px;
+    padding: 18px 20px;
   }
 
   &:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    transform: translateY(-2px);
+    border-color: var(--admin-primary-line);
+    box-shadow: var(--admin-shadow-hover);
   }
 }
 
 .stat-content {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
 }
 
 .stat-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
-  color: #fff;
+  font-size: 22px;
   flex-shrink: 0;
+}
+
+// 图标块用浅底 + 彩色笔画：同档语义色，不再是一块实心饱和渐变
+.stat-icon--pending {
+  background: var(--admin-run-bg);
+  color: var(--admin-primary);
+}
+
+.stat-icon--passed {
+  background: var(--admin-success-bg);
+  color: var(--admin-success-text);
+}
+
+.stat-icon--rejected {
+  background: var(--admin-fail-bg);
+  color: var(--admin-danger-text);
+}
+
+.stat-icon--rate {
+  background: var(--admin-wait-bg);
+  color: var(--admin-burn-text);
 }
 
 .stat-info {
@@ -1008,23 +1096,23 @@ onUnmounted(() => {
 }
 
 .stat-value {
-  font-size: 28px;
+  font-size: var(--admin-font-size-display);
   font-weight: 700;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.2;
-  font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: var(--admin-font-nums);
 }
 
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
-  margin-top: 6px;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
+  margin-top: 4px;
   font-weight: 400;
 }
 
 .queue-card {
   margin-bottom: 16px;
-  border-radius: 12px;
+  border-radius: var(--admin-radius-card);
 
   :deep(.ant-card-body) {
     padding: 20px 24px;
@@ -1044,13 +1132,13 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 16px;
+  font-size: var(--admin-font-size-title);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
 
   .title-icon {
     font-size: 20px;
-    color: #1890ff;
+    color: var(--admin-primary);
   }
 }
 
@@ -1061,12 +1149,12 @@ onUnmounted(() => {
   flex-wrap: wrap;
   gap: 16px;
   padding-top: 16px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-border-soft);
 }
 
 .filter-label {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
 }
 
 .filter-tag {
@@ -1078,7 +1166,7 @@ onUnmounted(() => {
   }
 
   &.active {
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    box-shadow: 0 2px 8px rgba(16, 32, 58, 0.14);
     transform: scale(1.05);
   }
 }
@@ -1088,7 +1176,7 @@ onUnmounted(() => {
 }
 
 .list-panel {
-  border-radius: 12px;
+  border-radius: var(--admin-radius-card);
   height: calc(100vh - 340px);
   min-height: 500px;
   display: flex;
@@ -1110,28 +1198,28 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: var(--admin-font-size-title);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
 
   :deep(.anticon) {
-    color: #1890ff;
+    color: var(--admin-primary);
   }
 
   .list-count {
     margin-left: auto;
-    background: #e6f7ff;
-    color: #1890ff;
+    background: var(--admin-primary-soft);
+    color: var(--admin-primary);
     padding: 2px 8px;
     border-radius: 10px;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     font-weight: 500;
   }
 
   .list-page-note {
     margin-left: 8px;
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
     font-weight: 400;
   }
 }
@@ -1144,20 +1232,20 @@ onUnmounted(() => {
 
 .article-card-item {
   padding: 12px;
-  border: 1px solid #f0f0f0;
-  border-radius: 8px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-control);
   cursor: pointer;
   transition: all 0.2s;
 
   &:hover {
-    border-color: #91d5ff;
-    background: #f0f9ff;
+    border-color: var(--admin-primary-line);
+    background: var(--admin-primary-soft);
   }
 
   &.active {
-    border-color: #1890ff;
-    background: #e6f7ff;
-    box-shadow: 0 2px 8px rgba(24, 144, 255, 0.15);
+    border-color: var(--admin-primary);
+    background: var(--admin-primary-soft);
+    box-shadow: 0 2px 8px var(--admin-primary-glow);
   }
 }
 
@@ -1169,9 +1257,9 @@ onUnmounted(() => {
 }
 
 .card-item-title {
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   font-weight: 500;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.4;
   margin-bottom: 8px;
   overflow: hidden;
@@ -1184,8 +1272,8 @@ onUnmounted(() => {
 .card-item-meta {
   display: flex;
   gap: 12px;
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
   margin-bottom: 8px;
 
   :deep(.anticon) {
@@ -1198,12 +1286,12 @@ onUnmounted(() => {
   justify-content: space-between;
   align-items: center;
   padding-top: 8px;
-  border-top: 1px solid #f5f5f5;
+  border-top: 1px solid var(--admin-border-soft);
 }
 
 .submit-time {
-  font-size: 11px;
-  color: #bfbfbf;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
 
   :deep(.anticon) {
     margin-right: 4px;
@@ -1216,7 +1304,7 @@ onUnmounted(() => {
 }
 
 .mini-score {
-  font-size: 11px;
+  font-size: var(--admin-font-size-caption);
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -1235,8 +1323,8 @@ onUnmounted(() => {
 .filter-miss {
   margin: 0;
   text-align: center;
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
 }
 
 .detail-panel {
@@ -1249,12 +1337,12 @@ onUnmounted(() => {
 .ai-suggestion-card,
 .content-card,
 .action-card {
-  border-radius: 12px;
+  border-radius: var(--admin-radius-card);
 
   :deep(.ant-card-head) {
     padding: 0 20px;
     min-height: 48px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--admin-border-soft);
   }
 
   :deep(.ant-card-body) {
@@ -1276,9 +1364,9 @@ onUnmounted(() => {
 }
 
 .detail-title {
-  font-size: 20px;
+  font-size: var(--admin-font-size-page);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   margin: 0 0 12px 0;
   line-height: 1.4;
 }
@@ -1291,8 +1379,8 @@ onUnmounted(() => {
 }
 
 .meta-text {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1302,13 +1390,13 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: var(--admin-font-size-title);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
 
   .title-icon {
     font-size: 18px;
-    color: #1890ff;
+    color: var(--admin-primary);
   }
 }
 
@@ -1317,8 +1405,8 @@ onUnmounted(() => {
   align-items: center;
   gap: 12px;
   padding: 12px;
-  background: #fafafa;
-  border-radius: 8px;
+  background: var(--admin-surface-subtle);
+  border-radius: var(--admin-radius-control);
 }
 
 .score-icon {
@@ -1329,8 +1417,17 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   font-size: 20px;
-  color: #fff;
   flex-shrink: 0;
+}
+
+.score-icon--original {
+  background: var(--admin-success-bg);
+  color: var(--admin-success-text);
+}
+
+.score-icon--quality {
+  background: var(--admin-ai-bg);
+  color: var(--admin-ai-text);
 }
 
 .score-info {
@@ -1339,13 +1436,13 @@ onUnmounted(() => {
 }
 
 .score-label {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
   margin-bottom: 4px;
 }
 
 .score-num {
-  font-size: 22px;
+  font-size: var(--admin-font-size-display);
   font-weight: 700;
   line-height: 1.2;
 }
@@ -1367,13 +1464,13 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   margin-bottom: 4px;
-  font-size: 13px;
-  color: #595959;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
 }
 
 .score-progress-value {
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 
 .suggestions-section {
@@ -1384,9 +1481,9 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   font-weight: 600;
-  color: #595959;
+  color: var(--admin-text-secondary);
   margin-bottom: 10px;
 
   :deep(.anticon) {
@@ -1398,11 +1495,11 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #52c41a;
-  font-size: 13px;
+  color: var(--admin-success-text);
+  font-size: var(--admin-font-size-dense);
   padding: 8px 12px;
-  background: #f6ffed;
-  border-radius: 6px;
+  background: var(--admin-success-bg);
+  border-radius: var(--admin-radius-control);
 }
 
 .sensitive-words {
@@ -1420,28 +1517,28 @@ onUnmounted(() => {
 
 .opinion-text {
   margin: 0;
-  font-size: 13px;
-  color: #595959;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
   line-height: 1.6;
 }
 
 .mini-score-empty {
-  color: #bfbfbf;
+  color: var(--admin-text-muted);
 }
 
 .article-preview {
   line-height: 1.8;
-  color: #333;
+  color: var(--admin-text-primary);
   max-height: 500px;
   overflow-y: auto;
   padding: 16px;
-  background: #fafafa;
-  border-radius: 8px;
-  font-size: 14px;
+  background: var(--admin-surface-subtle);
+  border-radius: var(--admin-radius-control);
+  font-size: var(--admin-font-size-body);
 
   :deep(.highlight) {
-    background: #fff2f0;
-    color: #ff4d4f;
+    background: var(--admin-fail-bg);
+    color: var(--admin-danger-text);
     padding: 0 4px;
     border-radius: 3px;
     font-weight: 500;
@@ -1462,8 +1559,8 @@ onUnmounted(() => {
   margin-bottom: 12px;
 
   .template-label {
-    font-size: 13px;
-    color: #8c8c8c;
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-secondary);
     margin-right: 8px;
   }
 }
@@ -1493,51 +1590,34 @@ onUnmounted(() => {
 .reject-btn {
   min-width: 160px;
   height: 52px;
-  font-size: 16px;
+  font-size: var(--admin-font-size-title);
   font-weight: 600;
-  border-radius: 10px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  border-radius: var(--admin-radius-control);
   transition: all 0.3s;
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
-  }
-
-  &:active {
-    transform: translateY(0);
-  }
 }
 
-.pass-btn {
-  background: linear-gradient(135deg, #52c41a 0%, #389e0d 100%);
-  border: none;
-
-  &:hover {
-    background: linear-gradient(135deg, #73d13d 0%, #52c41a 100%);
-  }
-}
-
-.reject-btn {
-  background: linear-gradient(135deg, #ff4d4f 0%, #cf1322 100%);
-  border: none;
-
-  &:hover {
-    background: linear-gradient(135deg, #ff7875 0%, #ff4d4f 100%);
-  }
-}
+// 「通过」是这一屏的主操作，跟着品牌主色走；「驳回」保留危险色。
+// 两者都不再自己刷一块饱和渐变——主按钮的渐变只在 admin-tokens.less 里有一处。
 
 .empty-detail {
-  padding: 120px 0;
+  min-height: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--admin-surface);
+  border: 1px dashed var(--admin-border-soft);
+  border-radius: var(--admin-radius-card);
+  box-shadow: var(--admin-shadow-soft);
 }
 
 .stats-collapse {
-  border-radius: 12px;
+  border-radius: var(--admin-radius-card);
   overflow: hidden;
 
   :deep(.ant-collapse-header) {
     padding: 16px 24px;
-    font-size: 15px;
+    font-size: var(--admin-font-size-title);
   }
 
   :deep(.ant-collapse-content-box) {
@@ -1553,7 +1633,7 @@ onUnmounted(() => {
 
   :deep(.anticon) {
     font-size: 18px;
-    color: #1890ff;
+    color: var(--admin-primary);
   }
 }
 
@@ -1572,8 +1652,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
-  color: #bfbfbf;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
 }
 
 .priority-guide {
@@ -1582,8 +1662,8 @@ onUnmounted(() => {
     align-items: center;
     gap: 12px;
     padding: 12px;
-    border-radius: 8px;
-    background: #fafafa;
+    border-radius: var(--admin-radius-control);
+    background: var(--admin-surface-subtle);
     margin-bottom: 10px;
 
     &:last-child {
@@ -1591,8 +1671,8 @@ onUnmounted(() => {
     }
 
     span {
-      font-size: 14px;
-      color: #595959;
+      font-size: var(--admin-font-size-body);
+      color: var(--admin-text-secondary);
     }
   }
 }
@@ -1611,7 +1691,7 @@ onUnmounted(() => {
     .reject-btn {
       flex: 1;
       min-width: auto;
-      font-size: 14px;
+      font-size: var(--admin-font-size-body);
       height: 48px;
     }
   }

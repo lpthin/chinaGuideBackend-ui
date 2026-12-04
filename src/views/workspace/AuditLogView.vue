@@ -1,7 +1,7 @@
 <template>
-  <div class="audit-log">
+  <div class="admin-page audit-log">
     <PageTitle />
-    <a-card :bordered="false">
+    <div class="admin-card">
       <!-- 筛选区 -->
       <FilterBar class="filter-form">
         <a-form-item label="客户归属">
@@ -68,7 +68,7 @@
           <a-statistic
             title="操作总数"
             :value="statsUnreadable ? '—' : stats.total"
-            :value-style="{ color: '#1890ff' }"
+            :value-style="{ color: 'var(--admin-primary)' }"
           >
             <template #prefix><FileTextOutlined /></template>
           </a-statistic>
@@ -77,7 +77,7 @@
           <a-statistic
             title="今日操作数"
             :value="statsUnreadable ? '—' : stats.todayTotal"
-            :value-style="{ color: '#52c41a' }"
+            :value-style="{ color: 'var(--admin-success-text)' }"
           >
             <template #prefix><FileTextOutlined /></template>
           </a-statistic>
@@ -86,7 +86,7 @@
           <a-statistic
             title="异常操作"
             :value="statsUnreadable ? '—' : stats.errorCount"
-            :value-style="{ color: '#ff4d4f' }"
+            :value-style="{ color: 'var(--admin-danger-text)' }"
           >
             <template #prefix><WarningOutlined /></template>
           </a-statistic>
@@ -156,7 +156,7 @@
           </template>
         </template>
       </DataTable>
-    </a-card>
+    </div>
 
     <!-- 详情抽屉 -->
     <a-drawer
@@ -473,21 +473,19 @@ onMounted(() => {
 
   h3 {
     margin: 0 0 20px;
-    font-size: 18px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
   }
 
+  /* 卡片里不再垫灰底：.admin-card 已经是白卡（Spec-Q 那支 var(--admin-surface-subtle) 收进 --admin-table-header-bg） */
   .filter-form {
-    margin-bottom: 24px;
-    padding: 16px;
-    background: #fafafa;
-    border-radius: 8px;
+    margin-bottom: 16px;
   }
 
   .stats-note {
     margin: -8px 0 16px;
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 13px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-dense);
   }
 }
 

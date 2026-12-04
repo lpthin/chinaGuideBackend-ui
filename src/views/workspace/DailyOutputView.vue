@@ -1,6 +1,6 @@
 <template>
   <div class="daily-output-page">
-    <PageTitle />
+    <PageTitle :embedded="embedded" />
     <!-- 超管没选客户时这一页按客户配置的东西读不到、也存不进去：先说清楚，别让人对着空表单猜。
          这是前置条件，按 B 类改内联（SPEC-UI-11）。 -->
     <p v-if="isPlatformMode" class="lead-hint">
@@ -145,6 +145,9 @@ import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
+
+// 嵌进「写稿工作台 → 自动写稿」时由外壳负责屏名（2026-11-25）
+defineProps<{ embedded?: boolean }>()
 
 /**
  * 「每天自动产出」那张配置卡（P9-B 拍板 Q7：租户管理员改得动，也分配得出去）。
@@ -330,8 +333,8 @@ watch(
 
 .lead-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -341,42 +344,42 @@ watch(
 
 .field-hint {
   margin-left: 12px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
 }
 
 .permission-hint {
   margin-top: 8px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
 }
 
 .updated-hint {
   margin-top: 8px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
 }
 
 .published-hint,
 .skip-reason,
 .muted {
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
 }
 
 .skip-reason {
-  color: #d46b08;
+  color: var(--admin-burn-text);
 }
 
 .note-text {
   display: block;
   margin-top: 2px;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 
 .empty-runs {
   padding: 16px 0;
-  color: #8c8c8c;
+  color: var(--admin-text-muted);
 }
 
 .platform-empty {
@@ -384,16 +387,16 @@ watch(
   align-items: baseline;
   gap: 12px;
   padding: 8px 0 4px;
-  color: #8c8c8c;
+  color: var(--admin-text-muted);
 }
 
 .platform-dash {
   font-size: 22px;
   line-height: 1;
-  color: #bfbfbf;
+  color: var(--admin-text-muted);
 }
 
 .platform-hint {
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 </style>

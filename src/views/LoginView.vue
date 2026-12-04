@@ -204,7 +204,7 @@ async function handleLogin() {
 .login-wrapper {
   width: 100%;
   max-width: 440px;
-  background: #fff;
+  background: var(--admin-surface);
   border-radius: var(--admin-radius-card);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
   padding: 48px 40px;
@@ -224,14 +224,14 @@ async function handleLogin() {
   }
 
   .title {
-    font-size: 28px;
+    font-size: var(--admin-font-size-display-lg);
     font-weight: 600;
     color: var(--admin-text-primary);
     margin: 0 0 8px 0;
   }
 
   .subtitle {
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     color: var(--admin-text-secondary);
     margin: 0;
   }
@@ -248,12 +248,12 @@ async function handleLogin() {
 
 .login-button {
   height: 48px;
-  font-size: 16px;
+  font-size: var(--admin-font-size-title);
   font-weight: 500;
 }
 
 .form-hint {
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   color: var(--admin-text-secondary);
 }
 </style>

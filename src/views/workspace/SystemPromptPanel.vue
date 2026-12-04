@@ -1,5 +1,5 @@
 <template>
-  <div class="system-prompt-panel">
+  <div class="admin-page system-prompt-panel">
     <!-- 原来这里另摆一句「系统Prompt模板管理」：上面那行屏名已经念过一遍，等于一屏两个标题 -->
     <PageTitle>
       <template #extra>
@@ -9,6 +9,14 @@
         </a-button>
       </template>
     </PageTitle>
+    <!-- 指标条：AI/模板类走紫档（SPEC-管理台界面优化 §3.1）；读失败不摆 0，摆「—」 -->
+    <div class="prompt-kpis">
+      <div class="admin-kpi admin-kpi--ai">
+        <b>{{ readFailed ? '—' : pagination.total }}</b>
+        <span>模板总数</span>
+      </div>
+    </div>
+    <div class="admin-card">
     <DataTable
   :scroll="{ x: 'max-content' }"
   :data-source="templates"
@@ -33,7 +41,9 @@
       </template>
   <a-table-column title="名称" data-index="name" width="200" />
   <a-table-column title="用途" width="150">
-    <template #default="{ record }">{{ purposeName(record.purpose) }}</template>
+    <template #default="{ record }">
+      <a-tag color="purple">{{ purposeName(record.purpose) }}</a-tag>
+    </template>
   </a-table-column>
   <a-table-column title="版本" data-index="version" width="100" />
   <a-table-column title="启用状态" data-index="enabled" width="100">
@@ -57,6 +67,7 @@
     </template>
   </a-table-column>
 </DataTable>
+    </div>
 
     <a-modal
       v-model:open="modalOpen"
@@ -255,6 +266,10 @@ onMounted(fetchTemplates)
 </script>
 
 <style scoped>
-.system-prompt-panel {
+/* 指标条：模板是 AI/模型类资产，指标卡走紫档（--admin-ai-text，admin-tokens.less 出处） */
+.prompt-kpis {
+  display: flex;
+  gap: var(--admin-space-2);
+  margin-bottom: var(--admin-space-2);
 }
 </style>

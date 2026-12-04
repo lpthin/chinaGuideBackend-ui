@@ -133,19 +133,19 @@ const articleHref = computed(() => {
 .full-text {
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   line-height: 1.7;
   color: var(--admin-text-primary);
 
   &__title {
     margin: var(--admin-space-2) 0 var(--admin-space-1);
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
   }
 }
 
 .muted {
   color: var(--admin-text-secondary);
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 </style>

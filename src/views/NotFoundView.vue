@@ -66,7 +66,7 @@ const goBack = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #f0f5ff 0%, #e6f7ff 100%);
+  background: var(--admin-primary-soft);
   padding: 20px;
 
   /**
@@ -90,22 +90,22 @@ const goBack = () => {
   font-weight: 800;
   line-height: 1;
   margin-bottom: 20px;
-  background: linear-gradient(135deg, #1890ff 0%, #722ed1 100%);
+  background: linear-gradient(135deg, var(--admin-primary) 0%, var(--admin-ai-text) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
 .error-title {
-  font-size: 28px;
+  font-size: var(--admin-font-size-display-lg);
   font-weight: 600;
-  color: #262626;
+  color: var(--admin-text-primary);
   margin-bottom: 12px;
 }
 
 .error-desc {
-  font-size: 16px;
-  color: #595959;
+  font-size: var(--admin-font-size-title);
+  color: var(--admin-text-secondary);
   margin-bottom: 32px;
   line-height: 1.6;
 }

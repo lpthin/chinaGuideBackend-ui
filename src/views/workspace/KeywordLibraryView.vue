@@ -37,6 +37,9 @@ import PageTitle from '../../components/PageTitle.vue'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
+// 嵌进「写稿工作台 → 找选题」时由外壳负责屏名，不再重复渲染（2026-11-25）
+defineProps<{ embedded?: boolean }>()
+
 // 首访那一句与页头问号读的是 copy/robot.ts 里的同一张卡（SPEC-UI-11 R-9）
 const robot = useRobotNotices()
 
@@ -454,7 +457,7 @@ function renderFunnelChart() {
   ].filter(d => d.value > 0)
   funnelChart.setOption({
     tooltip: { trigger: 'item', formatter: '{b}: {c} 个 ({d}%)' },
-    legend: { bottom: 0, textStyle: { fontSize: 11, color: '#595959' } },
+    legend: { bottom: 0, textStyle: { fontSize: 12, color: '#595959' } },
     color: ['#ff4d4f', '#fa8c16', '#faad14', '#52c41a', '#13c2c2', '#1890ff', '#722ed1'],
     series: [{
       name: '转化漏斗分布',
@@ -462,7 +465,7 @@ function renderFunnelChart() {
       radius: ['40%', '68%'],
       center: ['50%', '45%'],
       avoidLabelOverlap: true,
-      label: { show: true, fontSize: 11, formatter: '{b}\n{c}' },
+      label: { show: true, fontSize: 12, formatter: '{b}\n{c}' },
       data,
     }],
   })
@@ -482,17 +485,17 @@ function renderStageChart() {
     grid: { left: 16, right: 16, top: 16, bottom: 32, containLabel: true },
     xAxis: {
       type: 'category', data: stages.map(s => s.name),
-      axisLabel: { color: '#595959', fontSize: 11, interval: 0 },
+      axisLabel: { color: '#595959', fontSize: 12, interval: 0 },
     },
     yAxis: {
       type: 'value', max: maxV,
-      axisLabel: { color: '#bfbfbf', fontSize: 11 },
+      axisLabel: { color: '#bfbfbf', fontSize: 12 },
       splitLine: { lineStyle: { color: '#f5f5f5', type: 'dashed' } },
     },
     series: [{
       type: 'bar', barWidth: '48%',
       data: stages.map(s => ({ value: s.value, itemStyle: { color: s.color, borderRadius: [6, 6, 0, 0] } })),
-      label: { show: true, position: 'top', color: '#262626', fontSize: 11, fontWeight: 600 },
+      label: { show: true, position: 'top', color: '#262626', fontSize: 12, fontWeight: 600 },
     }],
   })
 }
@@ -538,8 +541,8 @@ watch(requestedTenantId, () => {
 </script>
 
 <template>
-  <div class="keyword-library-page">
-    <PageTitle />
+  <div class="keyword-library-page admin-page">
+    <PageTitle :embedded="embedded" />
     <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
     <a-spin :spinning="loading">
@@ -633,7 +636,7 @@ watch(requestedTenantId, () => {
         <a-card class="chart-card" size="small" :bordered="false">
           <template #title>
             <div class="card-title">
-              <ThunderboltOutlined style="color:#1890ff" />
+              <ThunderboltOutlined style="color:var(--admin-primary)" />
               <span>转化漏斗分类分布</span>
             </div>
           </template>
@@ -642,7 +645,7 @@ watch(requestedTenantId, () => {
         <a-card class="chart-card" size="small" :bordered="false">
           <template #title>
             <div class="card-title">
-              <DatabaseOutlined style="color:#52c41a" />
+              <DatabaseOutlined style="color:var(--admin-success-text)" />
               <span>生产进度（新词 / 建议 / 文章）</span>
             </div>
           </template>
@@ -884,26 +887,31 @@ watch(requestedTenantId, () => {
 </template>
 
 <style lang="less" scoped>
-@primary-color: #1890ff; // 与 styles/theme.ts 的 colorPrimary 同值：这一页原来是本站独自的一支靛蓝 #6366f1，验收「颜色统一」第一项就是被它判不过的
-@card-bg: #ffffff;
-@slate-50: #fafafa;
-@slate-100: #f5f5f5;
-@slate-500: #8c8c8c;
-@slate-700: #595959;
-@slate-900: #262626;
+@primary-color: #245bff; // 与 styles/theme.ts 的 colorPrimary 同值（2026-11-25 换成品牌蓝）：两处漂开就是又一次「一屏两支蓝」
+@card-bg: var(--admin-surface);
+@slate-50: #f6f8fc;
+@slate-100: #e4e9f2;
+@slate-500: #56647c;
+@slate-700: #3c4a61;
+@slate-900: #101b2d;
 
 .keyword-library-page {
   /* 页面不自加外边距：上下留白归布局（WorkspaceView 的 content 区），
-     Spec-F §9.2 的底座就是「一页一份 padding」不再出现（原这里是 padding: 20px 0 48px） */
-  background: @slate-50;
+     Spec-F §9.2 的底座就是「一页一份 padding」不再出现（原这里是 padding: 20px 0 48px）。
+     admin-page 在这里只负责页底色，同样不再叠第二层 padding（同 components/PageShell.vue 的做法） */
+  &.admin-page {
+    padding: 0;
+  }
+
+  background: var(--admin-page-bg);
   min-height: 100vh;
   color: @slate-900;
 }
 
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -911,11 +919,11 @@ watch(requestedTenantId, () => {
   display: flex; justify-content: space-between; align-items: center; gap: 16px;
   flex-wrap: wrap;
   padding: 20px 24px;
-  background: linear-gradient(135deg, #ffffff 0%, #e6f7ff 100%);
-  border: 1px solid #bae7ff;
-  border-radius: 14px;
+  background: linear-gradient(135deg, var(--admin-surface) 0%, var(--admin-primary-soft) 100%);
+  border: 1px solid var(--admin-primary-line);
+  border-radius: var(--admin-radius-card);
   margin-bottom: 18px;
-  box-shadow: 0 8px 24px -16px rgba(24, 144, 255, 0.35);
+  box-shadow: 0 14px 30px -24px var(--admin-primary-glow);
   // 窄屏验收（移动 375）：这一排原来是单行 space-between，标题那一侧撑到 569px，
   // 于是「刷新 / 扩展配置 / 立即扩展 / 导入关键词」四颗按钮整排跑到视口右边、手机上点不到。
   // 页头改成可换行，并把标题一侧的弹性宽度收回 100%（min-width:0 才允许 flex 子项缩到内容以下）。
@@ -926,23 +934,23 @@ watch(requestedTenantId, () => {
     .header-content { flex: 1 1 100%; align-items: flex-start; }
     .header-actions { flex: 1 1 100%; }
     .header-icon { width: 36px; height: 36px; font-size: 18px; }
-    .header-info .page-title { font-size: 18px; }
+    .header-info .page-title { font-size: var(--admin-font-size-page); }
   }
 }
 .header-content { display: flex; align-items: center; gap: 16px; }
 .header-icon {
   width: 48px; height: 48px; border-radius: 12px;
-  background: linear-gradient(135deg, #1890ff 0%, #40a9ff 100%);
+  background: linear-gradient(135deg, var(--admin-primary-2) 0%, var(--admin-primary) 100%);
   color: #fff; display: flex; align-items: center; justify-content: center;
   font-size: 22px;
-  box-shadow: 0 6px 18px -8px rgba(24, 144, 255, 0.6);
+  box-shadow: 0 10px 22px -10px var(--admin-primary-glow), inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
-.header-info .page-title { margin: 0; font-size: 22px; font-weight: 700; color: @slate-900; }
-.page-subtitle { margin: 4px 0 0; color: @slate-500; font-size: 13px; display: flex; align-items: center; gap: 12px; }
+.header-info .page-title { margin: 0; font-size: var(--admin-font-size-page); font-weight: 700; color: @slate-900; letter-spacing: 0.2px; }
+.page-subtitle { margin: 4px 0 0; color: @slate-500; font-size: var(--admin-font-size-dense); display: flex; align-items: center; gap: 12px; }
 .header-badge {
   display: inline-flex; align-items: center; gap: 6px;
-  color: @primary-color; font-weight: 500;
-  padding: 2px 10px; border-radius: 999px; background: #e6f7ff;
+  color: var(--admin-primary); font-weight: 500;
+  padding: 2px 10px; border-radius: 999px; background: var(--admin-primary-soft);
 }
 .header-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
@@ -953,24 +961,27 @@ watch(requestedTenantId, () => {
 }
 .stat-card {
   position: relative; overflow: hidden;
-  padding: 18px 20px; border-radius: 14px; background: #fff;
+  padding: 18px 20px; border-radius: var(--admin-radius-card); background: var(--admin-surface);
   display: flex; align-items: center; gap: 14px;
-  border: 1px solid @slate-100;
-  box-shadow: 0 6px 18px -18px rgba(15,23,42,0.2);
+  border: 1px solid var(--admin-border-soft);
+  box-shadow: var(--admin-shadow-soft);
+  transition: box-shadow 0.18s ease, transform 0.18s ease;
+  &:hover { box-shadow: var(--admin-shadow-hover); transform: translateY(-1px); }
 }
 .stat-card__icon {
   width: 44px; height: 44px; border-radius: 12px; display:flex; align-items:center; justify-content:center;
-  font-size: 20px; color: #fff; flex-shrink: 0;
+  font-size: 20px; flex-shrink: 0;
+  /* 2026-11-25：实心渐变块改成「浅色块 + 彩色笔画」——前者是模板感的来源，后者才像产品 */
 }
-.stat-card--indigo .stat-card__icon { background: linear-gradient(135deg, #1890ff, #40a9ff); }
-.stat-card--rose   .stat-card__icon { background: linear-gradient(135deg, #ff7875, #ff4d4f); }
-.stat-card--amber  .stat-card__icon { background: linear-gradient(135deg, #faad14, #fa8c16); }
-.stat-card--emerald .stat-card__icon { background: linear-gradient(135deg, #52c41a, #36cfc9); }
+.stat-card--indigo .stat-card__icon { background: var(--admin-primary-soft); color: var(--admin-primary); }
+.stat-card--rose   .stat-card__icon { background: var(--admin-fail-bg); color: var(--admin-danger-text); }
+.stat-card--amber  .stat-card__icon { background: var(--admin-wait-bg); color: var(--admin-burn-text); }
+.stat-card--emerald .stat-card__icon { background: var(--admin-success-bg); color: var(--admin-success-text); }
 
 .stat-card__content { flex: 1; min-width: 0; }
-.stat-card__label   { color: @slate-500; font-size: 12px; }
-.stat-card__value   { font-size: 26px; font-weight: 700; color: @slate-900; margin-top: 4px; }
-.stat-card__hint    { color: @slate-500; font-size: 12px; margin-top: 2px; }
+.stat-card__label   { color: @slate-500; font-size: var(--admin-font-size-caption); }
+.stat-card__value   { font-size: var(--admin-font-size-display); font-weight: 700; color: @slate-900; margin-top: 4px; }
+.stat-card__hint    { color: @slate-500; font-size: var(--admin-font-size-caption); margin-top: 2px; }
 
 .chart-row {
   display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px;
@@ -986,22 +997,22 @@ watch(requestedTenantId, () => {
 
 .kw-table { padding-top: 6px; }
 .kw-cell .kw-name { font-weight: 600; color: @slate-900; }
-.kw-cell .kw-sub  { color: @slate-500; font-size: 12px; margin-top: 2px; }
+.kw-cell .kw-sub  { color: @slate-500; font-size: var(--admin-font-size-caption); margin-top: 2px; }
 
-.no-source { color: @slate-500; font-size: 12px; }
+.no-source { color: @slate-500; font-size: var(--admin-font-size-caption); }
 
 .count-cell {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 4px 10px; border-radius: 10px; background: #fafafa;
-  border: 1px solid #f0f0f0;
+  padding: 4px 10px; border-radius: var(--admin-radius-control); background: var(--admin-table-header-bg);
+  border: 1px solid var(--admin-border-soft);
 }
-.count-item { font-size: 12px; font-weight: 500; }
+.count-item { font-size: var(--admin-font-size-caption); font-weight: 500; }
 .count-item--sug { color: #ad6800; }
-.count-item--art { color: #389e0d; }
-.count-divider { width: 1px; height: 12px; background: #d9d9d9; }
+.count-item--art { color: var(--admin-success-text); }
+.count-divider { width: 1px; height: 12px; background: var(--admin-border-soft); }
 
 .source-tag {
-  font-size: 12px; color: @slate-500; padding: 2px 8px;
-  background: #e6f7ff; border-radius: 6px; border: 1px solid #bae7ff;
+  font-size: var(--admin-font-size-caption); color: var(--admin-text-secondary); padding: 2px 8px;
+  background: var(--admin-primary-soft); border-radius: 6px; border: 1px solid var(--admin-primary-line);
 }
 </style>

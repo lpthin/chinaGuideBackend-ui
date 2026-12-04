@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { message } from 'ant-design-vue'
+import { message, Modal } from 'ant-design-vue'
 import { PlusOutlined } from '@ant-design/icons-vue'
 import { siteApi, tenantApi } from '../../api'
-import { PROFILE_QUESTION_KEYS, findProfileQuestion, siteStatusColor, siteStatusText, vocabularyApi } from '@/api/siteBriefs'
+import { portalSiteTranslationApi } from '../../api/portalTranslations'
+import { PROFILE_QUESTION_KEYS, findProfileQuestion, siteStatusText, vocabularyApi } from '@/api/siteBriefs'
 import type { BriefVocabularyQuestion, SiteBriefVocabulary } from '@/api/siteBriefs'
 import { useAuthStore } from '../../stores/auth'
 import { useSiteStore } from '@/stores/site'
+import { localePlanLabel } from '@/utils/portalSites'
+import { canonicalLocalePrefix } from '../../portal/localePath'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import { formatDateTime } from '@/utils/format'
 import type { Site } from '../../types'
 import type { Tenant } from '../../types/workspace'
 import PageTitle from '../../components/PageTitle.vue'
+import ExplainHint from '../../components/ExplainHint.vue'
 import SiteDomainWizard from '../../components/SiteDomainWizard.vue'
 import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'
@@ -134,6 +138,31 @@ const defaultForm = (): SiteForm => ({
 
 const siteStore = useSiteStore()
 const form = reactive<SiteForm>(defaultForm())
+
+/** 站点表单逐栏校验：空栏在字段下出红字，不再只弹一条 toast */
+const siteFormRef = ref()
+const siteFormRules: Record<string, any[]> = {
+  code: [
+    { required: true, whitespace: true, message: '请填写站点编码' },
+    { pattern: /^[a-z0-9][a-z0-9-]{0,48}[a-z0-9]$/, message: '编码只能用小写字母、数字和连字符，2~50 位，首尾不能是连字符' },
+  ],
+  name: [
+    { required: true, whitespace: true, message: '请填写站点名称' },
+    { max: 100, message: '站点名称最多 100 个字符' },
+  ],
+  domain: [{ max: 200, message: '域名最多 200 个字符' }],
+  enabledLocalesList: [
+    {
+      validator: (_rule: unknown, value: string[]) => {
+        if (!value || value.length === 0) return Promise.reject('启用语言至少选一个')
+        if (form.defaultLocale && !value.includes(form.defaultLocale)) {
+          return Promise.reject('启用语言里要包含默认语言')
+        }
+        return Promise.resolve()
+      },
+    },
+  ],
+}
 const sites = ref<Site[]>([])
 /** 归档是写入（SPEC-UI-9 B3）：在途期间第二次点击直接丢弃 */
 const archiveGuard = createSubmitGuard()
@@ -178,6 +207,12 @@ const archivedHiddenCount = computed(() =>
   sites.value.filter(site => site.status === 'archived').length
 )
 
+/** 那条口径原话收进 ExplainHint（SPEC 批3）：文字随组件常挂文档，一个字不丢 */
+const archivedHiddenNotice = computed(() =>
+  `有 ${archivedHiddenCount.value} 个归档候选没列在下面的表里（客户没选中、留着备查的旧方案）：`
+    + '要看它们把上面那个筛选切到「只看归档候选」或「归档的也一起列」。'
+)
+
 const briefFilterCount = computed(() =>
   briefFilter.value === null ? 0 : sites.value.filter(site => site.buildBriefId === briefFilter.value).length
 )
@@ -195,6 +230,22 @@ function rowClassName(record: Site): string {
   if (record.status === 'candidate') return 'sites-view__row--candidate'
   if (record.status === 'archived') return 'sites-view__row--archived'
   return ''
+}
+
+/**
+ * 状态色片（SPEC 批3：状态 tag 色对齐 tokens）：语义与 api/siteBriefs 的 SITE_STATUS_COLORS
+ * 同一张表（正式=绿、候选=紫、归档=灰、停用=橙），色值改走 admin-tokens，本页不再吃 antd preset。
+ */
+const SITE_STATUS_CHIP: Record<string, string> = {
+  enabled: 'is-success',
+  active: 'is-success',
+  candidate: 'is-ai',
+  archived: 'is-off',
+  disabled: 'is-wait'
+}
+
+function statusChipClass(status: string | null | undefined): string {
+  return SITE_STATUS_CHIP[status || ''] || 'is-off'
 }
 
 function openBrief(site: Site) {
@@ -275,6 +326,42 @@ async function archiveSite(record: Site) {
       await siteStore.loadSites()
     } catch (e) {
       message.error((e as Error)?.message || '归档失败')
+    }
+  })
+}
+
+const translatingSiteId = ref<number | null>(null)
+
+/** 双语站才摆这颗按钮：单语站的「缺失页」不存在 */
+function canTranslateMissing(record: Site): boolean {
+  const enabled = (record.enabledLocales || '').split(',').map(code => code.trim()).filter(Boolean)
+  return record.status === 'enabled' && enabled.length > 1
+}
+
+/** 全站补译：逐页翻译缺第二语言的已发布页面；一次最多 25 页，剩多少再点一次 */
+async function translateMissing(record: Site) {
+  const siteId = record.id
+  if (!siteId) return
+  const plan = localePlanLabel(record.defaultLocale, record.enabledLocales)
+  Modal.confirm({
+    title: `翻译「${record.name || record.code}」缺失的页面译文`,
+    content: `${plan}：已发布页面里还没有第二语言版本的，将逐页调用模型翻译（一次最多 25 页，可能耗时并消耗配额）。确认开始？`,
+    okText: '开始翻译',
+    cancelText: '先不',
+    async onOk() {
+      translatingSiteId.value = siteId
+      try {
+        const result = await portalSiteTranslationApi.translateMissingPages(siteId)
+        const parts = [`翻译完成 ${result.translated} 页`]
+        if (result.failed) parts.push(`失败 ${result.failed} 页`)
+        if (result.remaining) parts.push(`还剩 ${result.remaining} 页，再点一次「翻译缺失页」继续`)
+        message.success(parts.join('，'))
+        await load()
+      } catch (e) {
+        message.error((e as Error)?.message || '翻译缺失页失败')
+      } finally {
+        translatingSiteId.value = null
+      }
     }
   })
 }
@@ -408,13 +495,25 @@ async function onWizardSaved() {
 }
 
 async function save() {
-  if (!form.code.trim() || !form.name.trim()) {
-    message.warning('请填写站点编码和名称')
-    return
-  }
-  if (!editingId.value && !form.tenantId) {
-    message.warning('新建站点要先选归属客户：后端把这一站记在客户名下，没这个号建不出来')
-    return
+  const formApi = siteFormRef.value
+  if (formApi && typeof formApi.validate === 'function') {
+    try {
+      await formApi.validate()
+    } catch (e: any) {
+      const first = e?.errorFields?.[0]?.errors?.[0]
+      if (first) message.warning(first)
+      return
+    }
+  } else {
+    // 测试桩里的 a-form 没有 validate：退回原来的手写闸，行为不变
+    if (!form.code.trim() || !form.name.trim()) {
+      message.warning('请填写站点编码和名称')
+      return
+    }
+    if (!editingId.value && !form.tenantId) {
+      message.warning('新建站点要先选归属客户：后端把这一站记在客户名下，没这个号建不出来')
+      return
+    }
   }
   try {
     // tenantId 只在新建那一支入 payload：后端 create 要求请求带号（超管上下文的 effectiveTenantId 是 null）；
@@ -434,11 +533,34 @@ async function save() {
       excludedKeywords: joinList(excludedKeywordsList)
     }
     if (editingId.value) {
-      await siteApi.update(editingId.value, payload)
-      message.success('保存成功')
-      modalVisible.value = false
-      await load()
-      await siteStore.loadSites()
+      const siteId = editingId.value
+      const finishUpdate = async (confirmLocaleSwitch: boolean) => {
+        await siteApi.update(siteId, payload, confirmLocaleSwitch ? { confirmLocaleSwitch: true } : undefined)
+        message.success('保存成功')
+        modalVisible.value = false
+        await load()
+        await siteStore.loadSites()
+      }
+      // 默认语言一换，门户地址跟着换：旧的无前缀地址开始展示新默认语言，原默认语言搬到新的前缀下
+      const original = sites.value.find(site => site.id === siteId)
+      const defaultChanged = !!original && canonicalLocalePrefix(payload.defaultLocale)
+        !== canonicalLocalePrefix(original.defaultLocale)
+      if (defaultChanged) {
+        const oldPrefix = canonicalLocalePrefix(original?.defaultLocale) || '原语言'
+        const newPlan = localePlanLabel(payload.defaultLocale, payload.enabledLocales)
+        Modal.confirm({
+          title: '确认切换站点默认语言',
+          content: `切换为「${newPlan}」后：无前缀地址会开始展示新的默认语言；原来的默认语言改到 /${oldPrefix} 下；`
+            + `原来 /${oldPrefix} 前缀的旧地址会 301 到无前缀地址；已收录的旧链接不会消失，但同一地址的语言会变。确认切换并保存？`,
+          okText: '确认切换',
+          cancelText: '先不改',
+          async onOk() {
+            await finishUpdate(true)
+          }
+        })
+        return
+      }
+      await finishUpdate(false)
     } else {
       await siteApi.create({ ...payload, tenantId })
       message.success('站点已建好，现在落在「候选」（还读不到）：要对外就在清单这一行点「启用」；下一步在「新建站点」向导里录前采需求单')
@@ -475,7 +597,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="sites-view">
+  <div class="sites-view admin-page">
     <!-- 「这一页管什么」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
     <PageTitle>
       <template #extra>
@@ -494,6 +616,13 @@ onMounted(() => {
           style="width: 200px"
           @update:value="onArchiveScopeChange"
         />
+        <!-- 那条「有 N 个归档候选没列在表里」的口径收成感叹号（SPEC 批3）：原话随组件常挂，悬浮展开 -->
+        <ExplainHint
+          v-if="briefFilter === null && archiveScope === 'hide' && archivedHiddenCount"
+          class="sites-view__notice"
+          label="口径"
+          :text="archivedHiddenNotice"
+        />
       </a-form-item>
       <template #actions>
         <a-space wrap>
@@ -510,13 +639,6 @@ onMounted(() => {
           一个都没有：可能是这一单还没建出站，也可能是站点上那列需求单号还没回填（后端 P2 的活）。
         </template>
         <a-button size="small" type="link" @click="clearBriefFilter">清掉这个过滤，看全部站点</a-button>
-      </template>
-    </a-alert>
-
-    <a-alert v-if="briefFilter === null && archiveScope === 'hide' && archivedHiddenCount" type="info" show-icon class="sites-view__filter-alert">
-      <template #message>
-        有 {{ archivedHiddenCount }} 个归档候选没列在下面的表里（客户没选中、留着备查的旧方案）：
-        要看它们把上面那个筛选切到「只看归档候选」或「归档的也一起列」。
       </template>
     </a-alert>
 
@@ -550,12 +672,22 @@ onMounted(() => {
       <a-table-column title="归属客户" width="160" ellipsis show-overflow-tooltip>
         <template #default="{ record }">{{ tenantLabel(record) }}</template>
       </a-table-column>
+      <!-- 语言方案一眼可见（2026-11-19）：新建客户时选了中文/英文/双语，这里要能对上那一句话 -->
+      <a-table-column title="语言" width="160">
+        <template #default="{ record }">
+          {{ localePlanLabel(record.defaultLocale, record.enabledLocales) }}
+        </template>
+      </a-table-column>
       <a-table-column title="来源需求单" width="230">
         <template #default="{ record }">
-          <!-- 有单号才给链接：没这一列（后端 P2 之前）时这里说的是实话，不是一个点了没反应的号 -->
-          <a-button v-if="fromBrief(record)" type="link" size="small" @click="openBrief(record)">
-            {{ sourceText(record) }}
-          </a-button>
+          <!-- 有单号才给链接：没这一列（后端 P2 之前）时这里说的是实话，不是一个点了没反应的号。
+               链接文字压成单行省略 + 悬浮提示全文：a-button 自带的 padding 会把
+               「需求单 #1690 · 第 2 套」挤出列宽，折行裁切比省略更难认（2026-11-21 用户反馈） -->
+          <a-tooltip v-if="fromBrief(record)" :content="sourceText(record)" placement="top">
+            <a-button class="sites-view__brief-link" type="link" size="small" @click="openBrief(record)">
+              {{ sourceText(record) }}
+            </a-button>
+          </a-tooltip>
           <span v-else class="sites-view__muted">{{ sourceText(record) }}</span>
         </template>
       </a-table-column>
@@ -573,7 +705,7 @@ onMounted(() => {
       </a-table-column>
       <a-table-column title="状态" width="150" align="center">
         <template #default="{ record }">
-          <a-tag :color="siteStatusColor(record.status)">{{ siteStatusText(record.status) }}</a-tag>
+          <span class="sites-view__status" :class="statusChipClass(record.status)">{{ siteStatusText(record.status) }}</span>
           <div v-if="record.status === 'candidate' && fromBrief(record)" class="sites-view__muted">等客户选中，选中才转正</div>
           <div v-else-if="record.status === 'candidate'" class="sites-view__muted">手建的站，点这一行的「启用」才对外</div>
           <div v-else-if="record.status === 'archived'" class="sites-view__muted">旧方案，留着备查</div>
@@ -609,6 +741,11 @@ onMounted(() => {
           <a-button v-if="record.id" type="link" size="small" @click="resetForm(record); modalVisible = true">
             编辑
           </a-button>
+          <!-- 双语站把缺的第二语言一次性补齐（2026-11-20）：单页翻译做不完 20+ 页 -->
+          <a-button v-if="canTranslateMissing(record)" type="link" size="small"
+                    :loading="translatingSiteId === record.id" @click="translateMissing(record)">
+            翻译缺失页
+          </a-button>
           <span v-if="!record.id">-</span>
         </template>
       </a-table-column>
@@ -627,16 +764,16 @@ onMounted(() => {
       @cancel="modalVisible = false"
       width="900px"
     >
-      <a-form :model="form" label-colon :label-col="{ span: 5 }">
+      <a-form ref="siteFormRef" :model="form" :rules="siteFormRules" label-colon :label-col="{ span: 5 }">
         <a-divider orientation="left">基础信息</a-divider>
         <a-row :gutter="16">
           <a-col :span="12">
-            <a-form-item label="站点编码" required>
+            <a-form-item label="站点编码" name="code" required>
               <a-input v-model:value="form.code" placeholder="china-guide" />
             </a-form-item>
           </a-col>
           <a-col :span="12">
-            <a-form-item label="站点名称" required>
+            <a-form-item label="站点名称" name="name" required>
               <a-input v-model:value="form.name" placeholder="China Survival Guide" />
             </a-form-item>
           </a-col>
@@ -646,14 +783,14 @@ onMounted(() => {
             </a-form-item>
           </a-col>
           <a-col :span="12">
-            <a-form-item label="域名" extra="访客从哪个域名进来就打开这个站点，填主机名即可（带不带 https:// 都认），暂不支持带路径">
+            <a-form-item label="域名" name="domain" extra="访客从哪个域名进来就打开这个站点，填主机名即可（带不带 https:// 都认），暂不支持带路径">
               <a-input v-model:value="form.domain" placeholder="https://www.example.com" />
             </a-form-item>
           </a-col>
           <a-col :span="12">
             <!-- 新建必选归属租户（后端 create 认请求里这个号）；编辑时禁用并如实显示库里那份归属：
                  后端 update 强制沿用原归属，这里给一个能改的下拉就是撒谎 -->
-            <a-form-item label="归属客户" :required="!editingId">
+            <a-form-item label="归属客户" name="tenantId" :required="!editingId">
               <a-select
                 v-model:value="form.tenantId"
                 :options="tenantOptions"
@@ -751,14 +888,15 @@ onMounted(() => {
         <a-divider orientation="left">发布配置</a-divider>
         <a-row :gutter="16">
           <a-col :span="12">
-            <a-form-item label="默认语言">
+            <a-form-item label="默认语言" extra="默认语言不带语言前缀；其余启用语言会多一条 /en（或 /zh）路径。">
               <a-select v-model:value="form.defaultLocale" style="width:100%">
                 <a-select-option v-for="loc in localeOptions" :key="loc.value" :value="loc.value">{{ loc.label }}</a-select-option>
               </a-select>
             </a-form-item>
           </a-col>
           <a-col :span="12">
-            <a-form-item label="启用语言">
+            <a-form-item label="启用语言" name="enabledLocalesList"
+                          extra="双语站 = 这一份站点 + 两条语言路径：文章生成时自动翻译，页面需逐页点「翻译此页」。">
               <a-select v-model:value="form.enabledLocalesList" mode="multiple" style="width:100%">
                 <a-select-option v-for="loc in localeOptions" :key="loc.value" :value="loc.value">{{ loc.label }}</a-select-option>
               </a-select>
@@ -807,20 +945,61 @@ onMounted(() => {
 .sites-view__filter-alert {
   margin-bottom: 12px;
 }
+/* 口径感叹号与下拉之间留一档呼吸 */
+.sites-view__notice {
+  margin-left: 8px;
+}
 .sites-view__muted {
-  color: #9ca3af;
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
+}
+/* 来源需求单的链接文字：去按钮 padding、压单行省略——列宽 230 里放不下整句时缩号不裁边 */
+.sites-view__brief-link {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
 }
 .sites-view__locked-status {
   font-weight: 600;
-  color: #111827;
+  color: var(--admin-text-primary);
 }
-/* 候选/归档整行 tint：不用逐格读状态也知道这一站还没见客（或已经不再是方案之一） */
+/* 状态色片（SPEC 批3）：语义沿 api/siteBriefs 的 SITE_STATUS_COLORS，色值走 admin-tokens */
+.sites-view__status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 4px;
+  font-size: var(--admin-font-size-caption);
+  line-height: 20px;
+  white-space: nowrap;
+}
+.sites-view__status.is-success {
+  color: var(--admin-success-text);
+  background: var(--admin-success-bg);
+}
+.sites-view__status.is-ai {
+  color: var(--admin-ai-text);
+  background: var(--admin-ai-bg);
+}
+.sites-view__status.is-wait {
+  color: var(--admin-warning-text);
+  background: var(--admin-wait-bg);
+}
+.sites-view__status.is-off {
+  color: var(--admin-text-secondary);
+  background: var(--admin-table-header-bg);
+}
+/* 候选/归档整行 tint：不用逐格读状态也知道这一站还没见客（或已经不再是方案之一）；色值走 tokens */
 .sites-view :deep(.sites-view__row--candidate) > td {
-  background: #f9f0ff;
+  background: var(--admin-ai-bg);
 }
 .sites-view :deep(.sites-view__row--archived) > td {
-  background: #fafafa;
-  color: #8c8c8c;
+  background: var(--admin-table-header-bg);
+  color: var(--admin-text-secondary);
 }
 </style>

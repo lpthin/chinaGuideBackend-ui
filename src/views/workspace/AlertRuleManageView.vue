@@ -1,9 +1,7 @@
 <template>
-  <div class="alert-rule-manage">
-    <a-card :bordered="false">
-      <template #title>
-        <h3>报警规则管理</h3>
-      </template>
+  <div class="admin-page alert-rule-manage">
+    <div class="admin-card">
+      <div class="admin-sec">报警规则管理</div>
 
       <!-- 平台档：读没问题，但新建没有落脚的归属；一行灰字说清（SPEC-UI-11 B 类） -->
       <p v-if="isPlatformMode" class="scope-hint">
@@ -17,7 +15,7 @@
           <a-statistic
             title="规则总数"
             :value="stats.total"
-            :value-style="{ color: '#1890ff' }"
+            :value-style="{ color: 'var(--admin-primary)' }"
           >
             <template #prefix><FileTextOutlined /></template>
           </a-statistic>
@@ -26,7 +24,7 @@
           <a-statistic
             title="本页启用"
             :value="stats.activeCount"
-            :value-style="{ color: '#52c41a' }"
+            :value-style="{ color: 'var(--admin-success-text)' }"
           >
             <template #prefix><CheckCircleOutlined /></template>
           </a-statistic>
@@ -35,7 +33,7 @@
           <a-statistic
             title="本页高危"
             :value="stats.criticalCount"
-            :value-style="{ color: '#ff4d4f' }"
+            :value-style="{ color: 'var(--admin-danger-text)' }"
           >
             <template #prefix><WarningOutlined /></template>
           </a-statistic>
@@ -44,7 +42,7 @@
           <a-statistic
             title="本页中危"
             :value="stats.highCount"
-            :value-style="{ color: '#faad14' }"
+            :value-style="{ color: 'var(--admin-warning-text)' }"
           >
             <template #prefix><ExclamationCircleOutlined /></template>
           </a-statistic>
@@ -188,7 +186,7 @@
           </template>
         </template>
       </DataTable>
-    </a-card>
+    </div>
 
     <!-- 新增/编辑弹窗 -->
     <a-modal
@@ -647,23 +645,15 @@ onMounted(() => {
 /* 前置条件说明：多行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 .alert-rule-manage {
 
-  h3 {
-    margin: 0 0 20px;
-    font-size: 18px;
-    font-weight: 600;
-  }
-
+  /* 卡片里不再垫灰底：.admin-card 已经是白卡（Spec-Q 那支 var(--admin-surface-subtle) 收进 --admin-table-header-bg） */
   .filter-form {
-    margin-bottom: 24px;
-    padding: 16px;
-    background: #fafafa;
-    border-radius: 8px;
+    margin-bottom: 16px;
   }
 }
 

@@ -1,9 +1,7 @@
 <template>
-  <div class="alert-channel">
-    <a-card :bordered="false">
-      <template #title>
-        <h3>通知渠道配置</h3>
-      </template>
+  <div class="admin-page alert-channel">
+    <div class="admin-card">
+      <div class="admin-sec">通知渠道配置</div>
 
       <!-- 平台档：读没问题，但新建没有落脚的归属；一行灰字说清（SPEC-UI-11 B 类） -->
       <p v-if="isPlatformMode" class="scope-hint">
@@ -87,7 +85,7 @@
           </template>
         </template>
       </DataTable>
-    </a-card>
+    </div>
 
     <!-- 新增/编辑弹窗 -->
     <a-modal
@@ -622,17 +620,11 @@ onMounted(() => {
 /* 前置条件说明：多行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 .alert-channel {
-
-  h3 {
-    margin: 0 0 20px;
-    font-size: 18px;
-    font-weight: 600;
-  }
 
   .action-bar {
     margin-bottom: 16px;
