@@ -177,14 +177,14 @@ onMounted(refresh)
 
   &__title {
     margin: 0;
-    font-size: 18px;
+    font-size: var(--admin-font-size-title);
     color: var(--admin-text-primary, rgba(0, 0, 0, 0.88));
   }
 
   &__note {
     margin: var(--admin-space-1, 8px) 0 var(--admin-space-3, 24px);
-    font-size: 12px;
-    color: var(--admin-text-tertiary, rgba(0, 0, 0, 0.45));
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-tertiary, var(--admin-text-muted));
   }
 
   &__cards {
@@ -195,7 +195,7 @@ onMounted(refresh)
 
   &__subtitle {
     margin: var(--admin-space-4, 32px) 0 var(--admin-space-2, 16px);
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     color: var(--admin-text-primary, rgba(0, 0, 0, 0.88));
   }
 
@@ -210,7 +210,7 @@ onMounted(refresh)
     gap: 12px;
     align-items: center;
     padding: 6px 0;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
   }
 
   &__kind-label {
@@ -223,21 +223,21 @@ onMounted(refresh)
     flex: 1;
     height: 8px;
     border-radius: 4px;
-    background: var(--admin-fill-secondary, #f5f5f5);
+    background: var(--admin-fill-secondary, var(--admin-border-soft));
     overflow: hidden;
   }
 
   &__kind-fill {
     display: block;
     height: 100%;
-    background: var(--admin-color-primary, #1677ff);
+    background: var(--admin-color-primary, var(--admin-primary));
   }
 
   &__kind-count {
     width: 140px;
     flex: none;
     text-align: right;
-    color: var(--admin-text-secondary, rgba(0, 0, 0, 0.65));
+    color: var(--admin-text-secondary);
   }
 
   &__table {
@@ -245,8 +245,8 @@ onMounted(refresh)
   }
 
   &__empty {
-    font-size: 13px;
-    color: var(--admin-text-tertiary, rgba(0, 0, 0, 0.45));
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-tertiary, var(--admin-text-muted));
   }
 
   &__errors {
@@ -257,7 +257,7 @@ onMounted(refresh)
 
   &__error {
     padding: var(--admin-space-2, 16px) 0;
-    border-bottom: 1px solid var(--admin-border-secondary, #f0f0f0);
+    border-bottom: 1px solid var(--admin-border-secondary, var(--admin-border-soft));
   }
 
   &__error-head {
@@ -268,13 +268,13 @@ onMounted(refresh)
   }
 
   &__error-text {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: var(--admin-text-primary, rgba(0, 0, 0, 0.88));
   }
 
   &__error-meta {
-    font-size: 12px;
-    color: var(--admin-text-tertiary, rgba(0, 0, 0, 0.45));
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-tertiary, var(--admin-text-muted));
   }
 
   &__raw {
@@ -282,8 +282,8 @@ onMounted(refresh)
     padding: 8px;
     max-height: 120px;
     overflow: auto;
-    background: var(--admin-fill-secondary, #f5f5f5);
-    font-size: 12px;
+    background: var(--admin-fill-secondary, var(--admin-border-soft));
+    font-size: var(--admin-font-size-caption);
     white-space: pre-wrap;
     word-break: break-all;
   }
@@ -291,35 +291,35 @@ onMounted(refresh)
 
 .metrics-card {
   padding: var(--admin-space-2, 16px);
-  border: 1px solid var(--admin-border-secondary, #f0f0f0);
+  border: 1px solid var(--admin-border-secondary, var(--admin-border-soft));
   border-radius: var(--admin-radius-lg, 8px);
   background: var(--admin-bg-container, #fff);
 
   &__label {
-    font-size: 12px;
-    color: var(--admin-text-tertiary, rgba(0, 0, 0, 0.45));
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-tertiary, var(--admin-text-muted));
   }
 
   &__value {
     margin-top: 4px;
-    font-size: 24px;
+    font-size: var(--admin-font-size-display);
     font-weight: 600;
     color: var(--admin-text-primary, rgba(0, 0, 0, 0.88));
   }
 
   &__hint {
     margin-top: 4px;
-    font-size: 12px;
-    color: var(--admin-text-secondary, rgba(0, 0, 0, 0.65));
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 
   /** 过线：只把数字与描边标红，不整块变红，避免看板变成一片红 */
   &--alert {
-    border-color: var(--admin-color-error, #ff4d4f);
+    border-color: var(--admin-color-error, var(--admin-danger-text));
 
     .metrics-card__value,
     .metrics-card__hint {
-      color: var(--admin-color-error, #ff4d4f);
+      color: var(--admin-color-error, var(--admin-danger-text));
     }
   }
 }

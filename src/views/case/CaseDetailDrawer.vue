@@ -445,28 +445,28 @@ function handlePreview(file: any) {
 <style scoped lang="less">
 .scope-hint {
   margin-bottom: 12px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
 .content-preview {
   padding: 16px;
-  background: #fafafa;
+  background: var(--admin-surface-subtle);
   border-radius: 8px;
   min-height: 200px;
 
   h3 {
     margin: 16px 0 8px;
-    font-size: 16px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
-    color: #1a1a1a;
+    color: var(--admin-text-primary);
   }
 
   p {
     margin: 8px 0;
     line-height: 1.6;
-    color: #595959;
+    color: var(--admin-text-secondary);
   }
 
   ul {
@@ -476,7 +476,7 @@ function handlePreview(file: any) {
     li {
       margin: 4px 0;
       line-height: 1.6;
-      color: #595959;
+      color: var(--admin-text-secondary);
     }
   }
 }

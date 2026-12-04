@@ -1,62 +1,35 @@
 <template>
-  <div class="invoice-view-page">
+  <div class="invoice-view-page admin-page">
     <PageTitle />
     <!-- 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
     <a-spin :spinning="loading">
-      <!-- 开票统计 -->
+      <!-- 开票统计四片（SPEC 批3）：统计卡统一 .admin-kpi——总数蓝（主）、已收绿（成功）、
+           未收橙（等待）、总额走费用橙；.stat-value 类名保留，守卫测试按它取读数 -->
       <a-row :gutter="16" style="margin-bottom: 16px">
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
-                <FileTextOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(invoiceStats.total) }}</div>
-                <div class="stat-title">账单总数</div>
-              </div>
-            </div>
-          </a-card>
+          <div class="admin-kpi admin-kpi--primary">
+            <div class="stat-value">{{ statText(invoiceStats.total) }}</div>
+            <div class="stat-title">账单总数</div>
+          </div>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
-                <CheckCircleOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(invoiceStats.paid) }}</div>
-                <div class="stat-title">已收款</div>
-              </div>
-            </div>
-          </a-card>
+          <div class="admin-kpi admin-kpi--success">
+            <div class="stat-value">{{ statText(invoiceStats.paid) }}</div>
+            <div class="stat-title">已收款</div>
+          </div>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffc53d 100%)">
-                <ClockCircleOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(invoiceStats.unpaid) }}</div>
-                <div class="stat-title">未收款</div>
-              </div>
-            </div>
-          </a-card>
+          <div class="admin-kpi admin-kpi--wait">
+            <div class="stat-value">{{ statText(invoiceStats.unpaid) }}</div>
+            <div class="stat-title">未收款</div>
+          </div>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1 0%, #b37feb 100%)">
-                <DollarOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ amountText(invoiceStats.totalAmount) }}</div>
-                <div class="stat-title">账单总额</div>
-              </div>
-            </div>
-          </a-card>
+          <div class="admin-kpi admin-kpi--burn">
+            <div class="stat-value">{{ amountText(invoiceStats.totalAmount) }}</div>
+            <div class="stat-title">账单总额</div>
+          </div>
         </a-col>
       </a-row>
 
@@ -224,10 +197,6 @@
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import {
-  FileTextOutlined,
-  CheckCircleOutlined,
-  ClockCircleOutlined,
-  DollarOutlined,
   PlusOutlined,
   ExportOutlined,
 } from '@ant-design/icons-vue'
@@ -550,61 +519,53 @@ onMounted(async () => {
 <style scoped lang="less">
 .invoice-view-page {
   width: 100%;
+
+  /* 卡片骨架（SPEC 批3）：账单列表那张 a-card 收进 .admin-card 的圆角 + 描边 */
+  :deep(.ant-card) {
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card);
+  }
+
+  /* .admin-kpi 的数字位由 .stat-value 承担（类名是守卫测试的取数口） */
+  .admin-kpi .stat-value {
+    font-size: var(--admin-font-size-display);
+    font-weight: 700;
+    font-variant-numeric: var(--admin-font-nums);
+    color: var(--admin-text-primary);
+  }
+
+  .admin-kpi--primary .stat-value {
+    color: var(--admin-primary);
+  }
+
+  .admin-kpi--success .stat-value {
+    color: var(--admin-success-text);
+  }
+
+  .admin-kpi--wait .stat-value {
+    color: var(--admin-warning-text);
+  }
+
+  .admin-kpi--burn .stat-value {
+    color: var(--admin-burn-text);
+  }
 }
 
 .scope-alert {
   margin-bottom: 16px;
 }
 
-/* 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类） */
+/* 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类）；灰阶走 tokens */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
-.stat-card {
-  cursor: pointer;
-  transition: all 0.3s;
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  }
-}
-
-.stat-content {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  color: #fff;
-}
-
-.stat-info {
-  flex: 1;
-}
-
-.stat-value {
-  font-size: 24px;
-  font-weight: 600;
-  color: #1a1a1a;
-  line-height: 1.2;
-}
-
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
   margin-top: 4px;
 }
 
@@ -616,15 +577,17 @@ onMounted(async () => {
 
 .title-name {
   font-weight: 500;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
 }
 
 .title-type {
   display: flex;
 }
 
+/* 金额数字统一费用橙（SPEC 批3：--admin-burn-text） */
 .amount {
   font-weight: 500;
-  color: #1a1a1a;
+  color: var(--admin-burn-text);
+  font-variant-numeric: var(--admin-font-nums);
 }
 </style>

@@ -61,12 +61,12 @@
 
       <a-card title="AI 抓取与爬虫（服务端识别）" :bordered="false" class="block-card">
         <template #extra>
-          <span class="block-hint">按 User-Agent 分类，词表在 bot-ua.yml，改配置即可增删爬虫</span>
+          <span class="block-hint">按 User-Agent 分类：SEO 文件、门户接口，以及壳开启时的页面首包</span>
         </template>
         <state-block
           v-if="!missingTenant && botSummary.empty"
           state="empty"
-          title="该区间服务端没有识别到爬虫抓取（SEO 文件与门户接口都没有机器人请求）"
+          title="该区间服务端没有识别到爬虫抓取（SEO 文件、门户接口与页面首包都没有机器人请求）"
         />
         <a-row v-else-if="!missingTenant" :gutter="16">
           <a-col v-for="slice in botSummary.slices" :key="slice.botCategory" :span="8">
@@ -274,13 +274,13 @@ watch(() => authStore.selectedTenantId, () => loadAll())
 /* 平台档的前置条件：一行小字，不占一张告警条的版面 */
 .scope-hint {
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   color: var(--admin-text-secondary, rgba(0, 0, 0, 0.55));
 }
 
 .block-hint {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 
 .inner-table {
@@ -305,7 +305,7 @@ watch(() => authStore.selectedTenantId, () => loadAll())
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   line-height: 22px;
 }
 
@@ -313,12 +313,12 @@ watch(() => authStore.selectedTenantId, () => loadAll())
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: rgba(0, 0, 0, 0.65);
+  color: var(--admin-text-secondary);
 }
 
 .top-count {
   flex: none;
-  color: rgba(0, 0, 0, 0.45);
+  color: var(--admin-text-muted);
 }
 
 .trend-chart {

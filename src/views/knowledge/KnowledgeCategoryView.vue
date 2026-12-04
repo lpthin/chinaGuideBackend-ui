@@ -16,7 +16,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
+              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
                 <ApartmentOutlined />
               </div>
               <div class="stat-info">
@@ -29,7 +29,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1 0%, #b37feb 100%)">
+              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
                 <FileTextOutlined />
               </div>
               <div class="stat-info">
@@ -42,7 +42,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffec3d 100%)">
+              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
                 <ArrowUpOutlined />
               </div>
               <div class="stat-info">
@@ -741,8 +741,8 @@ watch(requestedTenantId, () => {
 <style scoped lang="less">
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -787,15 +787,15 @@ watch(requestedTenantId, () => {
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: var(--admin-font-size-display);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.2;
 }
 
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
   margin-top: 4px;
 }
 
@@ -811,8 +811,8 @@ watch(requestedTenantId, () => {
 }
 
 .node-count {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
   margin-left: 8px;
 }
 

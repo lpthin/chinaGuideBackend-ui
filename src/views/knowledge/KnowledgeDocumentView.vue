@@ -1,5 +1,5 @@
 <template>
-  <div class="media-panel-page">
+  <div class="media-panel-page admin-page">
     <PageTitle />
     <!-- 项目、资料、标签都按客户分开：平台档（超管没选客户）不发请求、写口全灰。
          这是前置条件，按 B 类改内联（SPEC-UI-11）。 -->
@@ -165,10 +165,10 @@
               </template>
               <a-card-meta>
                 <template #title>
-                  <a-typography-paragraph :ellipsis="{ rows: 1 }" :content="file.originalName || file.fileName" style="margin: 0; font-size: 13px" />
+                  <a-typography-paragraph :ellipsis="{ rows: 1 }" :content="file.originalName || file.fileName" style="margin: 0; font-size: var(--admin-font-size-dense)" />
                 </template>
                 <template #description>
-                  <span style="font-size: 12px">{{ formatFileSize(file.fileSize) }}</span>
+                  <span style="font-size: var(--admin-font-size-caption)">{{ formatFileSize(file.fileSize) }}</span>
                   <div v-if="file.tags && file.tags.length" class="doc-tags">
                     <a-tag
                       v-for="tag in file.tags.filter((t: string) => t)"
@@ -194,7 +194,7 @@
                 <a @click="previewMediaFile(file)">预览</a>
                 <a @click="downloadMediaFile(file)">下载</a>
                 <a-popconfirm title="确认删除？" @confirm="deleteMediaFile(file.id)">
-                  <span style="color: #ff4d4f">删除</span>
+                  <span style="color: var(--admin-danger-text)">删除</span>
                 </a-popconfirm>
               </template>
             </a-card>
@@ -378,8 +378,8 @@
                 @error="onImageError(`preview-${previewDocData?.id || previewMediaData?.id}`)"
               />
               <div v-else class="preview-image-placeholder">
-                <PictureOutlined style="font-size: 64px; color: #d9d9d9" />
-                <p style="margin-top: 12px; color: #8c8c8c">图片加载失败</p>
+                <PictureOutlined style="font-size: 64px; color: var(--admin-border-soft)" />
+                <p style="margin-top: 12px; color: var(--admin-text-muted)">图片加载失败</p>
               </div>
             </div>
             <div v-if="previewMediaData?.ocrStatus === 'COMPLETED'" class="ocr-result-section">
@@ -396,7 +396,7 @@
               <a-spin tip="图片分析中..." />
             </div>
             <div v-else-if="previewMediaData?.ocrStatus === 'FAILED'" class="ocr-result-section">
-              <span style="color: #ff4d4f">图片分析失败</span>
+              <span style="color: var(--admin-danger-text)">图片分析失败</span>
             </div>
           </template>
 
@@ -416,9 +416,9 @@
                 <pre>{{ previewDocData.content }}</pre>
               </div>
               <div v-else class="no-content-placeholder">
-                <FileTextOutlined style="font-size: 48px; color: #d9d9d9; margin-bottom: 16px" />
+                <FileTextOutlined style="font-size: 48px; color: var(--admin-border-soft); margin-bottom: 16px" />
                 <p>暂无文本内容</p>
-                <p style="font-size: 12px; color: #999">文档可能还未解析或不支持文本提取</p>
+                <p style="font-size: var(--admin-font-size-caption); color: var(--admin-text-muted)">文档可能还未解析或不支持文本提取</p>
               </div>
             </div>
           </template>
@@ -436,9 +436,9 @@
                 <pre>{{ previewDocData.content }}</pre>
               </div>
               <div v-else class="no-content-placeholder">
-                <FileTextOutlined style="font-size: 48px; color: #d9d9d9; margin-bottom: 16px" />
+                <FileTextOutlined style="font-size: 48px; color: var(--admin-border-soft); margin-bottom: 16px" />
                 <p>暂无解析内容</p>
-                <p style="font-size: 12px; color: #999">
+                <p style="font-size: var(--admin-font-size-caption); color: var(--admin-text-muted)">
                   <span v-if="previewDocData?.parseStatus === 'PENDING' || previewDocData?.parseStatus === 'PARSING'">
                     文档正在解析中，请稍后再试
                   </span>
@@ -455,9 +455,9 @@
           <template v-else>
             <div class="other-preview-wrapper">
               <div class="file-info-card">
-                <FileTextOutlined style="font-size: 64px; color: #8c8c8c; margin-bottom: 24px" />
+                <FileTextOutlined style="font-size: 64px; color: var(--admin-text-muted); margin-bottom: 24px" />
                 <h3>{{ previewDocData?.originalName || previewMediaData?.originalName }}</h3>
-                <p style="color: #8c8c8c; margin: 8px 0">
+                <p style="color: var(--admin-text-muted); margin: 8px 0">
                   {{ formatFileSize(previewDocData?.fileSize || previewMediaData?.fileSize) }}
                 </p>
                 <p v-if="previewDocData?.parseStatus" style="margin-bottom: 16px">
@@ -496,7 +496,7 @@
               </div>
               <div v-if="cardGenerationError" class="status-item">
                 <ExclamationCircleOutlined class="status-icon-error" />
-                <span class="status-text" style="color: #ff4d4f">{{ cardGenerationError }}</span>
+                <span class="status-text" style="color: var(--admin-danger-text)">{{ cardGenerationError }}</span>
               </div>
             </div>
 
@@ -523,7 +523,7 @@
                       {{ card.title }}
                     </a-typography-paragraph>
                   </template>
-                  <a-typography-paragraph :ellipsis="{ rows: 2 }" style="margin: 0; font-size: 13px; color: #595959">
+                  <a-typography-paragraph :ellipsis="{ rows: 2 }" style="margin: 0; font-size: var(--admin-font-size-dense); color: var(--admin-text-secondary)">
                     {{ card.content }}
                   </a-typography-paragraph>
                   <div v-if="card.tagList && card.tagList.length" style="margin-top: 8px">
@@ -559,7 +559,7 @@
             </a-select-option>
           </a-select>
         </a-form-item>
-        <p style="color: #8c8c8c; font-size: 12px">
+        <p style="color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">
           将把选中的 {{ selectedIds.length }} 个文档移动到所选项目
         </p>
       </a-form>
@@ -588,7 +588,7 @@
             </a-select-option>
           </a-select>
         </a-form-item>
-        <p style="color: #8c8c8c; font-size: 12px">
+        <p style="color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">
           将为选中的 {{ selectedIds.length }} 个文档设置标签（覆盖原有标签）
         </p>
       </a-form>
@@ -1480,11 +1480,21 @@ onBeforeUnmount(stopVectorFollow)
 
 <style lang="less" scoped>
 .media-panel-page {
+  /* 留白归外壳（.workspace-area 给一次 32px）：admin-page 在这里只负责页底色，不再叠第二层 padding
+     （同 components/PageShell.vue 的做法） */
+  &.admin-page {
+    padding: 0;
+  }
 
+  /* 前置条件这一条是状态不是解释文字（SPEC-UI-11 B 类），保留常驻；套上信息底色让它有出处 */
   .scope-hint {
     margin-bottom: 16px;
-    color: #8c8c8c;
-    font-size: 13px;
+    padding: 8px 12px;
+    background: var(--admin-info-bg);
+    border: 1px solid var(--admin-info-line);
+    border-radius: var(--admin-radius-card);
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-dense);
     line-height: 20px;
   }
 
@@ -1496,15 +1506,15 @@ onBeforeUnmount(stopVectorFollow)
 
     h2 {
       margin: 0;
-      font-size: 24px;
+      font-size: var(--admin-font-size-page);
       font-weight: 600;
-      color: #262626;
+      color: var(--admin-text-primary);
     }
 
     .subtitle {
       margin: 4px 0 0 0;
-      font-size: 14px;
-      color: #8c8c8c;
+      font-size: var(--admin-font-size-body);
+      color: var(--admin-text-muted);
     }
   }
 }
@@ -1520,7 +1530,7 @@ onBeforeUnmount(stopVectorFollow)
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f5f5f5;
+  background: var(--admin-border-soft);
 
   img {
     width: 100%;
@@ -1530,7 +1540,7 @@ onBeforeUnmount(stopVectorFollow)
 
   .cover-placeholder {
     font-size: 48px;
-    color: #d9d9d9;
+    color: var(--admin-border-soft);
   }
 }
 
@@ -1552,7 +1562,7 @@ onBeforeUnmount(stopVectorFollow)
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f5f5f5;
+  background: var(--admin-border-soft);
   position: relative;
   cursor: pointer;
   overflow: hidden;
@@ -1571,15 +1581,15 @@ onBeforeUnmount(stopVectorFollow)
   }
 
   .image-placeholder {
-    color: #8c8c8c;
+    color: var(--admin-text-muted);
   }
 
   .video-placeholder {
-    color: #722ed1;
+    color: var(--admin-ai-text);
   }
 
   .document-placeholder {
-    color: #1890ff;
+    color: var(--admin-primary);
   }
 
   .media-checkbox {
@@ -1599,8 +1609,8 @@ onBeforeUnmount(stopVectorFollow)
 
   p {
     margin: 0 0 16px 0;
-    font-size: 16px;
-    color: #595959;
+    font-size: var(--admin-font-size-title);
+    color: var(--admin-text-secondary);
   }
 }
 
@@ -1612,8 +1622,8 @@ onBeforeUnmount(stopVectorFollow)
 }
 
 .vector-count {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
 }
 
 .doc-tags {
@@ -1632,9 +1642,9 @@ onBeforeUnmount(stopVectorFollow)
 
     h4 {
       margin: 0;
-      font-size: 16px;
+      font-size: var(--admin-font-size-title);
       font-weight: 600;
-      color: #262626;
+      color: var(--admin-text-primary);
     }
   }
 
@@ -1678,8 +1688,8 @@ onBeforeUnmount(stopVectorFollow)
   justify-content: space-between;
   align-items: center;
   padding: 16px 24px;
-  border-bottom: 1px solid #f0f0f0;
-  background: #fafafa;
+  border-bottom: 1px solid var(--admin-border-soft);
+  background: var(--admin-surface-subtle);
 
   .preview-title-section {
     display: flex;
@@ -1688,15 +1698,15 @@ onBeforeUnmount(stopVectorFollow)
 
     .preview-icon {
       font-size: 28px;
-      color: #1890ff;
+      color: var(--admin-primary);
     }
 
     .preview-title-info {
       .preview-filename {
         margin: 0 0 4px 0;
-        font-size: 16px;
+        font-size: var(--admin-font-size-title);
         font-weight: 600;
-        color: #262626;
+        color: var(--admin-text-primary);
         max-width: 400px;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -1707,11 +1717,11 @@ onBeforeUnmount(stopVectorFollow)
         display: flex;
         align-items: center;
         gap: 8px;
-        font-size: 12px;
-        color: #8c8c8c;
+        font-size: var(--admin-font-size-caption);
+        color: var(--admin-text-muted);
 
         .meta-divider {
-          color: #d9d9d9;
+          color: var(--admin-border-soft);
         }
       }
     }
@@ -1721,7 +1731,7 @@ onBeforeUnmount(stopVectorFollow)
 .preview-body {
   flex: 1;
   overflow: auto;
-  background: #fff;
+  background: var(--admin-surface);
 
   .image-preview-wrapper {
     display: flex;
@@ -1729,7 +1739,7 @@ onBeforeUnmount(stopVectorFollow)
     justify-content: center;
     min-height: 400px;
     padding: 24px;
-    background: #fafafa;
+    background: var(--admin-surface-subtle);
 
     .preview-image {
       max-width: 100%;
@@ -1747,7 +1757,7 @@ onBeforeUnmount(stopVectorFollow)
 
       p {
         margin: 12px 0 0 0;
-        color: #8c8c8c;
+        color: var(--admin-text-muted);
       }
     }
   }
@@ -1768,8 +1778,8 @@ onBeforeUnmount(stopVectorFollow)
     padding: 24px;
 
     .text-content {
-      background: #fafafa;
-      border: 1px solid #f0f0f0;
+      background: var(--admin-surface-subtle);
+      border: 1px solid var(--admin-border-soft);
       border-radius: 4px;
       padding: 16px;
       max-height: 60vh;
@@ -1778,9 +1788,9 @@ onBeforeUnmount(stopVectorFollow)
       pre {
         margin: 0;
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-        font-size: 14px;
+        font-size: var(--admin-font-size-body);
         line-height: 1.6;
-        color: #262626;
+        color: var(--admin-text-primary);
         white-space: pre-wrap;
         word-wrap: break-word;
       }
@@ -1796,8 +1806,8 @@ onBeforeUnmount(stopVectorFollow)
 
       p {
         margin: 0 0 4px 0;
-        font-size: 14px;
-        color: #595959;
+        font-size: var(--admin-font-size-body);
+        color: var(--admin-text-secondary);
       }
     }
   }
@@ -1821,8 +1831,8 @@ onBeforeUnmount(stopVectorFollow)
 
       h3 {
         margin: 0 0 8px 0;
-        font-size: 18px;
-        color: #262626;
+        font-size: var(--admin-font-size-title);
+        color: var(--admin-text-primary);
         word-break: break-all;
       }
 
@@ -1860,25 +1870,25 @@ onBeforeUnmount(stopVectorFollow)
 
 .ocr-result-section {
   padding: 16px 24px;
-  background: #fafafa;
-  border-top: 1px solid #f0f0f0;
+  background: var(--admin-surface-subtle);
+  border-top: 1px solid var(--admin-border-soft);
 }
 .ocr-field {
   margin-bottom: 8px;
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   line-height: 1.6;
 }
 .ocr-label {
   font-weight: 500;
-  color: #666;
+  color: var(--admin-text-secondary);
 }
 .ocr-text {
-  color: #333;
+  color: var(--admin-text-primary);
 }
 
 .card-generation-section {
-  border-top: 1px solid #f0f0f0;
-  background: #fafafa;
+  border-top: 1px solid var(--admin-border-soft);
+  background: var(--admin-surface-subtle);
 
   .section-header {
     display: flex;
@@ -1888,9 +1898,9 @@ onBeforeUnmount(stopVectorFollow)
 
     h4 {
       margin: 0;
-      font-size: 16px;
+      font-size: var(--admin-font-size-title);
       font-weight: 600;
-      color: #262626;
+      color: var(--admin-text-primary);
       display: flex;
       align-items: center;
       gap: 8px;
@@ -1907,18 +1917,18 @@ onBeforeUnmount(stopVectorFollow)
       margin-bottom: 8px;
 
       .status-icon-success {
-        color: #52c41a;
+        color: var(--admin-success-text);
         font-size: 16px;
       }
 
       .status-icon-error {
-        color: #ff4d4f;
+        color: var(--admin-danger-text);
         font-size: 16px;
       }
 
       .status-text {
-        font-size: 14px;
-        color: #595959;
+        font-size: var(--admin-font-size-body);
+        color: var(--admin-text-secondary);
       }
     }
   }

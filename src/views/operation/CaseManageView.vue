@@ -8,7 +8,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
+              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
                 <TrophyOutlined />
               </div>
               <div class="stat-info">
@@ -21,7 +21,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
+              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
                 <EyeOutlined />
               </div>
               <div class="stat-info">
@@ -34,7 +34,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #faad14 0%, #ffc53d 100%)">
+              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-warning-text)">
                 <TagOutlined />
               </div>
               <div class="stat-info">
@@ -736,8 +736,8 @@ onMounted(() => {
 /* 前置条件说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -773,15 +773,15 @@ onMounted(() => {
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: var(--admin-font-size-display);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.2;
 }
 
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
   margin-top: 4px;
 }
 
@@ -795,14 +795,14 @@ onMounted(() => {
   height: 48px;
   border-radius: 8px;
   object-fit: cover;
-  border: 1px solid #e8e8e8;
+  border: 1px solid var(--admin-border-soft);
 }
 
 .case-logo-placeholder {
   width: 48px;
   height: 48px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%);
+  background: linear-gradient(135deg, var(--admin-primary) 0%, var(--admin-primary-2) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -812,15 +812,15 @@ onMounted(() => {
 }
 
 .case-title {
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   font-weight: 500;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   margin-bottom: 4px;
 }
 
 .case-client {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
 }
 
 .detail-content {
@@ -839,15 +839,15 @@ onMounted(() => {
   margin: 0;
   max-height: 180px;
   overflow-y: auto;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   white-space: pre-wrap;
   word-break: break-all;
 }
 
 .draft-scope {
   margin: 12px 0;
-  color: #666;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
   line-height: 1.6;
 }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <div class="knowledge-dashboard-container">
+  <div class="knowledge-dashboard-container admin-page">
     <PageTitle description="企业知识资产管理与数据分析">
       <template #extra>
         <a-button type="primary" :loading="loading" :disabled="loading" @click="refreshData">
@@ -32,7 +32,7 @@
       <a-row :gutter="[16, 16]" class="stats-row">
         <a-col :xs="24" :sm="12" :md="6" v-for="stat in statsCards" :key="stat.key">
           <a-card class="stat-card" hoverable :bordered="false">
-            <div class="stat-icon" :style="{ background: stat.color }">
+            <div class="stat-icon" :style="{ background: stat.bg, color: stat.tone }">
               <component :is="stat.icon" />
             </div>
             <div class="stat-info">
@@ -325,10 +325,10 @@ const parseStats = reactive({
 })
 
 const statsCards = ref([
-  { key: 'documents', label: '文档总数', value: null as number | null, color: 'linear-gradient(135deg, #1890ff 0%, #096dd9 100%)', icon: markRaw(FileTextOutlined) },
-  { key: 'parsed', label: '已解析文档', value: null as number | null, color: 'linear-gradient(135deg, #52c41a 0%, #389e0d 100%)', icon: markRaw(CheckCircleOutlined) },
-  { key: 'vectorized', label: '已向量化', value: null as number | null, color: 'linear-gradient(135deg, #722ed1 0%, #531dab 100%)', icon: markRaw(DatabaseOutlined) },
-  { key: 'entities', label: '知识实体', value: null as number | null, color: 'linear-gradient(135deg, #fa8c16 0%, #d46b08 100%)', icon: markRaw(ShareAltOutlined) }
+  { key: 'documents', label: '文档总数', value: null as number | null, bg: 'var(--admin-primary-soft)', tone: 'var(--admin-primary)', icon: markRaw(FileTextOutlined) },
+  { key: 'parsed', label: '已解析文档', value: null as number | null, bg: 'var(--admin-success-bg)', tone: 'var(--admin-success-text)', icon: markRaw(CheckCircleOutlined) },
+  { key: 'vectorized', label: '已向量化', value: null as number | null, bg: 'var(--admin-ai-bg)', tone: 'var(--admin-ai-text)', icon: markRaw(DatabaseOutlined) },
+  { key: 'entities', label: '知识实体', value: null as number | null, bg: 'var(--admin-wait-bg)', tone: 'var(--admin-burn-text)', icon: markRaw(ShareAltOutlined) }
 ])
 
 const currentQuestion = ref('')
@@ -855,15 +855,26 @@ onUnmounted(() => {
 </script>
 
 <style lang="less" scoped>
+/* 留白归外壳（.workspace-area 给一次 32px）：admin-page 在这里只负责页底色，不再叠第二层 padding
+   （同 components/PageShell.vue 的做法）；内容留白仍由下面 .dashboard-content 自己给 */
+.knowledge-dashboard-container.admin-page {
+  padding: 0;
+}
+
 .knowledge-dashboard-container {
   .dashboard-content {
     padding: 24px;
   }
 
+  /* 前置条件这一条是状态不是解释文字（SPEC-UI-11 B 类），保留常驻；套上信息底色让它有出处 */
   .scope-hint {
     margin-bottom: 16px;
-    color: #8c8c8c;
-    font-size: 13px;
+    padding: 8px 12px;
+    background: var(--admin-info-bg);
+    border: 1px solid var(--admin-info-line);
+    border-radius: var(--admin-radius-card);
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-dense);
     line-height: 20px;
   }
 
@@ -874,9 +885,9 @@ onUnmounted(() => {
 
 .card-sub {
   margin-left: 8px;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   font-weight: 400;
-  color: #8c8c8c;
+  color: var(--admin-text-muted);
 }
 
 .chart-state,
@@ -886,7 +897,7 @@ onUnmounted(() => {
   justify-content: center;
   min-height: 160px;
   padding: 16px;
-  color: #8c8c8c;
+  color: var(--admin-text-muted);
   text-align: center;
   line-height: 1.6;
 }
@@ -906,7 +917,6 @@ onUnmounted(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #fff;
     font-size: 24px;
   }
 
@@ -914,15 +924,16 @@ onUnmounted(() => {
     flex: 1;
 
     .stat-value {
-      font-size: 28px;
+      font-size: var(--admin-font-size-display);
       font-weight: 700;
-      color: #262626;
+      color: var(--admin-text-primary);
       line-height: 1.2;
+      font-variant-numeric: var(--admin-font-nums);
     }
 
     .stat-label {
-      font-size: 13px;
-      color: #8c8c8c;
+      font-size: var(--admin-font-size-dense);
+      color: var(--admin-text-muted);
       margin-top: 4px;
     }
   }
@@ -952,13 +963,13 @@ onUnmounted(() => {
 .activity-card {
   .activity-item {
     .activity-title {
-      font-size: 14px;
-      color: #262626;
+      font-size: var(--admin-font-size-body);
+      color: var(--admin-text-primary);
     }
 
     .activity-meta {
-      font-size: 12px;
-      color: #8c8c8c;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-muted);
       margin-top: 4px;
       display: flex;
       gap: 12px;
@@ -977,7 +988,7 @@ onUnmounted(() => {
       align-items: center;
       gap: 12px;
       padding: 16px;
-      background: #fafafa;
+      background: var(--admin-surface-subtle);
       border-radius: 8px;
 
       .status-icon {
@@ -988,31 +999,35 @@ onUnmounted(() => {
         align-items: center;
         justify-content: center;
         font-size: 20px;
-        color: #fff;
 
         &.parsing {
-          background: linear-gradient(135deg, #1890ff 0%, #096dd9 100%);
+          background: var(--admin-primary-soft);
+          color: var(--admin-primary);
         }
         &.success {
-          background: linear-gradient(135deg, #52c41a 0%, #389e0d 100%);
+          background: var(--admin-success-bg);
+          color: var(--admin-success-text);
         }
         &.vectorized {
-          background: linear-gradient(135deg, #722ed1 0%, #531dab 100%);
+          background: var(--admin-ai-bg);
+          color: var(--admin-ai-text);
         }
         &.storage {
-          background: linear-gradient(135deg, #fa8c16 0%, #d46b08 100%);
+          background: var(--admin-wait-bg);
+          color: var(--admin-burn-text);
         }
       }
 
       .status-info {
         .status-value {
-          font-size: 20px;
+          font-size: var(--admin-font-size-display);
           font-weight: 600;
-          color: #262626;
+          color: var(--admin-text-primary);
+          font-variant-numeric: var(--admin-font-nums);
         }
         .status-label {
-          font-size: 12px;
-          color: #8c8c8c;
+          font-size: var(--admin-font-size-caption);
+          color: var(--admin-text-muted);
         }
       }
     }
@@ -1050,17 +1065,17 @@ onUnmounted(() => {
         gap: 8px;
         padding: 8px 12px;
         border-radius: 8px;
-        font-size: 13px;
+        font-size: var(--admin-font-size-dense);
         line-height: 1.6;
       }
 
       .qa-question {
-        background: #e6f7ff;
+        background: var(--admin-primary-soft);
         margin-bottom: 4px;
       }
 
       .qa-answer {
-        background: #f6ffed;
+        background: var(--admin-success-bg);
 
         .qa-answer-content {
           flex: 1;
@@ -1074,11 +1089,11 @@ onUnmounted(() => {
             margin-top: 10px;
             padding-top: 10px;
             border-top: 1px dashed #b7eb8f;
-            font-size: 12px;
+            font-size: var(--admin-font-size-caption);
 
             .qa-references-title {
               font-weight: 600;
-              color: #389e0d;
+              color: var(--admin-success-text);
               margin-bottom: 6px;
               display: flex;
               align-items: center;
@@ -1086,12 +1101,12 @@ onUnmounted(() => {
             }
 
             .qa-reference-item {
-              color: #52c41a;
+              color: var(--admin-success-text);
               margin-bottom: 4px;
               cursor: pointer;
 
               &:hover {
-                color: #389e0d;
+                color: var(--admin-success-text);
                 text-decoration: underline;
               }
 
@@ -1107,11 +1122,11 @@ onUnmounted(() => {
       .qa-avatar {
         font-size: 16px;
         margin-top: 2px;
-        color: #1890ff;
+        color: var(--admin-primary);
         flex-shrink: 0;
 
         &.ai {
-          color: #52c41a;
+          color: var(--admin-success-text);
         }
       }
     }
@@ -1123,7 +1138,7 @@ onUnmounted(() => {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    color: #8c8c8c;
+    color: var(--admin-text-muted);
 
     .empty-icon {
       font-size: 48px;

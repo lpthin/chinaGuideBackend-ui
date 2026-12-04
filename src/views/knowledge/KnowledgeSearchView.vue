@@ -1,5 +1,5 @@
 <template>
-  <div class="knowledge-search-container">
+  <div class="knowledge-search-container admin-page">
     <PageTitle description="全文搜索文档、卡片和实体" />
 
     <!-- 平台档前置条件：未选客户就读不了、也搜不了。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
@@ -417,11 +417,22 @@ const handleResultClick = (item: KnowledgeSearchResultItem) => {
 </script>
 
 <style lang="less" scoped>
+/* 前置条件这一条是状态不是解释文字（SPEC-UI-11 B 类），保留常驻；套上信息底色让它有出处 */
 .scope-hint {
   margin: 16px 24px 0;
-  color: #8c8c8c;
-  font-size: 13px;
+  padding: 8px 12px;
+  background: var(--admin-info-bg);
+  border: 1px solid var(--admin-info-line);
+  border-radius: var(--admin-radius-card);
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
+}
+
+/* 留白归外壳（.workspace-area 给一次 32px）：admin-page 在这里只负责页底色，不再叠第二层 padding
+   （同 components/PageShell.vue 的做法）；内容留白仍由下面 .search-content 自己给 */
+.knowledge-search-container.admin-page {
+  padding: 0;
 }
 
 .knowledge-search-container {
@@ -461,21 +472,21 @@ const handleResultClick = (item: KnowledgeSearchResultItem) => {
     justify-content: space-between;
     align-items: center;
     padding: 16px 0;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--admin-border-soft);
     margin-bottom: 16px;
 
     .results-info {
-      color: #595959;
-      font-size: 14px;
+      color: var(--admin-text-secondary);
+      font-size: var(--admin-font-size-body);
 
       strong {
-        color: #1890ff;
-        font-size: 16px;
+        color: var(--admin-primary);
+        font-size: var(--admin-font-size-title);
         margin: 0 4px;
       }
 
       .duration {
-        color: #8c8c8c;
+        color: var(--admin-text-muted);
         margin-left: 8px;
       }
     }
@@ -486,8 +497,8 @@ const handleResultClick = (item: KnowledgeSearchResultItem) => {
       gap: 8px;
 
       .sort-label {
-        color: #595959;
-        font-size: 13px;
+        color: var(--admin-text-secondary);
+        font-size: var(--admin-font-size-dense);
       }
     }
   }
@@ -495,15 +506,15 @@ const handleResultClick = (item: KnowledgeSearchResultItem) => {
   .results-list {
     .result-item {
       padding: 20px;
-      border: 1px solid #f0f0f0;
+      border: 1px solid var(--admin-border-soft);
       border-radius: 8px;
       margin-bottom: 16px;
       cursor: pointer;
       transition: all 0.2s ease;
-      background: #fff;
+      background: var(--admin-surface);
 
       &:hover {
-        border-color: #1890ff;
+        border-color: var(--admin-primary);
         box-shadow: 0 2px 8px rgba(24, 144, 255, 0.15);
         transform: translateY(-1px);
       }
@@ -514,36 +525,36 @@ const handleResultClick = (item: KnowledgeSearchResultItem) => {
         gap: 4px;
         padding: 2px 8px;
         border-radius: 4px;
-        font-size: 12px;
+        font-size: var(--admin-font-size-caption);
         margin-bottom: 8px;
         font-weight: 500;
 
         &.type-document {
-          background: #e6f7ff;
-          color: #1890ff;
+          background: var(--admin-run-bg);
+          color: var(--admin-primary);
         }
 
         &.type-card {
-          background: #f6ffed;
-          color: #52c41a;
+          background: var(--admin-success-bg);
+          color: var(--admin-success-text);
         }
 
         &.type-entity {
-          background: #fff7e6;
-          color: #fa8c16;
+          background: var(--admin-wait-bg);
+          color: var(--admin-burn-text);
         }
       }
 
       .result-title {
-        font-size: 16px;
+        font-size: var(--admin-font-size-title);
         font-weight: 600;
-        color: #262626;
+        color: var(--admin-text-primary);
         margin: 0 0 8px 0;
         line-height: 1.5;
 
         :deep(em) {
           font-style: normal;
-          color: #f5222d;
+          color: var(--admin-danger-text);
           font-weight: 600;
           background: #fff1f0;
           padding: 0 2px;
@@ -552,8 +563,8 @@ const handleResultClick = (item: KnowledgeSearchResultItem) => {
       }
 
       .result-snippet {
-        font-size: 14px;
-        color: #595959;
+        font-size: var(--admin-font-size-body);
+        color: var(--admin-text-secondary);
         line-height: 1.6;
         margin: 0 0 12px 0;
         display: -webkit-box;
@@ -563,7 +574,7 @@ const handleResultClick = (item: KnowledgeSearchResultItem) => {
 
         :deep(em) {
           font-style: normal;
-          color: #f5222d;
+          color: var(--admin-danger-text);
           font-weight: 500;
           background: #fff1f0;
           padding: 0 2px;
@@ -576,8 +587,8 @@ const handleResultClick = (item: KnowledgeSearchResultItem) => {
         align-items: center;
         flex-wrap: wrap;
         gap: 16px;
-        font-size: 12px;
-        color: #8c8c8c;
+        font-size: var(--admin-font-size-caption);
+        color: var(--admin-text-muted);
 
         .result-tags {
           display: flex;
@@ -611,19 +622,19 @@ const handleResultClick = (item: KnowledgeSearchResultItem) => {
 
   .placeholder-icon {
     font-size: 64px;
-    color: #d9d9d9;
+    color: var(--admin-border-soft);
     margin-bottom: 24px;
   }
 
   h3 {
-    font-size: 20px;
-    color: #262626;
+    font-size: var(--admin-font-size-title);
+    color: var(--admin-text-primary);
     margin: 0 0 8px 0;
   }
 
   p {
-    font-size: 14px;
-    color: #8c8c8c;
+    font-size: var(--admin-font-size-body);
+    color: var(--admin-text-muted);
     margin: 0 0 32px 0;
   }
 
@@ -635,8 +646,8 @@ const handleResultClick = (item: KnowledgeSearchResultItem) => {
     gap: 8px;
 
     .quick-label {
-      color: #595959;
-      font-size: 13px;
+      color: var(--admin-text-secondary);
+      font-size: var(--admin-font-size-dense);
     }
 
     .quick-tag {

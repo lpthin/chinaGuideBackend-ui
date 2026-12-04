@@ -8,7 +8,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
+              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
                 <FileTextOutlined />
               </div>
               <div class="stat-info">
@@ -22,7 +22,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffec3d 100%)">
+              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
                 <FolderOpenOutlined />
               </div>
               <div class="stat-info">
@@ -247,7 +247,7 @@
             </a-select-option>
           </a-select>
         </a-form-item>
-        <p style="color: #8c8c8c; font-size: 12px">
+        <p style="color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">
           将把选中的 {{ selectedRowKeys.length }} 张卡片移动到所选分类
         </p>
       </a-form>
@@ -276,7 +276,7 @@
             </a-select-option>
           </a-select>
         </a-form-item>
-        <p style="color: #8c8c8c; font-size: 12px">
+        <p style="color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">
           将为选中的 {{ selectedRowKeys.length }} 张卡片设置标签（覆盖原有标签）
         </p>
       </a-form>
@@ -646,8 +646,8 @@ onMounted(async () => {
 <style scoped lang="less">
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -691,15 +691,15 @@ onMounted(async () => {
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: var(--admin-font-size-display);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.2;
 }
 
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
   margin-top: 4px;
 }
 
@@ -726,8 +726,8 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f5f5f5;
-  color: #bfbfbf;
+  background: var(--admin-border-soft);
+  color: var(--admin-text-muted);
   font-size: 32px;
 }
 
@@ -781,10 +781,10 @@ onMounted(async () => {
 .card-footer {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
   padding-top: 12px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-border-soft);
 }
 
 .pagination-wrapper {

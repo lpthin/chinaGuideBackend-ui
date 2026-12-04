@@ -314,7 +314,7 @@ onMounted(async () => {
 async function initPage(): Promise<void> {
   loadError.value = null
   try {
-    const [labels, list] = await Promise.all([citationApi.labels(), siteApi.list()])
+    const [labels, list] = await Promise.all([citationApi.labels(), siteApi.list({ scope: 'content' })])
     vocabulary.value = labels
     sites.value = (list || []).map((site: any) => ({ id: site.id, name: site.name }))
     siteId.value = sites.value[0]?.id ?? null
@@ -331,8 +331,8 @@ async function initPage(): Promise<void> {
 /* 空区间口径：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 12px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -340,12 +340,12 @@ async function initPage(): Promise<void> {
   margin-bottom: 12px;
 }
 .portal-citation-page__muted {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 .portal-citation-page__evidence {
   padding: 12px 0;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--admin-border-soft);
 }
 .portal-citation-page__head {
   display: flex;
@@ -359,7 +359,7 @@ async function initPage(): Promise<void> {
 .portal-citation-page__snippet {
   margin-bottom: 6px;
   padding: 8px 10px;
-  background: #fafafa;
+  background: var(--admin-surface-subtle);
   border-radius: 4px;
   line-height: 1.7;
 }

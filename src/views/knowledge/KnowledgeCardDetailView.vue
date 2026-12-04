@@ -232,8 +232,8 @@ onMounted(async () => {
 <style scoped lang="less">
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -247,8 +247,8 @@ onMounted(async () => {
 
 .card-info {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 14px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-body);
 }
 
 .card-tags {
@@ -256,22 +256,22 @@ onMounted(async () => {
 }
 
 .card-content {
-  font-size: 15px;
+  font-size: var(--admin-font-size-body);
   line-height: 1.8;
-  color: #333;
+  color: var(--admin-text-primary);
 
   h2 {
-    font-size: 22px;
+    font-size: var(--admin-font-size-page);
     font-weight: 600;
     margin: 32px 0 16px;
-    color: #1a1a1a;
+    color: var(--admin-text-primary);
   }
 
   h3 {
-    font-size: 18px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
     margin: 24px 0 12px;
-    color: #1a1a1a;
+    color: var(--admin-text-primary);
   }
 
   p {
@@ -298,11 +298,11 @@ onMounted(async () => {
 
   code {
     font-family: 'Consolas', 'Monaco', monospace;
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
   }
 
   strong {
-    color: #1890ff;
+    color: var(--admin-primary);
   }
 }
 </style>

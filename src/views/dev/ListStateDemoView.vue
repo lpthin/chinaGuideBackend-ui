@@ -90,7 +90,7 @@ const OPTIONS: Array<{ value: DemoState; label: string }> = [
 
   &__hint {
     margin-right: 8px;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     color: var(--admin-text-secondary);
   }
 }

@@ -264,26 +264,26 @@ function getStatusColor(status: InvoiceStatus): string {
 
 .no-items-hint {
   margin: 0 0 8px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
 }
 
 .amount-highlight {
-  font-size: 18px;
+  font-size: var(--admin-font-size-display);
   font-weight: 600;
-  color: #ff4d4f;
+  color: var(--admin-danger-text);
 }
 
 .amount-paid {
-  font-size: 16px;
+  font-size: var(--admin-font-size-title);
   font-weight: 500;
-  color: #52c41a;
+  color: var(--admin-success-text);
 }
 
 .amount-summary {
   margin-top: 16px;
   padding: 16px;
-  background: #fafafa;
+  background: var(--admin-surface-subtle);
   border-radius: 8px;
 
   .summary-row {
@@ -297,37 +297,37 @@ function getStatusColor(status: InvoiceStatus): string {
     }
 
     .label {
-      font-size: 14px;
-      color: #595959;
+      font-size: var(--admin-font-size-body);
+      color: var(--admin-text-secondary);
       margin-right: 12px;
     }
 
     .value {
-      font-size: 14px;
-      color: #1a1a1a;
+      font-size: var(--admin-font-size-body);
+      color: var(--admin-text-primary);
       font-weight: 500;
       min-width: 100px;
       text-align: right;
 
       &.discount {
-        color: #52c41a;
+        color: var(--admin-success-text);
       }
     }
 
     &.total {
       padding-top: 12px;
-      border-top: 1px solid #e8e8e8;
+      border-top: 1px solid var(--admin-border-soft);
 
       .label {
-        font-size: 16px;
+        font-size: var(--admin-font-size-title);
         font-weight: 500;
-        color: #1a1a1a;
+        color: var(--admin-text-primary);
       }
 
       .value {
-        font-size: 20px;
+        font-size: var(--admin-font-size-display);
         font-weight: 600;
-        color: #ff4d4f;
+        color: var(--admin-danger-text);
       }
     }
   }

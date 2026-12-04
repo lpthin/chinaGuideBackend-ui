@@ -1,5 +1,5 @@
 <template>
-  <div class="knowledge-graph-container">
+  <div class="knowledge-graph-container admin-page">
     <PageTitle description="可视化展示知识库中的实体与关系">
       <template #extra>
         <a-space>
@@ -66,26 +66,30 @@
           </a-card>
 
           <a-card title="统计概览" class="stats-card" style="margin-top: 16px">
-            <a-statistic title="实体总数" :value="statsReady ? stats.totalEntities : '—'" :value-style="{ color: '#1890ff' }">
+            <a-statistic title="实体总数" :value="statsReady ? stats.totalEntities : '—'" :value-style="{ color: 'var(--admin-primary)' }">
               <template #prefix><NodeIndexOutlined /></template>
             </a-statistic>
             <a-divider />
-            <a-statistic title="关系总数" :value="statsReady ? stats.totalRelations : '—'" :value-style="{ color: '#52c41a' }">
+            <a-statistic title="关系总数" :value="statsReady ? stats.totalRelations : '—'" :value-style="{ color: 'var(--admin-success-text)' }">
               <template #prefix><ApartmentOutlined /></template>
             </a-statistic>
             <a-divider />
-            <a-statistic title="实体类型" :value="statsReady ? stats.entityTypes.length : '—'" :value-style="{ color: '#722ed1' }">
+            <a-statistic title="实体类型" :value="statsReady ? stats.entityTypes.length : '—'" :value-style="{ color: 'var(--admin-ai-text)' }">
               <template #prefix><AppstoreOutlined /></template>
             </a-statistic>
-            <div class="stats-note">
-              <template v-if="requestedTenantId === null">
-                还没有选定客户，所以不摆统计。
-              </template>
-              <template v-else-if="statsReady">
-                这是这一家全部的实体与关系（不受筛选和画布节点数影响）；画布上现在画了
-                {{ graphData?.nodeCount ?? 0 }} 个点、{{ graphData?.linkCount ?? 0 }} 条线。
-              </template>
-              <template v-else>读不到这一家的统计，所以不摆 0（原因见右侧红条）。</template>
+            <div v-if="requestedTenantId === null" class="stats-note">
+              还没有选定客户，所以不摆统计。
+            </div>
+            <!-- 「这一栏的数是谁的」是一句口径：收进感叹号悬浮展开，不再常驻占屏（SPEC-管理台界面优化 §3.2）；
+                 两条「不摆数」的状态分支仍是常驻（C 类状态不许藏） -->
+            <explain-hint
+              v-else-if="statsReady"
+              class="stats-hint"
+              label="口径"
+              :text="`这是这一家全部的实体与关系（不受筛选和画布节点数影响）；画布上现在画了 ${graphData?.nodeCount ?? 0} 个点、${graphData?.linkCount ?? 0} 条线。`"
+            />
+            <div v-else class="stats-note">
+              读不到这一家的统计，所以不摆 0（原因见右侧红条）。
             </div>
           </a-card>
         </a-col>
@@ -178,11 +182,11 @@
                     <a-list-item>
                       <a-list-item-meta>
                         <template #title>
-                          <span style="color: #1890ff">{{ item.sourceName || '—' }}</span>
-                          <ArrowRightOutlined style="margin: 0 8px; color: #8c8c8c" />
+                          <span style="color: var(--admin-primary)">{{ item.sourceName || '—' }}</span>
+                          <ArrowRightOutlined style="margin: 0 8px; color: var(--admin-text-muted)" />
                           <a-tag size="small">{{ item.relationType }}</a-tag>
-                          <ArrowRightOutlined style="margin: 0 8px; color: #8c8c8c" />
-                          <span style="color: #52c41a">{{ item.targetName || '—' }}</span>
+                          <ArrowRightOutlined style="margin: 0 8px; color: var(--admin-text-muted)" />
+                          <span style="color: var(--admin-success-text)">{{ item.targetName || '—' }}</span>
                         </template>
                         <template #description>
                           置信度 {{ formatPercent(item.confidence) }}
@@ -297,13 +301,13 @@
                   />
                 </template>
                 <template v-else-if="column.key === 'source'">
-                  <span style="color: #1890ff">{{ record.sourceName }}</span>
+                  <span style="color: var(--admin-primary)">{{ record.sourceName }}</span>
                 </template>
                 <template v-else-if="column.key === 'relation'">
                   <a-tag>{{ record.relationType }}</a-tag>
                 </template>
                 <template v-else-if="column.key === 'target'">
-                  <span style="color: #52c41a">{{ record.targetName }}</span>
+                  <span style="color: var(--admin-success-text)">{{ record.targetName }}</span>
                 </template>
                 <template v-else-if="column.key === 'confidence'">
                   {{ (record.confidence * 100).toFixed(0) }}%
@@ -399,6 +403,7 @@ import { logWarn } from '../../utils/errorLog'
 import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
+import ExplainHint from '../../components/ExplainHint.vue'
 
 const authStore = useAuthStore()
 
@@ -685,7 +690,7 @@ const initGraph = () => {
     label: {
       show: true,
       formatter: l.relationType,
-      fontSize: 10
+      fontSize: 12
     }
   }))
 
@@ -1125,15 +1130,26 @@ onUnmounted(() => {
 </script>
 
 <style lang="less" scoped>
+/* 前置条件这一条是状态不是解释文字（SPEC-UI-11 B 类），保留常驻；套上信息底色让它有出处 */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  padding: 8px 12px;
+  background: var(--admin-info-bg);
+  border: 1px solid var(--admin-info-line);
+  border-radius: var(--admin-radius-card);
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
 .scope-alert {
   margin-bottom: 16px;
+}
+
+/* 留白归外壳（.workspace-area 给一次 32px）：admin-page 在这里只负责页底色，不再叠第二层 padding
+   （同 components/PageShell.vue 的做法）；内容留白仍由下面 .content-wrapper 自己给 */
+.knowledge-graph-container.admin-page {
+  padding: 0;
 }
 
 .knowledge-graph-container {
@@ -1150,16 +1166,20 @@ onUnmounted(() => {
 }
 
 .slider-value {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
   text-align: right;
 }
 
 .stats-note {
   margin-top: 8px;
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
   line-height: 1.6;
+}
+
+.stats-hint {
+  margin-top: 8px;
 }
 
 .graph-card {
@@ -1169,7 +1189,7 @@ onUnmounted(() => {
     align-items: center;
     margin-bottom: 16px;
     padding-bottom: 16px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--admin-border-soft);
   }
 
   .graph-container {
@@ -1208,20 +1228,20 @@ onUnmounted(() => {
 .node-detail {
   .node-description {
     margin-top: 12px;
-    font-size: 13px;
-    color: #595959;
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-secondary);
     line-height: 1.7;
   }
 
   .location-item {
     .location-doc {
-      font-size: 12px;
-      color: #1890ff;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-primary);
       margin-bottom: 4px;
     }
     .location-text {
-      font-size: 13px;
-      color: #595959;
+      font-size: var(--admin-font-size-dense);
+      color: var(--admin-text-secondary);
       font-style: italic;
     }
   }

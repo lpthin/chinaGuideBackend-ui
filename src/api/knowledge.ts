@@ -37,6 +37,20 @@ export interface KnowledgeCategoryStats {
   totalCount: number
 }
 
+/**
+ * 文档上传口的真实回包形状：受理回执 = 任务状态 + 任务 id + 文档行。
+ *
+ * <p>以前这里把返回类型写成扁平的 {@link KnowledgeDocument}，上传成功后 `result.id`
+ * 永远是 undefined；当前调用方只弹「上传成功」并重列表所以没露出来，但任何想用
+ * 文档 id 去继续解析/向量化的调用都会拿到 undefined。类型以这个回包为准，
+ * 需要文档 id 请读 `result.document.id`。</p>
+ */
+export interface KnowledgeDocumentUploadResult {
+  taskStatus: string
+  taskId: number
+  document: KnowledgeDocument
+}
+
 /** /knowledge/categories 与 /all 返回的是树（子分类在 children 里），下拉框需要平铺列表 */
 export function flattenCategories(list: KnowledgeCategory[]): KnowledgeCategory[] {
   const flat: KnowledgeCategory[] = []
@@ -160,7 +174,7 @@ export const knowledgeDocumentApi = {
     onUploadProgress?: (progressEvent: any) => void,
     categoryId?: number | null
   ) =>
-    http.post<KnowledgeDocument>('/knowledge/documents/upload', formData, {
+    http.post<KnowledgeDocumentUploadResult>('/knowledge/documents/upload', formData, {
       params: categoryId == null ? { tenantId } : { tenantId, categoryId },
       headers: { 'Content-Type': 'multipart/form-data' },
       onUploadProgress

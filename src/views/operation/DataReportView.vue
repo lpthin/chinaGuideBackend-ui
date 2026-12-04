@@ -10,7 +10,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
+              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
                 <FileTextOutlined />
               </div>
               <div class="stat-info">
@@ -23,7 +23,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1 0%, #b37feb 100%)">
+              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
                 <EyeOutlined />
               </div>
               <div class="stat-info">
@@ -36,7 +36,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
+              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
                 <UserOutlined />
               </div>
               <div class="stat-info">
@@ -49,7 +49,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffd666 100%)">
+              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
                 <LikeOutlined />
               </div>
               <div class="stat-info">
@@ -124,7 +124,7 @@
                 </a-card>
               </a-col>
               <a-col :span="8">
-                <a-card title="分类占比" size="small">
+                <a-card title="栏目占比" size="small">
                   <div class="pie-chart-container">
                     <template v-if="categoryData.length > 0">
                       <div class="pie-legend">
@@ -307,7 +307,7 @@ type SectionKey = 'trend' | 'category' | 'growth' | 'activity' | 'source' | 'dev
 
 const sectionNames: Record<SectionKey, string> = {
   trend: '流量趋势',
-  category: '分类占比',
+  category: '栏目占比',
   growth: '用户增长趋势',
   activity: '用户活跃度',
   source: '流量来源',
@@ -715,8 +715,8 @@ onMounted(() => {
 /* 前置条件说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -756,15 +756,15 @@ onMounted(() => {
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: var(--admin-font-size-display);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.2;
 }
 
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
   margin-top: 4px;
 }
 
@@ -792,15 +792,15 @@ onMounted(() => {
 }
 
 .bar-value {
-  font-size: 12px;
-  color: #1a1a1a;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-primary);
   font-weight: 500;
   margin-bottom: 8px;
 }
 
 .bar {
   width: 40px;
-  background: linear-gradient(180deg, #1890ff 0%, #36cfc9 100%);
+  background: linear-gradient(180deg, var(--admin-primary) 0%, var(--admin-primary-2) 100%);
   border-radius: 4px 4px 0 0;
   min-height: 4px;
   transition: height 0.3s;
@@ -809,8 +809,8 @@ onMounted(() => {
 .bar-label {
   position: absolute;
   bottom: -24px;
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
 }
 
 .pie-chart-container {
@@ -836,37 +836,37 @@ onMounted(() => {
 
     .legend-name {
       flex: 1;
-      font-size: 13px;
-      color: #595959;
+      font-size: var(--admin-font-size-dense);
+      color: var(--admin-text-secondary);
     }
 
     .legend-value {
-      font-size: 13px;
+      font-size: var(--admin-font-size-dense);
       font-weight: 500;
-      color: #1a1a1a;
+      color: var(--admin-text-primary);
       margin-right: 16px;
     }
 
     .legend-percent {
-      font-size: 13px;
-      color: #8c8c8c;
+      font-size: var(--admin-font-size-dense);
+      color: var(--admin-text-muted);
     }
   }
 }
 
 .growth-up {
-  color: #52c41a;
+  color: var(--admin-success-text);
 }
 
 .growth-down {
-  color: #ff4d4f;
+  color: var(--admin-danger-text);
 }
 
 .chart-line {
   position: relative;
   height: 200px;
-  border-bottom: 1px solid #e8e8e8;
-  border-left: 1px solid #e8e8e8;
+  border-bottom: 1px solid var(--admin-border-soft);
+  border-left: 1px solid var(--admin-border-soft);
   margin: 20px;
 
   &::before {
@@ -876,7 +876,7 @@ onMounted(() => {
     left: 0;
     right: 0;
     height: 1px;
-    background: #f5f5f5;
+    background: var(--admin-border-soft);
   }
 
   &::after {
@@ -886,7 +886,7 @@ onMounted(() => {
     left: 0;
     right: 0;
     height: 1px;
-    background: #f5f5f5;
+    background: var(--admin-border-soft);
   }
 }
 
@@ -895,7 +895,7 @@ onMounted(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #1890ff;
+  background: var(--admin-primary);
   border: 2px solid #fff;
   box-shadow: 0 2px 4px rgba(24, 144, 255, 0.4);
   transform: translateX(-50%);
@@ -911,11 +911,11 @@ onMounted(() => {
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  background: #1a1a1a;
+  background: var(--admin-text-primary);
   color: #fff;
   padding: 4px 8px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   white-space: nowrap;
   opacity: 0;
   visibility: hidden;
@@ -929,7 +929,7 @@ onMounted(() => {
     transform: translateX(-50%);
     border-width: 4px 4px 0;
     border-style: solid;
-    border-color: #1a1a1a transparent transparent;
+    border-color: var(--admin-text-primary) transparent transparent;
   }
 }
 
@@ -950,11 +950,11 @@ onMounted(() => {
 
       .source-name {
         font-weight: 500;
-        color: #1a1a1a;
+        color: var(--admin-text-primary);
       }
 
       .source-percent {
-        color: #8c8c8c;
+        color: var(--admin-text-muted);
       }
     }
 
@@ -962,8 +962,8 @@ onMounted(() => {
       display: flex;
       justify-content: space-between;
       margin-top: 8px;
-      font-size: 12px;
-      color: #8c8c8c;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-muted);
     }
   }
 }
@@ -997,15 +997,15 @@ onMounted(() => {
 
       .device-name {
         font-weight: 500;
-        color: #1a1a1a;
+        color: var(--admin-text-primary);
         margin-bottom: 4px;
       }
 
       .device-stats {
         display: flex;
         gap: 16px;
-        font-size: 12px;
-        color: #8c8c8c;
+        font-size: var(--admin-font-size-caption);
+        color: var(--admin-text-muted);
       }
     }
   }

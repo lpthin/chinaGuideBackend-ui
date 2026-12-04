@@ -8,7 +8,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
+              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
                 <FileTextOutlined />
               </div>
               <div class="stat-info">
@@ -21,7 +21,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
+              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
                 <CheckCircleOutlined />
               </div>
               <div class="stat-info">
@@ -34,7 +34,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #eb2f96 0%, #ff85c0 100%)">
+              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
                 <EditOutlined />
               </div>
               <div class="stat-info">
@@ -47,7 +47,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #faad14 0%, #ffc53d 100%)">
+              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-warning-text)">
                 <ClockCircleOutlined />
               </div>
               <div class="stat-info">
@@ -209,7 +209,7 @@
             </template>
             <template v-if="column.key === 'author'">
               <div class="author-cell">
-                <a-avatar :size="24" style="background:#1890ff">
+                <a-avatar :size="24" style="background:var(--admin-primary)">
                   {{ record.authorName?.charAt(0) || 'U' }}
                 </a-avatar>
                 <span>{{ record.authorName }}</span>
@@ -717,8 +717,8 @@ onMounted(async () => {
 
 .scope-hint {
   margin-bottom: 12px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -754,15 +754,15 @@ onMounted(async () => {
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: var(--admin-font-size-display);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.2;
 }
 
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
   margin-top: 4px;
 }
 
@@ -777,19 +777,19 @@ onMounted(async () => {
   height: 48px;
   border-radius: 6px;
   object-fit: cover;
-  border: 1px solid #e8e8e8;
+  border: 1px solid var(--admin-border-soft);
 }
 
 .case-cover-placeholder {
   width: 64px;
   height: 48px;
   border-radius: 6px;
-  background: linear-gradient(135deg, #f0f5ff 0%, #d6e4ff 100%);
+  background: linear-gradient(135deg, var(--admin-primary-soft) 0%, var(--admin-primary-line) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 20px;
-  color: #1890ff;
+  color: var(--admin-primary);
 }
 
 .case-info {
@@ -798,9 +798,9 @@ onMounted(async () => {
 }
 
 .case-title {
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   font-weight: 500;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   margin-bottom: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -808,13 +808,13 @@ onMounted(async () => {
 }
 
 .case-customer {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
 }
 
 .stats-cell {
-  font-size: 12px;
-  color: #595959;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
 
   div {
     margin-bottom: 2px;
@@ -829,6 +829,6 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 </style>

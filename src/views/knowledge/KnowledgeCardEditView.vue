@@ -88,7 +88,7 @@
                   </a-select-option>
                 </a-select>
                 <div v-if="selectedDocument" class="selected-doc-info">
-                  <FileTextOutlined style="margin-right: 4px; color: #1890ff" />
+                  <FileTextOutlined style="margin-right: 4px; color: var(--admin-primary)" />
                   <span>已关联: {{ selectedDocument.title }}</span>
                 </div>
               </a-form-item>
@@ -374,8 +374,8 @@ onMounted(async () => {
 <style scoped lang="less">
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -389,25 +389,25 @@ onMounted(async () => {
 
 .selected-doc-info {
   margin-top: 8px;
-  font-size: 12px;
-  color: #595959;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
   padding: 8px;
-  background: #f6ffed;
+  background: var(--admin-success-bg);
   border: 1px solid #b7eb8f;
   border-radius: 4px;
 }
 
 .editor-wrapper {
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--admin-border-soft);
   border-radius: 6px;
   overflow: hidden;
 
   &:hover {
-    border-color: #40a9ff;
+    border-color: var(--admin-primary-2);
   }
 
   &:focus-within {
-    border-color: #40a9ff;
+    border-color: var(--admin-primary-2);
     box-shadow: 0 0 0 2px rgba(24, 144, 255, 0.2);
   }
 }
@@ -417,7 +417,7 @@ onMounted(async () => {
   border: none;
   outline: none;
   padding: 12px;
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   line-height: 1.6;
   resize: vertical;
   min-height: 300px;
@@ -426,7 +426,7 @@ onMounted(async () => {
 
 .preview-content {
   h1 {
-    font-size: 24px;
+    font-size: var(--admin-font-size-display);
     font-weight: 600;
     margin-bottom: 16px;
   }
@@ -436,18 +436,18 @@ onMounted(async () => {
   }
 
   .preview-body {
-    font-size: 15px;
+    font-size: var(--admin-font-size-body);
     line-height: 1.8;
-    color: #333;
+    color: var(--admin-text-primary);
 
     h2 {
-      font-size: 20px;
+      font-size: var(--admin-font-size-page);
       font-weight: 600;
       margin: 24px 0 12px;
     }
 
     h3 {
-      font-size: 17px;
+      font-size: var(--admin-font-size-title);
       font-weight: 600;
       margin: 20px 0 10px;
     }
@@ -465,7 +465,7 @@ onMounted(async () => {
 
     code {
       font-family: 'Consolas', 'Monaco', monospace;
-      font-size: 13px;
+      font-size: var(--admin-font-size-dense);
     }
   }
 }

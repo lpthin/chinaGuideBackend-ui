@@ -29,7 +29,7 @@
         <a-col :span="6">
           <a-card class="stat-card main-stat" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
+              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
                 <EyeOutlined />
               </div>
               <div class="stat-info">
@@ -42,7 +42,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1 0%, #b37feb 100%)">
+              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
                 <FileTextOutlined />
               </div>
               <div class="stat-info">
@@ -55,7 +55,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
+              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
                 <ReadOutlined />
               </div>
               <div class="stat-info">
@@ -68,7 +68,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffec3d 100%)">
+              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
                 <UserOutlined />
               </div>
               <div class="stat-info">
@@ -119,14 +119,14 @@
         </a-col>
 
         <a-col :span="8">
-          <a-card title="分类分布" :bordered="false">
+          <a-card title="栏目分布" :bordered="false">
             <div class="pie-placeholder">
               <div v-if="pieNotice" class="chart-state">{{ pieNotice }}</div>
               <template v-else-if="categoryData.length > 0">
                 <div class="pie-chart" :style="{ background: pieGradient }">
                   <div class="pie-center">
                     <div class="pie-total">{{ categoryTotal }}</div>
-                    <div class="pie-label">有分类的文章</div>
+                    <div class="pie-label">已挂栏目的文章</div>
                   </div>
                 </div>
                 <div class="pie-legend">
@@ -137,7 +137,7 @@
                   </div>
                 </div>
               </template>
-              <a-empty v-else description="这一家还没有发布过带分类的文章" />
+              <a-empty v-else description="这一家还没有发布过带栏目的文章" />
             </div>
           </a-card>
         </a-col>
@@ -264,7 +264,7 @@ const trendNotice = computed(() => {
 const pieNotice = computed(() => {
   if (dashboardState.value === 'unreadable') return emptyLine.value
   if (dashboardState.value === 'failed') return `这一屏没读上来：${readError.value}`
-  if (pieState.value === 'failed') return `分类分布没读上来：${pieError.value}`
+  if (pieState.value === 'failed') return `栏目分布没读上来：${pieError.value}`
   return ''
 })
 
@@ -438,7 +438,7 @@ onMounted(() => {
 
   &.main-stat {
     .stat-value {
-      font-size: 28px;
+      font-size: var(--admin-font-size-display-lg);
     }
   }
 }
@@ -465,29 +465,29 @@ onMounted(() => {
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: var(--admin-font-size-display);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.2;
 }
 
 .stat-title {
-  font-size: 14px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-body);
+  color: var(--admin-text-muted);
   margin-top: 4px;
 }
 
 .metric-footnote {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
   margin-bottom: 16px;
 }
 
 .card-sub {
   margin-left: 8px;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   font-weight: 400;
-  color: #8c8c8c;
+  color: var(--admin-text-muted);
 }
 
 .chart-container {
@@ -501,7 +501,7 @@ onMounted(() => {
   width: 100%;
   align-self: center;
   text-align: center;
-  color: #8c8c8c;
+  color: var(--admin-text-muted);
   line-height: 1.8;
 }
 
@@ -523,8 +523,8 @@ onMounted(() => {
 }
 
 .bar-label {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
   margin-bottom: 8px;
   white-space: nowrap;
 }
@@ -540,14 +540,14 @@ onMounted(() => {
 
 .bar {
   width: 60%;
-  background: linear-gradient(180deg, #1890ff 0%, #36cfc9 100%);
+  background: linear-gradient(180deg, var(--admin-primary) 0%, var(--admin-primary-2) 100%);
   border-radius: 4px 4px 0 0;
   position: relative;
   transition: height 0.3s;
   min-height: 2px;
 
   &:hover {
-    background: linear-gradient(180deg, #40a9ff 0%, #5cdbd3 100%);
+    background: linear-gradient(180deg, var(--admin-primary-2) 0%, var(--admin-primary) 100%);
   }
 }
 
@@ -556,8 +556,8 @@ onMounted(() => {
   top: -24px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 12px;
-  color: #1a1a1a;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-primary);
   white-space: nowrap;
 }
 
@@ -575,7 +575,7 @@ onMounted(() => {
   flex: 0 0 auto;
   border-radius: 50%;
   /* 兜底：数据没到时是一块灰饼，不是模板里那五段固定颜色 */
-  background: #f5f5f5;
+  background: var(--admin-border-soft);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -586,7 +586,7 @@ onMounted(() => {
     position: absolute;
     width: 80px;
     height: 80px;
-    background: #fff;
+    background: var(--admin-surface);
     border-radius: 50%;
   }
 }
@@ -598,14 +598,14 @@ onMounted(() => {
 }
 
 .pie-total {
-  font-size: 24px;
+  font-size: var(--admin-font-size-display);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
 }
 
 .pie-label {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
 }
 
 .pie-legend {
@@ -617,7 +617,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   margin-bottom: 12px;
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
 
   &:last-child {
     margin-bottom: 0;
@@ -633,7 +633,7 @@ onMounted(() => {
 
 .legend-name {
   flex: 1;
-  color: #595959;
+  color: var(--admin-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -641,6 +641,6 @@ onMounted(() => {
 
 .legend-value {
   font-weight: 500;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
 }
 </style>

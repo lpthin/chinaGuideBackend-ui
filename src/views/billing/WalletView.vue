@@ -1,64 +1,37 @@
 <template>
-  <div class="wallet-view-page">
+  <div class="wallet-view-page admin-page">
     <PageTitle />
     <!-- 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
     <a-spin :spinning="loading">
-      <!-- 顶部余额卡片 -->
+      <!-- 顶部余额四片（SPEC 批3）：统计卡统一 .admin-kpi——余额蓝（主）、充值绿（进账）、
+           冻结橙（等待类）；.stat-value/.stat-title 类名保留，守卫测试按它们取读数 -->
       <a-row :gutter="16" style="margin-bottom: 16px">
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
-                <WalletOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(walletInfo.balance) }}</div>
-                <div class="stat-title">当前余额</div>
-              </div>
-            </div>
-          </a-card>
+          <div class="admin-kpi admin-kpi--primary">
+            <div class="stat-value">{{ statText(walletInfo.balance) }}</div>
+            <div class="stat-title">当前余额</div>
+          </div>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
-                <ArrowUpOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(walletInfo.totalRecharge) }}</div>
-                <div class="stat-title">总充值</div>
-              </div>
-            </div>
-          </a-card>
+          <div class="admin-kpi admin-kpi--success">
+            <div class="stat-value">{{ statText(walletInfo.totalRecharge) }}</div>
+            <div class="stat-title">总充值</div>
+          </div>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1 0%, #b37feb 100%)">
-                <CreditCardOutlined />
-              </div>
-              <div class="stat-info">
-                <!-- 这一张原来读的是 creditLimit：后端那一格是写死的 50000.00，库里那一列没人读
-                     （M-P90 拍板：改成读真有的 available_balance，标题一并换成「可用余额」） -->
-                <div class="stat-value">{{ statText(walletInfo.availableBalance) }}</div>
-                <div class="stat-title">可用余额</div>
-              </div>
-            </div>
-          </a-card>
+          <div class="admin-kpi admin-kpi--primary">
+            <!-- 这一张原来读的是 creditLimit：后端那一格是写死的 50000.00，库里那一列没人读
+                 （M-P90 拍板：改成读真有的 available_balance，标题一并换成「可用余额」） -->
+            <div class="stat-value">{{ statText(walletInfo.availableBalance) }}</div>
+            <div class="stat-title">可用余额</div>
+          </div>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffc53d 100%)">
-                <FileTextOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(walletInfo.frozenBalance) }}</div>
-                <div class="stat-title">冻结金额</div>
-              </div>
-            </div>
-          </a-card>
+          <div class="admin-kpi admin-kpi--wait">
+            <div class="stat-value">{{ statText(walletInfo.frozenBalance) }}</div>
+            <div class="stat-title">冻结金额</div>
+          </div>
         </a-col>
       </a-row>
 
@@ -208,12 +181,8 @@
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import {
-  WalletOutlined,
   DollarOutlined,
   ExportOutlined,
-  ArrowUpOutlined,
-  CreditCardOutlined,
-  FileTextOutlined,
 } from '@ant-design/icons-vue'
 import { walletApi } from '../../api/billing'
 import { describeHttpError } from '../../api/http'
@@ -589,75 +558,67 @@ onMounted(async () => {
 <style scoped lang="less">
 .wallet-view-page {
   width: 100%;
+
+  /* 卡片骨架（SPEC 批3）：消费明细那张 a-card 收进 .admin-card 的圆角 + 描边 */
+  :deep(.ant-card) {
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card);
+  }
+
+  /* .admin-kpi 的数字位由 .stat-value 承担（类名是守卫测试的取数口） */
+  .admin-kpi .stat-value {
+    font-size: var(--admin-font-size-display);
+    font-weight: 700;
+    font-variant-numeric: var(--admin-font-nums);
+    color: var(--admin-text-primary);
+  }
+
+  .admin-kpi--primary .stat-value {
+    color: var(--admin-primary);
+  }
+
+  .admin-kpi--success .stat-value {
+    color: var(--admin-success-text);
+  }
+
+  .admin-kpi--wait .stat-value {
+    color: var(--admin-warning-text);
+  }
 }
 
 .scope-alert {
   margin-bottom: 16px;
 }
 
-/* 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类） */
+/* 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类）；灰阶走 tokens */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
-.stat-card {
-  cursor: pointer;
-  transition: all 0.3s;
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  }
-}
-
-.stat-content {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  color: #fff;
-}
-
-.stat-info {
-  flex: 1;
-}
-
-.stat-value {
-  font-size: 24px;
-  font-weight: 600;
-  color: #1a1a1a;
-  line-height: 1.2;
-}
-
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
   margin-top: 4px;
 }
 
+/* 进账绿 / 消费橙（SPEC 批3：金额数字走 tokens，消费用 --admin-burn-text） */
 .amount-in {
-  color: #52c41a;
+  color: var(--admin-success-text);
   font-weight: 500;
+  font-variant-numeric: var(--admin-font-nums);
 }
 
 .amount-out {
-  color: #ff4d4f;
+  color: var(--admin-burn-text);
   font-weight: 500;
+  font-variant-numeric: var(--admin-font-nums);
 }
 
 .balance-text {
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
+  font-variant-numeric: var(--admin-font-nums);
 }
 </style>

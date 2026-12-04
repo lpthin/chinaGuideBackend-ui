@@ -201,7 +201,7 @@ describe('读不到这一家 ≠ 这一家没有数据', () => {
     expect(vi.mocked(operationApi.getTrafficTrend)).not.toHaveBeenCalled()
   })
 
-  it('趋势与分类各自读失败时分开念，不和「真没有」同一句', async () => {
+  it('趋势与栏目分别读失败时分开念，不和「真没有」同一句', async () => {
     vi.mocked(operationApi.getTrafficTrend).mockRejectedValue(new Error('请求超时'))
     vi.mocked(operationApi.getCategoryDistribution).mockRejectedValue(new Error('服务暂时不可用'))
 
@@ -210,17 +210,17 @@ describe('读不到这一家 ≠ 这一家没有数据', () => {
 
     const says = wrapper.findAll('.chart-state').map(node => node.text())
     expect(says[0]).toContain('浏览趋势没读上来：请求超时')
-    expect(says[1]).toContain('分类分布没读上来：服务暂时不可用')
+    expect(says[1]).toContain('栏目分布没读上来：服务暂时不可用')
     expect(wrapper.findAll('.empty-stub')).toHaveLength(0)
   })
 
-  it('真没有数据时念「这一段时间里一次浏览都没有」「还没有发布过带分类的文章」', async () => {
+  it('真没有数据时念「这一段时间里一次浏览都没有」「还没有发布过带栏目的文章」', async () => {
     const wrapper = mountView()
     await flushPromises()
 
     const says = wrapper.findAll('.empty-stub').map(node => node.text())
     expect(says).toContain('这一段时间里一次浏览都没有')
-    expect(says).toContain('这一家还没有发布过带分类的文章')
+    expect(says).toContain('这一家还没有发布过带栏目的文章')
   })
 })
 
@@ -233,7 +233,7 @@ describe('摆出来的数是真的', () => {
     expect(wrapper.findAll('.stat-value')[2].text()).toBe('9')
   })
 
-  it('饼图按这一家的分类真比例画，不是模板写死的固定角度', async () => {
+  it('饼图按这一家的栏目真比例画，不是模板写死的固定角度', async () => {
     vi.mocked(operationApi.getCategoryDistribution).mockResolvedValue([
       { categoryId: 1, categoryName: '种牙', count: 3 },
       { categoryId: 2, categoryName: '正畸', count: 1 }

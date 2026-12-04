@@ -5,20 +5,36 @@
          admin 账号名下那一家的账，而界面一个字不提。现在先说清在看谁的账，没选定就不取数。 -->
     <div class="scope-line" data-testid="scope-line">{{ scopeSentence }}</div>
 
-    <StateBlock
-      v-if="requestedTenantId === null"
-      state="not-measured"
-      title="还没有选定客户"
-      detail="余额、账单、消费都是一户一本地记的，这一屏没有「全平台合计」这一格。"
-      next="在页面顶部的客户切换里选一家客户，这里才摆那一家自己的账。"
-    />
+    <!-- 没选定客户时的聚焦卡（批 2 UI 收敛）：图标 + 一句引导 + 客户快选，进来第一眼就能把账摆出来。
+         「还没有选定客户」是状态锚句，一字不动；两句长引导减成一句，去哪切答案直接摆在卡上。 -->
+    <div v-if="requestedTenantId === null" class="pick-tenant">
+      <div class="pick-tenant__icon"><TeamOutlined /></div>
+      <StateBlock
+        state="not-measured"
+        title="还没有选定客户"
+        detail="余额、账单、消费都是一户一本地记的，这一屏没有「全平台合计」这一格。"
+        next="在下面选一家客户，这里就摆它自己的账。"
+      >
+        <a-select
+          class="pick-tenant__select"
+          show-search
+          :value="undefined"
+          :loading="tenantQuickLoading"
+          :options="tenantQuickOptions"
+          :filter-option="filterTenantOption"
+          placeholder="选择客户后立即查看它的账"
+          style="width: 280px"
+          @change="pickTenant"
+        />
+      </StateBlock>
+    </div>
 
     <a-spin v-else :spinning="loading">
       <a-row :gutter="16" style="margin-bottom: 16px">
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
+              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
                 <WalletOutlined />
               </div>
               <div class="stat-info">
@@ -35,7 +51,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
+              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
                 <FileTextOutlined />
               </div>
               <div class="stat-info">
@@ -50,7 +66,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffc53d 100%)">
+              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
                 <DollarOutlined />
               </div>
               <div class="stat-info">
@@ -76,7 +92,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1 0%, #b37feb 100%)">
+              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
                 <BankOutlined />
               </div>
               <div class="stat-info">
@@ -311,10 +327,13 @@ import {
   FileTextOutlined,
   DollarOutlined,
   BankOutlined,
+  TeamOutlined,
 } from '@ant-design/icons-vue'
 import { InvoiceStatus, Currency } from '../../types/billing'
 import { invoiceStatusLabel, invoiceStatusColor } from '../../utils/invoiceStatus'
 import type { Invoice, OverviewStats, RechargePackage } from '../../types/billing'
+import type { Tenant } from '../../types/workspace'
+import { tenantApi } from '../../api/workspace'
 import { walletApi, packageApi, statsApi, invoiceApi, balanceApi } from '../../api/billing'
 import { describeHttpError } from '../../api/http'
 import { formatDate, formatDateTime, formatDecimal } from '../../utils/format'
@@ -849,6 +868,42 @@ function viewInvoiceDetail(record: Invoice) {
   detailDrawerVisible.value = true
 }
 
+/**
+ * 客户快选（批 2 UI 收敛）：只在没选定客户时读一份租户清单给聚焦卡，选定客户后不读
+ * （那一发是 /admin/tenants，读口本身是超管权限，跟这一页的门槛一致）。
+ * 读失败不挡流程：快选空着，顶部右上角的客户切换还在。
+ */
+const tenantQuickList = ref<Tenant[]>([])
+const tenantQuickLoading = ref(false)
+const tenantQuickOptions = computed(() =>
+  tenantQuickList.value.map(tenant => ({ value: tenant.id, label: tenant.name }))
+)
+
+async function loadTenantQuickOptions(): Promise<void> {
+  if (requestedTenantId.value !== null || tenantQuickLoading.value) return
+  tenantQuickLoading.value = true
+  try {
+    tenantQuickList.value = await tenantApi.list()
+  } catch (error: any) {
+    tenantQuickList.value = []
+    logError('billing/billing-view', '客户快选的租户清单没读回来:', error)
+  } finally {
+    tenantQuickLoading.value = false
+  }
+}
+
+function filterTenantOption(input: string, option: unknown): boolean {
+  const label = (option as { label?: unknown } | undefined)?.label
+  return typeof label === 'string' && label.toLowerCase().includes(input.trim().toLowerCase())
+}
+
+/** 快选里选定一家就走顶部切换的同一条路（switchTenant）：编号、代码、localStorage 都由它落 */
+function pickTenant(value: unknown): void {
+  if (typeof value !== 'number') return
+  const tenant = tenantQuickList.value.find(item => item.id === value)
+  authStore.switchTenant(value, tenant?.code ?? null)
+}
+
 async function handlePay(record: Invoice) {
   try {
     await invoiceApi.pay(record.id, { paymentMethod: 'BALANCE' })
@@ -868,11 +923,15 @@ watch(
     // 换一家（或退回「没选定客户」）就回到第一页：上一家的翻页位置对这一家没有意义
     pagination.current = 1
     loadAllData()
+    // 退回「没选定客户」时把快选清单备好；选定后不需要它
+    if (requestedTenantId.value === null) void loadTenantQuickOptions()
   }
 )
 
 onMounted(() => {
   loadAllData()
+  // 没选定客户时首屏就摆聚焦卡：租户清单跟业务读口一起备好
+  if (requestedTenantId.value === null) void loadTenantQuickOptions()
 })
 </script>
 
@@ -883,11 +942,32 @@ onMounted(() => {
 
 .scope-line {
   margin-bottom: 12px;
-  font-size: 13px;
-  color: #595959;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
 
   &--warn {
-    color: #fa8c16;
+    color: var(--admin-burn-text);
+  }
+}
+
+/* 没选定客户时的聚焦卡（批 2 UI 收敛）：图标 + 一句话 + 客户快选，色只取 tokens 变量 */
+.pick-tenant {
+  margin-bottom: 16px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-card);
+  background: var(--admin-fill-hover);
+  padding: var(--admin-space-2, 16px) 0;
+
+  &__icon {
+    margin-bottom: var(--admin-space-2, 16px);
+    font-size: 30px;
+    line-height: 1;
+    color: var(--admin-primary);
+    text-align: center;
+  }
+
+  &__select {
+    min-width: 280px;
   }
 }
 
@@ -924,15 +1004,15 @@ onMounted(() => {
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: var(--admin-font-size-display);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.2;
 }
 
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
   margin-top: 4px;
 }
 
@@ -940,34 +1020,34 @@ onMounted(() => {
   display: flex;
   gap: 8px;
   padding-top: 8px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-border-soft);
 }
 
 .stat-extra {
   padding-top: 8px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-border-soft);
 }
 
 .pending {
-  color: #fa8c16;
+  color: var(--admin-burn-text);
 }
 
 .growth-up {
-  color: #52c41a;
+  color: var(--admin-success-text);
 }
 
 .growth-down {
-  color: #ff4d4f;
+  color: var(--admin-danger-text);
 }
 
 /* 比不出涨跌时那一句话：不给涨跌色，免得一句「比不出」被看成「跌」 */
 .growth-none {
-  color: #8c8c8c;
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 
 .credit-used {
-  color: #8c8c8c;
+  color: var(--admin-text-muted);
 }
 
 .package-card {
@@ -981,11 +1061,11 @@ onMounted(() => {
   }
 
   &.popular {
-    border-color: #fa8c16;
+    border-color: var(--admin-burn-text);
   }
 
   &.recommended {
-    border-color: #1890ff;
+    border-color: var(--admin-primary);
   }
 }
 
@@ -994,23 +1074,23 @@ onMounted(() => {
   top: -1px;
   right: -1px;
   padding: 4px 12px;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   border-radius: 0 8px 0 8px;
   color: #fff;
 
   &.popular {
-    background: linear-gradient(135deg, #fa8c16 0%, #ffc53d 100%);
+    background: linear-gradient(135deg, var(--admin-burn-text) 0%, var(--admin-warning-text) 100%);
   }
 
   &.recommended {
-    background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%);
+    background: linear-gradient(135deg, var(--admin-primary) 0%, var(--admin-primary-2) 100%);
   }
 }
 
 .package-name {
-  font-size: 16px;
+  font-size: var(--admin-font-size-title);
   font-weight: 500;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   margin-bottom: 12px;
 }
 
@@ -1018,38 +1098,38 @@ onMounted(() => {
   margin-bottom: 8px;
 
   .price-symbol {
-    font-size: 16px;
-    color: #ff4d4f;
+    font-size: var(--admin-font-size-title);
+    color: var(--admin-danger-text);
   }
 
   .price-value {
-    font-size: 32px;
+    font-size: var(--admin-font-size-display-lg);
     font-weight: 600;
-    color: #ff4d4f;
+    color: var(--admin-danger-text);
   }
 }
 
 .package-original {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
   text-decoration: line-through;
   margin-bottom: 4px;
 }
 
 .package-bonus {
-  font-size: 13px;
-  color: #52c41a;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-success-text);
   margin-bottom: 4px;
 }
 
 .package-total {
-  font-size: 14px;
-  color: #1a1a1a;
+  font-size: var(--admin-font-size-body);
+  color: var(--admin-text-primary);
   margin-bottom: 16px;
 }
 
 .amount {
   font-weight: 500;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
 }
 </style>

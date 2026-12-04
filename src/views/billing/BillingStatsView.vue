@@ -1,5 +1,5 @@
 <template>
-  <div class="billing-stats-page">
+  <div class="billing-stats-page admin-page">
     <PageTitle />
     <!-- 这一屏每一个数都是按客户分开记的。不写清是谁的账，读的人会把「登录账号所属那一家」的数
          当成自己正在看的那一家（改前超管没选客户时，屏上悄悄摆的就是 admin 账号名下租户 1 的账）。 -->
@@ -20,19 +20,13 @@
     />
 
     <a-spin v-else :spinning="loading">
-      <!-- 统计概览卡片：读不到就摆「—」，不许摆 ¥0.00 -->
+      <!-- 统计概览四片（SPEC 批3）：统计卡统一 .admin-kpi，消费金额类走费用橙、待付走等待橙；
+           读不到就摆「—」，不许摆 ¥0.00。.stat-value/.stat-trend 类名保留，守卫测试按它们取读数 -->
       <a-row :gutter="16" style="margin-bottom: 16px">
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1 0%, #b37feb 100%)">
-                <BarChartOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value" data-testid="card-this-month">{{ fmtMoney(cards.thisMonth) }}</div>
-                <div class="stat-title">本月消费</div>
-              </div>
-            </div>
+          <div class="admin-kpi admin-kpi--burn">
+            <div class="stat-value" data-testid="card-this-month">{{ fmtMoney(cards.thisMonth) }}</div>
+            <div class="stat-title">本月消费</div>
             <div class="stat-trend" :class="growthClass">
               <span v-if="growthArrow" :data-testid="'growth-' + growthClass">
                 <ArrowUpOutlined v-if="growthArrow === 'up'" />
@@ -42,55 +36,34 @@
               <span v-else class="trend-label" data-testid="growth-line">{{ growthText }}</span>
               <span v-if="growthArrow" class="trend-label">较上月</span>
             </div>
-          </a-card>
+          </div>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
-                <LineChartOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value" data-testid="card-last-month">{{ fmtMoney(cards.lastMonth) }}</div>
-                <div class="stat-title">上月消费</div>
-              </div>
-            </div>
+          <div class="admin-kpi admin-kpi--burn">
+            <div class="stat-value" data-testid="card-last-month">{{ fmtMoney(cards.lastMonth) }}</div>
+            <div class="stat-title">上月消费</div>
             <div class="stat-trend">
               <span class="trend-label">账单数量: {{ fmtCount(cards.lastMonthInvoices) }}</span>
             </div>
-          </a-card>
+          </div>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
-                <WalletOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value" data-testid="card-daily">{{ fmtMoney(cards.averageDaily) }}</div>
-                <div class="stat-title">日均消费</div>
-              </div>
-            </div>
+          <div class="admin-kpi admin-kpi--burn">
+            <div class="stat-value" data-testid="card-daily">{{ fmtMoney(cards.averageDaily) }}</div>
+            <div class="stat-title">日均消费</div>
             <div class="stat-trend">
               <span class="trend-label" data-testid="card-projected">{{ projectedLine }}</span>
             </div>
-          </a-card>
+          </div>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffc53d 100%)">
-                <FileTextOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value" data-testid="card-pending">{{ fmtCount(cards.pendingInvoices) }}</div>
-                <div class="stat-title">待付账单</div>
-              </div>
-            </div>
+          <div class="admin-kpi admin-kpi--wait">
+            <div class="stat-value" data-testid="card-pending">{{ fmtCount(cards.pendingInvoices) }}</div>
+            <div class="stat-title">待付账单</div>
             <div class="stat-trend pending">
               <span class="trend-label">待付金额: {{ fmtMoney(cards.pendingAmount) }}</span>
             </div>
-          </a-card>
+          </div>
         </a-col>
       </a-row>
 
@@ -162,10 +135,6 @@ import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from
 import { message } from 'ant-design-vue'
 import * as echarts from 'echarts'
 import {
-  BarChartOutlined,
-  LineChartOutlined,
-  WalletOutlined,
-  FileTextOutlined,
   ArrowUpOutlined,
   ArrowDownOutlined,
 } from '@ant-design/icons-vue'
@@ -776,85 +745,69 @@ onUnmounted(() => {
 <style scoped lang="less">
 .billing-stats-page {
   width: 100%;
+
+  /* 卡片骨架（SPEC 批3）：四块图/列表的 a-card 收进 .admin-card 的圆角 + 描边 */
+  :deep(.ant-card) {
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card);
+  }
+
+  /* .admin-kpi 的数字位由 .stat-value 承担（类名与 testid 是守卫测试的取数口） */
+  .admin-kpi .stat-value {
+    font-size: var(--admin-font-size-display);
+    font-weight: 700;
+    font-variant-numeric: var(--admin-font-nums);
+    color: var(--admin-text-primary);
+  }
+
+  .admin-kpi--burn .stat-value {
+    color: var(--admin-burn-text);
+  }
+
+  .admin-kpi--wait .stat-value {
+    color: var(--admin-warning-text);
+  }
 }
 
 .scope-line {
   margin-bottom: 12px;
-  font-size: 13px;
-  color: #595959;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
 
   &--warn {
-    color: #fa8c16;
+    color: var(--admin-warning-text);
   }
-}
-
-.stat-card {
-  cursor: pointer;
-  transition: all 0.3s;
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  }
-}
-
-.stat-content {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  color: #fff;
-}
-
-.stat-info {
-  flex: 1;
-}
-
-.stat-value {
-  font-size: 24px;
-  font-weight: 600;
-  color: #1a1a1a;
-  line-height: 1.2;
 }
 
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
   margin-top: 4px;
 }
 
 .stat-trend {
+  margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-border-soft);
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 
   &.up {
-    color: #52c41a;
+    color: var(--admin-success-text);
   }
 
   &.down {
-    color: #ff4d4f;
+    color: var(--admin-danger-text);
   }
 
   &.pending {
-    color: #fa8c16;
+    color: var(--admin-warning-text);
   }
 
   .trend-label {
-    color: #8c8c8c;
+    color: var(--admin-text-secondary);
   }
 }
 
@@ -877,26 +830,27 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   font-weight: 600;
   color: #fff;
 
+  /* 三甲色块走 tokens（SPEC 批3：不再写渐变 hex） */
   &.rank-1 {
-    background: linear-gradient(135deg, #fa8c16 0%, #ffc53d 100%);
+    background: var(--admin-burn-text);
   }
 
   &.rank-2 {
-    background: linear-gradient(135deg, #8c8c8c 0%, #bfbfbf 100%);
+    background: var(--admin-text-muted);
   }
 
   &.rank-3 {
-    background: linear-gradient(135deg, #d46b08 0%, #faad14 100%);
+    background: var(--admin-warning-text);
   }
 
   &.rank-4,
   &.rank-5 {
-    background: #f0f0f0;
-    color: #8c8c8c;
+    background: var(--admin-table-header-bg);
+    color: var(--admin-text-secondary);
   }
 }
 
@@ -904,15 +858,15 @@ onUnmounted(() => {
   flex: 1;
 
   .service-name {
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 500;
-    color: #1a1a1a;
+    color: var(--admin-text-primary);
     margin-bottom: 4px;
   }
 
   .service-usage {
-    font-size: 12px;
-    color: #8c8c8c;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 }
 
@@ -920,23 +874,25 @@ onUnmounted(() => {
   text-align: right;
   min-width: 150px;
 
+  /* 金额数字统一费用橙（SPEC 批3：--admin-burn-text） */
   .amount {
-    font-size: 16px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
-    color: #1a1a1a;
+    color: var(--admin-burn-text);
+    font-variant-numeric: var(--admin-font-nums);
   }
 
   .progress-bar {
     width: 100%;
     height: 4px;
-    background: #f0f0f0;
+    background: var(--admin-border-soft);
     border-radius: 2px;
     margin-top: 4px;
     overflow: hidden;
 
     .progress-inner {
       height: 100%;
-      background: linear-gradient(90deg, #1890ff 0%, #36cfc9 100%);
+      background: var(--admin-primary);
       border-radius: 2px;
       transition: width 0.3s;
     }
