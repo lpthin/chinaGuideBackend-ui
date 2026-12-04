@@ -25,7 +25,7 @@
         <template v-else-if="column.key === 'paths'">
           {{ record.paths.join('、') || '—' }}（{{ record.paths.length }} 页 / {{ record.rowCount }} 条）
         </template>
-        <template v-else-if="column.key === 'note'">{{ record.note || '—' }}</template>
+        <template v-else-if="column.key === 'note'">{{ noteOf(record) }}</template>
         <template v-else-if="column.key === 'promote'">
           <a-space>
             <!-- 已沉淀的那一行给的是回指，不是又一个按钮（Spec-M 判据⑤）。
@@ -118,6 +118,19 @@ const explainText = computed(
     '逐条改映射在「区块映射」那一栏，那里每条都在。'
 )
 
+/**
+ * 「为什么对不上」这一格：模型没写原因时不留一个破折号（那等于把「不知道」摆成一格空白）。
+ *
+ * <p>补的那句只说得出事实的那部分：模型这一趟没给原因，以及这一形落在哪一类。
+ * 不替模型猜「因为它没有 hero 区块」——那种话一写就像是我们确认过的结论。</p>
+ */
+function noteOf(group: UnmatchedGroup): string {
+  if (group.note) return group.note
+  return group.capabilityKnown
+    ? '模型这一趟没写原因；这一形我们有对应能力，只是这次没映射上，可去「区块映射」逐条确认'
+    : '模型这一趟没写原因；这类通常是我们的区块库里还没有能装下它的形状，可先「沉淀为组件」'
+}
+
 function isPromoting(mappingId: number | null | undefined): boolean {
   return mappingId != null && promotingIds.value.has(mappingId)
 }
@@ -172,8 +185,8 @@ async function promote(group: UnmatchedGroup) {
 /* 口径说明：两行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 </style>

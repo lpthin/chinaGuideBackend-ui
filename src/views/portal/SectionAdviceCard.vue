@@ -298,12 +298,12 @@ onMounted(load)
 
   &__notice-text {
     margin-top: 12px;
-    color: rgba(0, 0, 0, 0.65);
+    color: var(--admin-text-secondary);
   }
 
   &__muted {
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__list {
@@ -325,7 +325,7 @@ onMounted(load)
   // 理由那一句要能读完整，所以单独占一行而不是挤在标签后面
   &__reason {
     margin: 4px 0 0;
-    color: rgba(0, 0, 0, 0.65);
+    color: var(--admin-text-secondary);
   }
 
   &__actions {

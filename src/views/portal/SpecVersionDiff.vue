@@ -213,8 +213,8 @@ onMounted(() => {
 .spec-diff__notices {
   margin: 8px 0 0;
   padding-left: 18px;
-  color: rgba(0, 0, 0, 0.65);
-  font-size: 12px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
 }
 .spec-diff__pick {
   display: flex;
@@ -223,11 +223,11 @@ onMounted(() => {
   margin-top: 16px;
 }
 .spec-diff__arrow {
-  color: rgba(0, 0, 0, 0.45);
+  color: var(--admin-text-muted);
 }
 .spec-diff__section {
   margin-top: 16px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-border-soft);
   padding-top: 12px;
 }
 .spec-diff__section-head {
@@ -241,8 +241,8 @@ onMounted(() => {
 }
 .spec-diff__delta {
   margin-left: auto;
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 .spec-diff__columns {
   display: grid;
@@ -250,18 +250,18 @@ onMounted(() => {
   gap: 12px;
 }
 .spec-diff__col-label {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
   margin-bottom: 4px;
 }
 .spec-diff__body {
   margin: 0;
   padding: 8px;
-  background: #fafafa;
+  background: var(--admin-surface-subtle);
   border-radius: 4px;
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   line-height: 1.6;
   max-height: 320px;
   overflow: auto;

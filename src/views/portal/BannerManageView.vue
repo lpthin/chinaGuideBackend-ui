@@ -1,5 +1,7 @@
 <template>
-  <div class="banner-manage-page">
+  <!-- SPEC-管理台界面优化 批3：页底 .admin-page + 卡片收进 .admin-card 圆角描边；
+       统计读数读不到时整页挂 is-stats-broken，那条读数换成警告色片 -->
+  <div class="banner-manage-page admin-page" :class="{ 'is-stats-broken': statsUnreadable }">
     <!-- 「首页顶部那一块」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
     <record-list-page
       :loading="loading"
@@ -56,9 +58,9 @@
           <div class="banner-subtitle" v-if="record.linkUrl">跳转到 {{ record.linkUrl }}</div>
         </template>
         <template v-if="column.key === 'status'">
-          <a-tag :color="getStatusColor(record.status)">
+          <span class="banner-status" :class="record.status === 'ENABLED' ? 'is-on' : 'is-off'">
             {{ getStatusText(record.status) }}
-          </a-tag>
+          </span>
         </template>
         <template v-if="column.key === 'createdAt'">
           {{ formatDateTime(record.createdAt) }}
@@ -68,6 +70,12 @@
         </template>
         <template v-if="column.key === 'actions'">
           <a-space>
+            <a-button
+              type="link"
+              size="small"
+              :loading="translatingId === record.id"
+              @click="translateBanner(record)"
+            >翻译</a-button>
             <a-button type="link" size="small" @click="handlePreview(record)">预览</a-button>
             <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
             <a-button v-if="record.status !== 'ENABLED'" type="link" size="small" @click="toggleStatus(record, true)">上架</a-button>
@@ -153,6 +161,7 @@ import {
   PlusOutlined,
 } from '@ant-design/icons-vue'
 import { bannerApi } from '../../api/portal'
+import { portalTranslationApi } from '../../api/portalTranslations'
 import type { Banner, BannerForm, BannerQuery } from '../../types/portal'
 import { describeHttpError } from '../../api/http'
 import RecordListPage from '../../components/RecordListPage.vue'
@@ -174,6 +183,7 @@ const robot = useRobotNotices()
 
 const loading = ref(false)
 const saving = ref(false)
+const translatingId = ref<number | null>(null)
 const bannerList = ref<Banner[]>([])
 /** 空的那一发后端答了哪一种空：读不到 / 查过了没有 / 翻过头（M-P73） */
 const emptyLine = ref('')
@@ -194,11 +204,8 @@ const previewBanner = ref<Banner | null>(null)
 const formVisible = ref(false)
 const editingId = ref<number | null>(null)
 
-// 后端 portal_banner 只有 ENABLED / DISABLED 两态，门户聚合查询只取 ENABLED
-function getStatusColor(status: string): string {
-  return status === 'ENABLED' ? 'green' : 'default'
-}
-
+// 后端 portal_banner 只有 ENABLED / DISABLED 两态，门户聚合查询只取 ENABLED；
+// 两态各一片色（上/下架），色值全部走 admin-tokens（SPEC §3.1）
 function getStatusText(status: string): string {
   if (status === 'ENABLED') return '展示中'
   if (status === 'DISABLED') return '已停用'
@@ -309,6 +316,19 @@ async function toggleStatus(record: Banner, toEnabled: boolean) {
   }
 }
 
+/** 翻译成站点启用的另一种语言：目标语言由后端按站点设置算，不在这里猜 */
+async function translateBanner(record: Banner) {
+  translatingId.value = record.id
+  try {
+    await portalTranslationApi.translate('banner', record.id)
+    message.success('译文已生成')
+  } catch (error: any) {
+    message.error(error?.message || '翻译失败')
+  } finally {
+    translatingId.value = null
+  }
+}
+
 async function handleDelete(id: number) {
   try {
     await bannerApi.delete(id)
@@ -389,16 +409,74 @@ onMounted(() => {
 <style scoped lang="less">
 .banner-manage-page {
   width: 100%;
-  padding: 0;
+
+  /* 卡片骨架：RecordListPage 的 a-card 收进 .admin-card 的圆角 + 描边（SPEC §3.4） */
+  :deep(.ant-card) {
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card);
+  }
+
+  /* 空态彩卡：一句话 + 图标（SPEC §3.3 空态引导），浅蓝底一块，不再是一片灰字。
+     图标用 ::before 画，不往 DOM 里加文字——守卫测试按 textContent 逐字比空态原话 */
+  :deep(.empty-line) {
+    padding: var(--admin-space-3) var(--admin-space-2);
+    background: var(--admin-info-bg);
+    border: 1px solid var(--admin-info-line);
+    border-radius: var(--admin-radius-card);
+
+    &::before {
+      content: '🖼️';
+      display: block;
+      margin-bottom: var(--admin-space-1);
+      font-size: 28px;
+      line-height: 1;
+    }
+  }
+
+  /* 那条全站读数收成指标片：正常是主色系，统计没读回来时换警告色（0 是谎报的那句话还在） */
+  :deep(.record-list-page__count) {
+    display: inline-block;
+    padding: 4px 10px;
+    background: var(--admin-run-bg);
+    border-left: 3px solid var(--admin-primary);
+    border-radius: 4px;
+    font-variant-numeric: var(--admin-font-nums);
+  }
+
+  &.is-stats-broken :deep(.record-list-page__count) {
+    background: var(--admin-wait-bg);
+    border-left-color: var(--admin-warning-text);
+    color: var(--admin-warning-text);
+  }
 }
 
+/* 状态色片：上架绿 / 下架灰，语义出处 admin-tokens（--admin-success / 表头灰） */
+.banner-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 4px;
+  font-size: var(--admin-font-size-caption);
+  line-height: 20px;
+  white-space: nowrap;
+
+  &.is-on {
+    color: var(--admin-success-text);
+    background: var(--admin-success-bg);
+  }
+
+  &.is-off {
+    color: var(--admin-text-secondary);
+    background: var(--admin-table-header-bg);
+  }
+}
 
 .banner-thumbnail {
   width: 110px;
   height: 55px;
   object-fit: cover;
   border-radius: 4px;
-  border: 1px solid #e8e8e8;
+  border: 1px solid var(--admin-border-soft);
 }
 
 .banner-title {
@@ -408,12 +486,12 @@ onMounted(() => {
 }
 
 .banner-subtitle {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: var(--admin-text-secondary);
 }
 
 .banner-missing {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: var(--admin-warning-text);
 }
 

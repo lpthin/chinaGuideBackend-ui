@@ -208,7 +208,7 @@ beforeEach(() => {
   vi.mocked(portalVisibilityApi.publishedCases).mockResolvedValue({ total: 1 } as any)
   vi.mocked(demoSiteApi.status).mockResolvedValue({
     tenantId: 15, siteCount: 1, siteId: 611, siteCode: 'acme-dental', siteName: '安米口腔', domain: 'acme.example',
-    demo: { categories: 12, articles: 60, cases: 18, banners: 3, jobs: 3 }, published: { articles: 3, cases: 1 }
+    demo: { columns: 12, articles: 60, cases: 18, banners: 3, jobs: 3 }, published: { articles: 3, cases: 1 }
   } as any)
 })
 
@@ -239,6 +239,39 @@ describe('栏目行集合只来自接口', () => {
     expect(actions.filter(text => text === '联系平台')).toHaveLength(1)
     // 空态时概览带不摆，免得出现一片「—」看着像坏了
     expect(wrapper.find('.portal-workbench__band').exists()).toBe(false)
+  })
+})
+
+/**
+ * 流程未就绪（P6）：这套站还没有租户可见的站点，`/api/portal/sections` 回 SITE_NOT_FOUND。
+ * 这是「缺一步」，不是「读挂了」——以前它落进 loadError，红条下面什么都不摆，看着就像页面坏了。
+ */
+describe('还没有已启用的站点时给的是空态，不是一片空白', () => {
+  const NO_SITE = '该客户尚未创建站点，请先在「站点清单」中新增'
+
+  it('SITE_NOT_FOUND 走空态：说清缺哪一步，且不再演成读取失败', async () => {
+    const wrapper = await mountView([], {}, [], NO_SITE)
+    expect(wrapper.find('[data-no-site]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('还没有已启用的站点')
+    expect(wrapper.text()).toContain('候选站')
+    // 流程问题不许演成「读取失败」的红条
+    expect(wrapper.findAllComponents({ name: 'AAlert' })).toHaveLength(0)
+    // 租户侧不再摆第二个「联系平台」按钮，只指向页头那一个
+    expect(wrapper.text()).toContain('点页头的「联系平台」')
+    const actions = [...document.querySelectorAll('a, button')].map(node => (node.textContent || '').trim())
+    expect(actions.filter(text => text === '联系平台')).toHaveLength(1)
+  })
+
+  it('超管这一档给的是「去站点清单启用」，点它跳站点清单', async () => {
+    authState.isSuperAdmin = true
+    authState.selectedTenantId = 15
+    vi.mocked(portalSitesApi.listMine).mockResolvedValue([] as any)
+    const wrapper = await mountView([], {}, [], NO_SITE)
+    const btn = wrapper.findAll('button').find(node => node.text().includes('去站点清单启用'))
+    expect(btn, '超管在这条空态上没有开到站点清单的入口').toBeTruthy()
+    await btn!.trigger('click')
+    expect(pushSpy).toHaveBeenCalledWith({ name: 'workspace-sites' })
+    expect(wrapper.text()).not.toContain('点页头的「联系平台」')
   })
 })
 

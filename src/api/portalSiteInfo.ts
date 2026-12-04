@@ -19,7 +19,14 @@ import http from './http';
  */
 
 /** 信息项的 key（后端 SiteInfoFields）；robots 是唯一带结构化形态的那一项 */
-export const SITE_INFO_FIELD_KEYS = ['robots', 'llms_summary', 'geo_citation_summary', 'llms_txt_template'] as const;
+export const SITE_INFO_FIELD_KEYS = [
+  'robots',
+  'llms_summary',
+  'geo_citation_summary',
+  'privacy_notice',
+  'privacy_version',
+  'llms_txt_template'
+] as const;
 
 /** robots 的档位（后端 RobotsTxtPolicy）：勾选集合推导 或 人工覆写原文，一次只认一档 */
 export const ROBOTS_MODE_STRUCTURED = 'structured';
@@ -115,9 +122,30 @@ export interface PageSeoRow {
   seoKeywords: string | null;
 }
 
+export interface SiteLocaleOption {
+  code: string
+  label: string
+  isDefault: boolean
+}
+
+export interface SiteLocaleSettings {
+  siteId: number
+  siteName: string | null
+  defaultLocale: string
+  enabledLocales: SiteLocaleOption[]
+  availableLocales: Array<{ code: string; label: string }>
+}
+
 export const siteInfoApi = {
   read: (siteId?: number | null) =>
     http.get<SiteInfoView>('/portal/site-info', { params: { siteId: siteId ?? undefined } }),
+
+  /** 站点语言设置：默认语言 + 启用语言（中英双语改造，租户可用） */
+  locales: (siteId?: number | null) =>
+    http.get<SiteLocaleSettings>('/portal/site-info/locales', { params: { siteId: siteId ?? undefined } }),
+
+  updateLocales: (body: { siteId?: number | null; defaultLocale: string; enabledLocales: string[] }) =>
+    http.put<SiteLocaleSettings>('/portal/site-info/locales', body),
 
   /** 信息项词表 key→中文名：界面显示字段名只认这里（I-1，视图不抄第二份） */
   fields: () => http.get<Record<string, string>>('/portal/site-info/fields'),

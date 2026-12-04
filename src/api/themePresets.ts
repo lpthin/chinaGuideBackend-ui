@@ -59,8 +59,9 @@ export interface PromoteForm {
 
 /**
  * 一个可改的样式变量：后端 LayoutValidator 的白名单条目。
- * kind 决定渲哪种输入框，min/max 只对 SCALE 有意义（COLOR/LENGTH/FONT 回 0，界面不读），
- * options 只对 FONT 有意义（非枚举类后端回空数组）——下拉的选项来自这里，前端不留第二份字体词表。
+ * kind 决定渲哪种输入框，min/max 只对 SCALE 有意义（COLOR/LENGTH/FONT/CHOICE 回 0，界面不读），
+ * options 只对枚举类（FONT / CHOICE）有意义（非枚举类后端回空数组）——下拉的选项来自这里，
+ * 前端不留第二份字体词表，也不留第二份字重/动效/阴影/图比档位。
  */
 export interface ThemeTokenOption {
   value: string
@@ -69,7 +70,7 @@ export interface ThemeTokenOption {
 
 export interface ThemeTokenField {
   key: string
-  kind: 'COLOR' | 'LENGTH' | 'SCALE' | 'FONT'
+  kind: 'COLOR' | 'LENGTH' | 'SCALE' | 'FONT' | 'CHOICE'
   min: number
   max: number
   options?: ThemeTokenOption[]

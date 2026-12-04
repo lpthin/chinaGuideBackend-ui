@@ -39,7 +39,7 @@ import type { Tenant } from '@/types/workspace'
 const robot = useRobotNotices()
 
 /**
- * 前采录入表单（Spec-D D1 起：24 题「四组分区」；Spec-M P4 起分区=分步，P8 起 **一屏一题**）。
+ * 前采录入表单（Spec-D D1 起：24 题「四组分区」；V237 起 27 题；Spec-M P4 起分区=分步，P8 起 **一屏一题**）。
  *
  * 这一份是**唯一的前采实现**：`BriefIntakeView.vue`（独立路由页）与新建网站向导的第一步都渲染它，
  * 差别只在 `embedded` 与 `briefId`/`tenantId` 从哪儿来（props 优先，独立页仍读地址）。
@@ -47,10 +47,10 @@ const robot = useRobotNotices()
  * 这一页的四条纪律（每条都对应过一次的真实事故）：
  * 1. **题目、选项、分段名全部按词表循环渲染**——`GET /admin/site-briefs/vocabulary` 一份为准
  *    （`site-brief-vocabulary.spec.ts` 扫源码守着）；段名与「哪题属哪段」也是后端下发
- *    （`groups` + 每题 `group`），界面一个字都不抄。**步序就是把「一屏摊 24 题」改成「一屏一题」，
+ *    （`groups` + 每题 `group`），界面一个字都不抄。**步序就是把「一屏摊 27 题」改成「一屏一题」，
  *    提交形状没变**：仍然一次交整张表单，题与题之间不拦人（步序不是权限，拦人没意义），
  *    进度条点任意一格就回到那一题（回改不必从头再走）。词表没下发 `groups` 时只是没有段名页眉，
- *    一屏一题照旧——把 24 题重新摊回一页正是这一条要改掉的东西。
+ *    一屏一题照旧——把 27 题重新摊回一页正是这一条要改掉的东西。
  * 2. **必填只剩词表打了星的题**（D1 起：品牌或公司全称、最希望访客做完哪一件事）。星号来自
  *    `q.required`，界面不自编第二份必填名单；其余一律可跳过。
  * 3. **「跳过」要说人话**：没填的格子显式挂一句「客户未提供」——后端摘要段就是这么如实写给模型看的
@@ -151,6 +151,16 @@ const summaryStale = ref(false)
 const summaryPending = ref(false)
 const saveError = ref('')
 const saving = ref(false)
+
+/** 2026-11-21 按用户拍板定稿：逐题导航**整排常驻**（栅格一行几个、超长省略、空题着色），
+ *  AI 摘录改成按钮 + 弹窗——两块都不再是字墙 */
+const digestOpen = ref(false)
+/** 弹窗分段：后端原文里【…】起头的是小节、换行的是段落——只做排版拆行，一字不拼不改 */
+const summaryLines = computed(() => summary.value
+  .split('\n')
+  .flatMap(line => line.split(/(?=【)/))
+  .map(line => line.trim())
+  .filter(Boolean))
 /** 词表/存量单载入期间的变更不触发 preview；载入完成后才跟随用户动作 */
 const booting = ref(true)
 
@@ -188,7 +198,8 @@ function normalizePageRow(row: Partial<BriefPagePlanEntry> | null | undefined): 
     purpose: String(row.purpose ?? ''),
     sectionKey: String(row.sectionKey ?? ''),
     blocks: Array.isArray(row.blocks) ? row.blocks.map(block => String(block ?? '')) : [],
-    priority: String(row.priority ?? '')
+    priority: String(row.priority ?? ''),
+    isColumn: Boolean(row.isColumn)
   }
 }
 
@@ -369,6 +380,20 @@ function onPageField(q: BriefVocabularyQuestion, index: number, field: keyof Bri
 
 function pickPageSection(q: BriefVocabularyQuestion, index: number, sectionKey: string) {
   pageRows(q)[index].sectionKey = sectionKey
+}
+
+function onPageColumn(q: BriefVocabularyQuestion, index: number, checked: unknown) {
+  // 勾上＝这一页交付时建成内容栏目页（可挂文章）；上面选的站务栏目对它失效
+  pageRows(q)[index].isColumn = Boolean(checked)
+}
+
+/**
+ * 首页/联系页是站务页，不是内容栏目：这两行不勾「内容栏目」（勾了后端也会拒，
+ * 交付时 slug 已被内置页占用，只会多一条「跳过」）。
+ */
+function isColumnDisabled(page: BriefPagePlanEntry): boolean {
+  const key = String(page.key ?? '').trim().toLowerCase()
+  return key === 'home' || key === 'contact'
 }
 
 function pickPagePriority(q: BriefVocabularyQuestion, index: number, priority: string) {
@@ -650,6 +675,7 @@ function goCreateTenant() {
 
 async function loadSites() {
   try {
+    // 需求单阶段可能还没有正式站，站点清单按全量取，不在这里筛状态
     sites.value = (await siteApi.list()) || []
     sitesFailed.value = false
   } catch (error) {
@@ -660,7 +686,8 @@ async function loadSites() {
 async function loadBlocks() {
   blocksFailed.value = false
   try {
-    blockCatalog.value = (await portalPagesApi.blocks()) || []
+    // 页头/页脚由站点统一渲染，需求单里只让客户挑正文区块
+    blockCatalog.value = ((await portalPagesApi.blocks()) || []).filter(block => !block.shellBlock)
   } catch (error) {
     blocksFailed.value = true
   }
@@ -842,7 +869,7 @@ async function boot() {
       tenantFromQuery.value = true
     }
   }
-  // 词表必须先于存量单到手：D1 的 24 题里新栏（pagePlan/homeLayout/trustAnchors…）要按题目回填，
+  // 词表必须先于存量单到手：D1 的 24 题 + V237 的 3 题联系方式里新栏（pagePlan/homeLayout/trustAnchors…）要按题目回填，
   // 先取单的话 questions 还是空的，读回来的勾选袋一道题都挂不上——「改一个字重录整张单」就是这么来的
   await loadVocabulary()
   resetStepping()
@@ -909,39 +936,46 @@ onMounted(async () => {
         <a-button v-if="briefId" @click="goDetail">看这一单的详情</a-button>
       </a-space>
     </div>
-    <!-- 向导里嵌着一份时：那一格的标题与「返回列表」都是多余的，只留状态这一句和详情入口 -->
+    <!-- 向导里嵌着一份时：那一格的标题与「返回列表」都是多余的，只留状态这一句和详情入口。
+         重设计（2026-11-21）：状态条改成一张卡，左状态右入口，不再三件套挤一行 -->
     <div v-else class="brief-intake__head brief-intake__head--embedded">
-      <a-space wrap>
-        <a-tag v-if="status">当前状态：{{ statusText }}</a-tag>
+      <div class="brief-intake__status">
+        <a-tag v-if="status" color="blue">当前状态：{{ statusText }}</a-tag>
         <span v-if="briefId" class="brief-intake__muted">这一单是 #{{ briefId }}</span>
-        <a-button v-if="briefId" size="small" @click="goDetail">看这一单的详情</a-button>
-      </a-space>
+      </div>
+      <a-button v-if="briefId" size="small" @click="goDetail">看这一单的详情</a-button>
     </div>
 
+    <!-- 「这一单头上定三件事」：改成标签在上的字段栅格——一行塞五个控件没人读得清，
+         拆成格子后每个控件有自己的名字；控件与事件一字未动，只挪了位置 -->
     <div class="brief-intake__profile">
-      <a-space wrap>
+      <div class="brief-intake__field">
         <span class="brief-intake__profile-label">客户</span>
-        <a-select
-          :value="form.tenantId"
-          :options="tenantOptions"
-          :placeholder="tenantsFailed ? '客户没取到，刷新重试' : '这一单给哪个客户'"
-          show-search
-          option-filter-prop="label"
-          style="width: 220px"
-          @update:value="onTenantChange"
-        />
-        <!-- 租户是建站的前置条件（后端没有租户就直接拒），但这一屏以前只拦「没选租户」、
-             不告诉人去哪儿开一家，一家都没有的人卡死在第一步。开新标签，见 goCreateTenant。 -->
-        <a-button size="small" type="link" @click="goCreateTenant">去新建客户</a-button>
-        <a-button v-if="tenantsFailed || !tenants.length" size="small" type="link" @click="loadTenants">
-          重新取客户列表
-        </a-button>
-        <!-- 站点在这里**没有可选项**：候选站是后链路 AI 建出来之后才回填的（Spec-C §6.2），
-             录入阶段给一个能选、选了又不入库的下拉，等于骗人填一遍。只在单子上确实绑过站时显示。 -->
-        <template v-if="form.siteId">
-          <span class="brief-intake__profile-label">已绑定站点</span>
-          <span class="brief-intake__bound-site">{{ boundSiteLabel }}</span>
-        </template>
+        <div class="brief-intake__field-row">
+          <a-select
+            :value="form.tenantId"
+            :options="tenantOptions"
+            :placeholder="tenantsFailed ? '客户没取到，刷新重试' : '这一单给哪个客户'"
+            show-search
+            option-filter-prop="label"
+            style="width: 220px"
+            @update:value="onTenantChange"
+          />
+          <!-- 租户是建站的前置条件（后端没有租户就直接拒），但这一屏以前只拦「没选租户」、
+               不告诉人去哪儿开一家，一家都没有的人卡死在第一步。开新标签，见 goCreateTenant。 -->
+          <a-button size="small" type="link" @click="goCreateTenant">去新建客户</a-button>
+          <a-button v-if="tenantsFailed || !tenants.length" size="small" type="link" @click="loadTenants">
+            重新取客户列表
+          </a-button>
+        </div>
+      </div>
+      <!-- 站点在这里**没有可选项**：候选站是后链路 AI 建出来之后才回填的（Spec-C §6.2），
+           录入阶段给一个能选、选了又不入库的下拉，等于骗人填一遍。只在单子上确实绑过站时显示。 -->
+      <div v-if="form.siteId" class="brief-intake__field">
+        <span class="brief-intake__profile-label">已绑定站点</span>
+        <span class="brief-intake__bound-site">{{ boundSiteLabel }}</span>
+      </div>
+      <div class="brief-intake__field">
         <span class="brief-intake__profile-label">候选套数（上限 {{ candidateMax }}）</span>
         <a-input-number
           :value="form.candidateCount"
@@ -950,6 +984,8 @@ onMounted(async () => {
           style="width: 110px"
           @update:value="onCandidateInput"
         />
+      </div>
+      <div class="brief-intake__field">
         <span class="brief-intake__profile-label">演示内容档位</span>
         <!-- 宽度按内容长，不写死像素：整句档位名（连词表自带的「几篇文章几条案例」）都由后端下发，
              写死宽度在词表加长时就会裁字（现场量到裁 16px）。下拉面板同理由内容定宽。 -->
@@ -961,7 +997,7 @@ onMounted(async () => {
           class="brief-intake__demo-mode"
           @update:value="onModeChange"
         />
-      </a-space>
+      </div>
     </div>
 
     <!-- 一家租户都没有 / 列表没取到 / 从客户开通带过来的上下文 / 锁单：都是前置条件，
@@ -993,7 +1029,8 @@ onMounted(async () => {
       </template>
     </a-alert>
 
-    <!-- 进度条：一格一题（题干只认词表那一份），点哪一格就翻到哪一题——回改不必从头再走一遍 -->
+    <!-- 进度条：一格一题（题干只认词表那一份），点哪一格就翻到哪一题——回改不必从头再走一遍。
+         2026-11-21 定稿：整排常驻、栅格一行几个、超长的字省略号隐藏（悬浮看全名）、没答的着色 -->
     <nav v-if="isStepped" class="brief-intake__rail" aria-label="题目进度">
       <a-button
         v-for="(step, index) in stepQuestions"
@@ -1002,10 +1039,13 @@ onMounted(async () => {
         class="brief-intake__rail-chip"
         :class="{ 'is-current': !atReview && index === activeIndex, 'is-blank': isStepUnanswered(step) }"
         :type="!atReview && index === activeIndex ? 'primary' : 'default'"
+        :title="`${index + 1}. ${step.label} · ${railMark(step)}`"
         @click="goToIndex(index)"
       >
-        {{ index + 1 }}. {{ step.label }}
-        <span class="brief-intake__rail-mark">{{ railMark(step) }}</span>
+        <span class="brief-intake__rail-chip-text">
+          {{ index + 1 }}. {{ step.label }}
+          <span class="brief-intake__rail-mark">{{ railMark(step) }}</span>
+        </span>
       </a-button>
       <a-button
         size="small"
@@ -1155,6 +1195,14 @@ onMounted(async () => {
                       <span class="brief-intake__section-desc">{{ choice.desc }}</span>
                     </button>
                   </div>
+                  <a-checkbox
+                    class="brief-intake__page-column"
+                    :checked="Boolean(page.isColumn)"
+                    :disabled="isColumnDisabled(page)"
+                    @update:checked="(checked: unknown) => onPageColumn(q, pageIndex, checked)"
+                  >
+                    内容栏目（建站时建成 /p/{{ page.slug || 'slug' }} 栏目页，可挂文章；勾上后上面选的站务栏目不再生效）
+                  </a-checkbox>
                   <p v-if="sectionsFailed" class="brief-intake__catalog-fail">
                     栏目词表没取到：卡片只剩「不属于任何栏目」那一张。
                     <a-button size="small" type="link" @click="loadSections">重新取栏目词表</a-button>
@@ -1343,16 +1391,43 @@ onMounted(async () => {
         </div>
       </div>
 
-      <aside class="brief-intake__side">
-        <div class="brief-intake__side-title">AI 将理解的这段话</div>
-        <p v-if="summary" class="brief-intake__summary-text">{{ summary }}</p>
-        <p v-else class="brief-intake__muted">还没有这段话：录几题后，这段由后端渲染的话会自动刷新。</p>
-        <div v-if="summaryStale" class="brief-intake__stale">这段话还没刷新</div>
-        <div v-else-if="summaryPending" class="brief-intake__muted">刷新中…</div>
-        <div class="brief-intake__side-note">
-          这段话由后端按词表渲染（summary-preview 端点），前端一字不拼；保存后以后端落库的那份为准。
+      <!-- AI 摘录（2026-11-21 定稿）：从常驻绿框改成一颗按钮，点开弹窗分段读；
+           原文仍是后端渲染的那一份，前端只做拆行排版，一字不拼不改 -->
+      <div class="brief-intake__digest-row">
+        <a-button class="brief-intake__digest-btn" @click="digestOpen = true">
+          AI 将理解的这段话
+          <span v-if="summaryStale" class="brief-intake__stale-inline">（还没刷新）</span>
+          <span v-else-if="summaryPending" class="brief-intake__muted">（刷新中…）</span>
+        </a-button>
+      </div>
+      <!-- 自绘弹窗（不用 a-modal 的传送门）：遮罩 + 居中卡片，v-show 原地挂载——
+           原文始终在组件树里（「preview 失败不清屏」的纪律锚着它），关闭只是不显示 -->
+      <div v-show="digestOpen" class="brief-intake__digest-mask" @click.self="digestOpen = false">
+        <div class="brief-intake__digest-modal" role="dialog" aria-modal="true" aria-label="AI 将理解的这段话">
+          <div class="brief-intake__digest-head">
+            <span class="brief-intake__digest-title">AI 将理解的这段话</span>
+            <a-button size="small" @click="digestOpen = false">关闭</a-button>
+          </div>
+          <!-- summary-text 类是纪律锚点（「原文只来自 summary-preview」的测试按它取全文），容器里只有原文；
+               「还没刷新」状态与说明文字都在容器外 -->
+          <div class="brief-intake__digest brief-intake__summary-text">
+            <template v-if="summary">
+              <p
+                v-for="(line, index) in summaryLines"
+                :key="index"
+                class="brief-intake__digest-line"
+                :class="{ 'is-head': line.startsWith('【') }"
+              >{{ line }}</p>
+            </template>
+            <p v-else class="brief-intake__muted">还没有这段话：录几题后，这段由后端渲染的话会自动刷新。</p>
+          </div>
+          <div v-if="summaryStale" class="brief-intake__stale">这段话还没刷新</div>
+          <div v-else-if="summaryPending" class="brief-intake__muted">刷新中…</div>
+          <div class="brief-intake__side-note">
+            这段话由后端按词表渲染（summary-preview 端点），前端一字不拼；保存后以后端落库的那份为准。
+          </div>
         </div>
-      </aside>
+      </div>
     </div>
 
     <div class="brief-intake__footer">
@@ -1374,23 +1449,39 @@ onMounted(async () => {
   margin: 0 0 4px;
 }
 .brief-intake__muted {
-  color: #6b7280;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
 }
+/* 「这一单头上定三件事」：标签在上的字段栅格——每个控件有自己的名字，窄屏自动换列 */
 .brief-intake__profile {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px 24px;
   margin-bottom: 16px;
-  padding: 12px;
-  background: #fafafa;
-  border: 1px solid #f0f0f0;
-  border-radius: 6px;
+  padding: 14px 16px;
+  background: var(--admin-surface-subtle);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 10px;
+}
+.brief-intake__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.brief-intake__field-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
 }
 .brief-intake__profile-label {
-  color: #6b7280;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
 }
 .brief-intake__bound-site {
-  color: #111827;
-  font-size: 13px;
+  color: var(--admin-text-primary);
+  font-size: var(--admin-font-size-dense);
   font-weight: 600;
 }
 /* 档位那一行只有下限没有上限：宽度跟着词表里那条最长的人话走，
@@ -1404,47 +1495,122 @@ onMounted(async () => {
 }
 /* 前置条件与上下文说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
-/* 题目进度条：一格一题（题干是词表下发的那一份），吸顶在录入区上方；
-   点格子即翻题，所以它同时是「回改」的入口——不必从第一题再走一遍 */
+/* 题目进度条（2026-11-21 定稿）：整排常驻，栅格一行几个自动适配宽度；
+   一格一题、点格子即翻题，所以它同时是「回改」的入口——不必从第一题再走一遍 */
 .brief-intake__rail {
   position: sticky;
   top: 0;
   z-index: 2;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
   gap: 8px;
-  flex-wrap: wrap;
-  padding: 8px 12px;
+  padding: 10px 12px;
   margin-bottom: 12px;
-  background: #fff;
-  border: 1px solid #f0f0f0;
-  border-radius: 6px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+}
+.brief-intake__stale-inline {
+  color: var(--admin-burn-text);
+  font-weight: 400;
 }
 .brief-intake__rail-chip {
-  /* 题干长短不一（词表改了就得跟着变）：格子按内容长，宁可换行也不裁字 */
-  width: fit-content;
+  /* 用户拍板：一行几个、等宽格子，超长的字省略号隐藏（悬浮有 :title 看全名），不再换行占两行 */
+  width: 100%;
   max-width: 100%;
-  height: auto;
-  padding: 2px 8px;
-  white-space: normal;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
   text-align: left;
 }
+.brief-intake__rail-chip-text {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 28px;
+}
 .brief-intake__rail-chip.is-blank {
-  border-style: dashed;
+  /* 没答的做颜色标记：橙底描边，和已答的白格一眼分开 */
+  border-color: #f59e0b;
+  background: var(--admin-wait-bg);
+  color: #92400e;
+}
+.brief-intake__rail-chip.is-blank .brief-intake__rail-mark {
+  color: var(--admin-burn-text);
 }
 .brief-intake__rail-mark {
   margin-left: 4px;
-  color: #9ca3af;
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 .brief-intake__rail-review {
-  width: fit-content;
-  height: auto;
-  padding: 2px 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
   font-weight: 600;
+}
+/* AI 摘录：按钮 + 自绘弹窗（2026-11-21 定稿） */
+.brief-intake__digest-row {
+  margin-top: 16px;
+}
+.brief-intake__digest-btn {
+  border-style: dashed;
+}
+.brief-intake__digest-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--admin-text-muted);
+}
+.brief-intake__digest-modal {
+  display: flex;
+  flex-direction: column;
+  width: 680px;
+  max-width: 100%;
+  max-height: 80vh;
+  padding: 20px 24px;
+  background: var(--admin-surface);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+}
+.brief-intake__digest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.brief-intake__digest-title {
+  color: var(--admin-text-primary);
+  font-size: var(--admin-font-size-title);
+  font-weight: 700;
+}
+.brief-intake__digest {
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.brief-intake__digest-line {
+  margin: 0 0 10px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-body);
+  line-height: 22px;
+}
+.brief-intake__digest-line.is-head {
+  margin: 14px 0 6px;
+  color: var(--admin-text-primary);
+  font-weight: 700;
 }
 /* 分步那一行的进度与翻页：题数从上面那一份走查序列里数，界面无一处写死 */
 .brief-intake__stepper {
@@ -1454,35 +1620,64 @@ onMounted(async () => {
   gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 12px;
+  padding: 8px 12px;
+  background: #f9fafb;
+  border-radius: 8px;
 }
 .brief-intake__step-hint {
-  color: #6b7280;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
 }
+/* 嵌入向导时的状态条：一张卡，左状态右入口（2026-11-21 重设计，不再三件套挤一行） */
 .brief-intake__head--embedded {
-  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 10px;
+}
+.brief-intake__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .brief-intake__section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 10px 0 6px;
   margin-top: 8px;
   font-weight: 700;
-  font-size: 15px;
-  color: #111827;
-  border-bottom: 2px solid #e5e7eb;
+  font-size: var(--admin-font-size-title);
+  color: var(--admin-text-primary);
   scroll-margin-top: 64px;
+}
+/* 段名前的品牌竖条：分组页眉不再是一条孤零零的下划线 */
+.brief-intake__section-head::before {
+  content: '';
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--admin-primary);
 }
 /* 最后一屏「还空哪几题」：点名只列词表题干，每一行给一条回到那一题的路 */
 .brief-intake__review {
   padding: 12px;
   margin-top: 8px;
-  background: #fafafa;
-  border: 1px solid #f0f0f0;
+  background: var(--admin-surface-subtle);
+  border: 1px solid var(--admin-border-soft);
   border-radius: 6px;
 }
 .brief-intake__review-head {
   margin-bottom: 8px;
   font-weight: 700;
-  color: #111827;
+  color: var(--admin-text-primary);
 }
 .brief-intake__review-list {
   margin: 0 0 8px;
@@ -1508,8 +1703,11 @@ onMounted(async () => {
   min-width: 0;
 }
 .brief-intake__question {
-  padding: 12px 0;
-  border-bottom: 1px dashed #f0f0f0;
+  padding: 16px;
+  margin-top: 12px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 10px;
 }
 .brief-intake__q-label {
   font-weight: 600;
@@ -1517,27 +1715,27 @@ onMounted(async () => {
 }
 .brief-intake__req {
   margin-left: 8px;
-  color: #cf1322;
-  font-size: 12px;
+  color: var(--admin-danger-text);
+  font-size: var(--admin-font-size-caption);
 }
 .brief-intake__opt {
   margin-left: 8px;
-  color: #9ca3af;
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 .brief-intake__q-hint {
-  color: #9ca3af;
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
   margin-bottom: 8px;
 }
 /* 「客户未提供」：可跳过题的显式空态；必填还空着的那一句用红色，两样都不许看着像填好了 */
 .brief-intake__skip {
   margin: 8px 0 0;
-  font-size: 12px;
-  color: #d46b08;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-burn-text);
 }
 .brief-intake__skip--required {
-  color: #cf1322;
+  color: var(--admin-danger-text);
 }
 .brief-intake__pages {
   display: flex;
@@ -1546,9 +1744,9 @@ onMounted(async () => {
 }
 .brief-intake__page-row {
   padding: 12px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--admin-border-soft);
   border-radius: 6px;
-  background: #fafafa;
+  background: var(--admin-surface-subtle);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1560,8 +1758,8 @@ onMounted(async () => {
   flex-wrap: wrap;
 }
 .brief-intake__page-no {
-  color: #6b7280;
-  font-size: 12px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
 }
 .brief-intake__page-key,
 .brief-intake__page-slug {
@@ -1584,22 +1782,22 @@ onMounted(async () => {
   min-width: 140px;
   padding: 8px 10px;
   text-align: left;
-  background: #fff;
+  background: var(--admin-surface);
   border: 1px solid #d1d5db;
   border-radius: 6px;
   cursor: pointer;
 }
 .brief-intake__section-card.is-active {
-  border-color: #1677ff;
+  border-color: var(--admin-primary);
   box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.12);
 }
 .brief-intake__section-name {
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 .brief-intake__section-desc {
-  color: #9ca3af;
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 .brief-intake__block-row {
   display: flex;
@@ -1608,19 +1806,19 @@ onMounted(async () => {
   margin-bottom: 6px;
 }
 .brief-intake__page-priority .is-active {
-  border-color: #1677ff;
-  color: #1677ff;
+  border-color: var(--admin-primary);
+  color: var(--admin-primary);
 }
 .brief-intake__page-hints {
   margin: 0;
   padding-left: 18px;
-  color: #d46b08;
-  font-size: 12px;
+  color: var(--admin-burn-text);
+  font-size: var(--admin-font-size-caption);
 }
 .brief-intake__catalog-fail {
   margin: 4px 0 0;
-  color: #cf1322;
-  font-size: 12px;
+  color: var(--admin-danger-text);
+  font-size: var(--admin-font-size-caption);
 }
 .brief-intake__color {
   display: flex;
@@ -1631,9 +1829,9 @@ onMounted(async () => {
   width: 36px;
   height: 30px;
   padding: 0;
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--admin-border-soft);
   border-radius: 6px;
-  background: #fff;
+  background: var(--admin-surface);
   cursor: pointer;
 }
 .brief-intake__swatch:disabled {
@@ -1649,33 +1847,14 @@ onMounted(async () => {
   align-items: center;
   margin-bottom: 8px;
 }
-.brief-intake__side {
-  width: 340px;
-  flex: none;
-  position: sticky;
-  top: 48px;
-  padding: 16px;
-  background: #f6ffed;
-  border: 1px solid #b7eb8f;
-  border-radius: 6px;
-}
-.brief-intake__side-title {
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-.brief-intake__summary-text {
-  white-space: pre-wrap;
-  word-break: break-word;
-  margin: 0 0 8px;
-}
 .brief-intake__stale {
-  color: #d46b08;
-  font-size: 13px;
+  color: var(--admin-burn-text);
+  font-size: var(--admin-font-size-dense);
 }
 .brief-intake__side-note {
   margin-top: 12px;
-  color: #9ca3af;
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 .brief-intake__footer {
   margin-top: 24px;
@@ -1685,7 +1864,7 @@ onMounted(async () => {
 }
 .brief-intake__save-error {
   margin-top: 8px;
-  color: #cf1322;
+  color: var(--admin-danger-text);
   white-space: pre-wrap;
   word-break: break-word;
 }

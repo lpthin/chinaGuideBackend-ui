@@ -38,6 +38,13 @@ const FIELDS: ThemeTokenField[] = [
     min: 0,
     max: 0,
     options: [{ value: 'songti', label: '宋体' }, { value: 'pingfang', label: '苹方' }]
+  },
+  {
+    key: 'motion',
+    kind: 'CHOICE',
+    min: 0,
+    max: 0,
+    options: [{ value: 'none', label: '静止' }, { value: 'subtle', label: '轻微' }]
   }
 ]
 
@@ -50,7 +57,7 @@ function mountForm(model: Record<string, string | number> = {}) {
 
 function rowOf(wrapper: ReturnType<typeof mountForm>, key: string) {
   const field = FIELDS.find(item => item.key === key)
-  const label = { colorPrimary: '主色', fontScale: '字号比例', fontHeading: '标题字体' }[key]
+  const label = { colorPrimary: '主色', fontScale: '字号比例', fontHeading: '标题字体', motion: '动效档位' }[key]
   if (!field) throw new Error(`字段清单里没有 ${key}`)
   const row = wrapper.findAll('.theme-token-form__row')
     .find(item => item.find('label')?.text() === label)
@@ -73,6 +80,16 @@ describe('ThemeTokenForm 按白名单种类渲出的那一行', () => {
     expect(rowOf(wrapper, 'fontHeading').find('input.ant-input').exists()).toBe(false)
     // 颜色那一档才该是文本框，两条放一起测才分得出「按种类渲」而不是「全都渲成下拉」
     expect(rowOf(wrapper, 'colorPrimary').find('input.ant-input').exists()).toBe(true)
+  })
+
+  it('枚举档（动效/字重/阴影/图比）也是下拉，选项与文本都不许自由填', () => {
+    const wrapper = mountForm()
+    const select = rowOf(wrapper, 'motion').findComponent(Select)
+    expect(select.props('options') as unknown[]).toEqual([
+      { value: 'none', label: '静止' },
+      { value: 'subtle', label: '轻微' }
+    ])
+    expect(rowOf(wrapper, 'motion').find('input.ant-input').exists()).toBe(false)
   })
 
   it('比例那一档带着服务端给的区间', () => {

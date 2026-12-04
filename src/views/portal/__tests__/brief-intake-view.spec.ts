@@ -761,6 +761,44 @@ describe('page_plan 行编辑器（提示只是提示，闸在服务端）', () 
     wrapper.unmount()
   })
 
+  it('「内容栏目」勾选原样进 payload：勾了才是 true，普通页仍是 false（建站据此建 /p/{slug} 栏目页）', async () => {
+    const wrapper = await mountView({ vocab: VOCAB_D1 })
+    await fillRequiredD1(wrapper)
+    wrapper.findAllComponents(Select)[0].vm.$emit('update:value', 15)
+    await gotoStep(wrapper, '目标用户原话')
+    wrapper.findAllComponents(Textarea)[0].vm.$emit('update:value', '给工厂做配套的采购助理')
+    await gotoStep(wrapper, '页面清单')
+    click(byText('加一页：首页（home）')[0])
+    await flushPromises()
+
+    const row = wrapper.findAll('.brief-intake__page-row')[0]
+    const box = row.findComponent(Checkbox)
+    expect(box.exists(), '页面行没有「内容栏目」勾选框').toBe(true)
+    expect(box.text()).toContain('内容栏目')
+    // 首页/联系页是站务页：这一格对它们禁用（勾了后端也会拒）
+    expect(box.props('disabled'), '首页那一行不该允许勾成内容栏目').toBe(true)
+
+    // 再加一页普通页，勾在它上面才该进 payload
+    click(byText('添加一页')[0])
+    await flushPromises()
+    const second = wrapper.findAll('.brief-intake__page-row')[1]
+    const keyInput = second.findAllComponents(Input)
+      .find((node: any) => String(node.props('placeholder') ?? '').startsWith('标识 key'))!
+    keyInput.vm.$emit('update:value', 'guide')
+    await flushPromises()
+    const secondBox = wrapper.findAll('.brief-intake__page-row')[1].findComponent(Checkbox)
+    expect(secondBox.props('disabled')).toBe(false)
+    secondBox.vm.$emit('update:checked', true)
+    await flushPromises()
+
+    await clickSave(wrapper)
+    expect(siteBriefsApi.create).toHaveBeenCalledTimes(1)
+    const payload = vi.mocked(siteBriefsApi.create).mock.calls[0][0] as any
+    expect(payload.pagePlan[0].isColumn).toBe(false)
+    expect(payload.pagePlan[1].isColumn).toBe(true)
+    wrapper.unmount()
+  })
+
   it('后端逐页点名的中文原因：一个字不改、一条不吞，原样长在保存错误那一格里', async () => {
     routeParams.current = { id: '12' }
     const wrapper = await mountView({

@@ -36,7 +36,7 @@
 
     <template #demo>
       <a-descriptions v-if="demo" :column="2" size="small" bordered>
-        <a-descriptions-item label="分类">{{ demo.demo.categories }}</a-descriptions-item>
+        <a-descriptions-item label="栏目">{{ demo.demo.columns }}</a-descriptions-item>
         <a-descriptions-item label="文章">{{ demo.demo.articles }}</a-descriptions-item>
         <a-descriptions-item label="案例">{{ demo.demo.cases }}</a-descriptions-item>
         <a-descriptions-item label="首页横幅">{{ demo.demo.banners }}</a-descriptions-item>
@@ -134,7 +134,7 @@ const MODE_OPTIONS = [
 
 /** 后端回的是「每种内容各几条」，界面上念成人话：总数 + 逐类（词与第 3 步那张卡一致） */
 const DEMO_TYPE_LABELS: Record<string, string> = {
-  categories: '分类',
+  columns: '栏目',
   articles: '文章',
   cases: '案例',
   banners: '首页横幅',
@@ -183,7 +183,7 @@ const hasDemoContent = computed(() => {
   if (!counts) {
     return false
   }
-  return counts.categories + counts.articles + counts.cases + counts.banners + counts.jobs > 0
+  return counts.columns + counts.articles + counts.cases + counts.banners + counts.jobs > 0
 })
 
 function fileUrl(path: string): string | undefined {
@@ -290,26 +290,26 @@ onMounted(loadAndAnnounce)
 .hint {
   margin: var(--admin-space-1) 0 0;
   color: var(--admin-text-secondary);
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 
 .error-line {
   margin: var(--admin-space-1) 0 0;
   color: var(--admin-danger-text);
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 
 .conflict-list {
   margin: var(--admin-space-1) 0 0;
   padding-left: 20px;
   color: var(--admin-warning-text);
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 
 .file-list {
   margin: 0;
   padding-left: 20px;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
 
 .file-list li {

@@ -47,8 +47,13 @@
       <p v-if="preselectedSiteNotice" class="assemble-job-page__muted">{{ preselectedSiteNotice }}</p>
       <p class="assemble-job-page__muted">
         建任务只是把「当时的站点画像 + 骨架页面清单」拍成快照存下来，一次模型都不调；花钱的是下面第 3 步。
-        没发布的骨架不进下拉——最终裁判是后端的 requirePublished，这里只是不把注定失败的选项摆出来。
       </p>
+      <!-- 批 2 UI 收敛：口径那半句折进 FoldNote（原话一字未动，靠 v-show 保挂载） -->
+      <FoldNote summary="为什么有的骨架不在下拉里">
+        <p class="assemble-job-page__muted">
+          没发布的骨架不进下拉——最终裁判是后端的 requirePublished，这里只是不把注定失败的选项摆出来。
+        </p>
+      </FoldNote>
       <p v-if="sitesError" class="assemble-job-page__error">{{ sitesError }}</p>
       <p v-else-if="!loadingBase && !sites.length" class="assemble-job-page__error">
         一个站点都取不到：这个账号名下没有站点，先去「平台管理 → 站点与客户 → 站点清单」建一个。
@@ -143,8 +148,13 @@
         </a-space>
         <p class="assemble-job-page__muted">
           「先估算消耗」只算不调模型；「开始整站组装」会真的跑两步、{{ costOwnerShort }}，所以必须先看过预估、再亲手勾选上面那个确认框。
-          组装是同步的：这一发请求回来就是结果，没有轮询，也不需要有人在这儿替它「推进状态」。
         </p>
+        <!-- 批 2 UI 收敛：同步/无轮询那半句折进 FoldNote（原话一字未动，靠 v-show 保挂载） -->
+        <FoldNote summary="为什么不用轮询进度">
+          <p class="assemble-job-page__muted">
+            组装是同步的：这一发请求回来就是结果，没有轮询，也不需要有人在这儿替它「推进状态」。
+          </p>
+        </FoldNote>
         <p v-if="!estimate && !settled" class="assemble-job-page__muted">
           还没有预估，「开始整站组装」是灭的——别让一次点击在没人看过价格的情况下发生。
         </p>
@@ -169,12 +179,7 @@
           description="这不是一个可以花的报价：开关没开的时候，点下去只会拿回一条中文错误，模型一次都不会调。所以「开始整站组装」在这里是灭的。"
         />
 
-        <a-alert
-          type="warning"
-          show-icon
-          class="assemble-job-page__notice"
-          message="草稿不会自己见客：下面每一页都要单独点「应用这一页」，全表没有任何一个批量入口"
-        />
+        <!-- 「草稿不会自己见客 / 逐页应用」这条口径已由引导机器人讲（portal.assemble.intro），不再常驻一条警告 -->
         <p class="assemble-job-page__muted">
           已应用 {{ appliedCount }} 页（回滚只退回这 {{ appliedCount }} 页）；
           可应用 {{ applicableCount }} 页；被门禁拒 {{ rejectedCount }} 页；没产出草稿 {{ noDraftCount }} 页。
@@ -239,10 +244,11 @@
       :message="detailError || '这个任务读不出来'"
     />
     <a-card v-else size="small" title="3 出价、组装、逐页应用" class="assemble-job-page__panel">
-      <p class="assemble-job-page__muted">
-        还没选中任务。上面第 2 步点「看产出与操作」才会展开第 3 步——这一段刻意不做成默认展开：
-        一进来就摆出一堆烧钱按钮不是好设计。
-      </p>
+      <p class="assemble-job-page__muted">还没选中任务。上面第 2 步点「看产出与操作」才会展开第 3 步。</p>
+      <!-- 批 2 UI 收敛：为什么不默认展开那半句折进 FoldNote（原话一字未动，靠 v-show 保挂载） -->
+      <FoldNote summary="为什么第 3 步不默认展开">
+        <p class="assemble-job-page__muted">这一段刻意不做成默认展开：一进来就摆出一堆烧钱按钮不是好设计。</p>
+      </FoldNote>
     </a-card>
   </div>
 </template>
@@ -269,6 +275,7 @@ import { describeHttpError } from '../../api/http'
 import { formatDateTime } from '../../utils/format'
 import { useAuthStore } from '../../stores/auth'
 import PageTitle from '../../components/PageTitle.vue'
+import FoldNote from '../../components/FoldNote.vue'
 import TokenBasisNote from '../../components/TokenBasisNote.vue'
 import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'
@@ -460,10 +467,11 @@ function statusText(status: string | null | undefined): string {
 }
 
 function statusColor(status: string): string {
+  // 批 2 UI 收敛：四档语义色——绿=完成、红=失败、蓝=在跑（running/estimating）、橙=等待（pending/needs_human）
   if (status === 'done') return 'green'
   if (status === 'failed') return 'red'
-  if (status === 'needs_human') return 'orange'
-  if (status === 'estimating') return 'blue'
+  if (status === 'running' || status === 'estimating') return 'blue'
+  if (status === 'pending' || status === 'needs_human') return 'orange'
   return 'default'
 }
 
@@ -520,7 +528,7 @@ async function loadSites() {
     return
   }
   try {
-    const siteList = await siteApi.list()
+    const siteList = await siteApi.list({ scope: 'content' })
     sites.value = (siteList || []).map((site: { id: number; name: string }) => ({ id: site.id, name: site.name }))
   } catch (error) {
     sites.value = []
@@ -775,22 +783,22 @@ async function applySiteFromQuery() {
   }
 
   &__muted {
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
     margin: 8px 0 0;
   }
 
   &__error {
-    color: #cf1322;
-    font-size: 12px;
+    color: var(--admin-danger-text);
+    font-size: var(--admin-font-size-caption);
     margin: 8px 0 0;
   }
 
   &__warnings {
     margin: 4px 0 0;
     padding-left: 18px;
-    color: #d46b08;
-    font-size: 12px;
+    color: var(--admin-burn-text);
+    font-size: var(--admin-font-size-caption);
   }
 }
 </style>

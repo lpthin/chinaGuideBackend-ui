@@ -1,66 +1,103 @@
 <template>
-  <div class="skeleton-library">
-    <PageTitle />
+  <div class="admin-page skeleton-library">
+    <PageTitle>
+      <template #extra>
+        <a-space size="8">
+          <a-button type="primary" :disabled="!canPreset" @click="distillOpen = true">沉淀与审核</a-button>
+          <ExplainHint v-if="!canPreset" label="权限" text="这个账号没有 portal:build:preset，沉淀与审核都做不了；找有权限的同事在超级管理员工作台执行。" />
+        </a-space>
+      </template>
+    </PageTitle>
     <!-- 骨架是什么的口径已搬进引导机器人（SPEC-UI-11 R-5）：首访讲一句，全文留在页头问号里 -->
 
+    <!-- 指标条（SPEC-管理台界面优化 §3.4）：三个数全部按接口回的行现算（页数走 pageCountOf 同一判据，
+         可建站只数「发布」那一档状态）；读不到清单时整条不摆，不给「读数是 0」的假话留位置 -->
+    <div v-if="!loadError" class="skeleton-library__kpis">
+      <div class="admin-kpi admin-kpi--primary">
+        <b>{{ skeletons.length }}</b>
+        <span>骨架总数</span>
+      </div>
+      <div class="admin-kpi admin-kpi--ai">
+        <b>{{ totalPages }}</b>
+        <span>页面合计</span>
+      </div>
+      <div class="admin-kpi admin-kpi--success">
+        <b>{{ publishableCount ?? '—' }}</b>
+        <span>可建站骨架数</span>
+      </div>
+    </div>
+
     <a-alert v-if="loadError" type="error" show-icon class="skeleton-library__notice" :message="loadError">
-      <template #description>
-        骨架库读不出来时这一页没有兜底清单（骨架 key 只有一处来源），点右侧刷新重试；
-        如果提示的是权限，说明这个账号没有建设域的读口。
-      </template>
+      <template #description>点右上「刷新」重试；如果提示的是权限，说明这个账号没有建设域的读口。</template>
     </a-alert>
 
     <a-alert v-if="buildMetaNote" type="info" show-icon class="skeleton-library__notice">
       <template #message>{{ buildMetaNote }}</template>
     </a-alert>
 
-    <FilterBar class="skeleton-library__toolbar">
-      <a-form-item label="关键字">
-        <a-input v-model:value="keyword" allow-clear placeholder="按骨架名称或 key 过滤" style="width: 220px" />
-      </a-form-item>
-      <template #actions>
-        <a-space>
-          <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
-        </a-space>
-      </template>
-    </FilterBar>
+    <!-- 主列表：一眼一屏只有这一张卡；预览与建站都从行操作进弹窗/抽屉 -->
+    <div class="admin-card">
+      <FilterBar>
+        <a-form-item label="关键字">
+          <a-input v-model:value="keyword" allow-clear placeholder="按骨架名称或 key 过滤" style="width: 220px" />
+        </a-form-item>
+        <template #actions>
+          <a-space>
+            <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
+          </a-space>
+        </template>
+      </FilterBar>
 
-    <DataTable
-      :data-source="visibleSkeletons"
-      :columns="columns"
-      :loading="loading"
-      :error="loadError"
-      :retry="load"
-      empty-line="还没有骨架，先在上方生成一版。"
-      row-key="skeletonKey"
-      size="middle"
-      :pagination="false"
-      :scroll="{ x: 960 }"
-    >
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'name'">
-          <div>{{ record.name }}</div>
-          <span class="skeleton-library__muted">{{ record.skeletonKey }}</span>
+      <DataTable
+        :data-source="visibleSkeletons"
+        :columns="columns"
+        :loading="loading"
+        :error="loadError"
+        :retry="load"
+        empty-line="还没有骨架进库。"
+        row-key="skeletonKey"
+        size="middle"
+        :pagination="false"
+        :scroll="{ x: 760 }"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'name'">
+            <div>{{ record.name }}</div>
+            <span class="skeleton-library__muted">{{ record.skeletonKey }}</span>
+          </template>
+          <template v-else-if="column.key === 'pageCount'">
+            {{ pageCountOf(record) }}
+          </template>
+          <template v-else-if="column.key === 'status'">
+            <a-tag :color="statusTagColor(record.status)">{{ statusText(record.status) }}</a-tag>
+          </template>
+          <template v-else-if="column.key === 'version'">
+            <div>v{{ record.version }}</div>
+            <span class="skeleton-library__muted">{{ record.origin || '来路没写' }}</span>
+          </template>
+          <template v-else-if="column.key === 'actions'">
+            <a-space size="6">
+              <a-button size="small" type="primary" ghost
+                        :loading="pagesLoadingKey === record.skeletonKey"
+                        :disabled="pagesLoadingKey === record.skeletonKey"
+                        @click="openPreview(record)">预览</a-button>
+              <a-button size="small" :disabled="!canManage || pageCountOf(record) === 0"
+                        @click="openApply(record)">建站</a-button>
+            </a-space>
+          </template>
         </template>
-        <template v-else-if="column.key === 'pageCount'">
-          {{ pageCountOf(record) }}
-        </template>
-        <template v-else-if="column.key === 'status'">
-          <a-tag>{{ statusText(record.status) }}</a-tag>
-        </template>
-        <template v-else-if="column.key === 'preview'">
-          <a-button size="small" :loading="pagesLoadingKey === record.skeletonKey" :disabled="pagesLoadingKey === record.skeletonKey" @click="togglePreview(record)">
-            {{ previewKey === record.skeletonKey ? '收起逐页预览' : '逐页预览' }}
-          </a-button>
-        </template>
-      </template>
-    </DataTable>
+      </DataTable>
+    </div>
 
-    <a-spin :spinning="pagesLoadingKey !== ''">
-      <section v-if="previewSkeleton" class="skeleton-library__preview">
-        <h3 class="skeleton-library__section-title">
-          「{{ previewSkeleton.name }}」逐页预览（演示数据，不代表任何客户的站点）
-        </h3>
+    <!-- 逐页预览收进宽弹窗：不再把主页面撑长（2026-11-22 拍板「列表 + 弹窗」模式） -->
+    <a-modal :open="previewKey !== ''" :width="1080" :footer="null"
+             :title="previewSkeleton ? `「${previewSkeleton.name}」逐页预览` : '逐页预览'"
+             @cancel="closePreview">
+      <p class="skeleton-library__muted skeleton-library__modal-note">
+        预览全是演示数据，不代表任何客户的站点
+        <ExplainHint label="口径" text="layout 里的 {&quot;$data&quot;:...} 用本地演示数据提供器解析后交给真渲染器，看到的结构和访客端是同一种东西，但一行库都不碰；骨架自带的皮肤（tokensJson）也照落到预览上。" />
+      </p>
+      <a-spin :spinning="pagesLoadingKey !== ''">
         <a-alert v-if="pagesError" type="error" show-icon :message="pagesError" class="skeleton-library__page-alert" />
         <a-empty v-else-if="!previewPages.length"
                  description="这套骨架里一页都没有：去骨架库补页或换一套，空骨架不该被拿去建站">
@@ -91,21 +128,22 @@
             <PortalViewportPreview :blocks="renderedOf(page)" :theme="previewTheme" :shell="shell" />
           </template>
         </a-card>
-      </section>
-    </a-spin>
+      </a-spin>
+    </a-modal>
 
-    <a-card size="small" title="应用到站点" class="skeleton-library__apply">
+    <!-- 应用到站点收进右侧抽屉：两段式（先看计划 → 确认执行）与后果警示原样保留 -->
+    <a-drawer v-model:open="applyOpen" placement="right" :width="560" title="应用到站点">
       <a-alert v-if="!canManage" type="warning" show-icon class="skeleton-library__notice"
                message="这个账号没有 portal:build:manage，能看骨架但不能补页面"
                description="按骨架建页会真的写 portal_page，属于建设域动作，找有权限的同事或在超级管理员工作台执行。" />
       <template v-else>
         <FilterBar>
           <a-form-item label="站点">
-            <a-select v-model:value="siteId" style="width: 220px" :options="siteOptions"
+            <a-select v-model:value="siteId" style="width: 200px" :options="siteOptions"
                       placeholder="选一个要建站的站点" />
           </a-form-item>
           <a-form-item label="骨架">
-            <a-select v-model:value="applyKey" style="width: 260px" :options="applyOptions"
+            <a-select v-model:value="applyKey" style="width: 220px" :options="applyOptions"
                       placeholder="选一套有页可建的骨架" />
           </a-form-item>
           <template #actions>
@@ -122,9 +160,14 @@
 
         <a-alert v-if="applyError" type="error" show-icon class="skeleton-library__notice" :message="applyError" />
 
+        <!-- 操作后果警示：常驻，不许折叠；长解释收进感叹号 -->
         <a-alert v-if="!plan && !applyError" type="info" show-icon class="skeleton-library__notice"
-                 message="确认执行之前必须先取一次计划"
-                 description="后端把 dry-run 与执行分成两次请求：左边那个按钮只会回一份「哪些页会新建、哪些为什么跳过」，一行都不写；看完计划再点「确认执行」才会真的补页。已存在的页永远不动，换骨架不是改版。" />
+                 message="确认执行之前必须先取一次计划">
+          <template #description>
+            先看的计划一行都不写；已存在的页永远不动，换骨架不是改版。
+            <ExplainHint label="为什么两步" text="确认执行会真的往站点写 portal_page。后端把 dry-run 与执行分成两次请求，换站点或换骨架旧计划作废重取，避免拿着旧计划确认到新组合上。" />
+          </template>
+        </a-alert>
 
         <template v-if="plan">
           <p class="skeleton-library__plan-title">
@@ -137,7 +180,7 @@
             row-key="pageKey"
             size="small"
             :pagination="false"
-            :scroll="{ x: 900 }"
+            :scroll="{ x: 760 }"
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'willCreate'">
@@ -160,10 +203,11 @@
 
         <a-alert v-if="receipt" type="success" show-icon class="skeleton-library__receipt" :message="receiptText" />
       </template>
-    </a-card>
+    </a-drawer>
 
-    <!-- 参考站 → 骨架沉淀：洗出来的东西要能当场看到，才谈得上审 -->
-    <a-card size="small" title="参考站 → 骨架沉淀" class="skeleton-library__distill">
+    <!-- 沉淀与审核收进页头按钮打开的抽屉：证据逐条照列、发布/退役各要一次当场确认 -->
+    <a-drawer v-model:open="distillOpen" placement="right" :width="640" title="沉淀与审核">
+      <h4 class="skeleton-library__drawer-title">参考站 → 骨架沉淀</h4>
       <a-alert v-if="!canPreset" type="warning" show-icon class="skeleton-library__notice"
                message="这个账号没有 portal:build:preset，沉淀与审核都做不了"
                description="沉淀会往平台骨架库里加一套新骨架，读口与写口挂的是同一个码；找有权限的同事在超级管理员工作台执行。" />
@@ -190,12 +234,14 @@
           </template>
         </FilterBar>
 
-        <a-alert v-if="distillError" type="error" show-icon class="skeleton-library__notice" :message="distillError"
-                 description="原因来自后端那一发请求（任务没摄到位、key 撞了、一页都带不进来），这里不替它换一种说法。任务 ID 在「参考站摄取」那页的列表里。" />
+        <a-alert v-if="distillError" type="error" show-icon class="skeleton-library__notice" :message="distillError" />
 
         <a-alert v-else-if="!distillReceipt" type="info" show-icon class="skeleton-library__notice"
-                 message="这一发只会多出一套待审骨架，不会发布"
-                 description="只有人工确认过的映射才带得进来，客户文案与指向客户站点的链接由后端洗掉；洗掉了什么、哪几页没带进来，见下面这块证据，看完再去下面的待审清单点发布。" />
+                 message="这一发只会多出一套待审骨架，不会发布">
+          <template #description>
+            客户文案与指向客户站点的链接由后端洗掉；洗掉了什么、哪几页没带进来，回执里逐条照列，看完再到本抽屉下方的待审清单点发布。
+          </template>
+        </a-alert>
 
         <div v-if="distillReceipt" class="skeleton-library__evidence">
           <p class="skeleton-library__evidence-title">
@@ -219,15 +265,14 @@
           </ul>
         </div>
       </template>
-    </a-card>
 
-    <!-- 待审的沉淀骨架：发布/退役都是写动作，各要一次当场确认 -->
-    <a-card size="small" title="待审核的沉淀骨架" class="skeleton-library__pending">
+      <!-- 待审的沉淀骨架：发布/退役都是写动作，各要一次当场确认 -->
+      <h4 class="skeleton-library__drawer-title skeleton-library__drawer-title--gap">待审核的沉淀骨架</h4>
       <a-alert v-if="!canPreset" type="warning" show-icon class="skeleton-library__notice"
                message="没有 preset 权限，这份待审清单取不到" />
       <template v-else>
         <a-alert v-if="pendingError" type="error" show-icon class="skeleton-library__notice" :message="pendingError"
-                 description="清单没取到就是没取到：这里不拿骨架库那份列表凑一份「看起来一样」的待审名单，也不许在这一格点发布。" />
+                 description="清单没取到就是没取到：不拿骨架库那份列表凑数，也不在这一格点发布。" />
         <template v-else>
           <a-spin :spinning="pendingLoading">
             <p v-if="!pendingSkeletons.length" class="skeleton-library__muted">
@@ -237,7 +282,7 @@
               <a-space size="6" wrap>
                 <strong>{{ row.name }}</strong>
                 <span class="skeleton-library__muted">{{ row.skeletonKey }}</span>
-                <a-tag>{{ statusText(row.status) }}</a-tag>
+                <a-tag :color="statusTagColor(row.status)">{{ statusText(row.status) }}</a-tag>
                 <a-tag color="blue">v{{ row.version }}</a-tag>
                 <a-tag>{{ pageCountOf(row) }} 页</a-tag>
                 <a-tag v-if="row.origin">{{ row.origin }}</a-tag>
@@ -265,7 +310,7 @@
           </a-spin>
         </template>
       </template>
-    </a-card>
+    </a-drawer>
   </div>
 </template>
 
@@ -277,6 +322,7 @@ import { message } from 'ant-design-vue'
 import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'
+import ExplainHint from '../../components/ExplainHint.vue'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 import { portalPagesApi, type PortalBlockMeta } from '../../api/portalPages'
@@ -319,14 +365,13 @@ import PortalViewportPreview from '../../portal/blocks/PortalViewportPreview.vue
  *    发完也不会自动接一步（发布之后再退役仍然是另一次确认）。
  */
 
+/** 主列表只留一眼能扫完的 5 列：说明收进预览弹窗，来路并进版本列（2026-11-22 重构拍板） */
 const columns = [
   { title: '骨架', dataIndex: 'name', key: 'name' },
-  { title: '说明', dataIndex: 'description', key: 'description' },
-  { title: '来路', dataIndex: 'origin', key: 'origin' },
-  { title: '版本', dataIndex: 'version', key: 'version' },
   { title: '页数', key: 'pageCount' },
   { title: '状态', dataIndex: 'status', key: 'status' },
-  { title: '预览', key: 'preview' }
+  { title: '版本 / 来路', key: 'version' },
+  { title: '操作', key: 'actions' }
 ]
 
 const planColumns = [
@@ -354,6 +399,10 @@ const previewKey = ref('')
 const previewPages = ref<SkeletonPage[]>([])
 const pagesLoadingKey = ref('')
 const pagesError = ref('')
+
+/** 建站与沉淀审核两只抽屉的开关；表单状态本身不随抽屉开关清空 */
+const applyOpen = ref(false)
+const distillOpen = ref(false)
 
 const siteId = ref<number | null>(null)
 const applyKey = ref<string | undefined>(undefined)
@@ -426,8 +475,27 @@ function pageCountOf(skeleton: SkeletonView): number {
   return skeleton.pages?.length ?? 0
 }
 
+/** 指标条的两个合计：页数走 pageCountOf 同一判据求和；可建站只数「发布」那一档——
+ *  档位名认 /statuses 词表回的那一格（与表格同一个 statusText），不比对状态码字面
+ *  （portal-skeletons-api.spec 的守卫钉着这条：界面不挑状态字面）；词表没回就露「—」，不摆 0 假话 */
+const totalPages = computed(() => skeletons.value.reduce((total, item) => total + pageCountOf(item), 0))
+const publishableCount = computed<number | null>(() => {
+  const publishedLabel = statusLabels.value.published
+  if (publishedLabel == null) return null
+  return skeletons.value.filter(item => statusText(item.status) === publishedLabel).length
+})
+
 function statusText(status: string): string {
   return statusLabels.value[status] || status
+}
+
+/** 状态片只挑色不挑字：发布=绿、草稿=橙、其它=灰；档位名认 /statuses 词表回的那一格
+ *  （与表格同一个 statusText），不比对状态码字面（portal-skeletons-api.spec 的守卫钉着这条）；
+ *  词表没回就整列灰片，不替后端猜档位 */
+function statusTagColor(status: string): string {
+  if (statusText(status) === statusLabels.value.published) return 'green'
+  if (statusText(status) === statusLabels.value.draft) return 'orange'
+  return 'default'
 }
 
 function siteNameOf(id: number | null): string {
@@ -468,13 +536,7 @@ function bindingNote(page: SkeletonPage): string {
   return bound ? `这一页有 ${bound} 个内容槽绑定门户数据，预览里显示的是演示值。` : ''
 }
 
-async function togglePreview(skeleton: SkeletonView) {
-  if (previewKey.value === skeleton.skeletonKey) {
-    previewKey.value = ''
-    previewPages.value = []
-    pagesError.value = ''
-    return
-  }
+async function openPreview(skeleton: SkeletonView) {
   previewKey.value = skeleton.skeletonKey
   previewPages.value = []
   pagesError.value = ''
@@ -486,6 +548,18 @@ async function togglePreview(skeleton: SkeletonView) {
   } finally {
     pagesLoadingKey.value = ''
   }
+}
+
+function closePreview() {
+  previewKey.value = ''
+  previewPages.value = []
+  pagesError.value = ''
+}
+
+/** 从行上点「建站」：骨架先选好，站点由调用方挑；换骨架会作废旧计划（watch 已钉住） */
+function openApply(skeleton: SkeletonView) {
+  applyKey.value = skeleton.skeletonKey
+  applyOpen.value = true
 }
 
 /** 换站点或换骨架：旧计划立刻作废，确认执行不能作用在一份对不上的计划上 */
@@ -575,7 +649,7 @@ async function loadBuildMeta() {
     return
   }
   try {
-    const [blocks, siteList] = await Promise.all([portalPagesApi.blocks(), siteApi.list()])
+    const [blocks, siteList] = await Promise.all([portalPagesApi.blocks(), siteApi.list({ scope: 'content' })])
     metas.value = blocks || []
     sites.value = (siteList || []).map(site => ({ id: site.id, name: site.name }))
     buildMetaNote.value = ''
@@ -736,22 +810,20 @@ onMounted(async () => {
 
 <style scoped lang="less">
 .skeleton-library {
-  padding: 16px;
+  /* 页底与留白由 .admin-page 一处给（admin-tokens.less），页面不再自写 padding */
+
+  &__kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
 
   &__notice {
     margin-bottom: 12px;
   }
 
-  &__toolbar {
-    margin-bottom: 12px;
-  }
-
-  &__preview {
-    margin-top: 16px;
-  }
-
-  &__section-title {
-    font-size: 15px;
+  &__modal-note {
     margin: 0 0 12px;
   }
 
@@ -763,8 +835,16 @@ onMounted(async () => {
     margin-bottom: 12px;
   }
 
-  &__apply {
-    margin-top: 16px;
+  &__drawer-title {
+    margin: 0 0 12px;
+    font-size: var(--admin-font-size-body);
+    font-weight: 600;
+  }
+
+  &__drawer-title--gap {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--admin-border-soft);
   }
 
   &__plan-title {
@@ -780,18 +860,10 @@ onMounted(async () => {
     margin-top: 12px;
   }
 
-  &__distill {
-    margin-top: 16px;
-  }
-
-  &__pending {
-    margin-top: 12px;
-  }
-
   &__evidence {
     margin-top: 12px;
     padding: 12px;
-    background: #fafafa;
+    background: var(--admin-table-header-bg);
   }
 
   &__evidence-title {
@@ -806,22 +878,22 @@ onMounted(async () => {
   &__evidence-list {
     margin: 0 0 8px;
     padding-left: 20px;
-    color: rgba(0, 0, 0, 0.65);
+    color: var(--admin-text-secondary);
   }
 
   &__pending-row {
     padding: 12px 0;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--admin-border-soft);
   }
 
   &__confirm-tip {
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__muted {
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
   }
 }
 </style>

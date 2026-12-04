@@ -1,5 +1,5 @@
 <template>
-  <div class="block-library">
+  <div class="admin-page block-library">
     <PageTitle />
     <!-- 「平台组件库、访客端同一渲染器」的口径已搬进引导机器人（SPEC-UI-11 R-6）：
          首访说一句，全文留在页头问号里。 -->
@@ -11,110 +11,123 @@
       </template>
     </a-alert>
 
-    <p v-if="unwiredCount" class="block-library__muted block-library__unwired">
-      这份清单里有 {{ unwiredCount }} 格带着「未接线 · 需要数据源」：拖进页面渲得出结构，里面却永远是空的。
-      这个数是按服务端回的每一格现算的，这一页不列区块 key。
+    <!-- 指标条（SPEC-管理台界面优化 §3.4）：四个数全部按接口回的行现算，两族之分与列表上标签同一套判据（isManual）；
+         读不到清单时整条不摆，不给「读数是 0」的假话留位置 -->
+    <div v-if="!loadError" class="block-library__kpis">
+      <div class="admin-kpi admin-kpi--primary">
+        <b>{{ rows.length }}</b>
+        <span>组件总数</span>
+      </div>
+      <div class="admin-kpi admin-kpi--primary">
+        <b>{{ codeCount }}</b>
+        <span>代码声明</span>
+      </div>
+      <div class="admin-kpi admin-kpi--ai">
+        <b>{{ manualCount }}</b>
+        <span>界面添加</span>
+      </div>
+      <div class="admin-kpi admin-kpi--wait">
+        <b>{{ unwiredCount }}</b>
+        <span>未接线格数</span>
+      </div>
+    </div>
+
+    <!-- 那句「N 格未接线」从常驻长灰句收成悬浮口径（SPEC §3.2）：原句整段挂在 ExplainHint 里
+         （unwiredLine 与原模板逐字同文，守卫测试按 textContent 取），只是不再常驻占一行 -->
+    <p v-if="unwiredCount" class="block-library__unwired">
+      <ExplainHint label="口径" :text="unwiredLine" />
     </p>
 
-    <FilterBar>
-      <a-input v-model:value="keyword" allow-clear placeholder="按显示名、区块 key、分类或渲染器过滤" style="width: 240px" />
-      <a-select v-model:value="sourceFilter" style="width: 150px" :options="SOURCE_OPTIONS" />
-      <a-select v-model:value="frameWidth" style="width: 160px" :options="FRAME_OPTIONS" />
-      <template #actions>
-        <a-space>
-          <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
-          <a-button @click="showProps = !showProps">{{ showProps ? '收起字段结构' : '看字段结构' }}</a-button>
-          <a-button type="primary" :disabled="!canWrite" @click="openCreate">新建组件</a-button>
-        </a-space>
-      </template>
-    </FilterBar>
+    <div class="admin-card">
+      <FilterBar>
+        <a-input v-model:value="keyword" allow-clear placeholder="按显示名、区块 key、分类或渲染器过滤" style="width: 240px" />
+        <a-select v-model:value="sourceFilter" style="width: 150px" :options="SOURCE_OPTIONS" />
+        <a-select v-model:value="frameWidth" style="width: 160px" :options="FRAME_OPTIONS" />
+        <template #actions>
+          <a-space>
+            <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
+            <a-button type="primary" :disabled="!canWrite" @click="openCreate">新建组件</a-button>
+          </a-space>
+        </template>
+      </FilterBar>
+    </div>
 
     <a-alert v-if="metaError" type="warning" show-icon class="block-library__notice" :message="metaError"
              description="分类词表、可选渲染器与默认字段结构各自有一个读口；哪一个没读到，新建抽屉里对应的那一格就不给填——这一页不兜底一份「大概是哪几个」。" />
 
-    <a-spin :spinning="loading">
-      <a-empty v-if="!loading && !loadError && rows.length === 0"
-               description="服务端没有返回任何组件元数据：区块白名单只在后端一处，这里不做兜底清单">
-        <template #image><span /></template>
-      </a-empty>
-      <a-empty v-else-if="!loading && !loadError && visibleItems.length === 0"
-               description="没有组件匹配这些条件：清单只有一个来源，所以这里也只能少显示、不能多显示">
-        <template #image><span /></template>
-      </a-empty>
-
-      <div class="block-library__grid">
-        <a-card v-for="item in visibleItems" :key="item.row.blockKey" size="small" class="block-library__card">
-          <template #title>
-            <a-space size="6" wrap>
-              <span class="block-library__name">{{ item.row.name }}</span>
-              <a-tag>{{ item.row.blockKey }}</a-tag>
-              <a-tag v-if="item.row.category" color="blue">{{ item.row.category }}</a-tag>
-              <a-tag v-if="item.row.maxInstances" color="default">单页最多 {{ item.row.maxInstances }} 个</a-tag>
-              <!-- 来源与启用状态各认接口回的那一格：前端一份「哪些算代码族」的清单迟早成假话 -->
-              <a-tag :color="item.manual ? 'purple' : 'geekblue'">{{ item.manual ? '界面添加' : '代码声明' }}</a-tag>
-              <a-tooltip v-if="item.manual" :title="ENABLE_TIP">
-                <a-tag :color="item.row.enabled ? 'green' : 'orange'">{{ item.row.enabled ? '已启用' : '未启用' }}</a-tag>
-              </a-tooltip>
-              <!-- 「未接线」这条事实只活在后端 PortalBlockCatalogue.UNWIRED_BLOCKS 那一份里，
-                   这里读接口回的那一格：前端一抄清单，Java 改了这边就说假话。 -->
-              <a-tooltip v-if="item.row.notWired" :title="UNWIRED_TIP">
-                <a-tag color="orange">未接线 · 需要数据源</a-tag>
-              </a-tooltip>
-            </a-space>
-          </template>
-          <template #extra>
-            <a-space size="4" wrap>
-              <template v-if="item.manual">
-                <a-button size="small" :loading="busyId === item.row.id" :disabled="busyId === item.row.id" @click="toggleEnabled(item)">
-                  {{ item.row.enabled ? '停用' : '启用' }}
-                </a-button>
-                <a-button size="small" @click="openEdit(item)">改字段结构</a-button>
-                <a-popconfirm :title="DELETE_TIP" ok-text="删除" cancel-text="先不删" @confirm="remove(item)">
-                  <a-button size="small" danger>删除</a-button>
-                </a-popconfirm>
-              </template>
-              <a-tooltip v-else :title="CODE_READ_ONLY_TIP">
-                <a-tag>只读</a-tag>
-              </a-tooltip>
-            </a-space>
-          </template>
-
-          <p v-if="item.provenance" class="block-library__muted">{{ item.provenance }}</p>
-
-          <a-alert
-            v-if="!item.renderable"
-            type="warning"
-            show-icon
-            :message="`渲染器「${item.row.rendererKey}」没在前端登记，这一格只能看到名字与字段结构`"
-            description="访客端遇到同样的区块也会整块不渲染：这是发版要补组件的信号，不是这一页的问题。"
-          />
-          <div v-else class="block-library__frame" :style="frameStyle">
-            <PortalViewportPreview :blocks="[item.block]" :theme="null" :shell="shell" />
+    <!-- 组件库主体收成列表 + 详情弹窗（2026-11-21 拍板）：预览、试填与字段结构都搬进弹窗，
+         行上只留「看样式」入口与写动作；两族标签、未接线标记与启用状态的行为原样保留 -->
+    <DataTable
+      :data-source="visibleItems"
+      :columns="libraryColumns"
+      :loading="loading"
+      :error="loadError"
+      :retry="load"
+      :row-key="rowKeyOf"
+    >
+      <template #bodyCell="{ column, record }">
+        <template v-if="column.key === 'name'">
+          <!-- blockKey 是机器标识不是门面：收成等宽灰字第二行，名称才是这一行的题（SPEC §3.4） -->
+          <div class="block-library__cell">
+            <span class="block-library__name">{{ record.row.name }}</span>
+            <span class="block-library__key">{{ record.row.blockKey }}</span>
           </div>
-
-          <div v-if="item.manual" class="block-library__trial">
-            <a-space size="4" wrap>
-              <a-button size="small" @click="toggleTrial(item)">
-                {{ trialOpen[item.row.id] ? '收起试填' : '试填这几格' }}
+        </template>
+        <template v-else-if="column.key === 'category'">
+          <span v-if="record.row.category" class="block-library__chip is-info">{{ record.row.category }}</span>
+          <span v-else class="block-library__muted">—</span>
+        </template>
+        <template v-else-if="column.key === 'source'">
+          <a-space size="4" wrap>
+            <!-- 来源与启用状态各认接口回的那一格：前端一份「哪些算代码族」的清单迟早成假话 -->
+            <span class="block-library__chip" :class="record.manual ? 'is-ai' : 'is-info'">
+              {{ record.manual ? '界面添加' : '代码声明' }}
+            </span>
+            <a-tooltip v-if="record.manual" :title="ENABLE_TIP">
+              <span class="block-library__chip" :class="record.row.enabled ? 'is-success' : 'is-wait'">
+                {{ record.row.enabled ? '已启用' : '未启用' }}
+              </span>
+            </a-tooltip>
+            <!-- 「未接线」这条事实只活在后端 PortalBlockCatalogue.UNWIRED_BLOCKS 那一份里，
+                 这里读接口回的那一格：前端一抄清单，Java 改了这边就说假话。 -->
+            <a-tooltip v-if="record.row.notWired" :title="UNWIRED_TIP">
+              <span class="block-library__chip is-wait">未接线 · 需要数据源</span>
+            </a-tooltip>
+          </a-space>
+        </template>
+        <template v-else-if="column.key === 'maxInstances'">
+          <span v-if="record.row.maxInstances">单页最多 {{ record.row.maxInstances }} 个</span>
+          <span v-else class="block-library__muted">—</span>
+        </template>
+        <template v-else-if="column.key === 'actions'">
+          <a-space size="4" wrap>
+            <a-button size="small" type="link" @click="openDetail(record)">看样式</a-button>
+            <template v-if="record.manual">
+              <a-button size="small" type="link" :loading="busyId === record.row.id" :disabled="busyId === record.row.id" @click="toggleEnabled(record)">
+                {{ record.row.enabled ? '停用' : '启用' }}
               </a-button>
-              <span class="block-library__muted">改完点「按这份重渲」：这一格只改眼前的预览，不写库。</span>
-            </a-space>
-            <template v-if="trialOpen[item.row.id]">
-              <a-textarea v-model:value="trialText[item.row.id]" :rows="8"
-                          placeholder="这几格按你自己的值填（只改眼前这一格的预览，不写库）"
-                          class="block-library__trial-text" />
-              <a-space size="4">
-                <a-button size="small" type="primary" @click="applyTrial(item)">按这份重渲</a-button>
-                <a-button size="small" @click="resetTrial(item)">退回推出来的演示值</a-button>
-              </a-space>
-              <p v-if="trialError[item.row.id]" class="block-library__error">{{ trialError[item.row.id] }}</p>
+              <a-button size="small" type="link" @click="openEdit(record)">改字段结构</a-button>
+              <a-popconfirm :title="DELETE_TIP" ok-text="删除" cancel-text="先不删" @confirm="remove(record)">
+                <a-button size="small" type="link" danger>删除</a-button>
+              </a-popconfirm>
             </template>
-          </div>
-
-          <pre v-if="showProps" class="block-library__props">{{ item.schemaText }}</pre>
-        </a-card>
-      </div>
-    </a-spin>
+            <a-tooltip v-else :title="CODE_READ_ONLY_TIP">
+              <span class="block-library__chip is-off">只读</span>
+            </a-tooltip>
+          </a-space>
+        </template>
+      </template>
+      <template #emptyText>
+        <a-empty v-if="!loading && !loadError && rows.length === 0"
+                 description="服务端没有返回任何组件元数据：区块白名单只在后端一处，这里不做兜底清单">
+          <template #image><span /></template>
+        </a-empty>
+        <a-empty v-else-if="!loading && !loadError && visibleItems.length === 0"
+                 description="没有组件匹配这些条件：清单只有一个来源，所以这里也只能少显示、不能多显示">
+          <template #image><span /></template>
+        </a-empty>
+      </template>
+    </DataTable>
 
     <a-drawer v-model:open="drawerOpen" :title="drawerTitle" width="620" :body-style="{ paddingBottom: '64px' }">
       <a-alert type="info" show-icon class="block-library__notice" :message="rendererNote" />
@@ -165,6 +178,62 @@
         </a-space>
       </template>
     </a-drawer>
+
+    <!-- 详情弹窗：预览、试填与字段结构都住在这里（2026-11-21 拍板）。
+         框宽沿用原来的 frameStyle：筛选里的「框架宽度」对弹窗生效——取景宽度只是框宽，
+         区块内部断点走容器查询，改框宽就会真的换布局（见 PortalViewportPreview 的说明）。 -->
+    <a-modal v-model:open="detailOpen" :width="760" :footer="null">
+      <template #title>
+        <a-space size="6" wrap>
+          <span class="block-library__name">{{ detailItem?.row.name }}</span>
+          <span class="block-library__key">{{ detailItem?.row.blockKey }}</span>
+          <span v-if="detailItem" class="block-library__chip" :class="detailItem.manual ? 'is-ai' : 'is-info'">
+            {{ detailItem.manual ? '界面添加' : '代码声明' }}
+          </span>
+          <a-tooltip v-if="detailItem?.manual" :title="ENABLE_TIP">
+            <span class="block-library__chip" :class="detailItem.row.enabled ? 'is-success' : 'is-wait'">
+              {{ detailItem.row.enabled ? '已启用' : '未启用' }}
+            </span>
+          </a-tooltip>
+        </a-space>
+      </template>
+      <div v-if="detailItem" class="block-library__detail">
+        <p v-if="detailItem.provenance" class="block-library__muted">{{ detailItem.provenance }}</p>
+
+        <a-alert
+          v-if="!detailItem.renderable"
+          type="warning"
+          show-icon
+          :message="`渲染器「${detailItem.row.rendererKey}」没在前端登记，这一格只能看到名字与字段结构`"
+          description="访客端遇到同样的区块也会整块不渲染：这是发版要补组件的信号，不是这一页的问题。"
+        />
+        <div v-else class="block-library__frame" :style="frameStyle">
+          <PortalViewportPreview :blocks="[detailItem.block]" :theme="null" :shell="shell" />
+        </div>
+
+        <div v-if="detailItem.manual" class="block-library__trial">
+          <a-space size="4" wrap>
+            <a-button size="small" @click="toggleTrial(detailItem)">
+              {{ trialOpen[detailItem.row.id] ? '收起试填' : '试填这几格' }}
+            </a-button>
+            <span class="block-library__muted">改完点「按这份重渲」：这一格只改眼前的预览，不写库。</span>
+          </a-space>
+          <template v-if="trialOpen[detailItem.row.id]">
+            <a-textarea v-model:value="trialText[detailItem.row.id]" :rows="8"
+                        placeholder="这几格按你自己的值填（只改眼前这一格的预览，不写库）"
+                        class="block-library__trial-text" />
+            <a-space size="4">
+              <a-button size="small" type="primary" @click="applyTrial(detailItem)">按这份重渲</a-button>
+              <a-button size="small" @click="resetTrial(detailItem)">退回推出来的演示值</a-button>
+            </a-space>
+            <p v-if="trialError[detailItem.row.id]" class="block-library__error">{{ trialError[detailItem.row.id] }}</p>
+          </template>
+        </div>
+
+        <!-- 字段结构常驻弹窗：原来那颗全局「看字段结构」按钮随卡片平铺一并取消 -->
+        <pre class="block-library__props">{{ detailItem.schemaText }}</pre>
+      </div>
+    </a-modal>
   </div>
 </template>
 
@@ -173,8 +242,10 @@
 import '@/styles/portal-preview.less'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
+import ExplainHint from '../../components/ExplainHint.vue'
 import FilterBar from '../../components/FilterBar.vue'
 import PageTitle from '../../components/PageTitle.vue'
+import DataTable from '../../components/DataTable.vue'
 import { blockDefsApi, type BlockDefRow } from '../../api/blockDefs'
 import type { PortalBlockMeta } from '../../api/portalPages'
 import { demoPropsFor, demoShell } from '../../portal/blocks/blockDemo'
@@ -225,7 +296,6 @@ const SOURCE_OPTIONS = [
   { value: 'manual', label: '只看界面添加' },
   { value: 'code', label: '只看代码声明' }
 ]
-
 /**
  * 「未接线」那句话为什么说出口：渲染器真的在、区块也能拖进页面，缺的是数据源——
  * 所以访客端渲出来是一个空壳。判据本身不在这里（见模板里那段注释），这里只有给人看的那句解释。
@@ -261,9 +331,9 @@ const metaError = ref('')
 const loading = ref(false)
 const loadError = ref('')
 const keyword = ref('')
-const sourceFilter = ref('all')
+/** 默认只看界面添加（用户拍板：代码声明那一族默认隐藏，不占列表）；想看全量在筛选里切「两族都看」 */
+const sourceFilter = ref('manual')
 const frameWidth = ref<number | null>(null)
-const showProps = ref(false)
 const busyId = ref<number | null>(null)
 const shell = demoShell()
 
@@ -360,6 +430,15 @@ const items = computed<LibraryItem[]>(() => rows.value.map((row, index) => {
 /** 有几格被后端标成空壳：这个数从接口回的那一格现算，前端没有一份区块清单可数 */
 const unwiredCount = computed(() => rows.value.filter(row => row.notWired).length)
 
+/** 指标条的两个族数：与列表上「界面添加/代码声明」标签同一套判据（isManual），不另立一份口径 */
+const manualCount = computed(() => rows.value.filter(isManual).length)
+const codeCount = computed(() => rows.value.length - manualCount.value)
+
+/** 「未接线」那一句收进悬浮口径：与原模板逐字同文（守卫测试按 textContent 取这句），只是不再常驻占一行 */
+const unwiredLine = computed(() =>
+  `这份清单里有 ${unwiredCount.value} 格带着「未接线 · 需要数据源」：拖进页面渲得出结构，里面却永远是空的。`
+  + '这个数是按服务端回的每一格现算的，这一页不列区块 key。')
+
 const visibleItems = computed(() => {
   const needle = keyword.value.trim().toLowerCase()
   return items.value.filter(item => {
@@ -376,6 +455,32 @@ const visibleItems = computed(() => {
 
 const frameStyle = computed<Record<string, string>>(() =>
   (frameWidth.value ? { width: `${frameWidth.value}px` } : {} as Record<string, string>))
+
+/**
+ * 详情弹窗（2026-11-21 拍板：卡片平铺收成列表）：预览、试填与字段结构都搬进弹窗，行上只留「看样式」入口。
+ * detailItem 从 items 里现找：行被替换/删除后，弹窗内容跟着接口回的那一份走，不缓存旧行。
+ */
+const detailOpen = ref(false)
+const detailId = ref<number | null>(null)
+const detailItem = computed<LibraryItem | null>(() =>
+  items.value.find(item => item.row.id === detailId.value) || null)
+
+function openDetail(item: LibraryItem) {
+  detailId.value = item.row.id
+  detailOpen.value = true
+}
+
+/** 列表的五列：宽度只是排版提示，窄屏由 DataTable 的横向滚动兜底 */
+const libraryColumns = [
+  { key: 'name', title: '组件', width: 260 },
+  { key: 'category', title: '分类', width: 110 },
+  { key: 'source', title: '来源 / 状态', width: 220 },
+  { key: 'maxInstances', title: '单页最多', width: 120 },
+  { key: 'actions', title: '操作', width: 300 }
+]
+
+/** 行主键就是接口回的那个 id，前端不另立一份 */
+const rowKeyOf = (item: LibraryItem) => item.row.id
 
 async function load() {
   loading.value = true
@@ -575,31 +680,90 @@ onMounted(async () => {
 
 <style scoped lang="less">
 .block-library {
-  padding: 16px;
+  /* 页底与留白由 .admin-page 一处给（admin-tokens.less），页面不再自写 padding */
+
+  &__kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  &__unwired {
+    margin: 0 0 12px;
+  }
 
   &__notice {
     margin-bottom: 12px;
   }
 
-  &__grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(520px, 1fr));
-    gap: 16px;
+  &__cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
   }
 
-  &__card {
-    align-self: start;
+  /* 状态/来源色片走 admin-tokens（语义对齐 theme.ts），不再各页抄 antd preset */
+  &__chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    border-radius: 4px;
+    font-size: var(--admin-font-size-caption);
+    line-height: 20px;
+    white-space: nowrap;
+  }
+
+  &__chip.is-info {
+    color: var(--admin-primary);
+    background: var(--admin-run-bg);
+  }
+
+  &__chip.is-ai {
+    color: var(--admin-ai-text);
+    background: var(--admin-ai-bg);
+  }
+
+  &__chip.is-success {
+    color: var(--admin-success-text);
+    background: var(--admin-success-bg);
+  }
+
+  &__chip.is-wait {
+    color: var(--admin-warning-text);
+    background: var(--admin-wait-bg);
+  }
+
+  &__chip.is-off {
+    color: var(--admin-text-secondary);
+    background: var(--admin-table-header-bg);
+  }
+
+  /* 弹窗内容纵向一列，各块之间留一档呼吸 */
+  &__detail {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
 
   &__name {
-    font-weight: 600;
+    font-weight: 700;
+  }
+
+  /* blockKey 是机器标识：收成等宽灰字，不抢名称的戏 */
+  &__key {
+    font-family: ui-monospace, monospace;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 
   &__frame {
     max-height: 420px;
     overflow: auto;
-    background: #fafafa;
+    background: var(--admin-table-header-bg);
     padding: 8px;
+    border: 1px solid var(--admin-border-soft);
     border-radius: 8px;
   }
 
@@ -612,27 +776,27 @@ onMounted(async () => {
 
   &__trial-text {
     font-family: monospace;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
   }
 
   &__error {
-    color: #d4380d;
-    font-size: 12px;
+    color: var(--admin-danger-text);
+    font-size: var(--admin-font-size-caption);
     margin: 0;
   }
 
   &__muted {
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__props {
-    margin: 12px 0 0;
+    margin: 0;
     max-height: 200px;
     overflow: auto;
-    background: #fafafa;
+    background: var(--admin-table-header-bg);
     padding: 8px;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     white-space: pre-wrap;
     word-break: break-all;
   }

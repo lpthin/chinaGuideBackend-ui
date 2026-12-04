@@ -39,6 +39,7 @@ vi.mock('../../../api/portalPages', () => ({
     changeSourceLabels: vi.fn(),
     preview: vi.fn(),
     publish: vi.fn(),
+    translationFreshness: vi.fn(),
     offline: vi.fn(),
     versions: vi.fn(),
     versionsDiff: vi.fn(),
@@ -201,7 +202,7 @@ beforeEach(() => {
   vi.mocked(siteThemeApi.get).mockResolvedValue(
     { id: 9, name: '演示站', themeJson: null, themePresetId: null, themeUpdatedAt: null } as never
   )
-  vi.mocked(portalSitesApi.listMine).mockResolvedValue([{ id: 9, code: 'site-9', name: '演示站', domain: null, status: 'enabled' }])
+  vi.mocked(portalSitesApi.listMine).mockResolvedValue([{ id: 9, code: 'site-9', name: '演示站', domain: null, status: 'enabled', primary: true }])
 })
 
 describe('页面搭建：只持读页码的租户管理员', () => {
@@ -244,6 +245,35 @@ describe('页面搭建：只持读页码的租户管理员', () => {
     const drawer = await openVersionsDrawer(wrapper)
     expect(drawer.text()).toContain('与 3 对比')
     expect(drawer.text()).not.toContain('回滚到此版')
+    wrapper.unmount()
+  })
+})
+
+describe('页面译文过期状态', () => {
+  it('译文过期时在发布按钮上方给出提示，并说出是哪种语言', async () => {
+    vi.mocked(portalPagesApi.translationFreshness).mockResolvedValue({
+      pageId: 77,
+      sourceLocale: 'zh-CN',
+      staleLocales: ['en'],
+      staleLabels: 'English（en）',
+      entries: []
+    } as never)
+    const wrapper = await mountView(['portal:page:manage'])
+    expect(wrapper.find('.page-builder__stale').exists()).toBe(true)
+    expect(wrapper.text()).toContain('页面译文已过期：English（en）')
+    wrapper.unmount()
+  })
+
+  it('没有过期语言时不摆提示', async () => {
+    vi.mocked(portalPagesApi.translationFreshness).mockResolvedValue({
+      pageId: 77,
+      sourceLocale: 'zh-CN',
+      staleLocales: [],
+      staleLabels: '',
+      entries: []
+    } as never)
+    const wrapper = await mountView(['portal:page:manage'])
+    expect(wrapper.find('.page-builder__stale').exists()).toBe(false)
     wrapper.unmount()
   })
 })
@@ -305,8 +335,8 @@ describe('页面搭建：「全部站点」那一档得说清每一行属于哪�
    * 点错一行，保存下去改的就是另一座站的页。服务端已按站点列表那道闸把候选/归档站的页面圈掉
    * （`PortalPageListSiteScopeTest`），这一档钉的是剩下的那半：留在列表里的每一行要报得出站名。
    */
-  const OPEN_SITE = { id: 339, code: 'site-339', name: '滨江开通站', domain: null, status: 'enabled' }
-  const DELIVERY_SITE = { id: 343, code: 'site-343', name: 'walk1016 交付站', domain: null, status: 'enabled' }
+  const OPEN_SITE = { id: 339, code: 'site-339', name: '滨江开通站', domain: null, status: 'enabled', primary: true }
+  const DELIVERY_SITE = { id: 343, code: 'site-343', name: 'walk1016 交付站', domain: null, status: 'enabled', primary: false }
   const DELETED_SITE_PAGE = {
     ...PAGE, id: 88, siteId: 341, title: '首页', slug: 'home'
   } as unknown as PortalPage
@@ -381,7 +411,9 @@ describe('页面搭建：筛选行、分区跳转与区块行定列（P4）', ()
     expect(bar.findAll('.admin-filter-bar__fields .a-select-stub')).toHaveLength(2)
     const actions = bar.find('.admin-filter-bar__actions')
     // antd 给两字中文按钮自动插一个空格（「刷 新」），比对前先抹掉空白，同 buttonMap 那一处
-    expect(actions.text().replace(/\s+/g, '')).toBe('刷新新建页面')
+    // 2026-11-16「页面即栏目」：持 portal:page:manage 的人多一颗「批量新建栏目页」，
+    // 它跟建站那半的「新建页面」是两条码（canManagePages / canBuild）
+    expect(actions.text().replace(/\s+/g, '')).toBe('刷新批量新建栏目页新建页面')
     wrapper.unmount()
   })
 

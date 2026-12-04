@@ -176,7 +176,7 @@ describe('第 1 格 · 站点', () => {
       siteCode: null,
       siteName: null,
       domain: null,
-      demo: { categories: 12, articles: 60, cases: 18, banners: 0, jobs: 0 },
+      demo: { columns: 12, articles: 60, cases: 18, banners: 0, jobs: 0 },
       published: { articles: 10, cases: 3 },
     } as any)
     const wrapper = await mountView()
@@ -226,7 +226,7 @@ describe('第 1 格 · 站点', () => {
  * 客户看完这一行，对「到底灌进去了什么」一个字都不知道。
  */
 describe('第 3 格 · 演示内容结果行', () => {
-  const EMPTY_DEMO = { categories: 0, articles: 0, cases: 0, banners: 0, jobs: 0 }
+  const EMPTY_DEMO = { columns: 0, articles: 0, cases: 0, banners: 0, jobs: 0 }
 
   function asSuperAdminOnTenant180(): void {
     authState.isSuperAdmin = true
@@ -267,7 +267,7 @@ describe('第 3 格 · 演示内容结果行', () => {
     vi.mocked(demoSiteApi.bootstrap).mockResolvedValue({
       created: {},
       updated: {},
-      skipped: { categories: 4, articles: 5, cases: 3, banners: 3, jobs: 2 },
+      skipped: { columns: 4, articles: 5, cases: 3, banners: 3, jobs: 2 },
       conflicts: [],
       notice: '',
     } as any)
@@ -278,13 +278,13 @@ describe('第 3 格 · 演示内容结果行', () => {
     expect(line).not.toContain('[object Object]')
     expect(line).toContain('这一趟没有新增也没有更新')
     expect(line).toContain('新增 0 条')
-    expect(line).toContain('跳过 17 条（分类 4、文章 5、案例 3、首页横幅 3、岗位 2）')
+    expect(line).toContain('跳过 17 条（栏目 4、文章 5、案例 3、首页横幅 3、岗位 2）')
   })
 
   it('真的灌了新内容：按类型念出新增几条，不再是一个对象', async () => {
     asSuperAdminOnTenant180()
     vi.mocked(demoSiteApi.bootstrap).mockResolvedValue({
-      created: { categories: 4, articles: 5 },
+      created: { columns: 4, articles: 5 },
       updated: { banners: 1 },
       skipped: {},
       conflicts: [],
@@ -296,7 +296,7 @@ describe('第 3 格 · 演示内容结果行', () => {
     const line = resultLine(wrapper)
     expect(line).not.toContain('[object Object]')
     expect(line).toContain('演示内容已生成')
-    expect(line).toContain('新增 9 条（分类 4、文章 5）')
+    expect(line).toContain('新增 9 条（栏目 4、文章 5）')
     expect(line).toContain('更新 1 条（首页横幅 1）')
     expect(line).toContain('跳过 0 条')
   })

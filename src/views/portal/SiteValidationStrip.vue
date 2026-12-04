@@ -188,9 +188,9 @@ onMounted(load)
   gap: 8px;
   margin-bottom: 12px;
   padding: 10px 12px;
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--admin-border-soft);
   border-radius: 6px;
-  background: #fafafa;
+  background: var(--admin-surface-subtle);
 }
 
 .site-validation__head {
@@ -201,16 +201,16 @@ onMounted(load)
 }
 
 .site-validation__title {
-  color: rgba(0, 0, 0, 0.85);
+  color: var(--admin-text-primary);
 }
 
 .site-validation__text {
-  color: rgba(0, 0, 0, 0.85);
+  color: var(--admin-text-primary);
 }
 
 .site-validation__muted {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 
 .site-validation__notices {
@@ -219,7 +219,7 @@ onMounted(load)
 }
 
 .site-validation__notices li {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 </style>

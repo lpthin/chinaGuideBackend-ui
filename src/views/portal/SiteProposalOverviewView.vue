@@ -56,6 +56,39 @@ const headerLine = computed(() => {
   return `现在同时在跑 ${overview.value.runningRounds ?? 0} 单出方案、${overview.value.runningDrafts ?? 0} 份说明书初稿`
 })
 
+/** 指标条（2026-11-21 重设计）：数字全部来自后端结构化字段的原值，聚合一层加总不算「另算读数」；
+ *  任一单没回就整格露「没回」，不兜 0（等待不许谎报成在跑，同一把刀口） */
+const runningCandidatesTotal = computed<number | null>(() => {
+  let total = 0
+  for (const round of rounds.value) {
+    if (round.runningCount == null) return null
+    total += round.runningCount
+  }
+  return total
+})
+
+const burnedTotal = computed<number | null>(() => {
+  let total = 0
+  for (const round of rounds.value) {
+    if (round.burnedTokens == null) return null
+    total += round.burnedTokens
+  }
+  return total
+})
+
+/** 每单那条进度条的宽度：分子分母都是后端给的终态计数，没回就不摆条，不猜百分比 */
+function progressPercentOf(round: BriefOverviewRound): number | null {
+  if (round.candidateTotal == null || round.candidateTotal <= 0) return null
+  return Math.round(((round.terminalCount ?? 0) / round.candidateTotal) * 100)
+}
+
+/** 套状态片的颜色档：红=失败、绿=完成、蓝=在跑/未知（未知也亮蓝，不许替后端猜终态） */
+function toneOf(row: { status?: string | null }): string {
+  if (row.status === 'failed') return 'is-fail'
+  if (row.status === 'succeeded') return 'is-ok'
+  return 'is-run'
+}
+
 async function readOverview() {
   loading.value = true
   try {
@@ -127,8 +160,9 @@ onBeforeUnmount(stopTimer)
   <div class="proposal-overview">
     <PageTitle />
     <div class="proposal-overview__head">
-      <div>
-        <p class="proposal-overview__lead">{{ headerLine }}</p>
+      <div class="proposal-overview__head-meta">
+        <!-- 那句总账还在（只读纪律与同源纪律的测试都锚着它），但不再用大字占屏：数字进了下面的指标条 -->
+        <p class="proposal-overview__sr-only">{{ headerLine }}</p>
         <p v-if="lastReadAt" class="proposal-overview__muted">
           上次读数 {{ lastReadAt }}
           <template v-if="anythingInFlight">；有东西在跑，这一页每 10 秒自己读一次（全停下来就不读了）。</template>
@@ -147,73 +181,84 @@ onBeforeUnmount(stopTimer)
       </template>
     </a-alert>
 
-    <a-card v-if="pools.length" size="small" title="线程池（本进程瞬时快照）" class="proposal-overview__card">
+    <!-- 指标条（2026-11-21 重设计 2）：四个大数字各带主题色，一眼分块；数字全来自后端结构化字段，没回露「没回」不兜 0 -->
+    <div class="proposal-overview__kpis">
+      <div class="proposal-overview__kpi proposal-overview__kpi--rounds">
+        <b>{{ overview?.runningRounds ?? '—' }}</b>
+        <span>在跑的出方案单</span>
+      </div>
+      <div class="proposal-overview__kpi proposal-overview__kpi--drafts">
+        <b>{{ overview?.runningDrafts ?? '—' }}</b>
+        <span>在跑的说明书初稿</span>
+      </div>
+      <div class="proposal-overview__kpi proposal-overview__kpi--cands">
+        <b>{{ runningCandidatesTotal ?? '没回' }}</b>
+        <span>在跑的候选套</span>
+      </div>
+      <div class="proposal-overview__kpi proposal-overview__kpi--burn">
+        <b>{{ burnedTotal == null ? '没回' : burnedTotal.toLocaleString('zh-CN') }}</b>
+        <span>本轮已烧 Token（各单合计）</span>
+      </div>
+    </div>
+
+    <a-card v-if="pools.length" size="small" title="线程池（本进程瞬时快照）" class="proposal-overview__card proposal-overview__card--pool">
       <p v-for="pool in pools" :key="pool.name" class="proposal-overview__line">{{ pool.line }}</p>
-      <p class="proposal-overview__muted">
-        这两句里的「队列里还有几个」是池子真数出来的任务数，它没有名字——任务体里没带需求单号，
-        所以谁在等只能从下面每一单那一格看（「已受理、还没开始」那一格就是它）。
-      </p>
+      <p class="proposal-overview__muted">队列里的任务没带单号，谁在等看下面每单的「已受理、还没开始」。</p>
     </a-card>
 
-    <a-card size="small" title="在跑的出方案单" class="proposal-overview__card">
-      <p v-if="!loading && overview && !rounds.length" class="proposal-overview__muted">
+    <p class="proposal-overview__sec">在跑的出方案单</p>
+    <div class="proposal-overview__card">
+      <div v-if="!loading && overview && !rounds.length" class="proposal-overview__empty">
         <template v-if="emptyReason === 'NONE'">
           今天没有任何一单处在「方案生成中」。这不是坏了，是没人点——一家客户同时只许一单，
           第二单在受理那一步就被中文拒绝，所以这里最多每家一条。
         </template>
         <template v-else-if="emptyLine">{{ emptyLine }}</template>
         <template v-else>这一格这一发没有行（成因后端没回，界面不替它猜）。</template>
-      </p>
+      </div>
       <div v-for="round in rounds" :key="round.briefId" class="proposal-overview__round">
-        <a-divider v-if="round.briefId !== rounds[0]?.briefId" style="margin: 12px 0" />
         <div class="proposal-overview__round-head">
           <b>需求单 #{{ round.briefId }}</b>
-          <span>· 归属：{{ round.tenantName || (round.tenantId == null ? '这一单没有归属客户' : `#${round.tenantId}`) }}</span>
+          <span class="proposal-overview__muted">归属：{{ round.tenantName || (round.tenantId == null ? '这一单没有归属客户' : `#${round.tenantId}`) }}</span>
           <a-tag color="processing">{{ round.briefStatusLabel || round.briefStatus || '状态原码没回' }}</a-tag>
-          <span v-if="round.attempt != null">· 第 {{ round.attempt }} 轮</span>
-          <a-button size="small" type="link" @click="goWizard(round)">进这一单的向导</a-button>
+          <span v-if="round.attempt != null" class="proposal-overview__muted">第 {{ round.attempt }} 轮</span>
+          <a-button size="small" type="link" class="proposal-overview__go" @click="goWizard(round)">进这一单的向导</a-button>
         </div>
-        <p class="proposal-overview__line">
-          <b>整单：</b>{{ elapsedOf(round) }} · <b>这一轮已烧：</b>{{ burnedOf(round) }}
-          <template v-if="round.estimatedTokens != null"> · <b>本轮预估：</b>{{ round.estimatedTokens }}</template>
+
+        <!-- 每单一行小字账 + 一条进度条：数字还是后端那些原话，只是不再摊成一行长句 -->
+        <p class="proposal-overview__meta">
+          {{ elapsedOf(round) }} · {{ burnedOf(round) }}
+          <template v-if="round.estimatedTokens != null"> · 本轮预估 {{ round.estimatedTokens }}</template>
           <template v-if="round.candidateTotal != null">
-            · <b>套数：</b>{{ round.terminalCount ?? 0 }}/{{ round.candidateTotal }} 已进终态，{{ round.runningCount ?? 0 }} 套在跑
+            · {{ round.terminalCount ?? 0 }}/{{ round.candidateTotal }} 已进终态，{{ round.runningCount ?? 0 }} 套在跑
           </template>
         </p>
+        <div v-if="progressPercentOf(round) != null" class="proposal-overview__bar">
+          <i :style="{ width: `${progressPercentOf(round)}%` }"></i>
+        </div>
         <p v-if="round.waitingLine" class="proposal-overview__waiting">{{ round.waitingLine }}</p>
 
-        <table class="proposal-overview__table">
-          <thead>
-            <tr>
-              <th>第几套</th>
-              <th>阶段</th>
-              <th>状态</th>
-              <th>这一步已经等了</th>
-              <th>以往实测（一发）</th>
-              <th>这一套已烧</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in round.candidates ?? []" :key="`${round.briefId}-${row.candidateNo}`">
-              <td>{{ row.candidateNo ?? '?' }}</td>
-              <td>{{ row.stageLabel || row.stage || '-' }}</td>
-              <td>{{ row.statusLabel || row.status }}</td>
-              <td>
-                {{ waitOf(row) }}
-                <!-- 分批那一格的话也只有一份出处（`showcaseBatchLineOf`），这一页不另拼一句；
-                     后端没回批号就整行不摆，不许摆成「第 ? 批」 -->
-                <div v-if="showcaseBatchLineOf(row)" class="proposal-overview__batch">{{ showcaseBatchLineOf(row) }}</div>
-              </td>
-              <td class="proposal-overview__muted">{{ row.stageLatencyNote || '后端这一发没回区间' }}</td>
-              <td>{{ (row.promptTokens ?? 0) + (row.completionTokens ?? 0) }}</td>
-            </tr>
-            <tr v-if="!(round.candidates ?? []).length">
-              <td colspan="6" class="proposal-overview__muted">
-                进度那一口这一发没回行（读不到不等于没在跑，刷新重试才有）。
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <!-- 每套一个状态片：绿=完成、红=失败、蓝=在跑/未知；四格读数（阶段/等待/区间/已烧）全在片里，一字没改 -->
+        <div class="proposal-overview__cands">
+          <div
+            v-for="row in round.candidates ?? []"
+            :key="`${round.briefId}-${row.candidateNo}`"
+            class="proposal-overview__cand"
+            :class="toneOf(row)"
+          >
+            <b>第 {{ row.candidateNo ?? '?' }} 套 · {{ row.stageLabel || row.stage || '-' }}</b>
+            <span class="proposal-overview__cand-status">{{ row.statusLabel || row.status }}</span>
+            <span>{{ waitOf(row) }}</span>
+            <!-- 分批那一格的话也只有一份出处（`showcaseBatchLineOf`），这一页不另拼一句；
+                 后端没回批号就整行不摆，不许摆成「第 ? 批」 -->
+            <span v-if="showcaseBatchLineOf(row)" class="proposal-overview__batch">{{ showcaseBatchLineOf(row) }}</span>
+            <span class="proposal-overview__muted proposal-overview__ellip" :title="row.stageLatencyNote || '后端这一发没回区间'">{{ row.stageLatencyNote || '后端这一发没回区间' }}</span>
+            <span class="proposal-overview__cand-burn">这一套已烧 {{ (row.promptTokens ?? 0) + (row.completionTokens ?? 0) }}</span>
+          </div>
+          <div v-if="!(round.candidates ?? []).length" class="proposal-overview__cand proposal-overview__cand--empty">
+            进度那一口这一发没回行（读不到不等于没在跑，刷新重试才有）。
+          </div>
+        </div>
 
         <FoldedText
           v-if="round.tenantBurn?.lines?.length"
@@ -221,17 +266,19 @@ onBeforeUnmount(stopTimer)
           summary="这一家名下这条链历史上已经烧掉的那一份账"
           raw-label="已烧的账（后端原话逐字）"
         />
+        <a-divider v-if="round.briefId !== rounds[rounds.length - 1]?.briefId" style="margin: 12px 0 0" />
       </div>
-    </a-card>
+    </div>
 
-    <a-card size="small" title="在跑的说明书初稿" class="proposal-overview__card">
-      <p v-if="!loading && overview && !drafts.length" class="proposal-overview__muted">
+    <p class="proposal-overview__sec">在跑的说明书初稿</p>
+    <div class="proposal-overview__card">
+      <div v-if="!loading && overview && !drafts.length" class="proposal-overview__empty">
         <template v-if="emptyReason === 'NONE'">
           没有一份初稿在跑。这一族跑一次是模型写七段那一发，跑完就把状态落进说明书那一页。
         </template>
         <template v-else-if="emptyLine">{{ emptyLine }}</template>
         <template v-else>这一格这一发没有行（成因后端没回，界面不替它猜）。</template>
-      </p>
+      </div>
       <p v-for="draft in drafts" :key="draft.briefId" class="proposal-overview__line">
         <b>需求单 #{{ draft.briefId }}</b>
         · 归属：{{ draft.tenantName || (draft.tenantId == null ? '没有归属客户' : `#${draft.tenantId}`) }}
@@ -239,7 +286,7 @@ onBeforeUnmount(stopTimer)
         · 已等：{{ formatWaitMs(draft.waitMs) }}
         <template v-if="draft.errorMessage">· 失败原因：{{ draft.errorMessage }}</template>
       </p>
-    </a-card>
+    </div>
 
     <p v-if="overview?.note" class="proposal-overview__note">{{ overview.note }}</p>
   </div>
@@ -248,6 +295,8 @@ onBeforeUnmount(stopTimer)
 <style scoped>
 .proposal-overview {
   padding: 16px;
+  background: var(--admin-surface-subtle);
+  min-height: 100%;
 }
 .proposal-overview__head {
   display: flex;
@@ -255,57 +304,219 @@ onBeforeUnmount(stopTimer)
   align-items: flex-start;
   gap: 16px;
 }
-.proposal-overview__lead {
+/* 总账句保留给读屏与守卫测试，视觉上由指标条替它说话 */
+.proposal-overview__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   margin: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.proposal-overview__head-meta {
+  min-width: 0;
 }
 .proposal-overview__muted {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
-.proposal-overview__alert,
-.proposal-overview__card {
+.proposal-overview__alert {
   margin-top: 12px;
+}
+/* 指标条（2026-11-21 重设计 2）：每张卡一条主题色左边线 + 同色数字，四块一眼分清 */
+.proposal-overview__kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.proposal-overview__kpi {
+  padding: 10px 14px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-left-width: 3px;
+  border-radius: 10px;
+}
+.proposal-overview__kpi b {
+  display: block;
+  font-size: var(--admin-font-size-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.proposal-overview__kpi span {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
+}
+.proposal-overview__kpi--rounds {
+  border-left-color: var(--admin-primary);
+}
+.proposal-overview__kpi--rounds b {
+  color: var(--admin-primary);
+}
+.proposal-overview__kpi--drafts {
+  border-left-color: #7c3aed;
+}
+.proposal-overview__kpi--drafts b {
+  color: #7c3aed;
+}
+.proposal-overview__kpi--cands {
+  border-left-color: var(--admin-success-text);
+}
+.proposal-overview__kpi--cands b {
+  color: var(--admin-success-text);
+}
+.proposal-overview__kpi--burn {
+  border-left-color: #ea580c;
+}
+.proposal-overview__kpi--burn b {
+  color: #ea580c;
+}
+.proposal-overview__sec {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 6px;
+  font-weight: 700;
+  font-size: var(--admin-font-size-body);
+  color: var(--admin-text-secondary);
+}
+.proposal-overview__sec::before {
+  content: '';
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--admin-primary);
+}
+.proposal-overview__card {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 10px;
+  padding: 12px 14px;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+}
+.proposal-overview__card--pool {
+  background: #f0f7ff;
+  border-color: #d6e6fb;
+}
+.proposal-overview__ellip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.proposal-overview__cand-burn {
+  color: var(--admin-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 .proposal-overview__line {
   margin: 4px 0;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
 }
-.proposal-overview__waiting {
-  margin: 4px 0;
-  color: #ad6800;
-  background: #fffbe6;
-  border: 1px solid #ffe58f;
-  padding: 4px 8px;
-  font-size: 12px;
+.proposal-overview__empty {
+  padding: 14px;
+  border: 1px dashed var(--admin-border-soft);
+  border-radius: 8px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
+  text-align: center;
+}
+.proposal-overview__round {
+  padding: 4px 0;
 }
 .proposal-overview__round-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  gap: 8px;
+  font-size: var(--admin-font-size-dense);
 }
-.proposal-overview__table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 8px;
-  font-size: 12px;
+.proposal-overview__go {
+  margin-left: auto;
 }
-.proposal-overview__table th,
-.proposal-overview__table td {
-  border: 1px solid #f0f0f0;
-  padding: 4px 6px;
-  text-align: left;
-  vertical-align: top;
+.proposal-overview__meta {
+  margin: 6px 0;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
+}
+.proposal-overview__bar {
+  height: 8px;
+  background: var(--admin-border-soft);
+  border-radius: 999px;
+  margin: 4px 0 8px;
+  overflow: hidden;
+}
+.proposal-overview__bar i {
+  display: block;
+  height: 100%;
+  background: var(--admin-primary);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+.proposal-overview__waiting {
+  margin: 4px 0 8px;
+  color: #ad6800;
+  background: var(--admin-wait-bg);
+  border: 1px solid var(--admin-warning-text);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: var(--admin-font-size-caption);
+}
+/* 每套一个状态片：绿=完成、红=失败、蓝=在跑/未知；颜色只留给状态这一件事 */
+.proposal-overview__cands {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+.proposal-overview__cand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 8px;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
+}
+.proposal-overview__cand b {
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-primary);
+}
+.proposal-overview__cand.is-ok {
+  background: #f0fdf4;
+  border-color: transparent;
+}
+.proposal-overview__cand.is-ok b,
+.proposal-overview__cand.is-ok .proposal-overview__cand-status {
+  color: #15803d;
+}
+.proposal-overview__cand.is-fail {
+  background: var(--admin-fail-bg);
+  border-color: transparent;
+}
+.proposal-overview__cand.is-fail b,
+.proposal-overview__cand.is-fail .proposal-overview__cand-status {
+  color: #b91c1c;
+}
+.proposal-overview__cand.is-run {
+  background: #eff6ff;
+  border-color: transparent;
+}
+.proposal-overview__cand.is-run b,
+.proposal-overview__cand.is-run .proposal-overview__cand-status {
+  color: #1d4ed8;
+}
+.proposal-overview__cand--empty {
+  grid-column: 1 / -1;
+  color: var(--admin-text-muted);
+  text-align: center;
+}
+.proposal-overview__batch {
+  color: #08979c;
+  font-size: var(--admin-font-size-caption);
 }
 .proposal-overview__note {
   margin-top: 12px;
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
-}
-.proposal-overview__batch {
-  margin-top: 2px;
-  color: #08979c;
-  font-size: 11px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 </style>

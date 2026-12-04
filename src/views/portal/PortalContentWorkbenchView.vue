@@ -63,6 +63,23 @@
       <div v-for="n in 3" :key="n" class="portal-workbench__skeleton" />
     </div>
 
+    <!--
+      流程未就绪，不是「读挂了」：这套站还没有租户可见的站点（候选站/未启用），
+      `/portal/sections` 必然回 SITE_NOT_FOUND。以前这句直接落进 loadError，
+      红条下面一片空白；现在单独给一档空态，说清缺的是哪一步、谁能做。
+    -->
+    <section v-else-if="siteNotReady" class="portal-workbench__no-site" data-no-site>
+      <p class="portal-workbench__no-site-title">这个客户还没有已启用的站点</p>
+      <p class="portal-workbench__no-site-desc">
+        站点清单里的站还是候选站，候选站不对租户生效，所以这里还没有栏目可看。启用站点后再回来看这一页。
+      </p>
+      <a-space :size="8" align="center">
+        <a-button v-if="authStore.isSuperAdmin" type="primary" @click="router.push({ name: 'workspace-sites' })">去站点清单启用</a-button>
+        <span v-else class="portal-workbench__no-site-note">站点由平台开通与启用，点页头的「联系平台」即可。</span>
+        <a-button :loading="loading" @click="load">重新读取栏目</a-button>
+      </a-space>
+    </section>
+
     <template v-else-if="rows.length">
       <div class="portal-workbench__band">
         <div class="portal-workbench__cell">
@@ -126,6 +143,15 @@
     <a-empty v-else-if="!loadError" description="还没有为这个站点开通任何栏目，可在页头的「联系平台」提工单">
       <template #image><span /></template>
     </a-empty>
+    <!-- 读失败时别只留红条 + 一片白：给一句「按什么顺序自查」和重读入口 -->
+    <section v-else class="portal-workbench__error-state">
+      <p class="portal-workbench__no-site-title">这一屏没读到内容</p>
+      <p class="portal-workbench__no-site-desc">
+        栏目、完整度与上线自检都按客户和站点分开。先确认右上角已选定客户，站点也已在「站点清单」里启用，
+        再点下面的按钮重读一次。
+      </p>
+      <a-button :loading="loading" @click="load">重新读取栏目</a-button>
+    </section>
   </div>
 </template>
 
@@ -184,6 +210,8 @@ const rows = ref<Row[]>([])
 const statusLabels = ref<Record<string, string>>({})
 const loading = ref(false)
 const loadError = ref('')
+/** 流程未就绪（还没有租户可见的站点）：是「缺一步」，不是「读挂了」，单独一档空态 */
+const siteNotReady = ref(false)
 
 /**
  * 上线自检那一条带（Spec-Q §4.4 / Q7）。
@@ -266,9 +294,15 @@ function urgencyOf(row: Row): number {
   return URGENCY[levelOf(row)] ?? UNKNOWN_URGENCY
 }
 
+/** 后端把「没有租户可见站点」包成 SITE_NOT_FOUND；前端只有 message 可读，按那两句认 */
+function isNoSiteMessage(message: string): boolean {
+  return /尚未创建站点|尚未启用站点/.test(message)
+}
+
 async function load() {
   loading.value = true
   loadError.value = ''
+  siteNotReady.value = false
   try {
     const states = await portalSectionsApi.list()
     const open = states.filter(state => state.enabled)
@@ -278,7 +312,9 @@ async function load() {
       .map((state, index) => ({ state, summary: summaries[index] }))
       .sort((a, b) => urgencyOf(a) - urgencyOf(b) || a.state.navSort - b.state.navSort)
   } catch (error: any) {
-    loadError.value = error?.message || '栏目读取失败'
+    const message = error?.message || '栏目读取失败'
+    if (isNoSiteMessage(String(message))) siteNotReady.value = true
+    else loadError.value = message
   } finally {
     loading.value = false
   }
@@ -435,14 +471,56 @@ onMounted(() => {
 
 <style scoped lang="less">
 .portal-workbench {
-  --wb-radius: 12px;
+  --wb-radius: var(--admin-radius-card);
 
   &__why {
-    color: rgba(0, 0, 0, .45);
+    color: var(--admin-text-muted);
   }
 
   &__error {
     margin-bottom: var(--admin-space-2, 16px);
+  }
+
+  /**
+   * 流程未就绪的空态：跟「读取失败」的红条分开。
+   * 这一档要回答的是「缺哪一步、谁能做」，所以标题 + 一句说明 + 动作，不再只留一片白。
+   */
+  &__no-site {
+    background: var(--admin-surface);
+    border: 1px dashed var(--admin-border-soft);
+    border-radius: var(--wb-radius);
+    padding: 48px 24px;
+    text-align: center;
+    box-shadow: var(--admin-shadow-soft);
+  }
+
+  &__error-state {
+    background: var(--admin-surface);
+    border: 1px dashed var(--admin-border-soft);
+    border-radius: var(--wb-radius);
+    padding: 40px 24px;
+    text-align: center;
+    box-shadow: var(--admin-shadow-soft);
+  }
+
+  &__no-site-title {
+    margin: 0 0 8px;
+    font-size: var(--admin-font-size-title);
+    font-weight: 600;
+    color: var(--admin-text-primary);
+  }
+
+  &__no-site-desc {
+    max-width: 560px;
+    margin: 0 auto 16px;
+    font-size: var(--admin-font-size-dense);
+    line-height: 1.7;
+    color: var(--admin-text-secondary);
+  }
+
+  &__no-site-note {
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-secondary);
   }
 
   /**
@@ -451,11 +529,12 @@ onMounted(() => {
    * 这一页只需要一行读数带；两份共用的是 checklistPageModel 那几个算读数的函数与同一份步骤清单。
    */
   &__launch {
-    background: #fff;
-    border: 1px solid var(--admin-border-soft, #f0f0f0);
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-soft);
     border-radius: var(--wb-radius);
     padding: var(--admin-space-2, 16px) 20px;
     margin-bottom: var(--admin-space-2, 16px);
+    box-shadow: var(--admin-shadow-soft);
   }
 
   &__launch-head {
@@ -467,25 +546,25 @@ onMounted(() => {
   }
 
   &__launch-label {
-    font-size: 12px;
-    color: var(--admin-text-secondary, #8c8c8c);
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 
   &__launch-num {
-    font-size: 15px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
-    font-variant-numeric: var(--admin-font-nums, tabular-nums);
-    color: var(--admin-text-primary, #1a1a1a);
+    font-variant-numeric: var(--admin-font-nums);
+    color: var(--admin-text-primary);
   }
 
   &__launch-gap {
-    font-size: 13px;
-    color: var(--admin-text-primary, #1a1a1a);
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-primary);
   }
 
   &__launch-unknown {
-    font-size: 13px;
-    color: var(--admin-warning-text, #faad14);
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-warning-text);
   }
 
   &__launch-refresh {
@@ -505,8 +584,8 @@ onMounted(() => {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
-    color: var(--admin-text-primary, #1a1a1a);
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-primary);
   }
 
   &__launch-index {
@@ -516,10 +595,10 @@ onMounted(() => {
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: var(--admin-fill-hover, #fafafa);
-    color: var(--admin-text-secondary, #8c8c8c);
-    font-size: 11px;
-    font-variant-numeric: var(--admin-font-nums, tabular-nums);
+    background: var(--admin-fill-hover);
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
+    font-variant-numeric: var(--admin-font-nums);
   }
 
   &__launch-title {
@@ -531,12 +610,12 @@ onMounted(() => {
   }
 
   &__launch-link {
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
   }
 
   &__launch-link-plain {
-    font-size: 12px;
-    color: var(--admin-text-secondary, #8c8c8c);
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 
   &__band {
@@ -547,42 +626,43 @@ onMounted(() => {
   }
 
   &__cell {
-    background: #fff;
-    border: 1px solid #f0f0f0;
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-soft);
     border-radius: var(--wb-radius);
     padding: var(--admin-space-2, 16px) 20px;
     display: flex;
     flex-direction: column;
     gap: 4px;
+    box-shadow: var(--admin-shadow-soft);
   }
 
   &__cell-label {
-    font-size: 12px;
-    color: rgba(0, 0, 0, .45);
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
   }
 
   &__cell-num {
-    font-size: 26px;
+    font-size: var(--admin-font-size-display);
     font-weight: 700;
     line-height: 1.2;
-    font-variant-numeric: tabular-nums;
-    color: #1a1f36;
+    font-variant-numeric: var(--admin-font-nums);
+    color: var(--admin-text-primary);
 
     &--warn {
-      color: #f59e0b;
+      color: var(--admin-warning-text);
     }
   }
 
   &__cell-name {
-    font-size: 17px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
     line-height: 1.4;
-    color: #1a1f36;
+    color: var(--admin-text-primary);
   }
 
   &__cell-note {
-    font-size: 12px;
-    color: rgba(0, 0, 0, .45);
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
   }
 
   &__rows {
@@ -597,11 +677,12 @@ onMounted(() => {
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 20px;
-    background: #fff;
-    border: 1px solid #f0f0f0;
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-soft);
     border-radius: var(--wb-radius);
     padding: 14px 20px 14px 24px;
     overflow: hidden;
+    box-shadow: var(--admin-shadow-soft);
     animation: wbIn .45s ease both;
     transition: box-shadow .2s ease, transform .2s ease, border-color .2s ease;
 
@@ -613,14 +694,14 @@ onMounted(() => {
       top: 0;
       bottom: 0;
       width: 4px;
-      background: var(--row-color, #e2e8f0);
+      background: var(--row-color, var(--admin-border-soft));
       transition: width .2s ease;
     }
 
     &:hover {
       transform: translateY(-2px);
-      border-color: var(--row-color, #e2e8f0);
-      box-shadow: 0 6px 18px rgba(15, 23, 42, .08);
+      border-color: var(--row-color, var(--admin-border-soft));
+      box-shadow: var(--admin-shadow-hover);
 
       &::before {
         width: 6px;
@@ -628,7 +709,7 @@ onMounted(() => {
     }
 
     &--unknown {
-      background: #fafbfc;
+      background: var(--admin-surface-subtle);
     }
   }
 
@@ -652,14 +733,14 @@ onMounted(() => {
     align-items: center;
     justify-content: center;
     color: #fff;
-    font-size: 15px;
-    background: var(--row-color, #6366f1);
+    font-size: var(--admin-font-size-dense);
+    background: var(--row-color, var(--admin-primary));
   }
 
   &__name {
-    font-size: 16px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
-    color: #1a1f36;
+    color: var(--admin-text-primary);
   }
 
   &__meta {
@@ -668,18 +749,18 @@ onMounted(() => {
     align-items: center;
     gap: 6px;
     margin: 6px 0 0;
-    font-size: 12px;
-    color: rgba(0, 0, 0, .45);
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
   }
 
   &__dot {
-    color: rgba(0, 0, 0, .25);
+    color: var(--admin-text-muted);
   }
 
   &__hint {
     margin: 4px 0 0;
-    font-size: 13px;
-    color: rgba(0, 0, 0, .65);
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-secondary);
   }
 
   &__count {
@@ -688,17 +769,17 @@ onMounted(() => {
     flex: none;
 
     b {
-      font-size: 24px;
+      font-size: var(--admin-font-size-display);
       font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      color: #1a1f36;
+      font-variant-numeric: var(--admin-font-nums);
+      color: var(--admin-text-primary);
     }
 
     i {
       font-style: normal;
-      font-size: 12px;
+      font-size: var(--admin-font-size-caption);
       font-weight: 400;
-      color: rgba(0, 0, 0, .35);
+      color: var(--admin-text-muted);
       margin-left: 2px;
     }
   }
@@ -714,28 +795,28 @@ onMounted(() => {
   &__maintain {
     height: 32px;
     padding: 0 14px;
-    border-radius: 6px;
-    background: #1890ff;
+    border-radius: var(--admin-radius-control);
+    background: var(--admin-primary);
     color: #fff;
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     display: inline-flex;
     align-items: center;
 
     &:hover {
-      background: #40a9ff;
+      background: var(--admin-primary-2);
       color: #fff;
     }
   }
 
   &__go {
-    font-size: 12px;
-    color: rgba(0, 0, 0, .45);
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
     white-space: nowrap;
   }
 
   &__open {
-    font-size: 13px;
-    color: #1890ff;
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-primary);
 
     &:hover {
       text-decoration: underline;
@@ -751,7 +832,7 @@ onMounted(() => {
   &__skeleton {
     height: 84px;
     border-radius: var(--wb-radius);
-    background: linear-gradient(90deg, #f2f4f7 25%, #e9edf2 37%, #f2f4f7 63%);
+    background: linear-gradient(90deg, var(--admin-surface-subtle) 25%, var(--admin-border-soft) 37%, var(--admin-surface-subtle) 63%);
     background-size: 400% 100%;
     animation: wbShimmer 1.2s ease-in-out infinite;
   }

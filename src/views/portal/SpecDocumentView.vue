@@ -474,8 +474,8 @@ onMounted(() => {
 
 <style scoped>
 .spec-page__muted {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 .spec-page__notice {
   margin-top: 12px;
@@ -493,8 +493,8 @@ onMounted(() => {
 }
 .spec-page__notices {
   margin-top: 12px;
-  color: rgba(0, 0, 0, 0.65);
-  font-size: 12px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
 }
 .spec-page__actions {
   display: flex;
@@ -517,7 +517,7 @@ onMounted(() => {
   margin-top: 8px;
 }
 .spec-page__over {
-  color: #cf1322;
+  color: var(--admin-danger-text);
   font-weight: 600;
 }
 </style>

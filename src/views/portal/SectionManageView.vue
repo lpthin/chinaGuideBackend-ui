@@ -152,6 +152,7 @@ import { portalSectionsApi, type SectionAdviceItem, type SectionBulkItem, type S
 import { portalPagesApi, type PreviewPage } from '../../api/portalPages'
 import { siteApi, tenantApi } from '../../api/workspace'
 import { siteStatusText } from '../../api/siteBriefs'
+import { localePlanLabel } from '../../utils/portalSites'
 import { useAuthStore } from '../../stores/auth'
 import PortalViewportPreview from '../../portal/blocks/PortalViewportPreview.vue'
 import SectionAdviceCard from './SectionAdviceCard.vue'
@@ -193,6 +194,8 @@ interface SitePick {
   name?: string | null;
   status?: string | null;
   tenantId?: number | null;
+  defaultLocale?: string | null;
+  enabledLocales?: string | null;
 }
 
 const sites = ref<SitePick[]>([])
@@ -226,10 +229,16 @@ const adviceBriefId = computed<number | null>(() => {
  * 归档的旧方案同名），只看名字就等于让超管凭印象猜自己点进了哪一座——而这一页点下去改的是那一站的栏目，
  * 保存还是整批写。状态非摆不可是因为 <code>archived</code> 的那一套写不进栏目（2026-10-27 拍板④）。</p>
  */
-const siteOptions = computed(() => sites.value.map(site => ({
-  value: site.id,
-  label: `${site.name || '未命名站点'} #${site.id} · ${siteStatusText(site.status)} · ${tenantLabel(site.tenantId)}`
-})))
+const siteOptions = computed(() => sites.value.map(site => {
+  const plan = localePlanLabel(site.defaultLocale, site.enabledLocales)
+  // 旧回包/测试桩没有语言两列时不硬写「未设语言」：那里本来就没有可读的值
+  const planPart = plan === '未设语言' ? '' : ` · ${plan}`
+  return {
+    value: site.id,
+    label: `${site.name || '未命名站点'} #${site.id} · ${siteStatusText(site.status)}`
+      + ` · ${tenantLabel(site.tenantId)}${planPart}`
+  }
+}))
 
 const siteChosen = computed(() => siteId.value !== null)
 
@@ -479,12 +488,14 @@ async function loadSites() {
   }
   sitesNote.value = ''
   try {
-    const siteList = await siteApi.list()
+    const siteList = await siteApi.list({ scope: 'content' })
     sites.value = (siteList || []).map(site => ({
       id: site.id,
       name: site.name,
       status: site.status,
-      tenantId: site.tenantId
+      tenantId: site.tenantId,
+      defaultLocale: (site as SitePick).defaultLocale,
+      enabledLocales: (site as SitePick).enabledLocales
     }))
     if (!sites.value.length) {
       sitesNote.value = '平台一个站点都还没有：栏目是挂在站点上的，没有站点这一页就无从列起。'
@@ -539,8 +550,8 @@ onMounted(() => {
 /* 前置条件与清单说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -554,8 +565,8 @@ onMounted(() => {
   }
 
   &__muted {
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   // 页头那一排的名字是超管最想要的反馈，所以摆在卡上面，不是等保存完再刷新看
@@ -566,14 +577,14 @@ onMounted(() => {
     flex-wrap: wrap;
     padding: 12px 16px;
     margin-bottom: 16px;
-    background: #fff;
-    border: 1px solid #f0f0f0;
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-soft);
     border-radius: 8px;
   }
 
   &__nav-label {
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__nav-item {
@@ -581,7 +592,7 @@ onMounted(() => {
   }
 
   &__nav-empty {
-    color: rgba(0, 0, 0, 0.45);
+    color: var(--admin-text-muted);
   }
 
   &__toolbar {
@@ -605,7 +616,7 @@ onMounted(() => {
 
 .section-card {
   &--off {
-    background: #fafafa;
+    background: var(--admin-surface-subtle);
   }
 
   &__title {
@@ -627,26 +638,26 @@ onMounted(() => {
 
   &__field-label {
     width: 84px;
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   // 换序后当前值要看得见：只有两个箭头的按钮，点完不知道自己在第几名
   &__sort {
-    color: rgba(0, 0, 0, 0.45);
+    color: var(--admin-text-muted);
     font-variant-numeric: tabular-nums;
   }
 
   &__preview {
     margin-top: 12px;
     padding-top: 12px;
-    border-top: 1px dashed #f0f0f0;
+    border-top: 1px dashed var(--admin-border-soft);
   }
 
   &__preview-hint {
     margin: 8px 0 0;
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   // 缩略靠这里收成访客端手机那一档的宽度：渲染框本身是访客端共用的，只有取景宽度是这一页定的
@@ -655,7 +666,7 @@ onMounted(() => {
     max-width: 420px;
     max-height: 320px;
     overflow: auto;
-    border: 1px solid #f0f0f0;
+    border: 1px solid var(--admin-border-soft);
   }
 }
 </style>

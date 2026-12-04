@@ -134,6 +134,38 @@
            后端的 POST /portal/site-info/ai-rewrite 仍在，但这一页不再调它。 -->
     </template>
 
+    <!-- 语言设置（中英双语改造）：默认语言必须在启用语言里；改完前台/生成链按新语言出 -->
+    <template #siteLocales>
+      <p v-if="!localeSettings" class="scope-hint">
+        语言设置这一发没读回来：不是「没有语言」，而是这一屏还没取到内容。请刷新重试。
+      </p>
+      <template v-else>
+        <p class="scope-hint">
+          默认语言决定门户不带前缀的那一套（/）与生成链的出稿语言；启用语言决定访客能切到哪些语言（英文走 /en）。
+          保存后新内容会按新语言生成，已有内容需要逐篇/逐页翻译。
+        </p>
+        <a-form layout="vertical">
+          <a-form-item label="默认语言">
+            <a-select v-model:value="localeDraftDefault" style="width: 100%">
+              <a-select-option v-for="loc in localeOptions" :key="loc.code" :value="loc.code">
+                {{ loc.label }}
+              </a-select-option>
+            </a-select>
+          </a-form-item>
+          <a-form-item label="启用语言">
+            <a-select v-model:value="localeDraftEnabled" mode="multiple" style="width: 100%">
+              <a-select-option v-for="loc in localeOptions" :key="loc.code" :value="loc.code">
+                {{ loc.label }}
+              </a-select-option>
+            </a-select>
+          </a-form-item>
+          <a-button type="primary" :loading="savingLocales" :disabled="savingLocales" @click="saveLocales">
+            保存语言设置
+          </a-button>
+        </a-form>
+      </template>
+    </template>
+
     <!-- 逐页 SEO 的租户侧只读镜像：租户看得到自己每页的 SEO；改它仍要经超管的「页面搭建」。
          Spec-Q P3：这一块原来只是卡里的一条分隔线，现在提成一组——页顶那一排锚点能一步跳到这里；
          它那一发读失败也不再只弹 toast（改之前这一屏有一类失败在页面上没有落点）。 -->
@@ -173,7 +205,8 @@ import {
   SITE_INFO_AI_FIRST_TEXT,
   type PageSeoRow,
   type SiteInfoFieldView,
-  type SiteInfoView
+  type SiteInfoView,
+  type SiteLocaleSettings
 } from '../../api/portalSiteInfo';
 import SettingsPage from '../../components/SettingsPage.vue'
 import DataTable from '../../components/DataTable.vue'
@@ -205,6 +238,53 @@ const readFailed = ref('');
 const pagesFailed = ref('');
 /** 逐页 SEO 那一发读失败的后端原话：交给表格的错误态，别再当成「这一栏没有内容」。 */
 const pagesError = ref<string | null>(null);
+
+/** 语言设置（中英双语改造）：默认语言 + 启用语言，租户自助，不再只有超管的站点清单能改 */
+const localeSettings = ref<SiteLocaleSettings | null>(null);
+const localeDraftDefault = ref('');
+const localeDraftEnabled = ref<string[]>([]);
+const savingLocales = ref(false);
+const localeOptions = computed(() => localeSettings.value?.availableLocales ?? []);
+
+function applyLocaleSettings(settings: SiteLocaleSettings | null) {
+  localeSettings.value = settings
+  localeDraftDefault.value = settings?.defaultLocale ?? ''
+  localeDraftEnabled.value = (settings?.enabledLocales ?? []).map(item => item.code)
+}
+
+async function loadLocales() {
+  try {
+    applyLocaleSettings(await siteInfoApi.locales(siteId.value))
+  } catch {
+    // 语言这一格读不到只让这一块退场，不牵连站点信息与逐页 SEO
+    applyLocaleSettings(null)
+  }
+}
+
+async function saveLocales() {
+  if (!localeDraftDefault.value) {
+    message.warning('请先选择默认语言')
+    return
+  }
+  if (!localeDraftEnabled.value.includes(localeDraftDefault.value)) {
+    message.warning('启用语言里必须包含默认语言，否则前台切不回默认语言')
+    return
+  }
+  savingLocales.value = true
+  try {
+    const saved = await siteInfoApi.updateLocales({
+      siteId: siteId.value,
+      defaultLocale: localeDraftDefault.value,
+      enabledLocales: localeDraftEnabled.value
+    })
+    applyLocaleSettings(saved)
+    message.success('语言设置已保存：前台与生成链会按新语言出内容')
+  } catch (error) {
+    message.error(`保存失败：${describeHttpError(error)}`)
+  } finally {
+    savingLocales.value = false
+  }
+}
 
 const fieldRows = computed(() => siteInfoFieldRows(view.value));
 
@@ -256,7 +336,18 @@ const groups = computed<SettingsGroup[]>(() => [
       done: field.key === ROBOTS_KEY ? !!field.structured : !!(field.text ?? '').trim()
     }))
   },
-  { key: 'pageSeo', label: '逐页 SEO（只读）' }
+  { key: 'pageSeo', label: '逐页 SEO（只读）' },
+  {
+    key: 'siteLocales',
+    label: '语言设置',
+    fields: [
+      {
+        key: 'defaultLocale',
+        label: '默认语言',
+        done: !!localeSettings.value?.defaultLocale
+      }
+    ]
+  }
 ]);
 
 /** 后端答了这一发但里面没有站点信息 —— 和「这个站点什么都没填」是两件事 */
@@ -273,6 +364,8 @@ async function load() {
     editingKey.value = '';
     overrideEditing.value = false;
     seedCrawlerChecks();
+    // 语言设置与站点信息并行读：它读不到只让「语言设置」那块退场
+    loadLocales()
   } catch (error) {
     const reason = describeHttpError(error);
     view.value = null;
@@ -379,7 +472,7 @@ onMounted(() => {
 .scope-hint {
   margin-bottom: 16px;
   color: var(--admin-text-secondary);
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -407,7 +500,7 @@ onMounted(() => {
   white-space: pre-wrap;
   word-break: break-all;
   font-family: 'Courier New', Consolas, monospace;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   line-height: 1.6;
   margin: 0;
   max-height: 420px;
@@ -424,12 +517,12 @@ onMounted(() => {
   margin-left: 8px;
   color: var(--admin-text-secondary);
   font-family: 'Courier New', monospace;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
 }
 
 .readonly-hint {
   color: var(--admin-text-secondary);
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   margin-top: 4px;
 }
 

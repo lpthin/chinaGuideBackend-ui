@@ -7,7 +7,7 @@ import http from './http'
 export type DemoMode = 'skip' | 'overwrite'
 
 /** 演示内容包按类型逐行落库，后端回的是「每种类型各几条」，不是一个总数 */
-export type DemoTypeKey = 'categories' | 'articles' | 'cases' | 'banners' | 'jobs'
+export type DemoTypeKey = 'columns' | 'articles' | 'cases' | 'banners' | 'jobs'
 
 /**
  * 后端那三个计数（以及转正式时的 converted）都是 `Map<String, Integer>`，
@@ -53,7 +53,7 @@ export interface DemoStatusResult {
   siteCode: string | null
   siteName: string | null
   domain: string | null
-  demo: { categories: number, articles: number, cases: number, banners: number, jobs: number }
+  demo: { columns: number, articles: number, cases: number, banners: number, jobs: number }
   /** 门户上访客真正能看到的数量（已发布且非演示） */
   published: { articles: number, cases: number }
   notice: string

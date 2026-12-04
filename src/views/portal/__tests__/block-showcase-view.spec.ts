@@ -159,6 +159,36 @@ const POPCONFIRM_STUB = {
     + '<button type="button" class="popconfirm-ok" @click="$emit(\'confirm\')">确定</button><slot /></span>'
 }
 
+/**
+ * 详情弹窗（2026-11-21 拍板：卡片平铺收成列表+弹窗）换成 open=false 就不渲染的壳（真组件走 teleport）：
+ * 预览、试填与字段结构都搬进了弹窗，测试先点行上的「看样式」再断言弹窗里的东西。
+ */
+const MODAL_STUB = {
+  name: 'AModal',
+  props: ['open'],
+  emits: ['update:open'],
+  template: '<div v-if="open" class="modal-stub"><slot name="title" /><slot /></div>'
+}
+
+/** 真表在这一页不干活：按 dataSource 逐行把 bodyCell 渲出来，行容器钉成 .table-row 供 cardOf 定位 */
+const TABLE_STUB = {
+  name: 'ATable',
+  props: {
+    dataSource: { type: Array, default: () => [] },
+    columns: { type: Array, default: () => [] },
+    loading: { type: Boolean, default: false }
+  },
+  template: `
+    <div class="table-stub">
+      <div v-if="!dataSource.length" class="empty-slot"><slot name="emptyText" /></div>
+      <div v-for="(record, index) in dataSource" :key="index" class="table-row">
+        <template v-for="column in columns" :key="column.key">
+          <slot name="bodyCell" :column="column" :record="record" :index="index" />
+        </template>
+      </div>
+    </div>`
+}
+
 /** 下拉把 options 的取值画出来：分类与渲染器是不是接口回的那几份，一眼就看得到 */
 const SELECT_STUB = {
   name: 'ASelect',
@@ -184,6 +214,9 @@ interface MountOptions {
   categories?: string[] | Error
   rendererOptions?: string[] | Error
   schemaPrefill?: string | Error
+  /** 2026-11-22 拍板：代码声明那一族默认隐藏（来源筛选默认「只看界面添加」）。
+   *  要看到两族/代码族的老用例把这一位打开——只动前置，断言与文案一律不动。 */
+  showBoth?: boolean
 }
 
 async function mountView(options: MountOptions = {}) {
@@ -220,6 +253,8 @@ async function mountView(options: MountOptions = {}) {
         'a-tooltip': TOOLTIP_STUB,
         'a-empty': PASS_THROUGH('AEmpty'),
         'a-drawer': DRAWER_STUB,
+        'a-modal': MODAL_STUB,
+        'a-table': TABLE_STUB,
         'a-popconfirm': POPCONFIRM_STUB,
         'a-alert': ALERT_STUB,
         PortalViewportPreview: PREVIEW_STUB
@@ -227,6 +262,13 @@ async function mountView(options: MountOptions = {}) {
     }
   })
   await flushPromises()
+  if (options.showBoth) {
+    const select = wrapper.findAllComponents({ name: 'ASelect' })
+      .find(node => (node.props('options') || []).some((option: any) => option?.label === '两族都看'))
+    expect(select, '来源筛选下拉应挂在筛选条上').toBeTruthy()
+    select!.vm.$emit('update:value', 'all')
+    await flushPromises()
+  }
   return wrapper
 }
 
@@ -250,14 +292,23 @@ function previewProps(index = 0): Record<string, unknown> {
   return JSON.parse(node.querySelector('.preview-props')!.textContent || 'null')
 }
 
+/** 卡片平铺收成列表后，行容器换成 DataTable 表体逐行渲出来的 .table-row；定位函数名保留 */
 function cards(): Element[] {
-  return [...document.querySelectorAll('.ACard-stub')]
+  return [...document.querySelectorAll('.table-row')]
 }
 
 function cardOf(blockKey: string): Element {
   const hit = cards().find(card => flat(card).includes(blockKey))
   expect(hit, `界面上应有「${blockKey}」那一格`).toBeTruthy()
   return hit!
+}
+
+/** 详情弹窗入口：行上的「看样式」是预览/试填/字段结构的唯一门，原卡片平铺的那份内容都在弹窗里 */
+function openDetail(blockKey: string) {
+  const row = cardOf(blockKey)
+  const button = [...row.querySelectorAll('button')].find(button => flat(button).includes('看样式'))
+  expect(button, `「${blockKey}」那一行应有「看样式」入口`).toBeTruthy()
+  button!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 }
 
 beforeEach(() => {
@@ -267,19 +318,25 @@ beforeEach(() => {
 
 describe('清单、两族与启用状态只有一处来源', () => {
   it('两族都摆出来，格子和名字就是接口回的那几套，一个 key 都不写死', async () => {
-    const wrapper = await mountView({
+    const wrapper = await mountView({ showBoth: true,
       rows: [
         row({ id: 1, blockKey: 'brand-new-block', name: '刚加的区块', source: 'code', rendererKey: 'hero' }),
         row({ id: 2, blockKey: 'another-one', name: '另一个区块', source: 'manual', rendererKey: 'genericCard' })
       ]
     })
     expect(blockDefsApi.list).toHaveBeenCalledTimes(1)
-    expect(wrapper.findAllComponents(PREVIEW_STUB)).toHaveLength(2)
-    expect(document.querySelectorAll('.preview-stub')[0].getAttribute('data-block')).toBe('brand-new-block')
     expect(wrapper.text()).toContain('刚加的区块')
     expect(wrapper.text()).toContain('另一个区块')
     expect(cardOf('brand-new-block').textContent).toContain('代码声明')
     expect(cardOf('another-one').textContent).toContain('界面添加')
+    // 预览搬进了详情弹窗（卡片平铺收成列表）：逐行点「看样式」，弹窗里那一格预览喂的就是接口回的那一行
+    openDetail('brand-new-block')
+    await flushPromises()
+    expect(wrapper.findAllComponents(PREVIEW_STUB)).toHaveLength(1)
+    expect(document.querySelectorAll('.preview-stub')[0].getAttribute('data-block')).toBe('brand-new-block')
+    openDetail('another-one')
+    await flushPromises()
+    expect(document.querySelectorAll('.preview-stub')[0].getAttribute('data-block')).toBe('another-one')
   })
 
   it('未启用那一格照样摆出来并带标记：从列表里消失就等于「我昨天建的那个组件去哪了」', async () => {
@@ -294,15 +351,18 @@ describe('清单、两族与启用状态只有一处来源', () => {
   })
 
   it('分类与上限也照接口回的样子显示', async () => {
-    await mountView({ rows: [row({ category: 'commerce', maxInstances: 4 })] })
+    await mountView({ showBoth: true, rows: [row({ category: 'commerce', maxInstances: 4 })] })
     const text = document.body.textContent || ''
     expect(text).toContain('commerce')
     expect(text).toContain('单页最多 4 个')
   })
 
   it('渲染器没登记时说清原因，而不是留一格空白', async () => {
-    const wrapper = await mountView({ rows: [row({ rendererKey: 'nopeRenderer' })] })
+    const wrapper = await mountView({ showBoth: true, rows: [row({ rendererKey: 'nopeRenderer' })] })
     expect(wrapper.findAllComponents(PREVIEW_STUB)).toHaveLength(0)
+    // 未登记的警告随预览一起搬进了详情弹窗：打开才看得到，原句原判据不变
+    openDetail('zeta-block')
+    await flushPromises()
     expect(wrapper.text()).toContain('没在前端登记')
     expect(wrapper.text()).toContain('nopeRenderer')
   })
@@ -321,7 +381,7 @@ describe('清单、两族与启用状态只有一处来源', () => {
 
   it('来源标记与筛法只认接口回的那一格：key 长得像代码族也不许自己判', async () => {
     // 后端把这一行标成 manual（名字却叫 hero / site-header 这类代码族的名字）：界面上它是可写的那一族
-    await mountView({
+    await mountView({ showBoth: true,
       rows: [
         row({ id: 3, blockKey: 'hero', name: '自称主视觉', source: 'manual', rendererKey: 'genericCard' }),
         row({ id: 4, blockKey: 'zzz-manual-looking', name: '自称人工', source: 'code', rendererKey: 'genericCard' })
@@ -336,7 +396,7 @@ describe('写动作只给界面那一族', () => {
   const CODE_TIP = '发版'
 
   it('代码族那一格没有启用/改字段结构/删除，只有一颗只读和那句「要动它得发版」', async () => {
-    await mountView({ rows: [row({ id: 5, blockKey: 'code-one', source: 'code' })] })
+    await mountView({ showBoth: true, rows: [row({ id: 5, blockKey: 'code-one', source: 'code' })] })
     const card = cardOf('code-one')
     expect(flat(card)).not.toContain('改字段结构')
     expect(flat(card)).not.toContain('删除')
@@ -510,7 +570,7 @@ describe('改字段结构：接口形状上就收不到那三格', () => {
 
 describe('演示 props 由字段结构推导', () => {
   it('代码族那一套分档不变：字符串按长度、列表槽给演示集合、enum/数字/开关给白名单内的值', async () => {
-    await mountView({
+    await mountView({ showBoth: true,
       rows: [row({
         rendererKey: 'serviceCards',
         dataSchema: {
@@ -529,6 +589,8 @@ describe('演示 props 由字段结构推导', () => {
         }
       })]
     })
+    openDetail('zeta-block')
+    await flushPromises()
     const props = previewProps(0)
     expect(typeof props.heading).toBe('string')
     expect((props.heading as string).length).toBeLessThanOrEqual(200)
@@ -546,9 +608,11 @@ describe('演示 props 由字段结构推导', () => {
   })
 
   it('带 oneOf 但只认绑定的那一格仍然不填：界面不许替代码族猜一个绑法', async () => {
-    await mountView({
+    await mountView({ showBoth: true,
       rows: [row({ rendererKey: 'breadcrumb', dataSchema: { type: 'object', properties: { items: BINDING_ONLY_ONEOF } } })]
     })
+    openDetail('zeta-block')
+    await flushPromises()
     expect(previewProps(0)).toEqual({})
   })
 
@@ -556,6 +620,8 @@ describe('演示 props 由字段结构推导', () => {
     await mountView({
       rows: [row({ id: 51, blockKey: 'manual-card', source: 'manual', rendererKey: 'genericCard', dataSchema: MANUAL_SCHEMA })]
     })
+    openDetail('manual-card')
+    await flushPromises()
     const props = previewProps(0)
     expect(typeof props.heading).toBe('string')
     expect((props.heading as string).length).toBeLessThanOrEqual(200)
@@ -572,15 +638,16 @@ describe('演示 props 由字段结构推导', () => {
     expect(String(items[0].link)).toContain('/demo-page-')
   })
 
-  it('字段结构默认收起，点一下才展开', async () => {
-    const wrapper = await mountView({ rows: [row({ dataSchema: MANUAL_SCHEMA })] })
+  it('字段结构收进详情弹窗：打开就能看到接口回的那一份', async () => {
+    const wrapper = await mountView({ showBoth: true, rows: [row({ dataSchema: MANUAL_SCHEMA })] })
+    // 全局那颗「看字段结构」按钮随卡片平铺一并取消（2026-11-21 拍板）：这一份信息常驻详情弹窗
     expect(document.querySelector('.block-library__props')).toBeFalsy()
-    clickButton('看字段结构')
+    openDetail('zeta-block')
     await flushPromises()
     const panel = document.querySelector('.block-library__props')
-    expect(panel, '点开后应看到接口回的那一份字段结构').toBeTruthy()
+    expect(panel, '打开详情弹窗应看到接口回的那一份字段结构').toBeTruthy()
     expect(panel!.textContent || '').toContain('maxLength')
-    expect(wrapper.text()).toContain('收起字段结构')
+    expect(wrapper.text()).toContain('maxLength')
   })
 })
 
@@ -589,6 +656,8 @@ describe('试填这几格（只改眼前这一格的预览，不写库）', () =
     await mountView({
       rows: [row({ id: 61, blockKey: 'trial-card', source: 'manual', rendererKey: 'genericCard', dataSchema: MANUAL_SCHEMA })]
     })
+    openDetail('trial-card')
+    await flushPromises()
     clickButton('试填这几格')
     await flushPromises()
     const area = document.querySelector('textarea[placeholder^="这几格按你自己的值填"]') as HTMLTextAreaElement
@@ -622,7 +691,10 @@ describe('试填这几格（只改眼前这一格的预览，不写库）', () =
   })
 
   it('代码族那一格不给试填：这一页能改的只有界面那一族', async () => {
-    await mountView({ rows: [row({ id: 62, blockKey: 'code-card', source: 'code' })] })
+    await mountView({ showBoth: true, rows: [row({ id: 62, blockKey: 'code-card', source: 'code' })] })
+    // 打开详情弹窗再验一遍：弹窗里也没有试填入口（试填区只给 manual 那一族）
+    openDetail('code-card')
+    await flushPromises()
     expect([...document.querySelectorAll('button')].some(b => (b.textContent || '').includes('试填'))).toBe(false)
   })
 })
@@ -662,7 +734,7 @@ describe('未接线那一格只认接口回的那个布尔', () => {
   const LABEL = '未接线·需要数据源'
 
   it('后端打了标的格子才有标签与气泡说明，没打标的那格一个都不带', async () => {
-    await mountView({
+    await mountView({ showBoth: true,
       rows: [
         row({ id: 81, blockKey: 'unwired-one', name: '团队', rendererKey: 'teamGrid', notWired: true }),
         row({ id: 82, blockKey: 'wired-other', name: '主视觉', rendererKey: 'hero', notWired: false })
@@ -711,9 +783,11 @@ describe('未接线那一格只认接口回的那个布尔', () => {
   it('后端没回这一格（接口比前端旧）时不打标也不报错，格子照常渲', async () => {
     const legacy: any = row({ id: 111 })
     delete legacy.notWired
-    const wrapper = await mountView({ rows: [legacy] })
+    const wrapper = await mountView({ showBoth: true, rows: [legacy] })
     expect(flat(document.body)).not.toContain(LABEL)
     expect(wrapper.text()).not.toContain('这份清单里有')
+    openDetail('zeta-block')
+    await flushPromises()
     expect(wrapper.findAllComponents(PREVIEW_STUB)).toHaveLength(1)
   })
 })

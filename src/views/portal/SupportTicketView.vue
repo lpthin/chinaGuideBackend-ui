@@ -117,7 +117,7 @@
         </a-descriptions-item>
         <a-descriptions-item v-if="current.replyContent" label="平台回复">
           <div style="white-space: pre-wrap">{{ current.replyContent }}</div>
-          <div style="color: #8c8c8c; font-size: 12px; margin-top: 4px">
+          <div style="color: var(--admin-text-muted); font-size: var(--admin-font-size-caption); margin-top: 4px">
             {{ current.replierName || '' }} · {{ formatDateTime(current.replyTime) }}
           </div>
         </a-descriptions-item>

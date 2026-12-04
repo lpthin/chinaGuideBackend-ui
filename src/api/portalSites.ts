@@ -23,6 +23,12 @@ export interface MySite {
    * 别对着一个已经关门的站发请求，给控制台留一对没人能处理的红色 404。
    */
   status: string
+  /**
+   * 这一家该维护/该对外看的那一套站（后端 `PrimarySitePicker`：转正交付过的那套优先，
+   * 多套取最近转正，一家都没转正才退回 id 最小）。一次交付会留下占位站 + 选中站 + 归档候选，
+   * 「查看前端」不能按 id 最小或第一条 enabled 取，否则会打开客户没在维护的空壳占位站。
+   */
+  primary: boolean
 }
 
 export const portalSitesApi = {

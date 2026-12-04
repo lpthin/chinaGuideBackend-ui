@@ -39,6 +39,14 @@
           <a-button type="primary" :disabled="!estimate" :loading="analyzing" @click="openAnalyzeModal">
             开始 AI 摄取
           </a-button>
+          <a-button
+            v-if="task.status === 'needs_human'"
+            :loading="closing"
+            :disabled="closing"
+            @click="closeTask"
+          >
+            标记为已处理
+          </a-button>
           <a-button :disabled="task.status !== 'done'" @click="openApplyModal">生成草稿页</a-button>
           <a-button :loading="detailLoading" :disabled="detailLoading" @click="refreshDetail">刷新进度</a-button>
         </a-space>
@@ -247,7 +255,7 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, reactive, ref } from 'vue'
-import { message } from 'ant-design-vue'
+import { message, Modal } from 'ant-design-vue'
 import ReferencePagesTab from './reference/ReferencePagesTab.vue'
 import ReferenceMappingsTab from './reference/ReferenceMappingsTab.vue'
 import ReferenceUnmatchedTab from './reference/ReferenceUnmatchedTab.vue'
@@ -324,6 +332,7 @@ const routeOpen = ref(false)
 const routeForm = reactive<{ path: string; pageName: string }>({ path: '', pageName: '' })
 const estimating = ref(false)
 const analyzing = ref(false)
+const closing = ref(false)
 const applying = ref(false)
 const estimate = ref<ReferenceEstimate | null>(null)
 
@@ -765,6 +774,33 @@ async function afterVerify() {
   task.value = await portalReferenceApi.get(currentId.value)
 }
 
+/**
+ * 收口「需人工处理」那一格：词表里 NEEDS_HUMAN→DONE 一直合法，但此前没有任何动作走它，
+ * 已经人工确认够映射的任务也生成不了草稿页。判据（至少一行人工确认过的可用映射）在后端。
+ */
+function closeTask() {
+  const id = currentId.value
+  if (!id) return
+  Modal.confirm({
+    title: '把这一单标记为已处理？',
+    content: '标记完成后任务会变成「映射已就绪」，此后只能生成草稿页，不能再重跑 AI 摄取。至少要有一行人工确认过的映射。',
+    okText: '标记完成',
+    cancelText: '取消',
+    onOk: async () => {
+      closing.value = true
+      try {
+        task.value = await portalReferenceApi.close(id)
+        message.success('任务已标记为完成，现在可以生成草稿页')
+        emit('reload-tasks')
+      } catch (error) {
+        message.error((error as Error).message || '标记完成失败')
+      } finally {
+        closing.value = false
+      }
+    }
+  })
+}
+
 function openApplyModal() {
   applyForm.referencePageId = pages.value[0]?.id ?? null
   applyForm.siteId = props.sites.length === 1 ? props.sites[0].id : null
@@ -779,8 +815,12 @@ async function submitApply() {
   try {
     const result = await portalReferenceApi.apply(currentId.value, { ...applyForm })
     applyOpen.value = false
+    const shellNote = result.shellBlocks > 0
+      ? `另有 ${result.shellBlocks} 个站点外壳区块（页头 / 页脚 / 辅助条）由站点统一拼装，不计入本页。`
+      : ''
     message.success(
       `草稿页已生成：${result.blocks} 个区块进来，${result.skippedUnverified} 条没确认的映射被跳过。` +
+        shellNote +
         '请到「页面搭建」核对内容后再发布'
     )
     emit('reload-tasks')
@@ -802,12 +842,12 @@ defineExpose({ open: openTask })
 <style scoped lang="less">
 .reference-site-page {
   &__muted {
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__error {
-    color: #cf1322;
+    color: var(--admin-danger-text);
     display: inline-block;
     max-width: 240px;
     overflow: hidden;
@@ -821,7 +861,7 @@ defineExpose({ open: openTask })
      「会删掉这 12 行、不是只补缺的那几格」这种关键句截成半句
      （2026-10-15 浏览器截图现场发现，正档 §10.39） */
   &__error-block {
-    color: #cf1322;
+    color: var(--admin-danger-text);
   }
 }
 </style>

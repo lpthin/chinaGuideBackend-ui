@@ -1,5 +1,5 @@
 <template>
-  <div class="showcase-manage-page">
+  <div class="showcase-manage-page admin-page">
     <!-- 这一页列的是哪几档展示条目已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
     <record-list-page
       :loading="loading"
@@ -45,13 +45,15 @@
         <!-- 页签条本身就是真实控件（role=tab 的按钮），列表只渲染当前 kind 一份：
              切页签 = 换数据，而不是把七张表叠在同一屏上 -->
         <div v-if="kinds.length" class="kind-tabs" role="tablist">
+          <!-- 分类色片（SPEC 批3）：每一档按序取一支功能色（主/AI/成功/费用循环），色值全走 tokens；
+               文案不加字——守卫测试逐字比页签标签 -->
           <button
-            v-for="kind in kinds"
+            v-for="(kind, kindIndex) in kinds"
             :key="kind.key"
             type="button"
             role="tab"
             class="kind-tab"
-            :class="{ 'kind-tab--active': kind.key === activeKind }"
+            :class="[`kind-tab--c${kindIndex % 4}`, { 'kind-tab--active': kind.key === activeKind }]"
             :aria-selected="kind.key === activeKind"
             @click="activeKind = kind.key"
           >{{ kind.label }}</button>
@@ -80,10 +82,16 @@
         <template v-if="column.key === 'industry'">{{ record.industry || '—' }}</template>
         <template v-if="column.key === 'sort'">{{ record.sortOrder }}</template>
         <template v-if="column.key === 'status'">
-          <a-tag :color="record.enabled ? 'green' : 'default'">{{ record.enabled ? '展示中' : '已停用' }}</a-tag>
+          <span class="showcase-status" :class="record.enabled ? 'is-on' : 'is-off'">{{ record.enabled ? '展示中' : '已停用' }}</span>
         </template>
         <template v-if="column.key === 'actions'">
           <a-space>
+            <a-button
+              type="link"
+              size="small"
+              :loading="translatingId === record.id"
+              @click="translateShowcase(record)"
+            >翻译</a-button>
             <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
             <a-button type="link" size="small" @click="toggleEnabled(record)">{{ record.enabled ? '停用' : '启用' }}</a-button>
             <a-popconfirm title="确定删除这条展示内容吗？" @confirm="handleDelete(record)">
@@ -173,6 +181,8 @@ import { PlusOutlined } from '@ant-design/icons-vue'
 import MediaImageLibraryModal from '../../components/MediaImageLibraryModal.vue'
 import RecordListPage from '../../components/RecordListPage.vue'
 import { portalSitesApi } from '../../api/portalSites'
+import { contentSitesOf } from '../../utils/portalSites'
+import { portalTranslationApi } from '../../api/portalTranslations'
 import { useAuthStore } from '../../stores/auth'
 import {
   portalShowcaseApi,
@@ -212,6 +222,7 @@ const route = useRoute()
 
 const kinds = ref<ShowcaseKind[]>([])
 const activeKind = ref('')
+const translatingId = ref<number | null>(null)
 const rows = ref<ShowcaseItem[]>([])
 const loading = ref(false)
 const loadError = ref('')
@@ -334,7 +345,7 @@ async function loadSites() {
   try {
     // 租户侧自己的站点口：/api/admin/sites 要 portal:build:manage（V93：租户不做建站），
     // 以前这一页无条件打它，租户档就是一条 403 摆在这里
-    const list = await portalSitesApi.listMine()
+    const list = contentSitesOf(await portalSitesApi.listMine())
     sites.value = (list || []).map((site) => ({ id: site.id, name: site.name }))
     // 交棒链接（D5-3）带着 ?siteId= 指到这一页：只有这个号真的在可选清单里才采用——
     // 不在就回落原有默认（单站自动选中），绝不选中一个列表里没有的站（那等于往拿不到的 id 上写数据）
@@ -540,6 +551,19 @@ async function toggleEnabled(record: ShowcaseItem) {
   }
 }
 
+/** 翻译成站点启用的另一种语言：目标语言由后端按站点设置算，不在这里猜 */
+async function translateShowcase(record: ShowcaseItem) {
+  translatingId.value = record.id
+  try {
+    await portalTranslationApi.translate('showcase', record.id)
+    message.success('译文已生成')
+  } catch (error: any) {
+    message.error(error?.message || '翻译失败')
+  } finally {
+    translatingId.value = null
+  }
+}
+
 async function handleDelete(record: ShowcaseItem) {
   try {
     await portalShowcaseApi.remove(record.id)
@@ -567,6 +591,38 @@ onMounted(async () => {
 .showcase-manage-page {
   width: 100%;
 
+  /* 卡片骨架：RecordListPage 的 a-card 收进 .admin-card 的圆角 + 描边（SPEC §3.4） */
+  :deep(.ant-card) {
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card);
+  }
+
+  /* 空态彩卡：一句话 + 图标（SPEC §3.3），浅蓝底一块；图标走 ::before，不加 DOM 文字 */
+  :deep(.empty-line) {
+    padding: var(--admin-space-3) var(--admin-space-2);
+    background: var(--admin-info-bg);
+    border: 1px solid var(--admin-info-line);
+    border-radius: var(--admin-radius-card);
+
+    &::before {
+      content: '🖼️';
+      display: block;
+      margin-bottom: var(--admin-space-1);
+      font-size: 28px;
+      line-height: 1;
+    }
+  }
+
+  /* 读数那行收成指标片（主色系）：条数与随栏目联动口径各占一小片 */
+  :deep(.record-list-page__count) {
+    display: inline-block;
+    padding: 4px 10px;
+    background: var(--admin-run-bg);
+    border-left: 3px solid var(--admin-primary);
+    border-radius: 4px;
+    font-variant-numeric: var(--admin-font-nums);
+  }
+
   &__orphan {
     color: var(--admin-warning-text);
     margin-bottom: var(--admin-space-1);
@@ -577,6 +633,7 @@ onMounted(async () => {
  * 分类页签（Spec-Q P1 验收那一形）：这七颗原来是裸 <button>，style 块里一行样式都没写，
  * 于是点中哪一颗只剩浏览器默认那一圈灰、字号跟着正文漂。词表来自后端，外观在这里给一份。
  * 圆角 6px 与 theme.ts 的 borderRadius 同值：页签是控件，不是卡片（卡片走 --admin-radius-card）。
+ * 批3 分类色片：每一档按序取一支功能色（主/AI/成功/费用循环），色值全走 admin-tokens。
  */
 .kind-tabs {
   display: flex;
@@ -587,22 +644,62 @@ onMounted(async () => {
 
 .kind-tab {
   padding: 4px var(--admin-space-1);
-  font-size: 13px;
-  color: var(--admin-text-secondary);
-  background: transparent;
+  font-size: var(--admin-font-size-dense);
+  color: var(--chip-color, var(--admin-text-secondary));
+  background: var(--chip-bg, transparent);
   border: 1px solid var(--admin-border-soft);
   border-radius: 6px;
   cursor: pointer;
 
+  &.kind-tab--c0 {
+    --chip-color: var(--admin-primary);
+    --chip-bg: var(--admin-run-bg);
+  }
+
+  &.kind-tab--c1 {
+    --chip-color: var(--admin-ai-text);
+    --chip-bg: var(--admin-ai-bg);
+  }
+
+  &.kind-tab--c2 {
+    --chip-color: var(--admin-success-text);
+    --chip-bg: var(--admin-success-bg);
+  }
+
+  &.kind-tab--c3 {
+    --chip-color: var(--admin-burn-text);
+    --chip-bg: var(--admin-wait-bg);
+  }
+
   &:hover {
-    color: var(--admin-primary);
+    border-color: var(--chip-color, var(--admin-primary));
   }
 
   &--active {
-    color: var(--admin-primary);
-    font-weight: 500;
-    border-color: var(--admin-primary);
-    background: var(--admin-fill-hover);
+    font-weight: 600;
+    border-color: var(--chip-color, var(--admin-primary));
+    background: var(--chip-bg, var(--admin-fill-hover));
+  }
+}
+
+/* 状态色片：展示中绿 / 已停用灰，语义出处 admin-tokens */
+.showcase-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 4px;
+  font-size: var(--admin-font-size-caption);
+  line-height: 20px;
+  white-space: nowrap;
+
+  &.is-on {
+    color: var(--admin-success-text);
+    background: var(--admin-success-bg);
+  }
+
+  &.is-off {
+    color: var(--admin-text-secondary);
+    background: var(--admin-table-header-bg);
   }
 }
 
@@ -610,13 +707,13 @@ onMounted(async () => {
   width: 72px;
   height: 44px;
   object-fit: contain;
-  border: 1px solid #e8e8e8;
+  border: 1px solid var(--admin-border-soft);
   border-radius: 4px;
   background: var(--admin-table-header-bg);
 }
 
 .media-none {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: var(--admin-warning-text);
 }
 
@@ -627,17 +724,17 @@ onMounted(async () => {
 }
 
 .demo-hint {
-  font-size: 12px;
-  color: #fa8c16;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-burn-text);
 }
 
 .showcase-subtitle {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: var(--admin-text-secondary);
 }
 
 .showcase-body {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: var(--admin-text-primary);
   max-width: 420px;
   overflow: hidden;
@@ -655,14 +752,14 @@ onMounted(async () => {
 }
 
 .media-note {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: var(--admin-warning-text);
   margin: 0;
 }
 
 .slot-hint {
   color: var(--admin-danger-text);
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   margin: 0 0 4px;
 }
 
@@ -672,7 +769,7 @@ onMounted(async () => {
 
 .demo-explain {
   margin-left: var(--admin-space-1);
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: var(--admin-text-secondary);
 }
 </style>

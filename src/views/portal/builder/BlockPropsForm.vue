@@ -238,12 +238,12 @@ function hintOf(name: string): string {
     align-items: center;
     gap: 8px;
     margin-bottom: 4px;
-    font-size: 12px;
-    color: rgba(0, 0, 0, 0.65);
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
   }
 
   &__hint {
-    color: rgba(0, 0, 0, 0.45);
+    color: var(--admin-text-muted);
     font-weight: normal;
   }
 }

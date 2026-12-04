@@ -2,6 +2,7 @@
   <!-- 「维护企业信息与画像」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
   <SettingsPage
     :groups="groups"
+    :progress-bands="PROGRESS_BANDS"
     two-column
     :loading="loading"
     :not-sent="notSentNotice"
@@ -10,6 +11,12 @@
     <template #actions>
       <a-space>
         <a-button :disabled="!canEdit" @click="handleReset">重置</a-button>
+        <a-button
+          v-if="companyRecordId"
+          :loading="translating"
+          :disabled="translating"
+          @click="translateCompany"
+        >翻译企业信息</a-button>
         <a-button
           type="primary"
           :loading="saving"
@@ -439,6 +446,7 @@ import {
   GithubFilled,
 } from '@ant-design/icons-vue'
 import { companyInfoApi } from '@/api/portal'
+import { portalTranslationApi } from '@/api/portalTranslations'
 import { describeHttpError } from '@/api/http'
 import { PROFILE_QUESTION_KEYS, findProfileQuestion, vocabularyApi } from '@/api/siteBriefs'
 import type { BriefVocabularyQuestion, SiteBriefVocabulary } from '@/api/siteBriefs'
@@ -457,6 +465,20 @@ import { useRobotNotices } from '../../composables/useRobotNotices'
 
 // 首访那一句与页头问号读的是 copy/robot.ts 里的同一张卡（SPEC-UI-11 R-9）
 const robot = useRobotNotices()
+
+/**
+ * 分组进度条（批 2 UI 收敛）：37 项按信息域聚合成 6 条彩条——前五条各取一组，
+ * 右列三组（品牌资产 / 社媒账号 / 资质文件）合成一条「品牌与资质」，8 张卡的纯文字锚点排不再占首屏。
+ * 分子分母仍由 SettingsPage 按同一份字段清单算，这里只声明聚法；点击跳到该带第一组的卡。
+ */
+const PROGRESS_BANDS = [
+  { label: '基础信息', keys: ['basic'] },
+  { label: '联系方式', keys: ['contact'] },
+  { label: '公司简介', keys: ['intro'] },
+  { label: '行业与画像', keys: ['profile'] },
+  { label: '竞品与关键词', keys: ['keywords'] },
+  { label: '品牌与资质', keys: ['brand', 'social', 'qualification'] }
+] as const
 
 const auth = useAuthStore()
 // 超管要选定一家客户才发请求；原来这里用「没选就退回 1 号家」，读的和保存的都落到了 1 号家。
@@ -577,7 +599,23 @@ function provinceHintText(): string {
 const provinceHint = computed(provinceHintText)
 
 const form = reactive<CompanyInfoForm>(defaultCompanyForm())
+const companyRecordId = ref<number | null>(null)
+const translating = ref(false)
 
+async function translateCompany() {
+  if (!companyRecordId.value || translating.value) {
+    return
+  }
+  translating.value = true
+  try {
+    const result = await portalTranslationApi.translate('company', companyRecordId.value)
+    message.success(`已生成译文：${(result.targetLocales || []).join(' / ') || '无目标语言'}`)
+  } catch (error) {
+    message.error(`翻译失败：${describeHttpError(error)}`)
+  } finally {
+    translating.value = false
+  }
+}
 const industryPath = ref<string[]>([])
 const targetRegionsList = ref<string[]>([])
 const targetAudienceList = ref<string[]>([])
@@ -667,6 +705,7 @@ function clearForm() {
 
 function fillFormFromData(data: CompanyInfo) {
   Object.assign(form, defaultCompanyForm(), data)
+  companyRecordId.value = Number((data as unknown as { id?: number }).id) || null
   industryPath.value = [data.industry, data.subIndustry].filter(Boolean) as string[]
   targetRegionsList.value = parseList(data.targetRegions).filter(Boolean)
   targetAudienceList.value = parseList(data.targetAudience).filter(Boolean)
@@ -890,14 +929,14 @@ onMounted(() => {
   }
 
   .upload-label {
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 500;
     color: var(--admin-text-primary);
     margin-bottom: var(--admin-space-1);
   }
 
   .upload-tip {
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     color: var(--admin-text-secondary);
     margin-top: var(--admin-space-1);
   }

@@ -135,7 +135,7 @@ const answeredCount = computed(() => answerRows.value.filter(row => row.value).l
 /**
  * 词表还在路上（既没回来也没失败）。
  * 10-16 走查现场：这一页刚进来会闪一屏「共 0 题，其中 0 题有答案」和
- * 「词表回包空了，刷新重试」，1.5 秒后才变成真的 24 题——把「还没取到」说成
+ * 「词表回包空了，刷新重试」，1.5 秒后才变成真的 27 题——把「还没取到」说成
  * 「取到的是空的」是谎报，用户照那句去刷新只会更糊涂。
  */
 const vocabularyPending = computed(() => vocabulary.value === null && !vocabularyFailed.value)
@@ -233,6 +233,7 @@ async function loadAux() {
   }
   sitesError.value = null
   try {
+    // 这一页要显示这一单的候选站（含归档）与转正站，不能只看正式站
     sites.value = (await siteApi.list()) || []
     sitesFailed.value = false
   } catch (error) {
@@ -1283,13 +1284,13 @@ onUnmounted(stopPolling)
   max-width: 460px;
 }
 .brief-detail__muted {
-  color: #6b7280;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
 }
 .brief-detail__locked {
   margin: 8px 0 0;
-  color: #d46b08;
-  font-size: 12px;
+  color: var(--admin-burn-text);
+  font-size: var(--admin-font-size-caption);
 }
 .brief-detail__alert {
   margin-bottom: 16px;
@@ -1302,7 +1303,7 @@ onUnmounted(stopPolling)
   padding: 12px;
   white-space: pre-wrap;
   word-break: break-word;
-  background: #f6ffed;
+  background: var(--admin-success-bg);
   border: 1px solid #b7eb8f;
   border-radius: 6px;
 }
@@ -1325,7 +1326,7 @@ onUnmounted(stopPolling)
 }
 .brief-detail__summary-inline {
   padding: 2px 6px;
-  background: #f6ffed;
+  background: var(--admin-success-bg);
   border: 1px solid #b7eb8f;
   border-radius: 4px;
   font-family: monospace;
@@ -1335,8 +1336,8 @@ onUnmounted(stopPolling)
   word-break: break-word;
 }
 .brief-detail__unknown {
-  color: #d46b08;
-  font-size: 12px;
+  color: var(--admin-burn-text);
+  font-size: var(--admin-font-size-caption);
 }
 .brief-detail__actions {
   margin-top: 12px;

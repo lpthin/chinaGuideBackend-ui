@@ -1,5 +1,5 @@
 <template>
-  <div class="citation-page">
+  <div class="citation-page admin-page">
     <PageTitle />
     <filter-bar>
       <span class="citation-page__filter-label">站点</span>
@@ -23,7 +23,29 @@
     <p v-if="!siteId" class="scope-hint">
       先选一个站点：探测是「拿这个品牌问题去问各家模型」，问的是某一站点的品牌与页面，不存在跨站的一轮。
     </p>
-    <p v-else-if="vocabulary" class="scope-hint">{{ roundNotice }}</p>
+    <template v-else-if="vocabulary">
+      <!-- 指标条（SPEC 批3 §3.4）：轮数/最近一轮/模型×题数/实烧 Token 各一片色。
+           读失败时整条退场——0 是「查过了没有」，不是「没读回来」。 -->
+      <div v-if="!loadError" class="citation-page__kpis">
+        <div class="admin-kpi admin-kpi--primary">
+          <b>{{ probeTotal }}</b>
+          <span>探测轮数</span>
+        </div>
+        <div class="admin-kpi" :class="latestKpiClass">
+          <b>{{ latest ? statusLabel(latest.status) : '—' }}</b>
+          <span>最近一轮</span>
+        </div>
+        <div class="admin-kpi admin-kpi--ai">
+          <b>{{ latest ? `${latest.modelCount ?? PH_DASH} × ${latest.questionCount ?? PH_DASH}` : '—' }}</b>
+          <span>模型 × 题数</span>
+        </div>
+        <div class="admin-kpi admin-kpi--burn">
+          <b>{{ latest && citationTokensUsed(latest) !== null ? citationTokensUsed(latest) : '—' }}</b>
+          <span>最近一轮实烧 Token</span>
+        </div>
+      </div>
+      <p class="scope-hint">{{ roundNotice }}</p>
+    </template>
 
     <state-block
       v-if="!loading && !loadError && probes.length === 0"
@@ -66,7 +88,7 @@
           </div>
         </template>
         <template v-else-if="column.key === 'tokens'">
-          <div>{{ tokensText(record) }}</div>
+          <div><span class="citation-page__burn">{{ tokensText(record) }}</span></div>
           <div class="citation-page__muted">预估 {{ record.estimatedTokens ?? PH_DASH }}</div>
         </template>
         <template v-else-if="column.key === 'time'">
@@ -186,7 +208,7 @@
                     <div v-if="record.errorMessage" class="citation-page__muted">{{ record.errorMessage }}</div>
                   </template>
                   <template v-else-if="column.key === 'cost'">
-                    <div>{{ (record.promptTokens ?? 0) + (record.completionTokens ?? 0) }} Token</div>
+                    <div class="citation-page__burn">{{ (record.promptTokens ?? 0) + (record.completionTokens ?? 0) }} Token</div>
                     <div class="citation-page__muted">{{ record.callDurationMs ?? PH_DASH }} ms</div>
                   </template>
                 </template>
@@ -287,7 +309,6 @@ import { formatDateTime } from '../../utils/format'
 import {
   citationApi,
   citationIsSettled,
-  citationModelIds,
   citationTokensUsed,
   type CitationEstimate,
   type CitationModelOption,
@@ -414,12 +435,20 @@ const probeEmptyTitle = '这个站点还没有探测任务：点「新建一轮�
 
 const latest = computed(() => probes.value.find((probe) => probe.status !== 'pending') || null)
 
+/** 最近一轮那片 KPI 的色档：绿=完成、红=失败、橙=排队/需人工、蓝=在跑（语义出处 RUN_STATUS + tokens） */
+const latestKpiClass = computed(() => {
+  const status = latest.value?.status
+  if (status === 'done') return 'admin-kpi--success'
+  if (status === 'failed') return 'admin-kpi--fail'
+  if (status === 'pending' || status === 'needs_human') return 'admin-kpi--wait'
+  if (status === 'running' || status === 'estimating') return 'admin-kpi--primary'
+  return ''
+})
+
+/** 数字部分已上移到指标条；这一行只留导览与开关口径（常驻 ≤1 行，SPEC 批3） */
 const roundNotice = computed(() => {
   if (!latest.value) return '这个站点还没有跑过探测：新建一轮 → 估算 → 勾选确认起跑。'
-  const ids = citationModelIds(latest.value)
-  return `最近一轮：${statusLabel(latest.value.status)}，用了 ${latest.value.modelCount ?? ids.length} 个模型、`
-    + `${latest.value.questionCount ?? PH_DASH} 道题。开关（app.portal.citation.enabled）默认关着，`
-    + '关掉时起跑会被直接打回，不会偷偷调模型。'
+  return '开关（app.portal.citation.enabled）默认关着，关掉时起跑会被直接打回，不会偷偷调模型。'
 })
 
 async function loadVocabulary(): Promise<void> {
@@ -597,7 +626,7 @@ async function toggleQuestion(question: CitationQuestion, enabled: boolean): Pro
 onMounted(async () => {
   await loadVocabulary()
   try {
-    const list = await siteApi.list()
+    const list = await siteApi.list({ scope: 'content' })
     sites.value = (list || []).map((site: any) => ({ id: site.id, name: site.name }))
     siteId.value = sites.value[0]?.id ?? null
   } catch {
@@ -610,21 +639,33 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-/* 前置条件与这一轮的口径：一行灰字，不占色块（SPEC-UI-11 B 类） */
+/* 前置条件与这一轮的口径：一行灰字，不占色块（SPEC-UI-11 B 类）；灰阶走 tokens（SPEC 批3） */
 .scope-hint {
   margin-bottom: 12px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
+}
+/* 指标条：四片 .admin-kpi 一行摆开（SPEC 批3） */
+.citation-page__kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--admin-space-2);
+  margin-bottom: var(--admin-space-2);
 }
 /* 靠右那组按钮交给 FilterBar 与 global.less 的 .toolbar-actions，这里不再抄一份 margin-left */
 .citation-page__filter-label {
-  color: #595959;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
 }
 .citation-page__muted {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
+}
+/* Token / 费用类数字统一装饰橙（SPEC §3.1 --admin-burn-text） */
+.citation-page__burn {
+  color: var(--admin-burn-text);
+  font-variant-numeric: var(--admin-font-nums);
 }
 .citation-page__text {
   display: inline-block;

@@ -251,7 +251,7 @@ async function loadStaticOptions() {
     return
   }
   try {
-    const [blockList, siteList] = await Promise.all([portalPagesApi.blocks(), siteApi.list()])
+    const [blockList, siteList] = await Promise.all([portalPagesApi.blocks(), siteApi.list({ scope: 'content' })])
     blocks.value = blockList || []
     // 站点列表由后端按登录态过滤（TenantGuard）：超管看到全部，租户只看到自己的
     sites.value = (siteList || []).map(site => ({ id: site.id, name: site.name }))
@@ -334,8 +334,8 @@ onMounted(async () => {
 /* 前置条件与清单说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -354,12 +354,12 @@ onMounted(async () => {
   }
 
   &__muted {
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__error {
-    color: #cf1322;
+    color: var(--admin-danger-text);
     display: inline-block;
     max-width: 240px;
     overflow: hidden;

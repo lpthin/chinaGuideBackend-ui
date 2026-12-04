@@ -12,8 +12,16 @@ import BriefIntakeForm from './BriefIntakeForm.vue'
 </script>
 
 <template>
-  <div class="brief-intake-view">
+  <div class="brief-intake-view admin-page">
     <PageTitle />
     <BriefIntakeForm />
   </div>
 </template>
+
+<style scoped>
+/* 留白归外壳（.workspace-area 给一次 32px）：admin-page 在这里只负责页底色，不再叠第二层 padding
+   （同 components/PageShell.vue 的做法）；卡片化表达全部复用 BriefIntakeForm 自己的那套 */
+.brief-intake-view.admin-page {
+  padding: 0;
+}
+</style>

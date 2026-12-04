@@ -21,6 +21,7 @@
       <template #actions>
         <a-space :size="8">
           <a-button @click="loadPages">刷新</a-button>
+          <a-button v-if="canManagePages" @click="openBatchColumns">批量新建栏目页</a-button>
           <a-button v-if="canBuild" type="primary" @click="openCreatePage">新建页面</a-button>
         </a-space>
       </template>
@@ -78,6 +79,7 @@
                     <span v-if="siteId === null" class="page-builder__muted">站点：{{ siteLabel(item) }}</span>
                     <a-space size="4">
                       <a-tag>{{ statusLabels[item.status] || item.status }}</a-tag>
+                      <a-tag v-if="item.isDemo" color="orange">演示</a-tag>
                       <span class="page-builder__muted">v{{ item.version }}</span>
                       <!-- 这里只列 slug，不列对外路径：路径规则的唯一真相在后端 PortalUrls.page()，
                          内置页是 /about、自定义页是 /p/x，在前端再拼一遍就是第二套真相。选中页面后看线上用的就是接口回传的 path。 -->
@@ -115,6 +117,9 @@
               </a-dropdown>
             </template>
 
+            <p class="page-builder__muted page-builder__shell-hint">
+              页头与页脚由站点统一渲染，不在下面的区块序列里；改一次全站生效。
+            </p>
             <p v-if="!layoutBlocks.length" class="page-builder__muted">
               {{ canBuild ? '还没有区块，先添加一个' : '这一页还没有区块内容' }}
             </p>
@@ -192,11 +197,7 @@
                 <a-button size="small" type="link" :disabled="!previewPath" @click="openLivePage">看线上</a-button>
               </a-space>
             </template>
-            <a-alert
-              type="info"
-              show-icon
-              message="预览取的是「已保存」的那个版本：改动要先保存才会出现在这里"
-            />
+            <!-- 预览口径（只认已保存那一版）已搬进引导机器人：首访说一句，全文留在页头问号里 -->
             <PortalViewportPreview
               class="page-builder__preview"
               v-model:device="previewDevice"
@@ -212,12 +213,24 @@
       </a-row>
     </a-spin>
 
+    <a-alert
+      v-if="staleHint"
+      class="page-builder__stale"
+      type="warning"
+      show-icon
+      :message="staleHint"
+      description="页面内容更新后，这些语言的访客仍会看到上一次的译文；发布前请先点「翻译此页」重译，否则发布会带上旧译文。"
+    />
+
     <div class="page-builder__footer">
       <a-space>
         <a-button :disabled="!pageId || !canBuild" @click="check">检查结构</a-button>
         <a-button :disabled="saving || !pageId || !canBuild" :loading="saving" type="primary" @click="save">保存</a-button>
         <a-button :disabled="!pageId" @click="publish">发布</a-button>
         <a-button :disabled="!pageId" @click="offline">下线</a-button>
+        <a-button :disabled="!pageId || translating" :loading="translating" @click="translateCurrentPage">
+          翻译此页
+        </a-button>
         <a-button :disabled="!pageId" @click="openVersions">版本历史</a-button>
       </a-space>
       <span class="page-builder__muted">
@@ -245,6 +258,17 @@
         <a-form-item label="站点">
           <a-select v-model:value="createForm.siteId" :options="siteOptions" placeholder="默认当前站点" allow-clear />
         </a-form-item>
+        <a-form-item label="页面类型">
+          <a-select v-model:value="createForm.pageKind" :options="pageKindOptions" />
+        </a-form-item>
+      </a-form>
+    </a-modal>
+
+    <a-modal v-model:open="batchColumnsOpen" title="批量新建栏目页" :confirm-loading="batchColumnsLoading" @ok="createColumns">
+      <a-form layout="vertical">
+        <a-form-item label="栏目清单" extra="每行一条：slug|标题|描述（描述可空）。slug 已存在的会被跳过，并在结果里说清原因">
+          <a-textarea v-model:value="batchColumnsText" :rows="8" placeholder="entry-visa|Entry & Visa|签证入境说明" />
+        </a-form-item>
       </a-form>
     </a-modal>
 
@@ -253,7 +277,7 @@
         <a-form-item label="标题"><a-input v-model:value="metaForm.title" /></a-form-item>
         <a-form-item label="slug"><a-input v-model:value="metaForm.slug" /></a-form-item>
         <a-form-item label="页面类型">
-          <a-input v-model:value="metaForm.pageKind" placeholder="page / about / services …" />
+          <a-select v-model:value="metaForm.pageKind" :options="pageKindOptions" />
         </a-form-item>
         <a-form-item label="显示在导航">
           <a-switch v-model:checked="metaForm.navVisible" />
@@ -314,22 +338,29 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
+import { useRoute } from 'vue-router'
 import {
   portalPagesApi,
   type PortalBlockMeta,
   type PortalPage,
+  type PortalPageFreshness,
   type PortalPageVersion,
   type PreviewPage
 } from '../../api/portalPages'
 import { portalSitesApi } from '../../api/portalSites'
+import { openSitesOf } from '../../utils/portalSites'
+import { portalPageTranslationApi } from '../../api/portalTranslations'
 import { describeHttpError } from '../../api/http'
 import { themePresetsApi, type ThemeTokenField } from '../../api/themePresets'
 import { useAuthStore } from '../../stores/auth'
+import { confirmStalePageBeforePublish } from '../../composables/confirmStalePublish'
 import { formatDateTime } from '../../utils/format'
 import ThemeTokenForm from './builder/ThemeTokenForm.vue'
 import SiteThemePanel from './builder/SiteThemePanel.vue'
 import BlockPropsForm from './builder/BlockPropsForm.vue'
 import PortalViewportPreview from '../../portal/blocks/PortalViewportPreview.vue'
+import { ROBOT_PAGE_CARDS } from '../../copy/robot'
+import { useRobotNotices } from '../../composables/useRobotNotices'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import FilterBar from '../../components/FilterBar.vue'
 import DataTable from '../../components/DataTable.vue'
@@ -384,8 +415,29 @@ function jumpTo(id: string): void {
 }
 
 const auth = useAuthStore()
+const route = useRoute()
+// 预览口径与页头页脚的口径都在 copy/robot.ts 一份：首访说一句，全文靠页头问号复看
+const robot = useRobotNotices()
 /** 建站那半（新建页 / 区块装配 / 结构检查 / 保存布局 / 回滚）：缺这一码时这些入口一律不出现，而不是点了吃 403 */
 const canBuild = computed(() => auth.hasPermission('portal:build:manage'))
+/** 「栏目页」入口复用这一页：同一屏只列 page_kind=column 的页，标题仍由 PageTitle 读路由 meta.title */
+const isColumnsView = computed(() => route.name === 'workspace-portal-columns')
+/** 批量新建栏目页是栏目的读/写码（portal:page:manage），与建站那半的 canBuild 分开判 */
+const canManagePages = computed(() => auth.hasPermission('portal:page:manage'))
+
+/** 页面类型的白名单：后端词表的镜像，自由文本会让「类型筛选/栏目筛选」在读的时候才发现拼错 */
+const pageKindOptions = [
+  { value: 'home', label: '首页' },
+  { value: 'about', label: '关于' },
+  { value: 'services', label: '服务' },
+  { value: 'cases', label: '案例' },
+  { value: 'news', label: '资讯' },
+  { value: 'contact', label: '联系' },
+  { value: 'jobs', label: '招聘' },
+  { value: 'custom', label: '自定义页' },
+  { value: 'column', label: '栏目页' },
+  { value: 'page', label: '普通页' }
+]
 
 const statusLabels = ref<Record<string, string>>({})
 const changeSourceLabels = ref<Record<string, string>>({})
@@ -399,6 +451,15 @@ const emptyLine = ref('')
 const emptyReason = ref<EmptyReason>(null)
 const readFailed = ref('')
 const saving = ref(false)
+const translating = ref(false)
+/** 当前页面的译文新鲜度：页面 updatedAt 比译文 translatedAt 新即过期 */
+const freshness = ref<PortalPageFreshness | null>(null)
+const staleHint = computed(() => {
+  const stale = freshness.value?.staleLocales || []
+  if (!stale.length) return ''
+  const labels = freshness.value?.staleLabels || stale.join('、')
+  return `页面译文已过期：${labels}`
+})
 
 const pageId = ref<number | null>(null)
 const baseVersion = ref<number | null>(null)
@@ -413,7 +474,15 @@ const preview = ref<PreviewPage | null>(null)
 const previewDevice = ref<'desktop' | 'tablet' | 'mobile'>('desktop')
 
 const createOpen = ref(false)
-const createForm = reactive<{ title: string; slug: string; siteId: number | null }>({ title: '', slug: '', siteId: null })
+const createForm = reactive<{ title: string; slug: string; siteId: number | null; pageKind: string }>({
+  title: '',
+  slug: '',
+  siteId: null,
+  pageKind: 'custom'
+})
+const batchColumnsOpen = ref(false)
+const batchColumnsText = ref('')
+const batchColumnsLoading = ref(false)
 const metaOpen = ref(false)
 const savingMeta = ref(false)
 const metaForm = reactive<Record<string, unknown>>({})
@@ -495,8 +564,14 @@ async function loadPages() {
   emptyReason.value = null
   readFailed.value = ''
   try {
-    const result = await portalPagesApi.list({ siteId: siteId.value, status: statusFilter.value })
-    pages.value = result.records || []
+    const result = await portalPagesApi.list({
+      siteId: siteId.value,
+      status: statusFilter.value,
+      // 栏目页入口只要 column 页：请求侧先收一道，回来后再兜一道前端过滤
+      pageKind: isColumnsView.value ? 'column' : undefined
+    })
+    const records = result.records || []
+    pages.value = isColumnsView.value ? records.filter(page => page.pageKind === 'column') : records
     emptyLine.value = result.emptyLine || ''
     emptyReason.value = asEmptyReason(result.emptyReason)
     if (!pageId.value && pages.value.length) {
@@ -513,6 +588,7 @@ async function selectPage(id: number) {
   pageId.value = id
   activeIndex.value = -1
   validateErrors.value = []
+  freshness.value = null
   try {
     const page = await portalPagesApi.get(id)
     baseVersion.value = page.version
@@ -522,6 +598,25 @@ async function selectPage(id: number) {
     loadPreview()
   } catch (error) {
     message.error((error as Error).message || '页面加载失败')
+  }
+  loadFreshness(id)
+}
+
+/**
+ * 读页面译文新鲜度（与后端发布拦截同一判据）。
+ *
+ * <p>读失败是错误不是告警：这一格读不到时界面不能假装「没有过期」，
+ * 发布动作仍会由 confirmStalePageBeforePublish 暂停并说清原因。</p>
+ */
+async function loadFreshness(id: number) {
+  try {
+    freshness.value = await portalPagesApi.translationFreshness(id)
+  } catch (error) {
+    // 切页后返回的旧结果不能盖在新页面上
+    if (pageId.value === id) {
+      freshness.value = null
+      message.warning(`页面译文过期状态读取失败：${describeHttpError(error)}`)
+    }
   }
 }
 
@@ -651,10 +746,30 @@ async function save() {
   }
 }
 
+async function translateCurrentPage() {
+  if (!pageId.value || translating.value) {
+    return
+  }
+  translating.value = true
+  try {
+    const result = await portalPageTranslationApi.translate(pageId.value)
+    const locales = (result.translations || []).map(item => item.locale).filter(Boolean)
+    message.success(`已生成译文：${locales.join(' / ') || '无目标语言'}`)
+    // 重译完成后刷新过期标记：不刷新的话界面会一直挂着「已过期」
+    loadFreshness(pageId.value)
+  } catch (error) {
+    message.error(`翻译失败：${describeHttpError(error)}`)
+  } finally {
+    translating.value = false
+  }
+}
+
 async function publish() {
   if (!pageId.value) return
+  // 页面改过、另一语言还没重译时不静默发布旧译文：先问，确认后才带 confirmStaleTranslations 发出去
+  if (!(await confirmStalePageBeforePublish(pageId.value))) return
   try {
-    await portalPagesApi.publish(pageId.value)
+    await portalPagesApi.publish(pageId.value, { confirmStaleTranslations: true })
     message.success('已发布')
     loadPages()
   } catch (error) {
@@ -677,13 +792,60 @@ function openCreatePage() {
   createForm.title = ''
   createForm.slug = ''
   createForm.siteId = siteId.value
+  // 「栏目页」入口里新建的默认为栏目页：默认 custom 会建出一页草稿，而这一屏只列 column 页，
+  // 用户看到的是「提示创建成功、列表里却没有」——新入口第一下就踩空（2026-11-17 审计发现）
+  createForm.pageKind = isColumnsView.value ? 'column' : 'custom'
   createOpen.value = true
+}
+
+function openBatchColumns() {
+  batchColumnsText.value = ''
+  batchColumnsOpen.value = true
+}
+
+/** 按行 `slug|标题|描述` 解析；标题缺省时退回 slug，空行与无 slug 的行不发出去 */
+function parseColumnLines(): Array<{ slug: string; title: string; description?: string }> {
+  return batchColumnsText.value
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+    .map(line => {
+      const [slug = '', title = '', description = ''] = line.split('|').map(part => part.trim())
+      return { slug, title: title || slug, description: description || undefined }
+    })
+    .filter(column => !!column.slug)
+}
+
+async function createColumns() {
+  const columns = parseColumnLines()
+  if (!columns.length) {
+    message.warning('请按行输入 slug|标题|描述（描述可空）')
+    return
+  }
+  batchColumnsLoading.value = true
+  try {
+    const result = await portalPagesApi.createColumns(siteId.value, columns)
+    const list = Array.isArray(result) ? result : []
+    list.forEach(item => {
+      if (item.created) {
+        message.success(`新建：${item.slug}${item.reason ? `（${item.reason}）` : ''}`)
+      } else {
+        message.warning(`跳过：${item.slug}——${item.reason || '原因未返回'}`)
+      }
+    })
+    batchColumnsOpen.value = false
+    await loadPages()
+  } catch (error) {
+    message.error((error as Error).message || '批量新建失败')
+  } finally {
+    batchColumnsLoading.value = false
+  }
 }
 
 async function createPage() {
   try {
     const created = await portalPagesApi.create(
-      { title: createForm.title, slug: createForm.slug || null, pageKind: 'page' },
+      { title: createForm.title, slug: createForm.slug || null, pageKind: createForm.pageKind || 'custom' },
       createForm.siteId
     )
     createOpen.value = false
@@ -770,6 +932,12 @@ async function rollback(versionNo: number) {
 }
 
 onMounted(async () => {
+  // 预览与页头页脚的口径不随数据变：挂载就说一句，同会话只说一次
+  const card = ROBOT_PAGE_CARDS['page.page-builder.intro']
+  robot.announce(
+    { key: 'page.page-builder.intro', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
+    { ready: true }
+  )
   // 三档读口分开发：整页不该因为「建站那半读不到」而一片空白（Q-P7-3 之后租户也进得来这一页）。
   try {
     const [siteList, labels, sourceLabels] = await Promise.all([
@@ -779,7 +947,8 @@ onMounted(async () => {
       portalPagesApi.statusLabels(),
       portalPagesApi.changeSourceLabels()
     ])
-    sites.value = (siteList || []).map(site => ({ id: site.id, name: site.name }))
+    // 这一页要能看「全部站点」的页面清单（两站同名首页各带自己的站名），所以不收敛到 primary
+    sites.value = openSitesOf(siteList).map(site => ({ id: site.id, name: site.name }))
     statusLabels.value = labels || {}
     changeSourceLabels.value = sourceLabels || {}
     if (sites.value.length === 1) {
@@ -800,7 +969,7 @@ onMounted(async () => {
       // 样式变量的白名单也来自服务端：留一份前端常量的话，服务端加旋钮时这里会安静地少一个输入框
       themePresetsApi.tokens()
     ])
-    blocks.value = blockMeta
+    blocks.value = (blockMeta || []).filter(block => !block.shellBlock)
     tokenFields.value = tokenList || []
   } catch (error) {
     message.error((error as Error).message || '区块元数据加载失败')
@@ -826,7 +995,7 @@ onMounted(async () => {
   }
 
   &__anchor {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
   }
 
   &__notice {
@@ -834,12 +1003,16 @@ onMounted(async () => {
   }
 
   &__muted {
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
+  }
+
+  &__shell-hint {
+    margin-bottom: 8px;
   }
 
   &__active {
-    background: #e6f4ff;
+    background: var(--admin-primary-soft);
   }
 
   &__block {
@@ -850,19 +1023,19 @@ onMounted(async () => {
     align-items: center;
     gap: 8px;
     padding: 6px 8px;
-    border: 1px solid #f0f0f0;
+    border: 1px solid var(--admin-border-soft);
     border-radius: 6px;
     margin-bottom: 6px;
     cursor: pointer;
 
     &--active {
-      border-color: #1677ff;
+      border-color: var(--admin-primary);
       background: #f0f7ff;
     }
   }
 
   &__block-name {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -870,8 +1043,8 @@ onMounted(async () => {
   }
 
   &__block-id {
-    font-size: 12px;
-    color: rgba(0, 0, 0, 0.45);
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
     font-variant-numeric: var(--admin-font-nums);
   }
 
@@ -888,6 +1061,11 @@ onMounted(async () => {
     margin-top: 8px;
   }
 
+  /* 译文过期提示紧贴动作条上方：发布按钮就在下面，提示和动作必须在同一眼范围内 */
+  &__stale {
+    margin-top: 12px;
+  }
+
   &__footer {
     // 这一页折到窄屏是 6113px 长：动作条跟着走到底再滚回来，等于每存一次先爬一遍页面
     position: sticky;
@@ -900,8 +1078,8 @@ onMounted(async () => {
     gap: var(--admin-space-1) var(--admin-space-2);
     margin-top: var(--admin-space-2);
     padding: var(--admin-space-1) 0 var(--admin-space-1) var(--pb-row-left);
-    background: #fff;
-    border-top: 1px solid #f0f0f0;
+    background: var(--admin-surface);
+    border-top: 1px solid var(--admin-border-soft);
 
     /* 窄屏（实测 375 这一档动作条容器只有 239px）五个按钮加版本号一行放不下：
        a-space 内部默认不折行，整条会被顶出容器变成横向滚动，这里让它自己折。 */
@@ -914,9 +1092,9 @@ onMounted(async () => {
   &__diff {
     max-height: 360px;
     overflow: auto;
-    background: #fafafa;
+    background: var(--admin-surface-subtle);
     padding: 12px;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     white-space: pre-wrap;
     word-break: break-all;
   }

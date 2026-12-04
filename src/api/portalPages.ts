@@ -33,6 +33,24 @@ export interface PortalPage {
   updatedAt: string | null
 }
 
+/** 页面某语言的译文新鲜度：页面 updatedAt 比译文 translatedAt 新即过期 */
+export interface PortalPageFreshnessEntry {
+  locale: string
+  label: string
+  present: boolean
+  stale: boolean
+  sourceUpdatedAt?: string | null
+  translatedAt?: string | null
+}
+
+export interface PortalPageFreshness {
+  pageId: number
+  sourceLocale: string
+  staleLocales: string[]
+  staleLabels: string
+  entries: PortalPageFreshnessEntry[]
+}
+
 /** 页面版本快照：谁改的、改了什么、由哪张工单或哪个参考站任务引起 */
 export interface PortalPageVersion {
   id: number
@@ -65,6 +83,19 @@ export interface ValidateResult {
   knownBlocks: string[]
 }
 
+/** 批量建栏目页的一行结果：created=false 必须带中文原因（后端 PageCreation 同形） */
+export interface ColumnCreateResult {
+  slug: string
+  created: boolean
+  reason: string | null
+}
+
+export interface ColumnSpec {
+  slug: string
+  title: string
+  description?: string
+}
+
 /** 区块元数据：面板列表与 props 表单的唯一数据源，和后端 LayoutValidator 同源 */
 export interface PortalBlockMeta {
   blockKey: string
@@ -83,6 +114,8 @@ export interface PortalBlockMeta {
    * 前端绝不自己列一份 team-grid/stats-band/logo-wall：那份清单一变，画廊里的标签就成了假话。
    */
   notWired?: boolean | null
+  /** 页面壳区块（页头/页脚/辅助条）：由服务端统一拼装，搭建器不把它放进正文区块库 */
+  shellBlock?: boolean | null
 }
 
 export const portalPagesApi = {
@@ -120,6 +153,13 @@ export const portalPagesApi = {
   create: (data: Partial<PortalPage>, siteId?: number | null) =>
     http.post<PortalPage>('/portal/pages', data, { params: { siteId: siteId ?? undefined } }),
 
+  /**
+   * 按内容栏目清单一次建出栏目页（2026-11-16「页面即栏目」）。
+   * 后端逐行回 { slug, created, reason }：跳过的行必须带原因，界面逐条念，不合并成「部分成功」。
+   */
+  createColumns: (siteId: number | null, columns: ColumnSpec[]) =>
+    http.post<ColumnCreateResult[]>('/portal/pages/columns', { columns }, { params: { siteId: siteId ?? undefined } }),
+
   /** 只改标题/slug/栏目/SEO/导航等元信息，结构不在这里动 */
   updateMeta: (id: number, data: Partial<PortalPage>) =>
     http.put<PortalPage>(`/portal/pages/${id}`, data),
@@ -129,7 +169,12 @@ export const portalPagesApi = {
 
   validate: (data: LayoutForm) => http.post<ValidateResult>('/portal/pages/validate', data),
 
-  publish: (id: number) => http.post<PortalPage>(`/portal/pages/${id}/publish`),
+  publish: (id: number, options?: { confirmStaleTranslations?: boolean }) =>
+    http.post<PortalPage>(`/portal/pages/${id}/publish`, options ?? {}),
+
+  /** 页面译文过期状态：发布前提示与页面编辑页共用 */
+  translationFreshness: (id: number) =>
+    http.get<PortalPageFreshness>(`/portal/pages/${id}/translation-freshness`),
 
   offline: (id: number) => http.post<PortalPage>(`/portal/pages/${id}/offline`),
 

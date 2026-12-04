@@ -96,6 +96,8 @@ export interface SiteBrief {
   statusLabel?: string | null;
   candidateCount: number;
   demoContentMode: string;
+  /** SPEC-T：建站时选定的模板配方 key；空 = 走无配方链路 */
+  recipeKey?: string | null;
   industry: string | null;
   subIndustry: string | null;
   audiences: string[];
@@ -118,6 +120,10 @@ export interface SiteBrief {
   // ---- V133（Spec-D D1）：与后端 SiteBriefView 末尾的 11 栏逐字对齐；录入页据此原样回填 ----
   brandName: string | null;
   businessScope: string | null;
+  /** V237：前采时客户给的联系方式（转正默认落企业资料，已有非空值不覆盖） */
+  contactPhone: string | null;
+  contactEmail: string | null;
+  contactAddress: string | null;
   audienceNote: string | null;
   uvp: string | null;
   trustAnchors: string[];
@@ -166,6 +172,10 @@ export interface SiteBriefForm {
   /** 品牌或公司全称（本期两题必填之一；D1 起录入页只有这一题与 primary_goal 打星） */
   brandName?: string | null;
   businessScope?: string | null;
+  /** V237：联系方式三栏，随建单/编辑一起发；转正时写入门户企业资料 */
+  contactPhone?: string | null;
+  contactEmail?: string | null;
+  contactAddress?: string | null;
   audienceNote?: string | null;
   uvp?: string | null;
   trustAnchors?: string[];
@@ -201,6 +211,11 @@ export interface BriefPagePlanEntry {
   blocks: string[];
   /** high / medium / low；可空＝客户没排先后 */
   priority: string;
+  /**
+   * 这一页是不是「内容栏目」页：勾了就在建站交付时建成 {@code page_kind=column} 的栏目页（可挂文章）。
+   * 可空：老单据没有这一格，按 false（普通页）处理。
+   */
+  isColumn?: boolean;
 }
 
 export const siteBriefsApi = {
@@ -615,7 +630,7 @@ export const PAGE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,49}$/;
 
 /** 行编辑器加一页时的空白形状：与 {@link BriefPagePlanEntry} 逐字段对齐，blocks 给新数组防共享引用 */
 export function emptyPagePlanEntry(): BriefPagePlanEntry {
-  return { key: '', slug: '', title: '', purpose: '', sectionKey: '', blocks: [], priority: '' };
+  return { key: '', slug: '', title: '', purpose: '', sectionKey: '', blocks: [], priority: '', isColumn: false };
 }
 
 /** 整行一个字没填：提交前丢掉这种行（后端对 null 条目是中文拒，对全空行同样拒「key 没填」） */
@@ -641,7 +656,9 @@ export function cleanPagePlanForSubmit(plan: BriefPagePlanEntry[]): BriefPagePla
       purpose: String(entry.purpose ?? '').trim(),
       sectionKey: String(entry.sectionKey ?? '').trim(),
       blocks: (entry.blocks ?? []).map(block => String(block ?? '').trim()).filter(Boolean),
-      priority: String(entry.priority ?? '').trim()
+      priority: String(entry.priority ?? '').trim(),
+      // 布尔不 trim：没勾就是 false，勾了才是 true（提交给后端做「建成栏目页」的判据）
+      isColumn: Boolean(entry.isColumn)
     }));
 }
 
@@ -934,6 +951,26 @@ export interface BriefCandidateProgress {
   showcaseBatchState?: string | null;
   /** 上面那一格的中文（唯一出处 = 后端 `ShowcaseBatchStates.label`），界面一字不改地摆 */
   showcaseBatchStateLabel?: string | null;
+  /**
+   * SPEC-T T-08：配方摘要（进度口一次带回）。null = 这一单没选配方；
+   * `name` 为 null 表示配方已被删除/停用，界面只能露 key。
+   */
+  recipe?: {
+    key: string;
+    name: string | null;
+    /** 配方当前定义是否过校验；null = 读不到配方 */
+    valid: boolean | null;
+    errorCount: number | null;
+  } | null;
+  /** 交付前自检快照（最近一条 `site_validation_run`）；null = 还没跑过 */
+  validation?: {
+    runId: number;
+    verdict: string;
+    blockerCount: number;
+    warnCount: number;
+    pagesScanned: number;
+    checkedAt: string | null;
+  } | null;
 }
 
 /**

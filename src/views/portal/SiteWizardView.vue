@@ -329,6 +329,61 @@ const stepNotice = computed<Record<string, string>>(() => ({
     : '客户还没选定（或还没转正）：选定动作在候选画廊与需求单详情里。'
 }))
 
+/** 屏头那一句（2026-11-21 重设计）：每屏常驻文字压成一句，完整解释收进折叠——句子仍是 stepNotice 那一份，不另说一套 */
+const stepHeadline = computed<Record<string, string>>(() => ({
+  intake: briefId.value ? `正在做这一单：${briefLabel.value}` : '先挑一张已有的需求单，或录一份新的。',
+  spec: !briefId.value ? '要先有需求单。'
+    : specError.value ? '说明书没读到：详情在下方折叠里。'
+    : !spec.value?.exists ? '这一单还没有说明书。'
+    : spec.value.draftStatus === 'RUNNING' ? '初稿生成中：下面显示的还是上一版。'
+    : spec.value.status === 'CONFIRMED' ? `说明书已确认（第 ${spec.value.specVersion} 版 · ${spec.value.sections.length} 段）。`
+    : `第 ${spec.value.specVersion} 版草稿：${spec.value.sections.length} 段写了 ${filledSections.value} 段${blankSections.value ? '、空着 ' + blankSections.value + ' 段' : ''}。`,
+  generate: !briefId.value ? '要先有需求单。'
+    : candidatesError.value ? '候选站没读到：详情在下方折叠里。'
+    : !candidates.value.length ? '还没有候选站：先算一次价，再去按「开始出方案」。'
+    : `候选 ${candidates.value.length} 套，建出站 ${deliveredCandidates.value.length} 套。`,
+  candidates: !deliveredCandidates.value.length ? '还没有可比较的候选站。'
+    : `已发放预览地址 ${previewIssuedCount.value} / ${deliveredCandidates.value.length} 套。`,
+  deliver: currentBrief.value?.siteId ? `这一单已绑定站点 #${currentBrief.value.siteId}。`
+    : hasChosenDecision(decisions.value) ? '客户已选定，转正那一发还等人按。'
+    : '客户还没选定（或还没转正）。'
+}))
+
+/** 第 3 步的数字指标片：句子改数字，长句收进折叠（数字全部来自既有读数，不新增口径） */
+const generateChips = computed(() => {
+  const chips: Array<{ label: string; value: string | number; bad?: boolean }> = [
+    { label: '候选套数', value: candidates.value.length },
+    { label: '已建出站', value: deliveredCandidates.value.length }
+  ]
+  if (quote.value?.estimate) {
+    chips.push({ label: '预估 Token', value: quote.value.estimate.estimatedTokens })
+  }
+  if (failedProgress.value.length) {
+    chips.push({ label: '有失败记录', value: failedProgress.value.length, bad: true })
+  }
+  if (needsHumanCount.value) {
+    chips.push({ label: '待人工', value: needsHumanCount.value, bad: true })
+  }
+  return chips
+})
+
+/** 折叠只收「解释与明细」，不收动作：每个 key 一开一合，刷新后不记住（这是阅读辅助，不是状态） */
+const folds = ref<Record<string, boolean>>({})
+function foldOpen(key: string): boolean {
+  return !!folds.value[key]
+}
+function toggleFold(key: string) {
+  folds.value[key] = !foldOpen(key)
+}
+
+/** 逐套进度默认收起，只在还有没跑完的套时自动展开——人等的时候要看，跑完了就不占屏 */
+const progressOpen = ref(false)
+watch(progress, rows => {
+  if (rows.some(row => row.status && row.status !== 'failed' && row.status !== 'succeeded')) {
+    progressOpen.value = true
+  }
+})
+
 /** 下一步能不能走：只拦「连需求单都还没有」这一种，其余一律放行——步序不是权限，拦人没意义 */
 function beforeNext(to: number) {
   const key = STEP_KEYS[to]
@@ -641,56 +696,85 @@ onUnmounted(stopFollowingProgress)
         <a-alert v-if="specError" type="error" show-icon>
           <template #message>{{ stepNotice.spec }}</template>
         </a-alert>
-        <p v-else class="site-wizard__reading">{{ stepNotice.spec }}</p>
+        <p v-else class="site-wizard__headline">{{ stepHeadline.spec }}</p>
 
-        <!-- 七段清单：段名、顺序、上限全部来自后端回包，界面不抄第二份；原文折进展开 -->
-        <div v-if="spec && spec.exists" class="site-wizard__sections">
-          <div v-for="section in spec.sections" :key="section.key" class="site-wizard__section">
-            <div class="site-wizard__section-head">
-              <span class="site-wizard__section-title">{{ section.title }}</span>
-              <a-tag v-if="section.blank">空着</a-tag>
-              <a-tag v-else-if="section.overLimit" color="red">超出上限</a-tag>
-              <a-tag v-else color="blue">{{ section.charCount }} 字</a-tag>
+        <!-- 七段清单收进折叠（重设计）：段名、顺序、上限全部来自后端回包，界面不抄第二份；原文折进展开 -->
+        <div v-if="spec && spec.exists" class="site-wizard__row">
+          <div class="sw-fold" :class="{ 'sw-fold--open': foldOpen('spec-sections') }">
+            <button type="button" class="sw-fold__toggle" @click="toggleFold('spec-sections')">
+              <span class="sw-fold__arrow">▸</span>
+              说明书全文（{{ spec.sections.length }} 段，写了 {{ filledSections }}{{ blankSections ? '、空着 ' + blankSections : '' }}）
+            </button>
+            <div v-show="foldOpen('spec-sections')" class="sw-fold__body">
+              <div class="site-wizard__sections">
+                <div v-for="section in spec.sections" :key="section.key" class="site-wizard__section">
+                  <div class="site-wizard__section-head">
+                    <span class="site-wizard__section-title">{{ section.title }}</span>
+                    <a-tag v-if="section.blank">空着</a-tag>
+                    <a-tag v-else-if="section.overLimit" color="red">超出上限</a-tag>
+                    <a-tag v-else color="blue">{{ section.charCount }} 字</a-tag>
+                  </div>
+                  <FoldedText
+                    :raw="section.content"
+                    :summary="section.blank ? '这一段还没有字（AI 出初稿或你亲手写，都在下面那一页）。' : null"
+                    :empty-text="section.blank ? '这一段还没有字（AI 出初稿或你亲手写，都在下面那一页）。' : '没填'"
+                    raw-label="这一段全文（逐字）"
+                  />
+                </div>
+              </div>
             </div>
-            <FoldedText
-              :raw="section.content"
-              :summary="section.blank ? '这一段还没有字（AI 出初稿或你亲手写，都在下面那一页）。' : null"
-              :empty-text="section.blank ? '这一段还没有字（AI 出初稿或你亲手写，都在下面那一页）。' : '没填'"
-              raw-label="这一段全文（逐字）"
-            />
           </div>
         </div>
 
-        <div v-if="spec && spec.status !== 'CONFIRMED' && spec.blockers.length" class="site-wizard__blockers">
+        <div v-if="spec && spec.status !== 'CONFIRMED' && spec.blockers.length" class="site-wizard__row">
           <p class="site-wizard__sub-title">为什么还不能拿去生成</p>
           <ul class="site-wizard__list">
             <li v-for="blocker in spec.blockers" :key="blocker">{{ blocker }}</li>
           </ul>
         </div>
-        <div v-if="spec && spec.notices.length" class="site-wizard__blockers">
-          <p class="site-wizard__sub-title">后端这一发要对你说的话</p>
-          <ul class="site-wizard__list">
-            <li v-for="notice in spec.notices" :key="notice">{{ notice }}</li>
-          </ul>
+
+        <div v-if="spec && spec.notices.length" class="site-wizard__row sw-fold" :class="{ 'sw-fold--open': foldOpen('spec-notices') }">
+          <button type="button" class="sw-fold__toggle" @click="toggleFold('spec-notices')">
+            <span class="sw-fold__arrow">▸</span> 后端这一发要对你说的话（{{ spec.notices.length }} 条）
+          </button>
+          <div v-show="foldOpen('spec-notices')" class="sw-fold__body">
+            <ul class="site-wizard__list">
+              <li v-for="notice in spec.notices" :key="notice">{{ notice }}</li>
+            </ul>
+          </div>
         </div>
 
         <p v-if="spec && spec.confirmedAt" class="site-wizard__hint">
           签字：{{ spec.confirmedBy || '（后端没回名字）' }} · {{ formatDateTime(spec.confirmedAt) }}
         </p>
 
-        <a-space class="site-wizard__row">
+        <div class="site-wizard__row sw-fold" :class="{ 'sw-fold--open': foldOpen('spec-full') }">
+          <button type="button" class="sw-fold__toggle" @click="toggleFold('spec-full')">
+            <span class="sw-fold__arrow">▸</span> 这一步的完整说明
+          </button>
+          <div v-show="foldOpen('spec-full')" class="sw-fold__body">
+            <p class="site-wizard__reading">{{ stepNotice.spec }}</p>
+          </div>
+        </div>
+
+        <div class="site-wizard__act">
           <a-button type="primary" :disabled="!briefId" @click="goSpec">去这一页出初稿 / 改某一段 / 签字</a-button>
-        </a-space>
-        <p class="site-wizard__hint">
-          出初稿会真调模型、真花配额，而且整份覆盖改过的字；签字是一次显式动作。这两发都不在这一屏按。
-        </p>
+          <span class="site-wizard__hint">出初稿会真花配额并整份覆盖改过的字；签字是一次显式动作，都不在这一屏按。</span>
+        </div>
       </template>
 
       <template #step-generate>
         <a-alert v-if="candidatesError" type="error" show-icon>
           <template #message>{{ stepNotice.generate }}</template>
         </a-alert>
-        <p v-else class="site-wizard__reading">{{ stepNotice.generate }}</p>
+        <p v-else class="site-wizard__headline">{{ stepHeadline.generate }}</p>
+
+        <!-- 数字改指标片（重设计）：数字全部来自既有读数，长句收进折叠 -->
+        <div v-if="candidates.length" class="site-wizard__chips">
+          <div v-for="chip in generateChips" :key="chip.label" class="site-wizard__chip" :class="{ 'site-wizard__chip--bad': chip.bad }">
+            <b>{{ chip.value }}</b>{{ chip.label }}
+          </div>
+        </div>
 
         <a-alert v-if="progressError" type="error" show-icon class="site-wizard__row">
           <template #message>逐套进度没读到：{{ progressError }}（不是「还在跑」，是这一发失败了）</template>
@@ -708,103 +792,135 @@ onUnmounted(stopFollowingProgress)
           <template v-if="quote">
             <p class="site-wizard__reading site-wizard__row">{{ quoteSummary }}</p>
             <p v-if="quoteBearer" class="site-wizard__hint">{{ quoteBearer }}</p>
-            <!-- 已经烧掉的那一份（M-P33 拍板 6：只把读数摆出来，这一条链上没有闸，读不到也不拦确认） -->
-            <div class="site-wizard__burn">
-              <p class="site-wizard__reading">{{ burnHeadline }}</p>
-              <p v-if="quote.platformBurn?.tokenBasis" class="site-wizard__hint">{{ quote.platformBurn.tokenBasis }}</p>
-              <FoldedText
-                v-if="burnRest"
-                :raw="burnRest"
-                summary="这份账是怎么算出来的（钱那一档、口径与那两条「不含」都在展开里）"
-                raw-label="后端逐行拼的原话（逐字）"
-              />
-            </div>
             <p v-if="quote.estimate.missingSwitches?.length" class="site-wizard__hint">
               缺的开关：{{ quote.estimate.missingSwitches.join('、') }}（缺一样，确认框就不该能勾）
             </p>
-            <FoldedText
-              :raw="[quoteBreakdown, quote.estimate.notice].filter(Boolean).join('\n')"
-              summary="这一份价格是怎么算出来的（明细与那句关于偏差的话都在展开里）"
-              raw-label="后端逐行拼的明细（逐字）"
-            />
+            <div class="site-wizard__row sw-fold" :class="{ 'sw-fold--open': foldOpen('quote-detail') }">
+              <button type="button" class="sw-fold__toggle" @click="toggleFold('quote-detail')">
+                <span class="sw-fold__arrow">▸</span> 这一份价格怎么算的（明细、口径与偏差说明）
+              </button>
+              <div v-show="foldOpen('quote-detail')" class="sw-fold__body">
+                <FoldedText
+                  :raw="[quoteBreakdown, quote.estimate.notice].filter(Boolean).join('\n')"
+                  summary="这一份价格是怎么算出来的（明细与那句关于偏差的话都在展开里）"
+                  raw-label="后端逐行拼的明细（逐字）"
+                />
+              </div>
+            </div>
+            <!-- 已经烧掉的那一份（M-P33 拍板 6：只把读数摆出来，这一条链上没有闸，读不到也不拦确认） -->
+            <div class="site-wizard__burn">
+              <div class="site-wizard__row sw-fold" :class="{ 'sw-fold--open': foldOpen('quote-burn') }">
+                <button type="button" class="sw-fold__toggle" @click="toggleFold('quote-burn')">
+                  <span class="sw-fold__arrow">▸</span> 这一家在这条链上已经烧掉多少（台账）
+                </button>
+                <div v-show="foldOpen('quote-burn')" class="sw-fold__body">
+                  <p class="site-wizard__reading">{{ burnHeadline }}</p>
+                  <p v-if="quote.platformBurn?.tokenBasis" class="site-wizard__hint">{{ quote.platformBurn.tokenBasis }}</p>
+                  <FoldedText
+                    v-if="burnRest"
+                    :raw="burnRest"
+                    summary="这份账是怎么算出来的（钱那一档、口径与那两条「不含」都在展开里）"
+                    raw-label="后端逐行拼的原话（逐字）"
+                  />
+                </div>
+              </div>
+            </div>
           </template>
         </div>
 
-        <div v-if="progress.length" class="site-wizard__row">
-          <p class="site-wizard__sub-title">每一套跑到哪一步了</p>
-          <p class="site-wizard__hint">{{ progressSourceLine }}</p>
-          <DataTable
-            :data-source="progress"
-            :columns="[
-              { title: '第几套', dataIndex: 'candidateNo', key: 'candidateNo', width: 80 },
-              { title: '阶段', key: 'stage', width: 150 },
-              { title: '这一步已经等了', key: 'wait', width: 260 },
-              { title: '这一套的状态', key: 'status', width: 150 },
-              { title: '这一步说的话', key: 'detail' }
-            ]"
-            :pagination="false"
-            :row-key="(record: BriefCandidateProgress) => `${record.candidateId ?? 'x'}-${record.candidateNo ?? 'n'}`"
-            size="small"
-            bordered
-          >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'stage'">
-                <a-tag>{{ record.stageLabel || record.stage || '后端没回阶段' }}</a-tag>
+        <!-- 逐套进度收进折叠：还有没跑完的套时自动展开（watch progress），跑完就不占屏 -->
+        <div v-if="progress.length" class="site-wizard__row sw-fold" :class="{ 'sw-fold--open': progressOpen }">
+          <button type="button" class="sw-fold__toggle" @click="progressOpen = !progressOpen">
+            <span class="sw-fold__arrow">▸</span> 每一套跑到哪一步了（{{ progress.length }} 套，{{ progressSourceLine }}）
+          </button>
+          <div v-show="progressOpen" class="sw-fold__body">
+            <DataTable
+              :data-source="progress"
+              :columns="[
+                { title: '第几套', dataIndex: 'candidateNo', key: 'candidateNo', width: 80 },
+                { title: '阶段', key: 'stage', width: 150 },
+                { title: '这一步已经等了', key: 'wait', width: 260 },
+                { title: '这一套的状态', key: 'status', width: 150 },
+                { title: '这一步说的话', key: 'detail' }
+              ]"
+              :pagination="false"
+              :row-key="(record: BriefCandidateProgress) => `${record.candidateId ?? 'x'}-${record.candidateNo ?? 'n'}`"
+              size="small"
+              bordered
+            >
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'stage'">
+                  <a-tag>{{ record.stageLabel || record.stage || '后端没回阶段' }}</a-tag>
+                </template>
+                <template v-else-if="column.key === 'wait'">
+                  <span>{{ waitLineOf(record) }}</span>
+                  <!-- 「演示内容」这一格里分批在写第几类：句子只有 `showcaseBatchLineOf` 这一份出处，
+                       后端没回批号（不在这一步、或这一趟根本没分批）就整行露空，不兜「第 ? 批」 -->
+                  <p v-if="showcaseBatchLineOf(record)" class="site-wizard__hint">{{ showcaseBatchLineOf(record) }}</p>
+                  <p v-if="record.stageLatencyNote" class="site-wizard__hint">{{ record.stageLatencyNote }}</p>
+                </template>
+                <template v-else-if="column.key === 'status'">
+                  <a-tag :color="record.status === 'failed' ? 'red' : record.status === 'succeeded' ? 'green' : 'blue'">
+                    {{ record.statusLabel || record.status || '状态未知' }}
+                  </a-tag>
+                </template>
+                <template v-else-if="column.key === 'detail'">
+                  <FoldedText
+                    v-if="record.errorMessage"
+                    :raw="record.errorMessage"
+                    tone="error"
+                    raw-label="失败原因原文（逐字）"
+                  />
+                  <FoldedText
+                    v-else-if="record.notices?.length"
+                    :raw="record.notices.join('\n')"
+                    :summary="`这套有 ${record.notices.length} 条降级说明，点开看后端那几句原话`"
+                    raw-label="降级说明（逐字）"
+                  />
+                  <span v-else class="site-wizard__hint">这一套这一发没有要说的话</span>
+                </template>
+                <template v-else>{{ record[column.dataIndex as string] ?? '-' }}</template>
               </template>
-              <template v-else-if="column.key === 'wait'">
-                <span>{{ waitLineOf(record) }}</span>
-                <!-- 「演示内容」这一格里分批在写第几类：句子只有 `showcaseBatchLineOf` 这一份出处，
-                     后端没回批号（不在这一步、或这一趟根本没分批）就整行露空，不兜「第 ? 批」 -->
-                <p v-if="showcaseBatchLineOf(record)" class="site-wizard__hint">{{ showcaseBatchLineOf(record) }}</p>
-                <p v-if="record.stageLatencyNote" class="site-wizard__hint">{{ record.stageLatencyNote }}</p>
-              </template>
-              <template v-else-if="column.key === 'status'">
-                <a-tag :color="record.status === 'failed' ? 'red' : record.status === 'succeeded' ? 'green' : 'blue'">
-                  {{ record.statusLabel || record.status || '状态未知' }}
-                </a-tag>
-              </template>
-              <template v-else-if="column.key === 'detail'">
-                <FoldedText
-                  v-if="record.errorMessage"
-                  :raw="record.errorMessage"
-                  tone="error"
-                  raw-label="失败原因原文（逐字）"
-                />
-                <FoldedText
-                  v-else-if="record.notices?.length"
-                  :raw="record.notices.join('\n')"
-                  :summary="`这套有 ${record.notices.length} 条降级说明，点开看后端那几句原话`"
-                  raw-label="降级说明（逐字）"
-                />
-                <span v-else class="site-wizard__hint">这一套这一发没有要说的话</span>
-              </template>
-              <template v-else>{{ record[column.dataIndex as string] ?? '-' }}</template>
-            </template>
-          </DataTable>
-          <p class="site-wizard__hint">{{ roundActualLine }}</p>
-          <p class="site-wizard__hint">
-            同一轮里哪一套失败只影响那一套：其它套照跑，系统不会在这一轮里替失败那一套重试。
-            要重来有<b>两条路，价格差一个数量级</b>：
-            只补这一轮里失败的那几套，去这一单的需求单详情页按「只补失败的那几套」——成功的那几套<b>不动</b>
-            （站、页面、内容与已经发出去的预览链接原样保留，客户手里的链接不失效），
-            那张价签也只数这一趟真会跑的那几套，得另外估算一次、另外勾一次确认；
-            整轮重来则是先按「收口重跑」（那一步只把上一轮的候选转成「已归档」、撤销预览令牌，
-            不调模型、不花钱），再按一次「开始出方案」，那就是{{ roundSetsLine }}重新生成一遍，
-            <b>会再烧一趟上面那个数这个量级的钱</b>。两条路都是花钱的门禁，谁也不会替你自动重跑。
-          </p>
+            </DataTable>
+          </div>
         </div>
 
-        <a-space class="site-wizard__row">
+        <div class="site-wizard__row sw-fold" :class="{ 'sw-fold--open': foldOpen('generate-full') }">
+          <button type="button" class="sw-fold__toggle" @click="toggleFold('generate-full')">
+            <span class="sw-fold__arrow">▸</span> 这一步的完整说明（含「有失败记录」的口径）
+          </button>
+          <div v-show="foldOpen('generate-full')" class="sw-fold__body">
+            <p class="site-wizard__reading">{{ stepNotice.generate }}</p>
+          </div>
+        </div>
+
+        <div class="site-wizard__row sw-fold" :class="{ 'sw-fold--open': foldOpen('rerun-rules') }">
+          <button type="button" class="sw-fold__toggle" @click="toggleFold('rerun-rules')">
+            <span class="sw-fold__arrow">▸</span> 这一轮的实测消耗，与重跑的两条路（价格差一个数量级，重跑前先读）
+          </button>
+          <div v-show="foldOpen('rerun-rules')" class="sw-fold__body">
+            <p class="site-wizard__hint">{{ roundActualLine }}</p>
+            <p class="site-wizard__hint">
+              同一轮里哪一套失败只影响那一套：其它套照跑，系统不会在这一轮里替失败那一套重试。
+              要重来有<b>两条路，价格差一个数量级</b>：
+              只补这一轮里失败的那几套，去这一单的需求单详情页按「只补失败的那几套」——成功的那几套<b>不动</b>
+              （站、页面、内容与已经发出去的预览链接原样保留，客户手里的链接不失效），
+              那张价签也只数这一趟真会跑的那几套，得另外估算一次、另外勾一次确认；
+              整轮重来则是先按「收口重跑」（那一步只把上一轮的候选转成「已归档」、撤销预览令牌，
+              不调模型、不花钱），再按一次「开始出方案」，那就是{{ roundSetsLine }}重新生成一遍，
+              <b>会再烧一趟上面那个数这个量级的钱</b>。两条路都是花钱的门禁，谁也不会替你自动重跑。
+            </p>
+          </div>
+        </div>
+
+        <div class="site-wizard__act">
           <a-button type="primary" :disabled="!briefId" @click="goBriefDetail">带这两样凭据去需求单详情按「开始出方案」</a-button>
-        </a-space>
-        <p class="site-wizard__hint">
-          只有已签字那一版说明书会被拿去生成；没签字时后端原话是「SPEC_NOT_CONFIRMED」，界面上照它那句话念。
-          花钱那一发要同时带回上面那个估算号与预估 Token 数，缺一样后端中文拒。
-        </p>
+          <span class="site-wizard__hint">只有已签字的说明书会被拿去生成（没签字后端报 SPEC_NOT_CONFIRMED）；凭据两样缺一后端中文拒。</span>
+        </div>
       </template>
 
       <template #step-candidates>
-        <p class="site-wizard__reading">{{ stepNotice.candidates }}</p>
+        <p class="site-wizard__headline">{{ stepHeadline.candidates }}</p>
         <DataTable
           v-if="deliveredCandidates.length"
           :data-source="deliveredCandidates"
@@ -848,36 +964,56 @@ onUnmounted(stopFollowingProgress)
           </template>
         </DataTable>
 
-        <!-- 每一套的账摆在明面上：藏在「点开这一行」里的读数和没读一样，他拍板的就是这一条 -->
-        <div v-if="deliveredCandidates.length" class="site-wizard__row">
-          <p class="site-wizard__sub-title">每一套的账</p>
-          <ul class="site-wizard__list site-wizard__list--wide">
-            <li v-for="candidate in deliveredCandidates" :key="`ledger-${candidate.candidateId}`">
-              <p class="site-wizard__reading">第 {{ candidate.candidateNo }} 套：{{ setLedger(candidate) }}</p>
-              <FoldedText
-                v-if="hasSetWords(candidate)"
-                :raw="setRawWords(candidate)"
-                :summary="candidate.needsHuman ? '这一套带着要人过目的话，原文在展开里' : null"
-                :tone="progressOf(candidate)?.errorMessage ? 'error' : 'plain'"
-                raw-label="这一套的后端原话（逐字）"
-              />
-            </li>
-          </ul>
-          <p v-if="needsHumanCount" class="site-wizard__hint">
-            「待人工」与「失败」是两件事：失败的那套根本没跑成，这一套内容是落库的、站是能开的，只是系统不敢替客户签字。
-          </p>
+        <!-- 每一套的账收进折叠（重设计）：他拍板的就是这条账，但平时不必常驻占屏；FoldedText 原文机制不动 -->
+        <div v-if="deliveredCandidates.length" class="site-wizard__row sw-fold" :class="{ 'sw-fold--open': foldOpen('cand-ledger') }">
+          <button type="button" class="sw-fold__toggle" @click="toggleFold('cand-ledger')">
+            <span class="sw-fold__arrow">▸</span> 每一套的账（逐套 Token 与配图）
+          </button>
+          <div v-show="foldOpen('cand-ledger')" class="sw-fold__body">
+            <ul class="site-wizard__list site-wizard__list--wide">
+              <li v-for="candidate in deliveredCandidates" :key="`ledger-${candidate.candidateId}`">
+                <p class="site-wizard__reading">第 {{ candidate.candidateNo }} 套：{{ setLedger(candidate) }}</p>
+                <FoldedText
+                  v-if="hasSetWords(candidate)"
+                  :raw="setRawWords(candidate)"
+                  :summary="candidate.needsHuman ? '这一套带着要人过目的话，原文在展开里' : null"
+                  :tone="progressOf(candidate)?.errorMessage ? 'error' : 'plain'"
+                  raw-label="这一套的后端原话（逐字）"
+                />
+              </li>
+            </ul>
+            <p v-if="needsHumanCount" class="site-wizard__hint">
+              「待人工」与「失败」是两件事：失败的那套根本没跑成，这一套内容是落库的、站是能开的，只是系统不敢替客户签字。
+            </p>
+          </div>
+        </div>
+        <div v-if="deliveredCandidates.length" class="site-wizard__row sw-fold" :class="{ 'sw-fold--open': foldOpen('cand-full') }">
+          <button type="button" class="sw-fold__toggle" @click="toggleFold('cand-full')">
+            <span class="sw-fold__arrow">▸</span> 这一步的完整说明（含「待人工」的措辞说明）
+          </button>
+          <div v-show="foldOpen('cand-full')" class="sw-fold__body">
+            <p class="site-wizard__reading">{{ stepNotice.candidates }}</p>
+          </div>
         </div>
 
-        <a-space class="site-wizard__row">
+        <div class="site-wizard__act">
           <a-button type="primary" :disabled="!briefId" @click="goCandidates">打开候选画廊（三套并排比、按套发预览地址）</a-button>
-        </a-space>
-        <p class="site-wizard__hint">
-          预览令牌绑站不绑页，而且明文只在签发那一刻存在过：所以发放要在画廊里按套亲手点，这一页不自动签。
-        </p>
+          <span class="site-wizard__hint">选定与发地址都在画廊里做；这一屏只摆数字，不做决定。</span>
+        </div>
+        <div class="site-wizard__row sw-fold" :class="{ 'sw-fold--open': foldOpen('cand-token') }">
+          <button type="button" class="sw-fold__toggle" @click="toggleFold('cand-token')">
+            <span class="sw-fold__arrow">▸</span> 为什么预览地址不在这页自动签
+          </button>
+          <div v-show="foldOpen('cand-token')" class="sw-fold__body">
+            <p class="site-wizard__hint">
+              预览令牌绑站不绑页，而且明文只在签发那一刻存在过：所以发放要在画廊里按套亲手点，这一页不自动签。
+            </p>
+          </div>
+        </div>
       </template>
 
       <template #step-deliver>
-        <p class="site-wizard__reading">{{ stepNotice.deliver }}</p>
+        <p class="site-wizard__headline">{{ stepHeadline.deliver }}</p>
         <a-alert v-if="decisionsError" type="error" show-icon class="site-wizard__row">
           <template #message>客户答复留痕没读到：{{ decisionsError }}（不是「客户没答复」，是这一发失败了）</template>
         </a-alert>
@@ -899,14 +1035,20 @@ onUnmounted(stopFollowingProgress)
           </p>
         </div>
         <p v-if="currentBrief" class="site-wizard__hint">
-          这一单现在的状态：{{ statusText(currentBrief) }}；
-          绑定站点：{{ currentBrief.siteId ? `#${currentBrief.siteId}` : '还没绑' }}。
-          转正那一刻才交棒给客户（交付态、计费口径都跟着那一步变），所以这一发必须是人点的，向导不代签。
+          这一单现在的状态：{{ statusText(currentBrief) }}；绑定站点：{{ currentBrief.siteId ? `#${currentBrief.siteId}` : '还没绑' }}。
         </p>
-        <a-space class="site-wizard__row">
+        <div class="site-wizard__act">
           <a-button type="primary" :disabled="!briefId" @click="goBriefDetail">回需求单详情做选定与转正</a-button>
           <a-button @click="goSites">到站点清单只看这一单的站</a-button>
-        </a-space>
+        </div>
+        <div class="site-wizard__row sw-fold" :class="{ 'sw-fold--open': foldOpen('deliver-full') }">
+          <button type="button" class="sw-fold__toggle" @click="toggleFold('deliver-full')">
+            <span class="sw-fold__arrow">▸</span> 这一步的完整说明（含转正为什么必须人点）
+          </button>
+          <div v-show="foldOpen('deliver-full')" class="sw-fold__body">
+            <p class="site-wizard__reading">{{ stepNotice.deliver }}</p>
+          </div>
+        </div>
       </template>
     </WizardSteps>
   </div>
@@ -916,27 +1058,92 @@ onUnmounted(stopFollowingProgress)
 .site-wizard__row {
   margin-top: 16px;
 }
+/* 重设计（2026-11-21）：屏头一句话、指标片、动作行与折叠——四类新表达，只动样式不动行为 */
+.site-wizard__headline {
+  margin: 12px 0 0;
+  font-size: var(--admin-font-size-title);
+  font-weight: 600;
+  color: var(--admin-text-primary);
+}
+.site-wizard__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.site-wizard__chip {
+  min-width: 72px;
+  padding: 6px 12px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 8px;
+  background: var(--admin-surface);
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
+}
+.site-wizard__chip b {
+  display: block;
+  font-size: var(--admin-font-size-title);
+  font-weight: 700;
+  color: var(--admin-text-primary);
+}
+.site-wizard__chip--bad b {
+  color: var(--admin-burn-text);
+}
+.site-wizard__act {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.sw-fold {
+  margin-top: 8px;
+}
+.sw-fold__toggle {
+  border: none;
+  background: none;
+  padding: 2px 0;
+  color: var(--admin-primary);
+  font-size: var(--admin-font-size-dense);
+  cursor: pointer;
+}
+.sw-fold__toggle:hover {
+  text-decoration: underline;
+}
+.sw-fold__arrow {
+  display: inline-block;
+  margin-right: 4px;
+  transition: transform 0.15s ease;
+}
+.sw-fold--open .sw-fold__arrow {
+  transform: rotate(90deg);
+}
+.sw-fold__body {
+  margin: 8px 0 0 2px;
+  padding-left: 10px;
+  border-left: 2px solid var(--admin-border-soft);
+}
 .site-wizard__hint {
   margin: 8px 0 0;
-  color: #6b7280;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
 }
 .site-wizard__reading {
   margin: 8px 0 0;
-  font-size: 14px;
-  color: #1f2937;
+  font-size: var(--admin-font-size-body);
+  color: var(--admin-text-primary);
 }
 .site-wizard__sub-title {
   margin: 16px 0 4px;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   font-weight: 600;
-  color: #374151;
+  color: var(--admin-text-secondary);
 }
 .site-wizard__list {
   margin: 4px 0 0;
   padding-left: 20px;
-  color: #6b7280;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
 }
 .site-wizard__list--wide {
   list-style: none;
@@ -944,7 +1151,7 @@ onUnmounted(stopFollowingProgress)
 }
 .site-wizard__list--wide > li {
   padding: 6px 0;
-  border-bottom: 1px dashed #e5e7eb;
+  border-bottom: 1px dashed var(--admin-border-soft);
 }
 .site-wizard__sections {
   margin-top: 12px;
@@ -953,7 +1160,7 @@ onUnmounted(stopFollowingProgress)
 }
 .site-wizard__section {
   padding: 10px 12px;
-  border: 1px solid #eef0f3;
+  border: 1px solid var(--admin-border-soft);
   border-radius: 6px;
   background: #fcfcfd;
 }
@@ -964,14 +1171,14 @@ onUnmounted(stopFollowingProgress)
   margin-bottom: 2px;
 }
 .site-wizard__section-title {
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   font-weight: 600;
-  color: #1f2937;
+  color: var(--admin-text-primary);
 }
 .site-wizard__quote {
   margin-top: 16px;
   padding: 12px;
-  border: 1px solid #eef0f3;
+  border: 1px solid var(--admin-border-soft);
   border-radius: 6px;
 }
 

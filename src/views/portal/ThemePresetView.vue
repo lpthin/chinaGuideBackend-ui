@@ -392,7 +392,7 @@ onMounted(async () => {
     return
   }
   try {
-    const siteList = await siteApi.list()
+    const siteList = await siteApi.list({ scope: 'content' })
     sites.value = (siteList || []).map(site => ({ id: site.id, name: site.name }))
   } catch {
     // 站点只影响「用模板建页」的默认值，拿不到时该下拉为空，不让它把整页变成错误态
@@ -571,8 +571,8 @@ async function removePreset(id: number) {
 /* 前置条件与清单说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -585,7 +585,7 @@ async function removePreset(id: number) {
 }
 
 .theme-preset-page__muted {
-  color: rgba(0, 0, 0, 0.45);
+  color: var(--admin-text-muted);
   margin-left: 4px;
 }
 

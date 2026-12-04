@@ -646,11 +646,11 @@ watch(actingTenantId, () => {
     font-weight: 400;
   }
 
-  /* 这半透明黑跟 --admin-text-secondary（#8c8c8c）是同一档次要文字，抄成两支就会同屏两种灰 */
+  /* 这半透明黑跟 --admin-text-secondary（var(--admin-text-muted)）是同一档次要文字，抄成两支就会同屏两种灰 */
   &__note {
     margin-top: var(--admin-space-1);
     color: var(--admin-text-secondary);
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     line-height: 1.6;
   }
 }
@@ -665,7 +665,7 @@ watch(actingTenantId, () => {
   display: flex;
   align-items: center;
   gap: var(--admin-space-1);
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   color: var(--admin-text-primary);
 
   &.unread {
@@ -679,7 +679,7 @@ watch(actingTenantId, () => {
 }
 
 .message-summary {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: var(--admin-text-secondary);
   margin-top: 4px;
   overflow: hidden;

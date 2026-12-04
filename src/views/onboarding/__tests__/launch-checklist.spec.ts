@@ -26,7 +26,7 @@ import {
  * 5. 「去哪儿补」的路由名只有一个出处（LAUNCH_LINK_ROUTES），页面不许再抄一遍。
  */
 
-const EMPTY_DEMO_COUNTS = { categories: 0, articles: 0, cases: 0, banners: 0, jobs: 0 }
+const EMPTY_DEMO_COUNTS = { columns: 0, articles: 0, cases: 0, banners: 0, jobs: 0 }
 
 function readings(overrides: Partial<LaunchReadings> = {}): LaunchReadings {
   return {
@@ -38,7 +38,7 @@ function readings(overrides: Partial<LaunchReadings> = {}): LaunchReadings {
     siteIssue: null,
     company: { companyName: '萧山竟天口腔', introduction: '一家诊所', phone: '0571-1' } as CompanyInfo,
     demoReadable: true,
-    demo: { tenantId: 15, siteCount: 1, demo: { categories: 12, articles: 60, cases: 18, banners: 0, jobs: 0 } } as DemoStatusResult,
+    demo: { tenantId: 15, siteCount: 1, demo: { columns: 12, articles: 60, cases: 18, banners: 0, jobs: 0 } } as DemoStatusResult,
     visibility: { articles: 3, cases: 1 },
     ...overrides,
   }

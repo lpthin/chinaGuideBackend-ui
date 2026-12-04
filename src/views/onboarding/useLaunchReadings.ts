@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { companyInfoApi } from '../../api'
 import { portalSitesApi } from '../../api/portalSites'
+import { contentSitesOf } from '../../utils/portalSites'
 import { demoSiteApi, portalVisibilityApi } from '../../api/onboarding'
 import type { DemoStatusResult } from '../../api/onboarding'
 import type { MySite } from '../../api/portalSites'
@@ -82,7 +83,7 @@ export function useLaunchReadings(refreshHint = '点页头的「刷新」重来�
     }
     try {
       const rows = await portalSitesApi.listMine()
-      const first = Array.isArray(rows) ? rows[0] : undefined
+      const first = contentSitesOf(rows)[0]
       site.value = first ? toBrief(first) : null
     } catch (error) {
       site.value = null

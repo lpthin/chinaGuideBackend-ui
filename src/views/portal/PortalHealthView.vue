@@ -695,7 +695,7 @@ onMounted(async () => {
   }
   if (canManagePages.value) {
     try {
-      const siteList = await siteApi.list()
+      const siteList = await siteApi.list({ scope: 'content' })
       sites.value = (siteList || []).map(site => ({ id: site.id, name: site.name }))
     } catch {
       // 站点下拉只是给超管筛选用，拿不到就把这一格留空，不让它把整页变成错误态
@@ -719,8 +719,8 @@ onMounted(async () => {
 /* 筛选栏的排版交给 components/FilterBar.vue（原来这里是页面自写的 .portal-health-page__filter + 一个 a-form）；
    这里只留标签那几个字的小字样式 */
 .portal-health-page__filter-label {
-  color: rgba(0, 0, 0, 0.65);
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
 }
 
 .portal-health-page__notice {
@@ -728,28 +728,28 @@ onMounted(async () => {
 }
 
 .portal-health-page__muted {
-  color: rgba(0, 0, 0, 0.45);
+  color: var(--admin-text-muted);
 }
 
 /* 后端那句成因下面的这一行：怎么让这里有行，是这一屏自己的下一步 */
 .portal-health-page__empty-howto {
   margin: 6px 0 0;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
 }
 
 .portal-health-page__grouping {
   margin: 0 0 12px;
   padding: 8px 12px;
-  border: 1px dashed #d9d9d9;
+  border: 1px dashed var(--admin-border-soft);
   border-radius: 6px;
-  background: #fff;
-  font-size: 12px;
+  background: var(--admin-surface);
+  font-size: var(--admin-font-size-caption);
 }
 
 .portal-health-page__group-item {
   margin-right: 12px;
-  color: rgba(0, 0, 0, 0.65);
+  color: var(--admin-text-secondary);
 }
 
 .portal-health-page__message {

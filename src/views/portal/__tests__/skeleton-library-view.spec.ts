@@ -59,6 +59,22 @@ const PASS_THROUGH = (name: string) => ({
     + '<slot name="title" /><slot name="message" /><slot /></div>'
 })
 
+/**
+ * 2026-11-22 重构：预览收进宽弹窗、建站与沉淀审核收进抽屉。
+ * 弹窗按 open 挂卸内容（与真实行为一致）；抽屉内容保持挂载（v-show 保挂载的同一纪律），
+ * 用例不必先点开抽屉就能对到表单与按钮。
+ */
+const MODAL_STUB = {
+  name: 'AModalStub',
+  props: ['open', 'title', 'width', 'footer'],
+  template: '<div class="a-modal-stub"><slot v-if="open" /></div>'
+}
+const DRAWER_STUB = {
+  name: 'ADrawerStub',
+  props: ['open', 'title', 'width', 'placement'],
+  template: '<div class="a-drawer-stub"><slot /></div>'
+}
+
 /** 预览框换成记录 props 的壳：这里要钉的是「绑定有没有被解析掉」，区块组件本身另有测试 */
 const PREVIEW_STUB = {
   name: 'PortalViewportPreview',
@@ -224,6 +240,8 @@ async function mountView(
         'a-tag': PASS_THROUGH('ATag'),
         'a-empty': PASS_THROUGH('AEmpty'),
         'a-tooltip': PASS_THROUGH('ATooltip'),
+        'a-modal': MODAL_STUB,
+        'a-drawer': DRAWER_STUB,
         PortalViewportPreview: PREVIEW_STUB
       }
     }
@@ -271,7 +289,7 @@ describe('清单、页数、状态说法都只有一处来源', () => {
 
   it('逐页预览按 key 取清单，绑定被演示数据解析掉后才交给真渲染框', async () => {
     currentWrapper = await mountView()
-    buttonContaining('逐页预览')[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    buttonContaining('预览')[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await flushPromises()
     expect(portalSkeletonsApi.pages).toHaveBeenCalledWith('alpha set/../x')
     const stubs = document.querySelectorAll('.preview-stub')
@@ -293,7 +311,7 @@ describe('清单、页数、状态说法都只有一处来源', () => {
   it('骨架页清单读失败时透出后端的中文原因', async () => {
     vi.mocked(portalSkeletonsApi.pages).mockRejectedValueOnce(new Error('没有「x」这套骨架'))
     currentWrapper = await mountView()
-    buttonContaining('逐页预览')[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    buttonContaining('预览')[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await flushPromises()
     expect(currentWrapper.text()).toContain('没有「x」这套骨架')
   })

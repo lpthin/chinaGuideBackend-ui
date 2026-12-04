@@ -27,7 +27,7 @@ vi.mock('ant-design-vue', async () => {
 vi.mock('../../../api/portalPages', () => ({
   portalPagesApi: {
     list: vi.fn(), get: vi.fn(), blocks: vi.fn(), statusLabels: vi.fn(), changeSourceLabels: vi.fn(),
-    preview: vi.fn(), publish: vi.fn(), offline: vi.fn(), versions: vi.fn(), versionsDiff: vi.fn(),
+    preview: vi.fn(), publish: vi.fn(), translationFreshness: vi.fn(), offline: vi.fn(), versions: vi.fn(), versionsDiff: vi.fn(),
     validate: vi.fn(), updateLayout: vi.fn(), updateMeta: vi.fn(), create: vi.fn(), rollback: vi.fn(), remove: vi.fn()
   }
 }))

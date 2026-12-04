@@ -399,7 +399,7 @@ onMounted(async () => {
 
   &__hint {
     color: var(--admin-text-secondary);
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     margin: 4px 0 0;
   }
 }
@@ -410,12 +410,12 @@ onMounted(async () => {
 }
 
 .store-muted {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: var(--admin-text-secondary);
 }
 
 .store-warn {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: var(--admin-warning-text);
 }
 </style>

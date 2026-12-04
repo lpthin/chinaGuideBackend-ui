@@ -296,6 +296,8 @@ export interface AppliedResult {
   page: PortalPage
   blocks: number
   skippedUnverified: number
+  /** 确认过但被当作站点外壳剥掉（页头/页脚/辅助条）的区块数：它们由站点统一拼装，不进本页版式 */
+  shellBlocks: number
 }
 
 /**
@@ -519,6 +521,15 @@ export const portalReferenceApi = {
 
   verify: (id: number, mappingId: number, data: VerifyForm) =>
     http.post<ReferenceMapping>(`/portal/reference-sites/${id}/mappings/${mappingId}/verify`, data),
+
+  /**
+   * 收口：把停在「需人工处理」的任务标记为完成（词表里合法的那条边，缺的就是这个动作）。
+   *
+   * <p>没有请求体，也不传状态字：能收口的判据（至少一行人工确认过的可用映射）由后端判，
+   * 拒不拒都把中文理由写在 error.message 里，界面原样念。</p>
+   */
+  close: (id: number) =>
+    http.post<ReferenceSite>(`/portal/reference-sites/${id}/close`),
 
   /** 只出 status=draft 的草稿页，发布仍然归租户自己按 */
   apply: (id: number, data: ApplyForm) =>

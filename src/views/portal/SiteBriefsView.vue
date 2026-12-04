@@ -285,7 +285,7 @@ onMounted(() => {
 }
 .site-briefs__empty-next {
   margin: 8px 0 0;
-  color: #6b7280;
+  color: var(--admin-text-secondary);
   text-align: center;
 }
 </style>

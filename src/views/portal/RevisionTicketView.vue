@@ -622,8 +622,8 @@ onMounted(async () => {
 /* 前置条件与清单说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -638,8 +638,8 @@ onMounted(async () => {
   }
 
   &__muted {
-    color: rgba(0, 0, 0, 0.45);
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__text {
@@ -656,42 +656,42 @@ onMounted(async () => {
   }
 
   &__error {
-    color: #cf1322;
+    color: var(--admin-danger-text);
   }
 
   &__mono {
     font-family: Consolas, Menlo, monospace;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
   }
 
   &__draft {
     padding: 12px 0 16px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--admin-border-soft);
   }
 
   &__warnings {
     margin-top: 8px;
     padding: 8px 12px;
-    background: #fffbe6;
-    border: 1px solid #ffe58f;
+    background: var(--admin-wait-bg);
+    border: 1px solid var(--admin-warning-text);
     color: #614700;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
   }
 
   &__token {
     word-break: break-all;
     font-family: Consolas, Menlo, monospace;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     margin-bottom: 8px;
   }
 
   &__del {
-    color: #cf1322;
+    color: var(--admin-danger-text);
     text-decoration: line-through;
   }
 
   &__ins {
-    color: #389e0d;
+    color: var(--admin-success-text);
   }
 }
 </style>

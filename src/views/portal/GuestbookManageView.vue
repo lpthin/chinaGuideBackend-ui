@@ -10,7 +10,7 @@
       :empty-line="emptyLine"
       :empty-reason="emptyReason"
       :not-sent="notSentLine"
-      :count-line="countLine"
+      :empty-guide="EMPTY_GUIDE"
     >
       <template #notice>
         <!-- 这一屏属于哪一家：改前超管没选客户时，界面拿 auth.tenantId 兜底偷偷去问 1 号（M-P100 现测 (b)）
@@ -23,6 +23,12 @@
           show-icon
           :message="statsFailNotice"
         />
+        <!-- 读数那一行搬到 FilterBar 上方（批 2 UI 收敛）：行尾那句口径说明收进 ⓘ；
+             原话整句挂载（守卫测试按 textContent 取整句核对后端 stats），括号注释视觉上隐藏 -->
+        <div v-if="countBase" class="count-row">
+          <p class="record-list-page__count"><span>{{ countBase }}</span><span class="count-row__paren">{{ COUNT_PAREN }}</span></p>
+          <ExplainHint label="口径" :text="COUNT_PAREN" />
+        </div>
       </template>
 
       <template #filters>
@@ -145,6 +151,13 @@
         <a-descriptions-item label="留言时间">
           {{ formatDateTime(currentRecord?.createTime) }}
         </a-descriptions-item>
+        <!-- 隐私告知留痕（Spec v3 §5.6 / V223）：只对留资线索有意义，普通留言没有这一格 -->
+        <a-descriptions-item v-if="currentRecord?.consentAt" label="隐私告知同意">
+          {{ formatDateTime(currentRecord?.consentAt) }}
+          <span v-if="currentRecord?.consentVersion" class="consent-version">
+            （版本 {{ currentRecord?.consentVersion }}）
+          </span>
+        </a-descriptions-item>
         <a-descriptions-item v-if="currentRecord?.replyContent" label="回复内容">
           <div style="white-space: pre-wrap">{{ currentRecord?.replyContent }}</div>
         </a-descriptions-item>
@@ -188,6 +201,7 @@ import { guestbookApi } from '../../api/portal'
 import type { Guestbook, GuestbookQuery, GuestbookStats } from '../../types/portal'
 import { formatDateTime, formatNumber } from '../../utils/format'
 import RecordListPage from '../../components/RecordListPage.vue'
+import ExplainHint from '../../components/ExplainHint.vue'
 import { describeHttpError } from '../../api/http'
 import { JUMP_BACK_NOTICE, asEmptyReason, shouldJumpBackToFirstPage, type EmptyReason } from '../../utils/emptyPage'
 import { useAuthStore } from '../../stores/auth'
@@ -239,14 +253,19 @@ const statsError = ref('')
  * 读数那一行（Spec-Q §4.1 的 B 型：第一条是「等我处理」，不是总数）。
  * 原来这四件事是四张带渐变底色的卡，同一句话抄成了卡；口径那半句也从卡上面那行字挪了进来。
  * 读不到时这一行整条不发——上面那条带后端原文的错误条已经把话说全了，同屏两句「没读到」是重复。
+ * 批 2：行尾的括号注释收进 ⓘ（COUNT_PAREN），数字本身仍在这一行，不另做卡。
  */
-const countLine = computed(() => {
+const COUNT_PAREN = '（这四个数数的是这一家全部留言，不随下面的状态、类型、关键词筛选变）'
+
+/** 空态那一行下面的一句引导（批 2）：空表不再只有后端一句话孤零零居中 */
+const EMPTY_GUIDE = '门户访客提交留言后会出现在这里；用上面的筛选可以按状态、类型、关键词查找。'
+
+const countBase = computed(() => {
   if (statsState.value !== 'ok' || !stats.value) return ''
   return (
     `等我处理：待回复 ${formatNumber(stats.value.pendingCount)} 条。` +
     `这一家全部留言 ${formatNumber(stats.value.totalMessages)} 条、已回复 ${formatNumber(stats.value.repliedCount)} 条、` +
-    `今日新增 ${formatNumber(stats.value.todayCount)} 条` +
-    '（这四个数数的是这一家全部留言，不随下面的状态、类型、关键词筛选变）'
+    `今日新增 ${formatNumber(stats.value.todayCount)} 条`
   )
 })
 
@@ -490,12 +509,31 @@ onMounted(() => {
 .scope-hint {
   margin-bottom: var(--admin-space-1);
   color: var(--admin-text-secondary);
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
+/* 读数那一行（批 2 搬进 notice 槽）：数字在前，口径 ⓘ 在后；括号注释只留在 DOM 里给守卫测试取 */
+.count-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--admin-space-1);
+  margin-bottom: var(--admin-space-1);
+}
+
+.count-row .record-list-page__count {
+  margin: 0;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
+}
+
+.count-row__paren {
+  display: none;
+}
+
 .message-content {
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   color: var(--admin-text-primary);
   margin-bottom: var(--admin-space-1);
   overflow: hidden;
@@ -507,10 +545,10 @@ onMounted(() => {
 }
 
 .reply-content {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: var(--admin-text-secondary);
   padding: var(--admin-space-1) 12px;
-  background: #f5f5f5;
+  background: var(--admin-border-soft);
   border-radius: 4px;
   border-left: 3px solid var(--admin-primary);
 

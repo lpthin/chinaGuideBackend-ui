@@ -29,6 +29,7 @@ import {
   type SiteBrief,
   type SiteBriefVocabulary
 } from '@/api/siteBriefs'
+import { recipesApi, type RecipeValidation } from '@/api/recipes'
 import { resolvePreviewUrl } from '@/api/siteBriefDelivery'
 import FoldedText from '@/components/FoldedText.vue'
 import { portalSkeletonsApi, type SkeletonView } from '@/api/portalSkeletons'
@@ -462,6 +463,76 @@ function goDetail() {
   router.push({ name: 'workspace-portal-brief-detail', params: { id: String(id) } })
 }
 
+/**
+ * SPEC-T T-08：候选卡上的配方一行。配方详情/校验来自配方库那两口；
+ * 读不到时露 key 与原因，不把「没读到」写成「没有配方」。
+ */
+const recipeName = ref<string | null>(null)
+const recipeValidation = ref<RecipeValidation | null>(null)
+const recipeVariableLabels = ref<string[]>([])
+const recipeError = ref('')
+
+/** 变量 schema 的形状是 {"variables":[{key,label,...}]}；解析失败只是这一行不显示，不影响配方行 */
+function variableLabelsOf(schemaJson: string | null): string[] {
+  if (!schemaJson) return []
+  try {
+    const parsed = JSON.parse(schemaJson) as { variables?: Array<{ key?: string; label?: string }> }
+    return (parsed.variables ?? [])
+      .map(item => item.label || item.key || '')
+      .filter(label => label.trim().length > 0)
+  } catch {
+    return []
+  }
+}
+
+async function loadRecipe(key: string) {
+  recipeName.value = null
+  recipeValidation.value = null
+  recipeVariableLabels.value = []
+  recipeError.value = ''
+  try {
+    const [detail, check] = await Promise.all([
+      recipesApi.detail(key),
+      recipesApi.validation(key)
+    ])
+    recipeName.value = detail.name
+    recipeValidation.value = check
+    recipeVariableLabels.value = variableLabelsOf(detail.variablesSchemaJson)
+  } catch (error) {
+    recipeError.value = errText(error)
+  }
+}
+
+const recipeLine = computed(() => {
+  const key = brief.value?.recipeKey
+  if (!key) {
+    return '未选配方（按现有骨架链路）'
+  }
+  const name = recipeName.value ? `${recipeName.value}（${key}）` : key
+  if (recipeError.value) {
+    return `${name}；详情读取失败：${recipeError.value}`
+  }
+  if (!recipeValidation.value) {
+    return name
+  }
+  return recipeValidation.value.ok
+    ? `${name}；校验通过`
+    : `${name}；校验有 ${recipeValidation.value.errors.length} 项，详见配方库`
+})
+
+/** SPEC-T T-08：变量摘要也摆到候选卡上，别让人为了看变量再跳一次配方库详情 */
+const recipeVariablesLine = computed(() => {
+  if (!brief.value?.recipeKey || recipeError.value) {
+    return '—'
+  }
+  const labels = recipeVariableLabels.value
+  if (!labels.length) {
+    return '变量清单未配置'
+  }
+  const head = labels.slice(0, 6).join('、')
+  return `${labels.length} 项：${head}${labels.length > 6 ? '…' : ''}`
+})
+
 async function loadAll() {
   const id = briefId.value
   if (id === null) {
@@ -472,6 +543,9 @@ async function loadAll() {
   loadError.value = ''
   try {
     brief.value = await siteBriefsApi.get(id)
+    if (brief.value?.recipeKey) {
+      void loadRecipe(brief.value.recipeKey)
+    }
   } catch (error) {
     brief.value = null
     loadError.value = errText(error)
@@ -485,6 +559,7 @@ async function loadAll() {
   }
   sitesError.value = ''
   try {
+    // 这一页要按 build_brief_id 认出「这一单的候选站」（候选与归档都要在），不能用内容管理口径
     const list = await siteApi.list()
     sites.value = list || []
   } catch (error) {
@@ -619,6 +694,8 @@ onUnmounted(() => progressFollow.stop())
         </div>
 
         <p class="candidate-gallery__line"><b>骨架：</b>{{ skeletonText(slot) }}</p>
+        <p class="candidate-gallery__line"><b>配方：</b>{{ recipeLine }}</p>
+        <p class="candidate-gallery__line"><b>配方变量：</b>{{ recipeVariablesLine }}</p>
         <p class="candidate-gallery__line">
           <b>这套侧重什么：</b>{{ focusText(slot) }}
         </p>
@@ -719,8 +796,8 @@ onUnmounted(() => progressFollow.stop())
   gap: 16px;
 }
 .candidate-gallery__muted {
-  color: #6b7280;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
 }
 .candidate-gallery__alert {
   margin-bottom: 12px;
@@ -742,39 +819,39 @@ onUnmounted(() => progressFollow.stop())
   min-height: 96px;
   margin-bottom: 8px;
   padding: 12px;
-  border: 1px dashed #d9d9d9;
+  border: 1px dashed var(--admin-border-soft);
   border-radius: 6px;
-  background: #fafafa;
+  background: var(--admin-surface-subtle);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .candidate-gallery__shot-note {
   margin: 0;
-  color: #8c8c8c;
-  font-size: 12px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
   text-align: center;
 }
 .candidate-gallery__line {
   margin: 6px 0;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   word-break: break-word;
 }
 /* 明文地址那一整行：单独一行摆，说明文字与地址都在这一行里 */
 .candidate-gallery__token-line {
   display: block;
   margin: 6px 0;
-  font-size: 13px;
+  font-size: var(--admin-font-size-dense);
   word-break: break-word;
 }
 .candidate-gallery__disclaimer {
   display: inline-block;
   margin-left: 6px;
   padding: 0 6px;
-  color: #d46b08;
-  border: 1px solid #ffd591;
+  color: var(--admin-burn-text);
+  border: 1px solid var(--admin-warning-text);
   border-radius: 4px;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
 }
 .candidate-gallery__url {
   display: inline-block;
@@ -782,7 +859,7 @@ onUnmounted(() => progressFollow.stop())
   max-width: 100%;
   overflow-wrap: anywhere;
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   vertical-align: middle;
 }
 </style>
