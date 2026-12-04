@@ -3,6 +3,24 @@
     <PageTitle />
     <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
+    <!-- 发布被门禁拦下时的常驻红条：toast 一闪就没了，缺项清单得留在屏上直到补完（R0-4） -->
+    <a-alert
+      v-if="publishBlocked"
+      type="error"
+      show-icon
+      closable
+      class="publish-blocked-bar"
+      style="margin-bottom: 16px"
+      message="这篇文章还不能发布（发布门禁未通过）"
+      @close="clearPublishBlocked"
+    >
+      <template #description>
+        <div>《{{ publishBlocked.title }}》：{{ publishBlocked.detail }}</div>
+        <div style="margin-top: 4px; color: rgba(0, 0, 0, 0.45)">
+          缺一项都不会放行。补齐后重新提交审核，再发布。
+        </div>
+      </template>
+    </a-alert>
     <a-spin :spinning="loading">
       <!-- 顶部数据概览区 -->
       <a-row :gutter="[16, 16]" style="margin-bottom: 20px">
@@ -197,7 +215,7 @@
                     <a-col :xs="24" :md="12">
                       <a-form-item label="所属栏目">
                         <a-tree-select
-                          v-model:value="filterForm.categoryId"
+                          v-model:value="filterForm.columnPageId"
                           :tree-data="categoryTreeData"
                           placeholder="选择栏目"
                           style="width: 100%"
@@ -607,7 +625,7 @@
             <a-descriptions-item label="创建时间">{{ formatTime(previewArticle.createdAt) }}</a-descriptions-item>
             <a-descriptions-item label="更新时间">{{ formatTime(previewArticle.updatedAt) }}</a-descriptions-item>
           </a-descriptions>
-          <div v-if="previewArticle.summary" style="margin-bottom: 12px; color: #666; font-style: italic;">{{ previewArticle.summary }}</div>
+          <div v-if="previewArticle.summary" style="margin-bottom: 12px; color: var(--admin-text-secondary); font-style: italic;">{{ previewArticle.summary }}</div>
           <a-divider />
           <div class="preview-content" v-html="previewHtml"></div>
         </div>
@@ -647,7 +665,7 @@
               <a-col :xs="24" :lg="7">
                 <a-form-item label="所属栏目" required>
                   <a-tree-select
-                    v-model:value="articleForm.categoryId"
+                    v-model:value="articleForm.columnPageId"
                     :tree-data="categoryTreeData"
                     placeholder="选择栏目"
                     style="width: 100%"
@@ -742,7 +760,9 @@ import {
   CloseCircleOutlined,
   ClockCircleOutlined,
 } from '@ant-design/icons-vue'
-import { adminApi, articleManageApi, categoryApi, dashboardApi } from '../../api'
+import { adminApi, articleManageApi, dashboardApi } from '../../api'
+import { confirmStaleBeforePublish } from '../../composables/confirmStalePublish'
+import { portalPagesApi } from '../../api/portalPages'
 import { formatTime, formatDate } from '../../utils/format'
 import DataTable from '../../components/DataTable.vue'
 import DemoFlag from '../../components/DemoFlag.vue'
@@ -779,6 +799,21 @@ const scopeNotice = computed(() => {
 
 const notSentLine = ref('')
 
+/**
+ * 发布被门禁拦下的那篇：toast 一闪而过，缺项清单必须留在屏上（R0-4）。
+ * 只在 code=PUBLISH_VALIDATION_FAILED 时挂，别的失败仍走 toast，免得把网络错误也说成内容问题。
+ */
+const publishBlocked = ref<{ id: number; title: string; detail: string } | null>(null)
+
+function clearPublishBlocked() {
+  publishBlocked.value = null
+}
+
+function httpErrorCode(e: unknown): string {
+  const data = (e as any)?.response?.data
+  return typeof data?.code === 'string' ? data.code : ''
+}
+
 const loading = ref(false)
 // 空态的那一句只认后端（N-05）：读失败 / 后端答了成因 / 后端没答，三件事分开说
 const readFailed = ref('')
@@ -812,7 +847,7 @@ const stats = reactive({
 const statText = (v: number | null) => (v === null ? '—' : String(v))
 
 const filterForm = reactive({
-  categoryId: undefined as number | undefined,
+  columnPageId: undefined as number | undefined,
   status: '',
   authorId: undefined as number | undefined,
   dateRange: [] as any[],
@@ -860,7 +895,7 @@ const articleForm = reactive({
   subtitle: '',
   summary: '',
   content: '',
-  categoryId: undefined as number | undefined,
+  columnPageId: undefined as number | undefined,
   coverImage: '',
   tags: [] as string[],
   authorId: undefined as number | undefined,
@@ -879,8 +914,8 @@ function createdTimeOf(item: any): number {
 const filteredArticles = computed(() => {
   let list = [...articles.value]
 
-  if (filterForm.categoryId) {
-    list = list.filter(item => item.categoryId === filterForm.categoryId)
+  if (filterForm.columnPageId) {
+    list = list.filter(item => item.columnPageId === filterForm.columnPageId)
   }
   if (filterForm.status) {
     list = list.filter(item => item.status?.toLowerCase() === filterForm.status)
@@ -936,7 +971,7 @@ const tablePagination = computed(() => ({
 
 // 筛选条件变了就回到第 1 页，否则可能停在一个已经空的页码上
 watch(
-  () => [filterForm.categoryId, filterForm.status, filterForm.authorId, filterForm.tags, filterForm.keyword, filterForm.dateRange, searchType.value],
+  () => [filterForm.columnPageId, filterForm.status, filterForm.authorId, filterForm.tags, filterForm.keyword, filterForm.dateRange, searchType.value],
   () => {
     tableCurrentPage.value = 1
   },
@@ -944,13 +979,13 @@ watch(
 
 const categoryTreeData = computed(() => buildTree(categories.value, null))
 
-/** 列表和详情接口都会带 categoryName；本页栏目表只用来兜住极少数只回 categoryId 的记录 */
+/** 列表和详情接口都会带 categoryName（栏目页标题）；本页栏目表只用来兜住极少数只回 id 的记录 */
 const categoryNames = computed(() => new Map(categories.value.map((c: any) => [c.id, c.name])))
 
 /** 返回空串表示真的没有栏目，界面显示 '-'，不能编一个「未分类」冒充接口数据 */
 function categoryNameOf(record: any) {
   if (record?.categoryName) return record.categoryName
-  return categoryNames.value.get(record?.categoryId) || ''
+  return categoryNames.value.get(record?.columnPageId) || ''
 }
 
 const tableColumns = [
@@ -995,7 +1030,7 @@ function setQuickStatus(status: string) {
 }
 
 function resetFilter() {
-  filterForm.categoryId = undefined
+  filterForm.columnPageId = undefined
   filterForm.status = ''
   filterForm.authorId = undefined
   filterForm.dateRange = []
@@ -1030,14 +1065,28 @@ function handleTableChange(pagination: any) {
   if (pagination?.pageSize) tablePageSize.value = pagination.pageSize
 }
 
-function viewArticle(article: any) {
+function normalizePreviewMarkdown(raw: string) {
+  return raw
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\r')
+    .replace(/\\\\/g, '\\')
+}
+
+async function viewArticle(article: any) {
   previewArticle.value = article
-  let content = article.contentMd || article.content || ''
-  content = content.replace(/\\n/g, '\n')
-  content = content.replace(/\\r/g, '\r')
-  content = content.replace(/\\\\/g, '\\')
-  previewHtml.value = marked(content) as string
+  previewHtml.value = marked(normalizePreviewMarkdown(article.contentMd || article.content || '')) as string
   showArticlePreview.value = true
+  // 列表行带的正文可能停在页面打开那一刻：预览再拉一次详情，避免「后台已修好、预览还是旧图」。
+  try {
+    const detail = await articleManageApi.get(article.id)
+    const fresh = detail?.contentMd || detail?.content || ''
+    if (fresh) {
+      previewArticle.value = { ...article, ...detail }
+      previewHtml.value = marked(normalizePreviewMarkdown(fresh)) as string
+    }
+  } catch {
+    // 拉不到详情就保留列表里的内容，不在预览上打扰用户
+  }
 }
 
 async function editArticle(article: any) {
@@ -1051,7 +1100,7 @@ async function editArticle(article: any) {
       subtitle: detail.subtitle || '',
       summary: detail.summary || '',
       content: detail.contentMd || detail.content || '',
-      categoryId: detail.categoryId,
+      columnPageId: detail.columnPageId,
       coverImage: detail.coverImage || '',
       tags: detail.tags || [],
       authorId: detail.authorId,
@@ -1124,8 +1173,14 @@ async function publishArticle(article: any) {
         message.warning('请选择发布时间')
         return Promise.reject()
       }
+      if (!(await confirmStaleBeforePublish(article.id, article.tenantId))) {
+        return
+      }
       try {
-        const result: any = await articleManageApi.publish(article.id, scheduledTime ? { scheduledTime } : undefined)
+        const result: any = await articleManageApi.publish(article.id, {
+          ...(scheduledTime ? { scheduledTime } : {}),
+          confirmStaleTranslations: true,
+        })
         // 后端按时间是否晚于当前决定入队还是立即发布，提示以返回结果为准
         if (result?.queueId) {
           message.success(`已加入队列，计划 ${formatTime(result.scheduledAt)} 发布`)
@@ -1138,7 +1193,16 @@ async function publishArticle(article: any) {
         publishScheduledTime.value = null
         loadData()
       } catch (e) {
-        message.error(`发布失败：${describeHttpError(e)}`)
+        if (httpErrorCode(e) === 'PUBLISH_VALIDATION_FAILED') {
+          // 门禁拦截：这句话是「补什么」而不是「失败了」，留在屏上直到关掉
+          publishBlocked.value = {
+            id: article.id,
+            title: article.title,
+            detail: describeHttpError(e),
+          }
+        } else {
+          message.error(`发布失败：${describeHttpError(e)}`)
+        }
       }
     },
   })
@@ -1203,8 +1267,30 @@ function batchPublish() {
     content: `确定要发布选中的 ${selectedRowKeys.value.length} 篇文章吗？`,
     onOk: async () => {
       try {
+        // 批量发布同样先说清哪些文章的译文过期，避免一整个批次被后端拦在半路
+        const staleIds: number[] = []
         for (const id of selectedRowKeys.value) {
-          await articleManageApi.publish(id)
+          const freshness = await articleManageApi.translationFreshness(id)
+          if (freshness?.staleLocales?.length) staleIds.push(id)
+        }
+        if (staleIds.length) {
+          const proceed = await new Promise<boolean>(resolve => {
+            Modal.confirm({
+              title: '部分文章译文已过期',
+              content: `选中的 ${staleIds.length} 篇文章源稿已更新但译文未重译，继续将按旧译文发布。`,
+              okText: '仍然按旧译文发布',
+              cancelText: '先去重译',
+              onOk: () => resolve(true),
+              onCancel: () => resolve(false),
+            })
+          })
+          if (!proceed) {
+            message.info('请先在文章详情重译这几篇，再批量发布')
+            return
+          }
+        }
+        for (const id of selectedRowKeys.value) {
+          await articleManageApi.publish(id, { confirmStaleTranslations: true })
         }
         message.success(`批量发布 ${selectedRowKeys.value.length} 篇文章成功`)
         selectedRowKeys.value = []
@@ -1248,7 +1334,7 @@ function batchMove() {
                 }
                 try {
                   for (const id of selectedRowKeys.value) {
-                    await articleManageApi.update(id, { categoryId: targetCategoryId.value } as any)
+                    await articleManageApi.update(id, { columnPageId: targetCategoryId.value } as any)
                   }
                   message.success(`批量移动 ${selectedRowKeys.value.length} 篇文章成功`)
                   selectedRowKeys.value = []
@@ -1409,13 +1495,17 @@ async function loadData() {
   try {
     const [articlesData, categoriesData, authorsData, dashboardStats] = await Promise.all([
       articleManageApi.list({ tenantId, page: 1, size: 100 } as any),
-      categoryApi.list({ all: true, tenantId }) as any,
+      // 页面即栏目（2026-11-16）：栏目筛选的清单就是门户里的栏目页，不再读「文章分类」那份副本
+      portalPagesApi.list({ status: 'published', pageKind: 'column' }) as any,
       adminApi.users.list({ tenantId }).catch(() => []),
       dashboardApi.getStats(tenantId).catch(() => null),
     ])
 
     const articleList = (articlesData as any)?.records || (articlesData as any) || []
-    const categoryList = categoriesData?.records || categoriesData || []
+    const pageList = categoriesData?.records || categoriesData || []
+    const categoryList = (Array.isArray(pageList) ? pageList : [])
+      .filter((p: any) => p && p.pageKind === 'column' && p.isDemo !== true)
+      .map((p: any) => ({ id: p.id, name: p.title || p.slug || '', parentId: null }))
     const authorList = (authorsData as any)?.records || (authorsData as any) || []
 
     // 这一屏的空会被读成「这家没有内容」，所以整页没行时只念后端那句成因
@@ -1481,8 +1571,8 @@ onMounted(() => {
 <style scoped lang="less">
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -1494,13 +1584,13 @@ onMounted(() => {
 .card-title {
   display: flex;
   align-items: center;
-  font-size: 16px;
+  font-size: var(--admin-font-size-title);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
 
   .title-icon {
     margin-right: 8px;
-    color: #1890ff;
+    color: var(--admin-primary);
   }
 }
 
@@ -1516,30 +1606,34 @@ onMounted(() => {
 
   &:hover {
     transform: translateY(-4px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--admin-shadow-hover);
   }
 
   &.stat-card-blue {
     .stat-icon {
-      background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%);
+      background: var(--admin-primary-soft);
+      color: var(--admin-primary);
     }
   }
 
   &.stat-card-purple {
     .stat-icon {
-      background: linear-gradient(135deg, #722ed1 0%, #b37feb 100%);
+      background: var(--admin-ai-bg);
+      color: var(--admin-ai-text);
     }
   }
 
   &.stat-card-green {
     .stat-icon {
-      background: linear-gradient(135deg, #52c41a 0%, #95de64 100%);
+      background: var(--admin-success-bg);
+      color: var(--admin-success-text);
     }
   }
 
   &.stat-card-orange {
     .stat-icon {
-      background: linear-gradient(135deg, #fa8c16 0%, #ffec3d 100%);
+      background: var(--admin-wait-bg);
+      color: var(--admin-burn-text);
     }
   }
 }
@@ -1559,8 +1653,7 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   font-size: 24px;
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--admin-shadow-soft);
 }
 
 .stat-info {
@@ -1568,15 +1661,15 @@ onMounted(() => {
 }
 
 .stat-value {
-  font-size: 28px;
+  font-size: var(--admin-font-size-display);
   font-weight: 700;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.2;
 }
 
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
   margin-top: 4px;
 }
 
@@ -1585,25 +1678,25 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   padding-top: 12px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-border-soft);
 }
 
 .stat-trend {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   font-weight: 500;
 
   &.up {
-    color: #52c41a;
+    color: var(--admin-success-text);
   }
 
   &.down {
-    color: #ff4d4f;
+    color: var(--admin-danger-text);
   }
 }
 
 .stat-label {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
 }
 
 .main-card {
@@ -1617,7 +1710,7 @@ onMounted(() => {
 .filter-section {
   margin-bottom: 20px;
   padding-bottom: 20px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--admin-border-soft);
 }
 
 .filter-header {
@@ -1630,13 +1723,13 @@ onMounted(() => {
 .filter-title {
   display: flex;
   align-items: center;
-  font-size: 15px;
+  font-size: var(--admin-font-size-title);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
 
   .title-icon {
     margin-right: 8px;
-    color: #1890ff;
+    color: var(--admin-primary);
   }
 }
 
@@ -1648,7 +1741,7 @@ onMounted(() => {
 
 .advanced-filter {
   padding-top: 16px;
-  border-top: 1px dashed #e8e8e8;
+  border-top: 1px dashed var(--admin-border-soft);
 }
 
 .view-toolbar {
@@ -1662,18 +1755,18 @@ onMounted(() => {
 
 .view-info {
   .view-count {
-    font-size: 14px;
-    color: #595959;
+    font-size: var(--admin-font-size-body);
+    color: var(--admin-text-secondary);
 
     strong {
-      color: #1890ff;
-      font-size: 16px;
+      color: var(--admin-primary);
+      font-size: var(--admin-font-size-title);
     }
   }
 
   .view-note {
-    font-size: 12px;
-    color: #8c8c8c;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
   }
 }
 
@@ -1682,8 +1775,8 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   padding: 12px 16px;
-  background: #e6f7ff;
-  border: 1px solid #91d5ff;
+  background: var(--admin-primary-soft);
+  border: 1px solid var(--admin-primary-line);
   border-radius: 8px;
   margin-bottom: 16px;
   flex-wrap: wrap;
@@ -1693,11 +1786,11 @@ onMounted(() => {
     display: flex;
     align-items: center;
     gap: 8px;
-    color: #1890ff;
-    font-size: 14px;
+    color: var(--admin-primary);
+    font-size: var(--admin-font-size-body);
 
     strong {
-      font-size: 16px;
+      font-size: var(--admin-font-size-title);
     }
   }
 }
@@ -1738,9 +1831,9 @@ onMounted(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #f5f5f5;
+    background: var(--admin-border-soft);
     font-size: 20px;
-    color: #d9d9d9;
+    color: var(--admin-border-soft);
   }
 }
 
@@ -1750,15 +1843,15 @@ onMounted(() => {
 
   .title {
     font-weight: 500;
-    color: #1a1a1a;
+    color: var(--admin-text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .subtitle {
-    font-size: 12px;
-    color: #8c8c8c;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1769,11 +1862,11 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: #595959;
+  color: var(--admin-text-secondary);
 }
 
 .category-missing {
-  color: #bfbfbf;
+  color: var(--admin-text-muted);
 }
 
 .card-view {
@@ -1794,7 +1887,7 @@ onMounted(() => {
 
     &:hover {
       transform: translateY(-4px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+      box-shadow: var(--admin-shadow-hover);
     }
   }
 
@@ -1821,9 +1914,9 @@ onMounted(() => {
       display: flex;
       align-items: center;
       justify-content: center;
-      background: linear-gradient(135deg, #f0f0f0 0%, #e0e0e0 100%);
+      background: var(--admin-border-soft);
       font-size: 48px;
-      color: #bfbfbf;
+      color: var(--admin-text-muted);
     }
 
     .card-status {
@@ -1837,18 +1930,18 @@ onMounted(() => {
       top: 12px;
       padding: 2px 8px;
       border-radius: 4px;
-      font-size: 12px;
+      font-size: var(--admin-font-size-caption);
       font-weight: 500;
       color: #fff;
 
       &.top {
         left: 12px;
-        background: #ff4d4f;
+        background: var(--admin-danger-text);
       }
 
       &.recommend {
         left: 60px;
-        background: #fa8c16;
+        background: var(--admin-burn-text);
       }
     }
   }
@@ -1860,23 +1953,23 @@ onMounted(() => {
     flex-direction: column;
 
     .card-title {
-      font-size: 15px;
+      font-size: var(--admin-font-size-title);
       font-weight: 600;
       margin-bottom: 8px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
       cursor: pointer;
-      color: #1a1a1a;
+      color: var(--admin-text-primary);
 
       &:hover {
-        color: #1890ff;
+        color: var(--admin-primary);
       }
     }
 
     .card-summary {
-      font-size: 13px;
-      color: #8c8c8c;
+      font-size: var(--admin-font-size-dense);
+      color: var(--admin-text-muted);
       margin-bottom: 12px;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1889,16 +1982,16 @@ onMounted(() => {
     .card-meta {
       display: flex;
       justify-content: space-between;
-      font-size: 12px;
-      color: #8c8c8c;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-muted);
       margin-bottom: 8px;
     }
 
     .card-stats {
       display: flex;
       gap: 16px;
-      font-size: 12px;
-      color: #8c8c8c;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-muted);
       margin-bottom: 8px;
     }
 
@@ -1911,7 +2004,7 @@ onMounted(() => {
 
   .card-actions {
     padding: 12px 16px;
-    border-top: 1px solid #f0f0f0;
+    border-top: 1px solid var(--admin-border-soft);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -1950,9 +2043,9 @@ onMounted(() => {
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #f5f5f5;
+      background: var(--admin-border-soft);
       font-size: 32px;
-      color: #d9d9d9;
+      color: var(--admin-border-soft);
     }
 
     .thumbnail-overlay {
@@ -1967,9 +2060,9 @@ onMounted(() => {
   }
 
   .thumbnail-title {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 500;
-    color: #1a1a1a;
+    color: var(--admin-text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1977,17 +2070,17 @@ onMounted(() => {
   }
 
   .thumbnail-meta {
-    font-size: 12px;
-    color: #8c8c8c;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
   }
 
   .thumbnail-actions {
     padding: 8px 12px;
-    border-top: 1px solid #f0f0f0;
+    border-top: 1px solid var(--admin-border-soft);
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
   }
 }
 
@@ -1999,14 +2092,14 @@ onMounted(() => {
 
 .create-btn {
   height: 48px;
-  font-size: 16px;
+  font-size: var(--admin-font-size-title);
   font-weight: 500;
   border-radius: 10px;
-  background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%);
+  background: linear-gradient(135deg, var(--admin-primary) 0%, var(--admin-primary-2) 100%);
   border: none;
 
   &:hover {
-    background: linear-gradient(135deg, #40a9ff 0%, #5cdbd3 100%);
+    background: linear-gradient(135deg, var(--admin-primary-2) 0%, var(--admin-primary) 100%);
   }
 }
 
@@ -2014,7 +2107,7 @@ onMounted(() => {
   border-radius: 12px;
 
   :deep(.ant-card-head) {
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--admin-border-soft);
     min-height: 48px;
   }
 
@@ -2024,9 +2117,9 @@ onMounted(() => {
 }
 
 .sidebar-title {
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
 }
 
 .quick-entries {
@@ -2045,7 +2138,7 @@ onMounted(() => {
   transition: all 0.3s;
 
   &:hover {
-    background: #f5f5f5;
+    background: var(--admin-border-soft);
   }
 
   .entry-icon {
@@ -2056,15 +2149,16 @@ onMounted(() => {
     align-items: center;
     justify-content: center;
     font-size: 18px;
-    color: #fff;
     flex-shrink: 0;
 
     &.draft {
-      background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%);
+      background: var(--admin-primary-soft);
+      color: var(--admin-primary);
     }
 
     &.review {
-      background: linear-gradient(135deg, #fa8c16 0%, #ffc53d 100%);
+      background: var(--admin-wait-bg);
+      color: var(--admin-burn-text);
     }
   }
 
@@ -2074,20 +2168,20 @@ onMounted(() => {
   }
 
   .entry-name {
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 500;
-    color: #1a1a1a;
+    color: var(--admin-text-primary);
     margin-bottom: 2px;
   }
 
   .entry-count {
-    font-size: 12px;
-    color: #8c8c8c;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
   }
 
   .entry-arrow {
-    color: #bfbfbf;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 }
 
@@ -2106,7 +2200,7 @@ onMounted(() => {
   transition: all 0.3s;
 
   &:hover {
-    background: #f5f5f5;
+    background: var(--admin-border-soft);
   }
 }
 
@@ -2129,9 +2223,9 @@ onMounted(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #f0f0f0;
+    background: var(--admin-border-soft);
     font-size: 16px;
-    color: #bfbfbf;
+    color: var(--admin-text-muted);
   }
 }
 
@@ -2141,8 +2235,8 @@ onMounted(() => {
 }
 
 .recent-title {
-  font-size: 13px;
-  color: #1a1a1a;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2150,8 +2244,8 @@ onMounted(() => {
 }
 
 .recent-time {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
 }
 
 .editor-container {
@@ -2160,8 +2254,8 @@ onMounted(() => {
 
 .preview-content {
   line-height: 1.8;
-  font-size: 14px;
-  color: #333;
+  font-size: var(--admin-font-size-body);
+  color: var(--admin-text-primary);
 
   :deep(h1), :deep(h2), :deep(h3) {
     margin-top: 16px;
@@ -2179,11 +2273,11 @@ onMounted(() => {
 }
 
 .editor-wrapper {
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--admin-border-soft);
   border-radius: 8px;
   padding: 12px;
   min-height: 300px;
-  background: #fafafa;
+  background: var(--admin-surface-subtle);
 
   .simple-editor {
     width: 100%;
@@ -2192,7 +2286,7 @@ onMounted(() => {
     outline: none;
     resize: none;
     background: transparent;
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     line-height: 1.8;
   }
 }
@@ -2203,7 +2297,7 @@ onMounted(() => {
   justify-content: flex-end;
   gap: 8px;
   padding-top: 16px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-border-soft);
 }
 
 @media (max-width: 1200px) {
@@ -2230,7 +2324,7 @@ onMounted(() => {
   }
 
   .stat-value {
-    font-size: 22px;
+    font-size: var(--admin-font-size-display);
   }
 
   .stat-icon {

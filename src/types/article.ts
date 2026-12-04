@@ -1,26 +1,6 @@
 // 文章系统模块类型定义
 import type { EmptyCauseFields } from './emptyResult'
 
-// 文章分类
-export interface ArticleCategory {
-  id: number
-  tenantId: number
-  parentId: number | null
-  name: string
-  /** 站点内唯一，编辑器要能读回来 */
-  code?: string
-  slug?: string
-  icon: string
-  description: string
-  sort: number
-  status: string
-  /** 演示内容包生成的栏目：门户与统计不算它 */
-  isDemo?: boolean
-  createdAt: string
-  updatedAt: string
-  children?: ArticleCategory[]
-}
-
 // 文章模板
 export interface ArticleTemplate {
   id: number
@@ -52,7 +32,9 @@ export interface Article {
   tenantId: number
   /** tenant_id 念成人话：平台档（没选客户）也能看出这一篇属哪家 */
   tenantName?: string
-  categoryId: number
+  /** 所属栏目页（页面即栏目，V218 起文章分类已删除） */
+  columnPageId?: number | null
+  columnName?: string
   categoryName?: string
   templateId?: number | null
   title: string
@@ -142,17 +124,10 @@ export interface ImageLibrary {
 }
 
 // 查询参数
-export interface ArticleCategoryQuery {
-  tenantId: number
-  parentId?: number
-  status?: string
-  page?: number
-  size?: number
-}
-
 export interface ArticleQuery {
   tenantId: number
-  categoryId?: number | null
+  /** 按栏目页筛选（页面即栏目） */
+  columnPageId?: number | null
   status?: string
   keyword?: string
   page?: number
@@ -175,17 +150,6 @@ export interface ImageLibraryQuery {
 }
 
 // 创建/更新表单
-export interface ArticleCategoryForm {
-  id?: number
-  tenantId: number
-  parentId?: number | null
-  name: string
-  icon?: string
-  description?: string
-  sort?: number
-  status?: string
-}
-
 export interface ArticleTemplateForm {
   id?: number
   tenantId: number
@@ -200,7 +164,7 @@ export interface ArticleTemplateForm {
 export interface ArticleForm {
   id?: number
   tenantId?: number
-  categoryId?: number | null
+  columnPageId?: number | null
   templateId?: number
   title: string
   subtitle?: string
@@ -222,6 +186,26 @@ export interface ArticleForm {
 export interface ArticlePublish {
   scheduledTime?: string
   priority?: number
+  /** 译文过期时，确认「按旧译文发布」才带这一格；不带后端会拦一次 */
+  confirmStaleTranslations?: boolean
+}
+
+/** 一档语言的译文新鲜度：present=有译文，stale=源稿比译文新 */
+export interface ArticleTranslationFreshnessEntry {
+  locale: string
+  label: string
+  present: boolean
+  stale: boolean
+  sourceUpdatedAt?: string | null
+  translatedAt?: string | null
+}
+
+export interface ArticleTranslationFreshness {
+  articleId: number
+  sourceLocale: string
+  staleLocales: string[]
+  staleLabels: string
+  entries: ArticleTranslationFreshnessEntry[]
 }
 
 /** 撤回发布的返回：jobId 指向那条被撤回的发布记录 */

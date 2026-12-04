@@ -20,9 +20,12 @@ const viewSource = import.meta.glob('../ArticleDetailView.vue',
   { eager: true, query: '?raw', import: 'default' }) as Record<string, string>
 const apiSource = import.meta.glob('../../../api/article.ts',
   { eager: true, query: '?raw', import: 'default' }) as Record<string, string>
+const robotCopySource = import.meta.glob('../../../copy/robot.ts',
+  { eager: true, query: '?raw', import: 'default' }) as Record<string, string>
 
 const view = String(Object.values(viewSource)[0] ?? '')
 const api = String(Object.values(apiSource)[0] ?? '')
+const robotCopy = String(Object.values(robotCopySource)[0] ?? '')
 
 describe('Q-P3a：译稿在文章详情页有一档自己的位置', () => {
   it('扫到了视图与接口文件本身（glob 写错会让这一整份用例静默通过）', () => {
@@ -54,10 +57,19 @@ describe('Q-P3a：译稿在文章详情页有一档自己的位置', () => {
     expect(view).toMatch(/v\.id !== sourceVersion\.value\.id/)
   })
 
-  it('明说改这里不等于英文上线：发布按整篇、公开口只出源语言', () => {
-    expect(view).toMatch(/发布仍然按整篇走/)
-    expect(view).toMatch(/也只出源语言/)
-    expect(view).toMatch(/多语言 URL/)
+  it('明说源语言决定审核发布、门户按访客语言出对应那一档——口径在机器人里只写一份', () => {
+    expect(view).toMatch(/ROBOT_PAGE_CARDS\['article\.detail\.intro'\]/)
+    expect(view).toMatch(/key: 'article\.detail\.intro'/)
+    expect(view).not.toMatch(/源语言那一版决定审核与发布/)
+    expect(robotCopy).toMatch(/源语言那一版决定审核与发布/)
+    expect(robotCopy).toMatch(/访客按自选语言看对应那一档/)
+    expect(robotCopy).toMatch(/缺译文时回落默认语言/)
+  })
+
+  it('译文过期在语言档上有状态，并调后端新鲜度接口', () => {
+    expect(view).toMatch(/articleManageApi\.translationFreshness\(/)
+    expect(view).toMatch(/译文已过期/)
+    expect(view).toMatch(/staleLocales\.has\(v\.locale\)/)
   })
 
   it('读不到 / 保存不了都讲人话，不静默也不谎报成功', () => {

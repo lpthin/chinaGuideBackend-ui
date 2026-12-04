@@ -1,7 +1,7 @@
 <template>
   <div class="article-generate-page">
     <!-- 屏名只认路由那一份：这块页头自己写了「AI 文章生成」，菜单念的是「AI生成」 -->
-    <PageTitle description="智能驱动，一键生成高质量内容">
+    <PageTitle :embedded="embedded" description="智能驱动，一键生成高质量内容">
       <template #extra>
         <a-button :disabled="requestedTenantId === null" @click="showTemplateEditor = true">
           <template #icon><EditOutlined /></template>
@@ -261,7 +261,7 @@
                 </a-col>
                 <a-col :span="8" style="text-align: right; padding-top: 32px">
                   <a-button @click="loadClusterList">刷新聚类</a-button>
-                  <a-button type="link" @click="router.push({ name: 'workspace-cluster' })">去聚类蒸馏</a-button>
+                  <a-button type="link" @click="router.push({ name: 'workspace-content-studio', query: { tab: 'topics', view: 'clusters' } })">去聚类选题</a-button>
                 </a-col>
               </a-row>
             </a-form>
@@ -343,6 +343,20 @@
         <!-- 操作条 -->
         <div class="action-bar">
           <a-space size="middle">
+            <!-- 页面即栏目（2026-11-16）：出稿前先选挂到哪个栏目页，不选则由后端按缺口兜底并留痕 -->
+            <span class="action-label">目标栏目</span>
+            <a-select
+              v-model:value="targetColumnPageId"
+              style="min-width: 220px"
+              placeholder="目标栏目（可留空，按缺口兜底）"
+              allow-clear
+              show-search
+              option-filter-prop="label"
+            >
+              <a-select-option v-for="page in columnPages" :key="page.id" :value="page.id" :label="columnPageLabel(page)">
+                {{ columnPageLabel(page) }}
+              </a-select-option>
+            </a-select>
             <a-switch v-model:checked="useKnowledge" checked-children="知识库引用" un-checked-children="知识库引用" />
             <a-button :disabled="requestedTenantId === null" @click="loadTokenStats">Token 统计</a-button>
             <a-button @click="openAnalysisDrawer">质量分析</a-button>
@@ -541,9 +555,9 @@
         <div v-if="tokenStats" class="token-stats-content">
           <a-row :gutter="[16, 16]" style="margin-bottom: 16px">
             <a-col :span="6"><a-card size="small"><a-statistic title="总任务" :value="tokenStats.totalTasks" /></a-card></a-col>
-            <a-col :span="6"><a-card size="small"><a-statistic title="成功" :value="tokenStats.completedTasks" :value-style="{ color: '#52c41a' }" /></a-card></a-col>
-            <a-col :span="6"><a-card size="small"><a-statistic title="失败" :value="tokenStats.failedTasks" :value-style="{ color: '#ff4d4f' }" /></a-card></a-col>
-            <a-col :span="6"><a-card size="small"><a-statistic title="总Token" :value="tokenStats.totalTokens" :value-style="{ color: '#1890ff' }" /></a-card></a-col>
+            <a-col :span="6"><a-card size="small"><a-statistic title="成功" :value="tokenStats.completedTasks" :value-style="{ color: 'var(--admin-success-text)' }" /></a-card></a-col>
+            <a-col :span="6"><a-card size="small"><a-statistic title="失败" :value="tokenStats.failedTasks" :value-style="{ color: 'var(--admin-danger-text)' }" /></a-card></a-col>
+            <a-col :span="6"><a-card size="small"><a-statistic title="总Token" :value="tokenStats.totalTokens" :value-style="{ color: 'var(--admin-primary)' }" /></a-card></a-col>
           </a-row>
           <a-row :gutter="[16, 16]" style="margin-bottom: 16px">
             <a-col :span="12"><a-card size="small"><a-statistic title="输入Token" :value="tokenStats.totalPromptTokens" /></a-card></a-col>
@@ -571,6 +585,7 @@ import {
 } from '@ant-design/icons-vue'
 import { useRouter, useRoute } from 'vue-router'
 import { articleApi, dashboardApi, keywordApi, clusterApi } from '../../api'
+import { portalPagesApi } from '../../api/portalPages'
 import { caseApi } from '../../api/case'
 import { articleTemplateApi } from '../../api/articleTemplate'
 import { describeHttpError } from '../../api/http'
@@ -579,7 +594,7 @@ import { useAuthStore } from '../../stores/auth'
 import { articleStatusMeta, ARTICLE_STATUS } from '../../utils/contentStatus'
 import type { ArticleStatus } from '../../utils/contentStatus'
 import type { ArticleKnowledgeSource } from '../../types/article'
-import type { GenerationTaskView } from '../../api/workspace'
+import { columnGapApi, type GenerationTaskView } from '../../api/workspace'
 import type { KeywordCluster, KeywordContentSuggestion } from '../../types/workspace'
 import { logError } from '../../utils/errorLog'
 import PageTitle from '../../components/PageTitle.vue'
@@ -588,6 +603,9 @@ import EmptyListHint from '../../components/EmptyListHint.vue'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import { ROBOT_SIGNAL_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
+
+// 嵌进「写稿工作台 → 写文章」时由外壳负责屏名，模板管理按钮仍留在本屏页头右侧（2026-11-25）
+defineProps<{ embedded?: boolean }>()
 
 const router = useRouter()
 const route = useRoute()
@@ -639,6 +657,14 @@ const showCasePreview = ref(false)
 const showDocumentPreview = ref(false)
 const showCustomPreview = ref(false)
 const useKnowledge = ref(true)
+/** 目标栏目页（页面即栏目）：选了就挂这一页，留空由后端按栏目缺口兜底 */
+const targetColumnPageId = ref<number | null>(null)
+const columnPages = ref<{ id: number; title: string; slug?: string; publishedCount?: number }[]>([])
+
+/** 下拉文案带「已有 N 篇」：N 来自 /workspace/column-gaps，没取到就只念栏目名（不编 0） */
+function columnPageLabel(page: { title: string; publishedCount?: number }) {
+  return typeof page.publishedCount === 'number' ? `${page.title}（已有 ${page.publishedCount} 篇）` : page.title
+}
 const generateProgress = ref(0)
 const progressText = ref('准备生成...')
 const currentTaskId = ref<number | null>(null)
@@ -1284,7 +1310,12 @@ async function doGenerateArticle() {
       params.articleTone = customArticleTone.value
     }
 
+    if (targetColumnPageId.value) {
+      params.columnPageId = targetColumnPageId.value
+    }
+
     const res = await articleApi.generateAsync(params, { tenantId: tenantId.value })
+
     currentTaskId.value = res.taskId
     addTask(res.taskId, activeTab.value, topic)
     generateProgress.value = 5
@@ -1417,7 +1448,7 @@ function initTemplateChart() {
   templateChart = echarts.init(templateChartRef.value)
   templateChart.setOption({
     tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
-    legend: { orient: 'vertical', right: 5, top: 'center', textStyle: { fontSize: 11 } },
+    legend: { orient: 'vertical', right: 5, top: 'center', textStyle: { fontSize: 12 } },
     series: [{ type: 'pie', radius: ['45%', '70%'], center: ['35%', '50%'], data: [],
       itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
       label: { show: false }, labelLine: { show: false },
@@ -1432,7 +1463,7 @@ function initQualityChart() {
   qualityChart.setOption({
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
     grid: { left: '3%', right: '4%', bottom: '3%', top: '10%', containLabel: true },
-    xAxis: { type: 'category', data: [], axisLabel: { fontSize: 10, interval: 0, rotate: 25 } },
+    xAxis: { type: 'category', data: [], axisLabel: { fontSize: 12, interval: 0, rotate: 25 } },
     yAxis: { type: 'value' },
     series: [{ type: 'bar', data: [],
       itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -1512,6 +1543,8 @@ async function loadClusterData(clusterId: number) {
     }
     clusterMode.value = true
     activeTab.value = 'cluster'
+    // 聚类自带建议栏目：带过来省一次手选；栏目页还没读完就先不动，读完 loadColumnGaps 会再认一次
+    applyClusterColumn()
   } catch (e) {
     logError('workspace/article-generate-panel', '加载聚类数据失败', e)
     message.error('加载聚类数据失败')
@@ -1577,18 +1610,91 @@ async function loadCases() {
   } catch (e) { logError('workspace/article-generate-panel', '加载案例失败', e) }
 }
 
+async function loadColumnPages() {
+  // 平台档没选客户：栏目页是某一家的数据，这一口不发
+  if (requestedTenantId.value === null) {
+    columnPages.value = []
+    return
+  }
+  try {
+    const res = await portalPagesApi.list({ status: 'published', pageKind: 'column' }) as any
+    const records = res?.records || res?.data?.records || []
+    columnPages.value = (Array.isArray(records) ? records : [])
+      .filter((p: any) => p && p.pageKind === 'column' && p.isDemo !== true)
+      .map((p: any) => ({
+        id: p.id as number,
+        title: (p.title || p.slug || '') as string,
+        slug: (p.slug || '') as string,
+      }))
+    await loadColumnGaps()
+  } catch (e) { logError('workspace/article-generate-panel', '加载栏目页失败', e) }
+}
+
+/**
+ * 栏目缺口：每栏已发几篇。默认把目标栏目落在篇数最少的那一栏（只在不覆盖用户手选时）。
+ * 取不到就保持「留空按缺口兜底」，界面不编一个 0。
+ */
+async function loadColumnGaps() {
+  const tid = requestedTenantId.value
+  if (tid === null) return
+  try {
+    const gaps = await columnGapApi.list(tid)
+    const gapList = Array.isArray(gaps) ? gaps : []
+    const counts = new Map(gapList.map(gap => [gap.id, gap.publishedCount]))
+    columnPages.value = columnPages.value.map(page => ({ ...page, publishedCount: counts.get(page.id) }))
+    if (targetColumnPageId.value === null) {
+      // 聚类带来的建议栏目优先于缺口兜底：先认它，认不到才退回篇数最少那一栏
+      if (applyClusterColumn()) return
+      const withCounts = columnPages.value.filter(page => typeof page.publishedCount === 'number')
+      if (withCounts.length) {
+        const smallest = withCounts.reduce((left, right) =>
+          (left.publishedCount as number) <= (right.publishedCount as number) ? left : right
+        )
+        targetColumnPageId.value = smallest.id
+      }
+    }
+  } catch (e) { logError('workspace/article-generate-panel', '加载栏目缺口失败', e) }
+}
+
+/** 聚类里的 suggestedCategory 是蒸馏当时的 slug 或栏目标题，按两者精确匹配回栏目页 id */
+function suggestionColumnId(suggested?: string | null) {
+  const value = (suggested || '').trim()
+  if (!value) return null
+  const page = columnPages.value.find(item => item.slug === value || item.title === value)
+  return page ? page.id : null
+}
+
+/** 选聚类后把目标栏目带过来；匹配不到就保持原选择，不硬塞一个栏目 */
+function applyClusterColumn() {
+  const columnId = suggestionColumnId(clusterInfo.value?.suggestedCategory)
+  if (!columnId) return false
+  targetColumnPageId.value = columnId
+  return true
+}
+
 onMounted(() => {
   loadStats()
   loadKeywords()
   loadCases()
   loadClusterList()
   loadRecentTasks()
+  loadColumnPages()
   const cid = route.query.clusterId
   if (cid) {
     selectedClusterId.value = Number(cid)
     loadClusterData(Number(cid))
   }
   window.addEventListener('resize', handleResize)
+})
+
+// 同一路由换 query 时 onMounted 不会重跑：聚类里点「生成单篇文章」现在是就地切 tab，
+// 已经挂载过这一屏的人也要能拿到新推过来的 clusterId（2026-11-25）
+watch(() => route.query.clusterId, (cid) => {
+  if (!cid) return
+  const next = Number(cid)
+  if (!next || next === selectedClusterId.value) return
+  selectedClusterId.value = next
+  loadClusterData(next)
 })
 
 // 客户切换时重新加载数据；生成任务与客户绑定，切换后清空再按新家回填
@@ -1605,6 +1711,9 @@ watch(requestedTenantId, () => {
   generationTasks.value = []
   selectedRowKeys.value = []
   loadRecentTasks()
+  // 栏目页与缺口都是那一家的：切客户要重读，手选的栏目也随旧家一起清掉
+  targetColumnPageId.value = null
+  loadColumnPages()
 })
 
 onUnmounted(() => {
@@ -1618,21 +1727,21 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="less">
-@blue-500: #1890ff;
-@slate-50: #f8fafc;
+@blue-500: var(--admin-primary);
+@slate-50: var(--admin-surface-subtle);
 @slate-100: #f1f5f9;
-@slate-200: #e2e8f0;
-@slate-300: #cbd5e1;
-@slate-400: #94a3b8;
-@slate-500: #64748b;
-@slate-600: #475569;
+@slate-200: var(--admin-border-soft);
+@slate-300: var(--admin-border-soft);
+@slate-400: var(--admin-text-muted);
+@slate-500: var(--admin-text-secondary);
+@slate-600: var(--admin-text-secondary);
 @slate-700: #334155;
-@slate-800: #1e293b;
+@slate-800: var(--admin-text-primary);
 
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -1652,7 +1761,7 @@ onUnmounted(() => {
   padding: 16px 20px;
   border-radius: 10px;
   border: 1px solid @slate-200;
-  background: #fff;
+  background: var(--admin-surface);
   cursor: pointer;
   transition: all 0.2s;
 
@@ -1661,10 +1770,10 @@ onUnmounted(() => {
     box-shadow: 0 2px 8px rgba(24, 144, 255, 0.12);
   }
 
-  &--blue { border-left: 4px solid #1890ff; }
-  &--purple { border-left: 4px solid #722ed1; }
-  &--green { border-left: 4px solid #52c41a; }
-  &--orange { border-left: 4px solid #fa8c16; }
+  &--blue { border-left: 4px solid var(--admin-primary); }
+  &--purple { border-left: 4px solid var(--admin-ai-text); }
+  &--green { border-left: 4px solid var(--admin-success-text); }
+  &--orange { border-left: 4px solid var(--admin-burn-text); }
 
   &__icon {
     width: 40px;
@@ -1678,33 +1787,33 @@ onUnmounted(() => {
     flex-shrink: 0;
   }
 
-  &--blue &__icon { background: #1890ff; }
-  &--purple &__icon { background: #722ed1; }
-  &--green &__icon { background: #52c41a; }
-  &--orange &__icon { background: #fa8c16; }
+  &--blue &__icon { background: var(--admin-primary); }
+  &--purple &__icon { background: var(--admin-ai-text); }
+  &--green &__icon { background: var(--admin-success-text); }
+  &--orange &__icon { background: var(--admin-burn-text); }
 
   &__value {
-    font-size: 24px;
+    font-size: var(--admin-font-size-display);
     font-weight: 700;
     color: @slate-800;
     line-height: 1.2;
   }
 
   &__unit {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: @slate-400;
     margin-left: 2px;
   }
 
   &__label {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: @slate-500;
   }
 }
 
 /* 生成区 */
 .generate-card {
-  background: #fff;
+  background: var(--admin-surface);
   border: 1px solid @slate-200;
   border-radius: 12px;
   padding: 20px 24px;
@@ -1712,12 +1821,12 @@ onUnmounted(() => {
 }
 
 .ant-upload-text {
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   color: @slate-600;
 }
 
 .ant-upload-hint {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: @slate-400;
 }
 
@@ -1729,6 +1838,15 @@ onUnmounted(() => {
   padding-top: 16px;
   border-top: 1px solid @slate-100;
   margin-top: 8px;
+}
+
+/* 「目标栏目」这几个字必须可见：只有一个没有标签的下拉，人不知道它在选什么。
+   窄屏下不许被压成竖排（曾经在 599px 视口里变成一列字） */
+.action-label {
+  color: @slate-600;
+  font-size: var(--admin-font-size-dense);
+  flex: none;
+  white-space: nowrap;
 }
 
 /* 生成进度 */
@@ -1743,14 +1861,14 @@ onUnmounted(() => {
     align-items: center;
     gap: 12px;
     margin-bottom: 8px;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: @slate-600;
   }
 }
 
 /* 文章列表 */
 .list-card {
-  background: #fff;
+  background: var(--admin-surface);
   border: 1px solid @slate-200;
   border-radius: 12px;
   padding: 20px 24px;
@@ -1769,38 +1887,38 @@ onUnmounted(() => {
   }
 
   .list-hint {
-    font-size: 12px;
+    font-size: var(--admin-font-size-caption);
     color: @slate-400;
   }
 
   .selected-count {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: @blue-500;
     font-weight: 500;
   }
 }
 
 .task-error {
-  font-size: 12px;
-  color: #ff4d4f;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-danger-text);
   margin-top: 2px;
 }
 
 .task-note {
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   color: #d48806;
   margin-top: 2px;
 }
 
 /* 图表 */
 .chart-card {
-  background: #fff;
+  background: var(--admin-surface);
   border: 1px solid @slate-200;
   border-radius: 8px;
   padding: 16px;
 
   h3 {
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
     color: @slate-700;
     margin: 0 0 12px 0;
@@ -1817,14 +1935,14 @@ onUnmounted(() => {
   padding: 16px;
 
   .preview-title {
-    font-size: 16px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
     margin-bottom: 12px;
     color: @slate-800;
   }
 
   .preview-paragraph {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: @slate-600;
     line-height: 1.8;
     margin-bottom: 8px;
@@ -1846,27 +1964,27 @@ onUnmounted(() => {
     align-items: center;
     gap: 8px;
     padding: 6px 0;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     color: @slate-600;
 
     .highlight-icon {
-      color: #fa8c16;
+      color: var(--admin-burn-text);
     }
   }
 }
 
 /* 聚类建议选择卡片 */
 .cluster-info-bar {
-  background: #f0f5ff;
-  border: 1px solid #d6e4ff;
+  background: var(--admin-primary-soft);
+  border: 1px solid var(--admin-primary-line);
   border-radius: 8px;
   padding: 12px 16px;
   margin-bottom: 16px;
 }
 .cluster-info-bar__name {
-  font-size: 16px;
+  font-size: var(--admin-font-size-title);
   font-weight: 600;
-  color: #1f2937;
+  color: var(--admin-text-primary);
   margin-bottom: 8px;
 }
 .cluster-info-bar__meta {
@@ -1876,8 +1994,8 @@ onUnmounted(() => {
   flex-wrap: wrap;
 }
 .cluster-info-bar__dir {
-  font-size: 13px;
-  color: #475569;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
 }
 
 .empty-cluster-suggestions {
@@ -1886,12 +2004,12 @@ onUnmounted(() => {
 }
 
 .suggestion-pick-card {
-  border: 2px solid #e2e8f0;
+  border: 2px solid var(--admin-border-soft);
   border-radius: 10px;
   padding: 14px 16px;
   cursor: pointer;
   transition: all 0.2s;
-  background: #fff;
+  background: var(--admin-surface);
   height: 100%;
 }
 .suggestion-pick-card:hover {
@@ -1899,8 +2017,8 @@ onUnmounted(() => {
   box-shadow: 0 2px 12px rgba(22, 119, 255, 0.15);
 }
 .suggestion-pick-card--active {
-  border-color: #1677ff;
-  background: #f0f5ff;
+  border-color: var(--admin-primary);
+  background: var(--admin-primary-soft);
   box-shadow: 0 2px 12px rgba(22, 119, 255, 0.25);
 }
 .suggestion-pick-card__head {
@@ -1916,28 +2034,28 @@ onUnmounted(() => {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #1677ff;
+  background: var(--admin-primary);
   color: #fff;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
   font-weight: 600;
   flex-shrink: 0;
 }
 .suggestion-pick-card__title {
   font-weight: 600;
-  font-size: 14px;
-  color: #1f2937;
+  font-size: var(--admin-font-size-body);
+  color: var(--admin-text-primary);
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .suggestion-pick-card__check {
-  color: #1677ff;
-  font-size: 16px;
+  color: var(--admin-primary);
+  font-size: var(--admin-font-size-title);
 }
 .suggestion-pick-card__prompt {
-  font-size: 12px;
-  color: #64748b;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
   line-height: 1.6;
   margin-bottom: 8px;
   display: -webkit-box;
@@ -1949,13 +2067,13 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
 }
 .suggestion-pick-card__score {
   color: #f59e0b;
   font-weight: 600;
 }
 .suggestion-pick-card__status {
-  color: #94a3b8;
+  color: var(--admin-text-muted);
 }
 </style>

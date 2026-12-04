@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { h } from 'vue'
 import ArticlesPanel from '../ArticlesPanel.vue'
-import { adminApi, articleManageApi, categoryApi, dashboardApi } from '../../../api'
+import { adminApi, articleManageApi, dashboardApi } from '../../../api'
+import { portalPagesApi } from '../../../api/portalPages'
 
 /**
  * 内容管理屏的四张统计卡（M-P104）：这一屏只取前 100 篇，
@@ -41,6 +42,11 @@ vi.mock('../../../api', () => ({
   dashboardApi: {
     getStats: vi.fn()
   }
+}))
+
+// 页面即栏目（2026-11-16）：栏目的清单来自门户栏目页，不再读「文章分类」那份副本
+vi.mock('../../../api/portalPages', () => ({
+  portalPagesApi: { list: vi.fn() }
 }))
 
 const auth = vi.hoisted(() => ({
@@ -124,7 +130,7 @@ async function mountView(options: {
     size: 100,
     pages: Math.ceil(listTotal / 100)
   } as any)
-  vi.mocked(categoryApi.list).mockResolvedValue([] as any)
+  vi.mocked(portalPagesApi.list).mockResolvedValue([] as any)
   vi.mocked(adminApi.users.list).mockResolvedValue({ records: [] } as any)
 
   if (options.stats === null) {
@@ -233,7 +239,7 @@ describe('超管没选客户时这一屏一口不发', () => {
     const wrapper = await mountView()
 
     expect(articleManageApi.list).not.toHaveBeenCalled()
-    expect(categoryApi.list).not.toHaveBeenCalled()
+    expect(portalPagesApi.list).not.toHaveBeenCalled()
     expect(adminApi.users.list).not.toHaveBeenCalled()
     expect(dashboardApi.getStats).not.toHaveBeenCalled()
     expect(texts(wrapper, '.stat-value')).toEqual(['—', '—', '—', '—'])
@@ -249,7 +255,7 @@ describe('超管没选客户时这一屏一口不发', () => {
     const wrapper = await mountView()
 
     expect(articleManageApi.list).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 15 }))
-    expect(categoryApi.list).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 15 }))
+    expect(portalPagesApi.list).toHaveBeenCalledWith({ status: 'published', pageKind: 'column' })
     expect(adminApi.users.list).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 15 }))
     expect(dashboardApi.getStats).toHaveBeenCalledWith(15)
     expect(wrapper.find('.scope-hint').exists()).toBe(false)

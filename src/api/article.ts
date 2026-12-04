@@ -3,50 +3,17 @@ import http from './http'
 import type { AxiosProgressEvent } from 'axios'
 import type {
   ArticleKnowledgeSource,
-  ArticleCategory,
   Article,
   ImageLibrary,
-  ArticleCategoryQuery,
   ArticleQuery,
   ImageLibraryQuery,
-  ArticleCategoryForm,
   ArticleForm,
   ArticlePublish,
   ArticleUnpublishResult,
   ArticleLocaleVersion,
+  ArticleTranslationFreshness,
   PageResult
 } from '../types/article'
-
-// 文章分类 API
-export const articleCategoryApi = {
-  // 获取分类列表（分页）
-  list: (params: ArticleCategoryQuery) =>
-    http.get<PageResult<ArticleCategory>>('/article/categories', { params }),
-
-  // 获取全部分类（不分页）
-  all: (tenantId: number) =>
-    http.get<ArticleCategory[]>('/article/categories/all', { params: { tenantId } }),
-
-  // 获取分类详情
-  get: (id: number) =>
-    http.get<ArticleCategory>(`/article/categories/${id}`),
-
-  // 创建分类
-  create: (data: ArticleCategoryForm) =>
-    http.post<ArticleCategory>('/article/categories', data),
-
-  // 更新分类
-  update: (id: number, data: ArticleCategoryForm) =>
-    http.put<ArticleCategory>(`/article/categories/${id}`, data),
-
-  // 删除分类
-  delete: (id: number) =>
-    http.delete(`/article/categories/${id}`),
-
-  // 批量删除
-  batchDelete: (ids: number[]) =>
-    http.delete('/article/categories/batch', { data: ids })
-}
 
 // 文章管理 API
 export const articleManageApi = {
@@ -88,6 +55,19 @@ export const articleManageApi = {
    */
   versions: (id: number) =>
     http.get<ArticleLocaleVersion[]>(`/articles/${id}/versions`),
+
+  /** 译文是否过期：源稿 updatedAt 比译文 updatedAt 新即过期；详情页与发布前提示共用 */
+  translationFreshness: (id: number, tenantId?: number) =>
+    http.get<ArticleTranslationFreshness>(`/articles/${id}/translation-freshness`, {
+      params: tenantId ? { tenantId } : undefined
+    }),
+
+  /** 把这一篇翻译到指定语言（不传 locale 则翻成站点启用语言里除源语言外的全部） */
+  translate: (id: number, locale?: string) =>
+    http.post<{ articleId: number; targetLocales: string[]; versions: ArticleLocaleVersion[] }>(
+      `/articles/${id}/translate`,
+      locale ? { locale } : {}
+    ),
 
   /**
    * 这一篇 AI 稿引用了哪几份企业资料（M-P13 走查 #232）。
@@ -156,7 +136,6 @@ export const imageLibraryApi = {
 }
 
 export default {
-  category: articleCategoryApi,
   article: articleManageApi,
   image: imageLibraryApi
 }

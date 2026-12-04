@@ -6,7 +6,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1 0%, #eb2f96 100%)">
+              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
                 <FileTextOutlined />
               </div>
               <div class="stat-info">
@@ -19,7 +19,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%)">
+              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
                 <SettingOutlined />
               </div>
               <div class="stat-info">
@@ -32,7 +32,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #fa8c16 0%, #ffc53d 100%)">
+              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
                 <FireOutlined />
               </div>
               <div class="stat-info">
@@ -45,7 +45,7 @@
         <a-col :span="6">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
-              <div class="stat-icon" style="background: linear-gradient(135deg, #52c41a 0%, #95de64 100%)">
+              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
                 <TrophyOutlined />
               </div>
               <div class="stat-info">
@@ -782,20 +782,20 @@ watch(() => authStore.selectedTenantId, () => {
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: var(--admin-font-size-display);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.2;
 }
 
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
   margin-top: 4px;
 }
 
 .use-count {
-  color: #1890ff;
+  color: var(--admin-primary);
   font-weight: 500;
 }
 
@@ -822,9 +822,9 @@ watch(() => authStore.selectedTenantId, () => {
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: var(--admin-font-size-title);
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
 }
 
 .card-type-tag {
@@ -832,8 +832,8 @@ watch(() => authStore.selectedTenantId, () => {
 }
 
 .card-desc {
-  font-size: 13px;
-  color: #666;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
   margin-bottom: 12px;
   line-height: 1.5;
   display: -webkit-box;
@@ -846,7 +846,7 @@ watch(() => authStore.selectedTenantId, () => {
   display: flex;
   gap: 16px;
   margin-bottom: 12px;
-  font-size: 12px;
+  font-size: var(--admin-font-size-caption);
 }
 
 .meta-item {
@@ -855,11 +855,11 @@ watch(() => authStore.selectedTenantId, () => {
 }
 
 .meta-label {
-  color: #999;
+  color: var(--admin-text-muted);
 }
 
 .meta-value {
-  color: #666;
+  color: var(--admin-text-secondary);
   font-weight: 500;
 }
 
@@ -869,39 +869,39 @@ watch(() => authStore.selectedTenantId, () => {
 }
 
 .vars-label {
-  font-size: 12px;
-  color: #999;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
   margin-right: 4px;
 }
 
 .more-vars {
-  font-size: 12px;
-  color: #999;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
   margin-left: 4px;
 }
 
 .card-footer {
   padding-top: 12px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-border-soft);
 }
 
 .variable-tips {
   margin-top: 8px;
   padding: 12px;
-  background: #f5f5f5;
+  background: var(--admin-border-soft);
   border-radius: 6px;
 }
 
 .tips-label {
-  font-size: 13px;
-  color: #666;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
   margin-right: 8px;
 }
 
 .variable-item {
   margin-bottom: 12px;
   padding: 12px;
-  background: #fafafa;
+  background: var(--admin-surface-subtle);
   border-radius: 8px;
 }
 
@@ -918,22 +918,22 @@ watch(() => authStore.selectedTenantId, () => {
 
 .version-tag {
   font-weight: 600;
-  color: #1890ff;
+  color: var(--admin-primary);
 }
 
 .version-time {
-  font-size: 12px;
-  color: #999;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
 }
 
 .version-author {
-  font-size: 12px;
-  color: #666;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
 }
 
 .version-changelog {
-  font-size: 13px;
-  color: #666;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
   margin-bottom: 4px;
 }
 

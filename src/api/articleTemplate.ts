@@ -110,8 +110,13 @@ export const articleTemplateApi = {
   clone: (id: number) =>
     http.post<ArticleTemplate>(`/article-templates/${id}/clone`),
 
+  /**
+   * 记一次「这条模板被用了」：后端只把 usage_count 加一，不渲染正文也不回内容。
+   * 以前这里把返回类型写成 `{ content: string }`，调用方拿到的是 null；当前界面
+   * 没有调用这一支，但契约以「无内容可读」为准，避免下一个人照着类型去取正文。
+   */
   use: (id: number, data?: Record<string, any>) =>
-    http.post<{ content: string }>(`/article-templates/${id}/use`, data),
+    http.post<void>(`/article-templates/${id}/use`, data),
 
   system: () =>
     http.get<ArticleTemplate[]>('/article-templates/system'),

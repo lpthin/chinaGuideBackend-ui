@@ -37,7 +37,7 @@
               <a-space>
                 <a-tag v-if="article.tenantName" color="purple">归属客户：{{ article.tenantName }}</a-tag>
                 <a-tag v-if="categoryName" color="blue">{{ categoryName }}</a-tag>
-                <span v-else class="category-empty">分类未设置</span>
+                <span v-else class="category-empty">栏目未设置</span>
                 <span><UserOutlined /> {{ article.source || '未填写来源' }}</span>
                 <span><EyeOutlined /> {{ article.viewCount }} 浏览</span>
                 <span><LikeOutlined /> {{ article.likeCount }} 点赞</span>
@@ -70,23 +70,35 @@
 
           <!-- Spec-K Q-P3 定稿 (a)：译稿在后台看得见、改得动（改造前只有 /versions 那条口读得到，界面上一个字都没有） -->
           <a-card
-            v-if="localeVersions.length"
             title="语言档（译文）"
             :bordered="false"
             style="margin-top: 16px"
           >
+            <!-- 语言档口径（源语言决定审核发布、译文怎么来）已搬进引导机器人（页头问号可复看） -->
             <a-alert
-              type="info"
+              v-if="staleHint"
+              type="warning"
               show-icon
-              message="这里改的是那一档语言的稿子本身"
-              description="上面正文摆的是源语言那一版；发布仍然按整篇走（校验的是源语言版），门户与爬虫口目前也只出源语言。要让译稿对外可见属于「多语言 URL」那一档，得连 sitemap / canonical / hreflang 一起开。"
+              message="译文已过期"
+              :description="`源稿已更新，但以下语言的译文尚未重译：${staleHint}。请先点下方「生成/重译启用语言」，再发布。`"
               style="margin-bottom: 12px"
             />
+            <a-button
+              type="primary"
+              size="small"
+              style="margin-bottom: 12px"
+              :loading="translating"
+              :disabled="translating || !canWrite"
+              @click="translateArticle"
+            >
+              生成/重译启用语言
+            </a-button>
 
             <div v-for="v in localeVersions" :key="v.id" class="locale-block">
               <div class="locale-head">
                 <a-tag color="geekblue">{{ v.locale }}</a-tag>
                 <a-tag v-if="v.translationStatus === 'translated'" color="green">机器已译</a-tag>
+                <a-tag v-if="staleLocales.has(v.locale)" color="orange">译文过期</a-tag>
                 <span class="locale-meta">{{ v.aiModel || '模型未记录' }} · 更新于 {{ formatTime(v.updatedAt) }}</span>
                 <a-button v-if="editingLocaleId !== v.id" size="small" @click="startEditLocale(v)">改</a-button>
               </div>
@@ -125,13 +137,7 @@
             :bordered="false"
             style="margin-top: 16px"
           >
-            <a-alert
-              type="info"
-              show-icon
-              message="顺序就是当初喂给模型的顺序"
-              description="第 1 份是模型看到的第一个段落，改稿子要核的是「这一句凭什么」，不是资料现在还在不在库里。题名是生成那一刻抄下的快照，所以资料后来被删也仍然念得出这一行。"
-              style="margin-bottom: 12px"
-            />
+            <!-- 资料引用口径（顺序＝当初喂给模型的顺序）已搬进引导机器人（页头问号可复看） -->
             <div v-for="source in knowledgeSources" :key="source.quoteIndex" class="source-row">
               <a-tag color="blue">第 {{ source.quoteIndex }} 份</a-tag>
               <span class="source-title">{{ source.documentTitle || `资料 #${source.documentId}（题名未记录）` }}</span>
@@ -163,7 +169,7 @@
                 </a-list-item>
               </template>
               <template #empty>
-                <a-empty description="同分类暂无其他文章" />
+                <a-empty description="同栏目暂无其他文章" />
               </template>
             </a-list>
           </a-card>
@@ -209,13 +215,23 @@ import { articleManageApi } from '../../api/article'
 import { describeHttpError } from '../../api/http'
 import { formatTime } from '../../utils/format'
 import { createSubmitGuard } from '../../utils/submitGuard'
-import type { Article, ArticleKnowledgeSource, ArticleLocaleEdit, ArticleLocaleVersion } from '../../types/article'
+import type {
+  Article,
+  ArticleKnowledgeSource,
+  ArticleLocaleEdit,
+  ArticleLocaleVersion,
+  ArticleTranslationFreshness,
+} from '../../types/article'
 import { useAuthStore } from '../../stores/auth'
 import { marked } from 'marked'
+import { ROBOT_PAGE_CARDS } from '../../copy/robot'
+import { useRobotNotices } from '../../composables/useRobotNotices'
 
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
+// 语言档与资料引用两块口径都在 copy/robot.ts 一份：首访说一句，全文靠页头问号复看
+const robot = useRobotNotices()
 const loading = ref(false)
 const article = ref<Article | null>(null)
 /** 读失败与「真的不存在」是两件事：前者不许念成后者，也不许给可点的写按钮 */
@@ -225,6 +241,10 @@ const loadFailure = ref('')
 const isPlatformMode = computed(() => auth.isSuperAdmin && auth.selectedTenantId === null)
 const canWrite = computed(() => !isPlatformMode.value && !loadFailure.value && article.value !== null)
 const versions = ref<ArticleLocaleVersion[]>([])
+/** 译文过期状态：源稿改过、译文没跟上时，这里给详情页和发布前提示同一份结论 */
+const freshness = ref<ArticleTranslationFreshness | null>(null)
+const staleLocales = computed(() => new Set(freshness.value?.staleLocales ?? []))
+const staleHint = computed(() => freshness.value?.staleLabels || '')
 const knowledgeSources = ref<ArticleKnowledgeSource[]>([])
 /** 读失败与「真的没有留痕」是两件事：失败了不许念成后者 */
 const sourcesLoadFailed = ref(false)
@@ -290,12 +310,14 @@ async function copyLink() {
 }
 
 async function loadRelated(current: Article) {
-  if (!current.categoryId) {
+  // 页面即栏目（V218 起文章分类已删除）：同栏目只看栏目页 id
+  const columnPageId = current.columnPageId
+  if (!columnPageId) {
     relatedArticles.value = []
     return
   }
   try {
-    const data: any = await articleManageApi.list({ tenantId: current.tenantId, categoryId: current.categoryId, page: 1, size: 6 })
+    const data: any = await articleManageApi.list({ tenantId: current.tenantId, columnPageId, page: 1, size: 6 })
     relatedArticles.value = (data?.records || [])
       .filter((item: any) => item.id !== current.id)
       .slice(0, 5)
@@ -338,6 +360,34 @@ async function loadVersions(id: number) {
     // 读不到就整块不摆，也不拿源语言那一版冒充「有译文」——但必须说人话，不能静默
     versions.value = []
     message.warning(`语言档读取失败：${describeHttpError(error)}`)
+  }
+}
+
+const translating = ref(false)
+async function translateArticle() {
+  if (!article.value || translating.value) {
+    return
+  }
+  translating.value = true
+  try {
+    const result = await articleManageApi.translate(article.value.id)
+    message.success(`已生成译文：${(result.targetLocales || []).join(' / ') || '无目标语言'}`)
+    await loadVersions(article.value.id)
+    await loadFreshness(article.value.id)
+  } catch (error) {
+    message.error(`翻译失败：${describeHttpError(error)}`)
+  } finally {
+    translating.value = false
+  }
+}
+
+/** 译文过期状态单独读：读失败只说这一格，不把语言档一起判死 */
+async function loadFreshness(id: number, tenantId?: number) {
+  try {
+    freshness.value = await articleManageApi.translationFreshness(id, tenantId)
+  } catch (error) {
+    freshness.value = null
+    message.warning(`译文过期状态读取失败：${describeHttpError(error)}`)
   }
 }
 
@@ -398,6 +448,7 @@ async function loadArticle() {
     article.value = data as Article
     loadRelated(data as Article)
     loadVersions(Number(id))
+    loadFreshness(Number(id), (data as Article).tenantId)
     loadKnowledgeSources(Number(id))
   } catch (error) {
     article.value = null
@@ -408,6 +459,11 @@ async function loadArticle() {
 }
 
 onMounted(() => {
+  const card = ROBOT_PAGE_CARDS['article.detail.intro']
+  robot.announce(
+    { key: 'article.detail.intro', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
+    { ready: true }
+  )
   loadArticle()
 })
 </script>
@@ -422,21 +478,21 @@ onMounted(() => {
 
   &__hint {
     margin-bottom: 12px;
-    color: #8c8c8c;
-    font-size: 13px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-dense);
     line-height: 20px;
   }
 
   .write-blocked-note {
-    font-size: 12px;
-    color: #8c8c8c;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
     line-height: 1.6;
   }
 }
 
 .locale-block {
   padding: 12px 0;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--admin-border-soft);
 
   &:first-of-type {
     border-top: none;
@@ -450,30 +506,30 @@ onMounted(() => {
 
     .locale-meta {
       flex: 1;
-      font-size: 12px;
-      color: #8c8c8c;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-muted);
     }
   }
 
   .locale-title {
-    font-size: 15px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
-    color: #1a1a1a;
+    color: var(--admin-text-primary);
     margin-bottom: 6px;
   }
 
   .locale-summary {
-    font-size: 13px;
-    color: #595959;
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-secondary);
     margin-bottom: 8px;
   }
 
   .locale-body {
     max-height: 260px;
     overflow-y: auto;
-    background: #fafafa;
+    background: var(--admin-surface-subtle);
     padding: 12px;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     line-height: 1.7;
     white-space: pre-wrap;
     color: #434343;
@@ -485,8 +541,8 @@ onMounted(() => {
   align-items: baseline;
   gap: 8px;
   padding: 8px 0;
-  border-top: 1px solid #f0f0f0;
-  font-size: 13px;
+  border-top: 1px solid var(--admin-border-soft);
+  font-size: var(--admin-font-size-dense);
 
   &:first-of-type {
     border-top: none;
@@ -494,22 +550,22 @@ onMounted(() => {
 
   .source-title {
     flex: 1;
-    color: #1a1a1a;
+    color: var(--admin-text-primary);
   }
 
   .source-meta {
-    color: #8c8c8c;
-    font-size: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
   }
 }
 
 .article-meta {
-  font-size: 14px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-body);
+  color: var(--admin-text-muted);
   margin-bottom: 16px;
 
   .category-empty {
-    color: #bfbfbf;
+    color: var(--admin-text-muted);
   }
 }
 
@@ -519,32 +575,32 @@ onMounted(() => {
 
 .article-summary {
   padding: 16px;
-  background: #f5f5f5;
+  background: var(--admin-border-soft);
   border-radius: 4px;
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   line-height: 1.8;
-  color: #595959;
+  color: var(--admin-text-secondary);
 }
 
 .article-content {
-  font-size: 15px;
+  font-size: var(--admin-font-size-body);
   line-height: 2;
-  color: #333;
+  color: var(--admin-text-primary);
 
   h2 {
-    font-size: 20px;
+    font-size: var(--admin-font-size-page);
     font-weight: 600;
     margin: 32px 0 16px;
-    color: #1a1a1a;
+    color: var(--admin-text-primary);
     padding-bottom: 8px;
-    border-bottom: 2px solid #1890ff;
+    border-bottom: 2px solid var(--admin-primary);
   }
 
   h3 {
-    font-size: 17px;
+    font-size: var(--admin-font-size-title);
     font-weight: 600;
     margin: 24px 0 12px;
-    color: #1a1a1a;
+    color: var(--admin-text-primary);
   }
 
   p {
@@ -563,7 +619,7 @@ onMounted(() => {
   }
 
   pre {
-    background: #f5f5f5;
+    background: var(--admin-border-soft);
     padding: 16px;
     border-radius: 4px;
     overflow-x: auto;
@@ -572,11 +628,11 @@ onMounted(() => {
 
   code {
     font-family: 'Consolas', 'Monaco', monospace;
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
   }
 
   strong {
-    color: #1890ff;
+    color: var(--admin-primary);
   }
 }
 </style>

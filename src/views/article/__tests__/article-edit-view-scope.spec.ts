@@ -4,7 +4,7 @@ import { reactive } from 'vue'
 import { Button } from 'ant-design-vue'
 import ArticleEditView from '../ArticleEditView.vue'
 import { articleApi } from '../../../api/workspace'
-import { articleCategoryApi } from '../../../api/article'
+import { portalPagesApi } from '../../../api/portalPages'
 import { caseTagApi } from '../../../api/case'
 
 /**
@@ -35,8 +35,12 @@ vi.mock('../../../api/workspace', () => ({
 }))
 
 vi.mock('../../../api/article', () => ({
-  articleCategoryApi: { all: vi.fn() },
   imageLibraryApi: { upload: vi.fn(), list: vi.fn() }
+}))
+
+// 页面即栏目（2026-11-16）：所属栏目下拉的清单来自门户栏目页，不再读文章分类副本
+vi.mock('../../../api/portalPages', () => ({
+  portalPagesApi: { list: vi.fn() }
 }))
 
 vi.mock('../../../api/case', () => ({
@@ -140,12 +144,12 @@ beforeEach(() => {
     title: '某一篇',
     summary: '摘要',
     content: '正文内容',
-    categoryId: 7,
+    columnPageId: 7,
     status: 'draft',
     tags: []
   } as any)
-  vi.mocked(articleCategoryApi.all).mockResolvedValue([
-    { id: 7, name: '企业动态' }
+  vi.mocked(portalPagesApi.list).mockResolvedValue([
+    { id: 7, title: '企业动态', slug: 'company-news', pageKind: 'column' }
   ] as any)
   vi.mocked(caseTagApi.hot).mockResolvedValue([
     { name: '出海' }
@@ -159,7 +163,7 @@ describe('文章编辑 · 平台档与选客户两档', () => {
     await flushPromises()
 
     expect(articleApi.get).not.toHaveBeenCalled()
-    expect(articleCategoryApi.all).not.toHaveBeenCalled()
+    expect(portalPagesApi.list).not.toHaveBeenCalled()
     expect(caseTagApi.hot).not.toHaveBeenCalled()
 
     const text = wrapper.text()
@@ -178,7 +182,7 @@ describe('文章编辑 · 平台档与选客户两档', () => {
     await flushPromises()
 
     expect(articleApi.get).toHaveBeenLastCalledWith(12, 558)
-    expect(articleCategoryApi.all).toHaveBeenLastCalledWith(558)
+    expect(portalPagesApi.list).toHaveBeenLastCalledWith({ status: 'published', pageKind: 'column' })
     expect(caseTagApi.hot).toHaveBeenLastCalledWith(558, 10)
     expect(wrapper.text()).toContain('编号 558 的客户')
 

@@ -724,8 +724,8 @@ onMounted(() => {
 
 .scope-hint {
   margin-bottom: 16px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
@@ -741,30 +741,34 @@ onMounted(() => {
 
   &:hover {
     transform: translateY(-4px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--admin-shadow-hover);
   }
 
   &.stat-card-blue {
     .stat-icon {
-      background: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%);
+      background: var(--admin-primary-soft);
+      color: var(--admin-primary);
     }
   }
 
   &.stat-card-purple {
     .stat-icon {
-      background: linear-gradient(135deg, #722ed1 0%, #b37feb 100%);
+      background: var(--admin-ai-bg);
+      color: var(--admin-ai-text);
     }
   }
 
   &.stat-card-green {
     .stat-icon {
-      background: linear-gradient(135deg, #52c41a 0%, #95de64 100%);
+      background: var(--admin-success-bg);
+      color: var(--admin-success-text);
     }
   }
 
   &.stat-card-orange {
     .stat-icon {
-      background: linear-gradient(135deg, #fa8c16 0%, #ffd591 100%);
+      background: var(--admin-wait-bg);
+      color: var(--admin-burn-text);
     }
   }
 }
@@ -783,8 +787,7 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   font-size: 24px;
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--admin-shadow-soft);
 }
 
 .stat-info {
@@ -792,15 +795,15 @@ onMounted(() => {
 }
 
 .stat-value {
-  font-size: 28px;
+  font-size: var(--admin-font-size-display);
   font-weight: 700;
-  color: #1a1a1a;
+  color: var(--admin-text-primary);
   line-height: 1.2;
 }
 
 .stat-title {
-  font-size: 13px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
   margin-top: 4px;
 }
 
@@ -814,7 +817,7 @@ onMounted(() => {
     cursor: pointer;
 
     &:hover {
-      border-color: #1890ff;
+      border-color: var(--admin-primary);
       box-shadow: 0 4px 12px rgba(24, 144, 255, 0.2);
 
       .overlay {
@@ -823,7 +826,7 @@ onMounted(() => {
     }
 
     &.selected {
-      border-color: #52c41a;
+      border-color: var(--admin-success-text);
     }
   }
 
@@ -831,7 +834,7 @@ onMounted(() => {
     position: relative;
     width: 100%;
     padding-top: 75%;
-    background: #f5f5f5;
+    background: var(--admin-border-soft);
 
     img {
       position: absolute;
@@ -859,13 +862,13 @@ onMounted(() => {
 
   .image-info {
     padding: 12px;
-    background: #fff;
+    background: var(--admin-surface);
   }
 
   .image-name {
-    font-size: 14px;
+    font-size: var(--admin-font-size-body);
     font-weight: 500;
-    color: #1a1a1a;
+    color: var(--admin-text-primary);
     margin-bottom: 8px;
     white-space: nowrap;
     overflow: hidden;
@@ -888,8 +891,8 @@ onMounted(() => {
   .image-meta {
     display: flex;
     justify-content: space-between;
-    font-size: 12px;
-    color: #8c8c8c;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
   }
 }
 
@@ -899,8 +902,8 @@ onMounted(() => {
   gap: 4px;
 
   .more-tags {
-    font-size: 12px;
-    color: #8c8c8c;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
   }
 
   :deep(.ant-tag) {
@@ -928,21 +931,21 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  color: #8c8c8c;
-  background: #fafafa;
+  color: var(--admin-text-muted);
+  background: var(--admin-surface-subtle);
 
   &__icon {
     font-size: 22px;
   }
 
   &__ext {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
     font-weight: 600;
     letter-spacing: 0.5px;
   }
 
   &__note {
-    font-size: 11px;
+    font-size: var(--admin-font-size-caption);
   }
 
   &--small {
@@ -950,18 +953,18 @@ onMounted(() => {
     width: 60px;
     height: 60px;
     border-radius: 4px;
-    background: #fafafa;
+    background: var(--admin-surface-subtle);
   }
 }
 
 .preview-fallback {
   padding: 40px 0;
-  color: #8c8c8c;
+  color: var(--admin-text-muted);
   font-size: 24px;
 
   p {
     margin-top: 12px;
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
   }
 }
 

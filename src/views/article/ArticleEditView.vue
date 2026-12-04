@@ -94,6 +94,9 @@
                       <a-button size="small" @click="handleInsertImage">
                         <PictureOutlined />
                       </a-button>
+                      <a-button size="small" :loading="backfillingImages" :disabled="isPlatformMode || !isEdit" @click="handleBackfillImages">
+                        自动配图
+                      </a-button>
                       <a-button size="small" @click="handleInsertLink">
                         <LinkOutlined />
                       </a-button>
@@ -142,14 +145,20 @@
                 </div>
               </a-form-item>
 
-              <a-form-item label="文章分类" required>
+              <a-form-item label="所属栏目" required>
+                <!-- 页面即栏目（2026-11-16）：栏目就是门户里的栏目页，这里直接选页面，不再选一份「分类」副本 -->
                 <a-select
-                  v-model:value="articleForm.categoryId"
-                  style="width: 100%"
-                  placeholder="选择分类"
+                  v-model:value="articleForm.columnPageId"
+                  style="width: 100%; min-width: 180px"
+                  placeholder="选择栏目页"
+                  show-search
+                  option-filter-prop="label"
+                  :dropdown-match-select-width="false"
+                  :not-found-content="columnPageList.length ? undefined : '还没有栏目页，请先到「页面搭建」把栏目页建好'"
                 >
-                  <a-select-option v-for="cat in categoryList" :key="cat.id" :value="cat.id">
-                    {{ cat.name }}
+                  <a-select-option v-for="page in columnPageList" :key="page.id" :value="page.id"
+                    :label="page.title">
+                    {{ page.title }}
                   </a-select-option>
                 </a-select>
               </a-form-item>
@@ -260,7 +269,7 @@
             <a-collapse :bordered="false" ghost>
               <a-collapse-panel key="llmsSummary" header="AI搜索引擎摘要 (llmsSummary)">
                 <template #extra>
-                  <span style="color: #999; font-size: 12px">{{ (geoForm.llmsSummary || '').length }}/200</span>
+                  <span style="color: #999; font-size: var(--admin-font-size-caption)">{{ (geoForm.llmsSummary || '').length }}/200</span>
                 </template>
                 <a-textarea
                   v-model:value="geoForm.llmsSummary"
@@ -269,14 +278,10 @@
                   :maxlength="200"
                   show-count
                 />
-                <a-alert type="info" show-icon banner style="margin-top: 8px">
-                  <template #message>
-                    <span style="font-size: 12px">此摘要会出现在 /llms.txt 端点中，供 ChatGPT、Perplexity 等 AI 模型读取</span>
-                  </template>
-                </a-alert>
               </a-collapse-panel>
 
               <a-collapse-panel key="geoCitationSummary" header="AI引用摘要 (geoCitationSummary)">
+                <!-- GEO 四格口径已搬进引导机器人：首访说一句，全文留在页头问号里 -->
                 <a-textarea
                   v-model:value="geoForm.geoCitationSummary"
                   placeholder="1-2句话的核心观点，便于AI搜索引擎直接引用。建议突出文章最核心的结论或数据。"
@@ -284,11 +289,6 @@
                   :maxlength="300"
                   show-count
                 />
-                <a-alert type="info" show-icon banner style="margin-top: 8px">
-                  <template #message>
-                    <span style="font-size: 12px">AI搜索引擎引用内容时会优先使用此摘要，确保信息准确且有吸引力</span>
-                  </template>
-                </a-alert>
               </a-collapse-panel>
 
               <a-collapse-panel key="schemaJson" header="Schema.org 结构化数据">
@@ -307,11 +307,6 @@
                     格式化
                   </a-button>
                 </a-space>
-                <a-alert type="info" show-icon banner style="margin-top: 8px">
-                  <template #message>
-                    <span style="font-size: 12px">结构化数据帮助搜索引擎理解页面内容，支持生成富文本搜索结果</span>
-                  </template>
-                </a-alert>
               </a-collapse-panel>
 
               <a-collapse-panel key="faqJson" header="FAQ 问答结构化数据">
@@ -330,11 +325,6 @@
                     格式化
                   </a-button>
                 </a-space>
-                <a-alert type="info" show-icon banner style="margin-top: 8px">
-                  <template #message>
-                    <span style="font-size: 12px">FAQ结构化数据帮助AI搜索引擎直接提取问答对，增加被引用的机会</span>
-                  </template>
-                </a-alert>
               </a-collapse-panel>
             </a-collapse>
           </a-card>
@@ -367,7 +357,7 @@
         <h1>{{ articleForm.title || '文章标题' }}</h1>
         <div class="preview-meta">
           <span>{{ articleForm.author || '作者' }}</span>
-          <span>{{ getCategoryName(articleForm.categoryId) }}</span>
+          <span>{{ getColumnName(articleForm.columnPageId) }}</span>
           <span>{{ formatDate(Date.now()) }}</span>
         </div>
         <div class="preview-summary" v-if="articleForm.summary">
@@ -421,6 +411,8 @@ import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { useAuthStore } from '../../stores/auth'
+import { ROBOT_PAGE_CARDS } from '../../copy/robot'
+import { useRobotNotices } from '../../composables/useRobotNotices'
 import {
   BoldOutlined,
   ItalicOutlined,
@@ -442,7 +434,8 @@ import {
   CheckCircleOutlined,
 } from '@ant-design/icons-vue'
 import { articleApi, publishApi, reviewApi } from '../../api/workspace'
-import { articleCategoryApi } from '../../api/article'
+import { confirmStaleBeforePublish } from '../../composables/confirmStalePublish'
+import { portalPagesApi } from '../../api/portalPages'
 import { caseTagApi } from '../../api/case'
 import { aiGenerateApi } from '../../api/ai-model'
 import { marked } from 'marked'
@@ -455,6 +448,8 @@ import { createSubmitGuard } from '../../utils/submitGuard'
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
+// GEO 四格的口径只在 copy/robot.ts 一份：首访说一句，全文靠页头问号复看
+const robot = useRobotNotices()
 
 /**
  * 这一屏的分类与热门标签属于谁。超管没选定客户就是 null ⇒ 这两发不发。
@@ -487,6 +482,7 @@ const savingDraft = ref(false)
 const submittingReview = ref(false)
 const publishing = ref(false)
 const generatingSeo = ref(false)
+const backfillingImages = ref(false)
 const previewVisible = ref(false)
 const deleteVisible = ref(false)
 const rejectReason = ref('')
@@ -509,7 +505,8 @@ const articleForm = reactive({
   title: '',
   summary: '',
   content: '',
-  categoryId: null as number | null,
+  /** 所属栏目页（页面即栏目）：保存的是栏目页 id */
+  columnPageId: null as number | null,
   source: '原创',
   author: '',
   isTop: false,
@@ -546,22 +543,31 @@ const statusStepIndex = computed(() => {
   return map[articleForm.status] ?? 0
 })
 
-const categoryList = ref<{ id: number; name: string }[]>([])
+const columnPageList = ref<{ id: number; title: string }[]>([])
 
 const hotTags = ref<string[]>([])
 
-async function loadCategoryList() {
-  const tenantId = requestedTenantId.value
-  if (tenantId === null) {
-    categoryList.value = []
+/**
+ * 栏目页清单（页面即栏目）：只列已发布的 column 页——
+ * 挂到草稿页的文章发出去也没有站内入口，等于自己造孤岛。
+ */
+async function loadColumnPageList() {
+  // 平台档没选客户：栏目页是某一家的数据，这一口不发（与热门标签同一口径）
+  if (requestedTenantId.value === null) {
+    columnPageList.value = []
     return
   }
   try {
-    const res = await articleCategoryApi.all(tenantId) as any
-    const list = Array.isArray(res) ? res : (res?.data || [])
-    categoryList.value = list.map((c: any) => ({ id: c.id, name: c.name }))
+    const res = await portalPagesApi.list({ status: 'published', pageKind: 'column' }) as any
+    // http 客户端已把 ApiResponse.data 拆掉一层：这里拿到的是 PagedRead（records）本身，
+    // 读到 res.data.records 会永远空（2026-11-16 浏览器走查：下拉 0 项、只回显 id）
+    const list = Array.isArray(res) ? res : (res?.records || res?.data?.records || res?.data?.list || res?.data || [])
+    columnPageList.value = (Array.isArray(list) ? list : [])
+      .filter((p: any) => p && p.pageKind === 'column' && p.isDemo !== true)
+      .map((p: any) => ({ id: p.id as number, title: (p.title || p.slug || '') as string }))
   } catch (e) {
-    logError('article/article-edit-view', '加载分类失败', e)
+    logError('article/article-edit-view', '加载栏目页失败', e)
+    columnPageList.value = []
   }
 }
 
@@ -580,9 +586,9 @@ async function loadHotTags() {
   }
 }
 
-function getCategoryName(id: number | null): string {
-  const cat = categoryList.value.find(c => c.id === id)
-  return cat?.name || '未分类'
+function getColumnName(id: number | null): string {
+  const page = columnPageList.value.find(p => p.id === id)
+  return page?.title || '未挂栏目'
 }
 
 function formatText(type: string) {
@@ -605,6 +611,31 @@ function formatText(type: string) {
 
 function handleInsertImage() {
   showImageModal.value = true
+}
+
+/**
+ * 自动配图：给已经生成好的稿子补齐正文配图。
+ *
+ * <p>回体带更新后的正文，必须<b>当场写回编辑器</b>：不写回的话，用户看到的是旧正文，
+ * 下一次「保存草稿」会把刚补上的图整段覆盖回去（那正是这次要修的毛病）。</p>
+ */
+async function handleBackfillImages() {
+  if (!articleId.value) {
+    message.warning('先把这篇存成草稿，再补正文配图')
+    return
+  }
+  backfillingImages.value = true
+  try {
+    const result = await articleApi.backfillInlineImages(articleId.value, requestedTenantId.value ?? undefined)
+    if (result?.contentMd) {
+      articleForm.content = result.contentMd
+    }
+    message.success(result?.added ? `已补 ${result.added} 张正文配图` : '正文已有配图，没有重复插入')
+  } catch (error) {
+    message.error((error as Error)?.message || '补图失败')
+  } finally {
+    backfillingImages.value = false
+  }
 }
 
 /**
@@ -772,8 +803,8 @@ async function handleSubmitReview() {
     return
   }
   if (!validateForm()) return
-  if (!articleForm.categoryId) {
-    message.error('请选择文章分类')
+  if (!articleForm.columnPageId) {
+    message.error('请选择所属栏目（栏目页）')
     return
   }
 
@@ -812,12 +843,16 @@ async function handlePublish() {
     return
   }
   if (!validateForm()) return
-  if (!articleForm.categoryId) {
-    message.error('请选择文章分类')
+  if (!articleForm.columnPageId) {
+    message.error('请选择所属栏目（栏目页）')
     return
   }
 
   publishing.value = true
+  if (!(await confirmStaleBeforePublish(articleId.value, requestedTenantId.value ?? undefined))) {
+    publishing.value = false
+    return
+  }
   try {
     const data = {
       ...articleForm,
@@ -833,7 +868,7 @@ async function handlePublish() {
 
     await articleApi.update(articleId.value, data, requestedTenantId.value ?? undefined)
     // 发布统一走后端 PublishExecutor 出口，编辑页不再自己改状态
-    const result = await publishApi.publish(articleId.value, undefined, requestedTenantId.value ?? undefined)
+    const result = await publishApi.publish(articleId.value, { confirmStaleTranslations: true }, requestedTenantId.value ?? undefined)
     articleForm.status = result?.status === 'scheduled' ? 'scheduled' : 'published'
     message.success(result?.status === 'scheduled' ? '已加入发布队列' : '文章发布成功')
     router.push('/workspace/articles')
@@ -934,7 +969,7 @@ async function loadArticleDetail() {
     content = content.replace(/\\r/g, '\r')
     content = content.replace(/\\\\/g, '\\')
     articleForm.content = content
-    articleForm.categoryId = article.categoryId || null
+    articleForm.columnPageId = article.columnPageId || null
     articleForm.source = article.source || '原创'
     articleForm.author = article.author || ''
     articleForm.isTop = article.isTop || false
@@ -964,14 +999,19 @@ async function loadArticleDetail() {
 }
 
 onMounted(() => {
+  const card = ROBOT_PAGE_CARDS['article.edit.geo.intro']
+  robot.announce(
+    { key: 'article.edit.geo.intro', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
+    { ready: true }
+  )
   loadArticleDetail()
-  loadCategoryList()
+  loadColumnPageList()
   loadHotTags()
 })
 
 // 顶栏切客户不会重挂这一屏：分类与热门标签是那一家的，切过去要跟着换（null 时自然清空、不发）
 watch(requestedTenantId, () => {
-  loadCategoryList()
+  loadColumnPageList()
   loadHotTags()
 })
 </script>
@@ -983,20 +1023,20 @@ watch(requestedTenantId, () => {
 
 .scope-hint {
   margin-bottom: 12px;
-  color: #8c8c8c;
-  font-size: 13px;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
 .editor-container {
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--admin-border-soft);
   border-radius: 4px;
   overflow: hidden;
 }
 
 .editor-toolbar {
-  background: #fafafa;
-  border-bottom: 1px solid #d9d9d9;
+  background: var(--admin-surface-subtle);
+  border-bottom: 1px solid var(--admin-border-soft);
   padding: 8px 12px;
 }
 
@@ -1005,7 +1045,7 @@ watch(requestedTenantId, () => {
   border: none;
   outline: none;
   padding: 16px;
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   line-height: 1.8;
   resize: vertical;
   min-height: 400px;
@@ -1013,20 +1053,20 @@ watch(requestedTenantId, () => {
 }
 
 .form-tip {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
   margin-top: 8px;
 }
 
 .status-tag {
-  font-size: 14px;
+  font-size: var(--admin-font-size-body);
   padding: 4px 12px;
   margin-bottom: 12px;
 }
 
 .status-flow-desc {
   margin-top: 12px;
-  background: #fafafa;
+  background: var(--admin-surface-subtle);
   padding: 12px;
   border-radius: 4px;
 }
@@ -1036,11 +1076,11 @@ watch(requestedTenantId, () => {
     padding-bottom: 12px;
   }
   :deep(.ant-steps-item-title) {
-    font-size: 13px;
+    font-size: var(--admin-font-size-dense);
   }
   :deep(.ant-steps-item-description) {
-    font-size: 12px;
-    color: #8c8c8c;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
   }
 }
 
@@ -1052,9 +1092,9 @@ watch(requestedTenantId, () => {
   padding: 24px;
 
   h1 {
-    font-size: 28px;
+    font-size: var(--admin-font-size-display);
     font-weight: 600;
-    color: #1a1a1a;
+    color: var(--admin-text-primary);
     margin-bottom: 16px;
     text-align: center;
   }
@@ -1063,40 +1103,40 @@ watch(requestedTenantId, () => {
     display: flex;
     justify-content: center;
     gap: 24px;
-    font-size: 14px;
-    color: #8c8c8c;
+    font-size: var(--admin-font-size-body);
+    color: var(--admin-text-muted);
     margin-bottom: 24px;
   }
 
   .preview-summary {
     padding: 16px;
-    background: #f5f5f5;
+    background: var(--admin-border-soft);
     border-radius: 4px;
-    font-size: 14px;
-    color: #595959;
+    font-size: var(--admin-font-size-body);
+    color: var(--admin-text-secondary);
     line-height: 1.8;
     font-style: italic;
   }
 
   .preview-content {
-    font-size: 15px;
+    font-size: var(--admin-font-size-body);
     line-height: 2;
-    color: #333;
+    color: var(--admin-text-primary);
 
     h2 {
-      font-size: 20px;
+      font-size: var(--admin-font-size-page);
       font-weight: 600;
       margin: 32px 0 16px;
-      color: #1a1a1a;
+      color: var(--admin-text-primary);
       padding-bottom: 8px;
-      border-bottom: 2px solid #1890ff;
+      border-bottom: 2px solid var(--admin-primary);
     }
 
     h3 {
-      font-size: 17px;
+      font-size: var(--admin-font-size-title);
       font-weight: 600;
       margin: 24px 0 12px;
-      color: #1a1a1a;
+      color: var(--admin-text-primary);
     }
 
     p {
@@ -1114,19 +1154,19 @@ watch(requestedTenantId, () => {
     }
 
     strong {
-      color: #1a1a1a;
+      color: var(--admin-text-primary);
       font-weight: 600;
     }
 
     em {
-      color: #595959;
+      color: var(--admin-text-secondary);
     }
   }
 }
 
 .time {
-  font-size: 12px;
-  color: #8c8c8c;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
   margin: 4px 0 0;
 }
 </style>
