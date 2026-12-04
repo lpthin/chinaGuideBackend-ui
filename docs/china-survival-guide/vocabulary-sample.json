@@ -1,0 +1,1557 @@
+﻿{
+    "candidateMaxCount":  3,
+    "questions":  [
+                      {
+                          "group":  "basic",
+                          "key":  "brand_name",
+                          "label":  "品牌或公司全称",
+                          "select":  "text",
+                          "required":  true,
+                          "evidence":  "页脚、页面标题与对外文案就写这一串字——它是客户自己的名字，系统里那个客户名不能替他改",
+                          "options":  [
+
+                                      ]
+                      },
+                      {
+                          "group":  "basic",
+                          "key":  "industry",
+                          "label":  "行业 / 细分",
+                          "select":  "cascade",
+                          "required":  false,
+                          "evidence":  "这一格存进站点画像，也是 AI 给这一站规划栏目与页面时读的行业依据",
+                          "options":  [
+                                          {
+                                              "code":  "入境旅游",
+                                              "label":  "入境旅游",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.industry",
+                                              "children":  [
+                                                               "@{code=中国自由行; label=中国自由行; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}",
+                                                               "@{code=支付指南; label=支付指南; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}",
+                                                               "@{code=交通指南; label=交通指南; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}",
+                                                               "@{code=住宿与酒店; label=住宿与酒店; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}",
+                                                               "@{code=签证与入境; label=签证与入境; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}"
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "SaaS",
+                                              "label":  "SaaS",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.industry",
+                                              "children":  [
+                                                               "@{code=AI工具; label=AI工具; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}",
+                                                               "@{code=营销自动化; label=营销自动化; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}",
+                                                               "@{code=客户管理; label=客户管理; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}",
+                                                               "@{code=数据分析; label=数据分析; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}"
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "跨境电商",
+                                              "label":  "跨境电商",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.industry",
+                                              "children":  [
+                                                               "@{code=独立站; label=独立站; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}",
+                                                               "@{code=亚马逊; label=亚马逊; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}",
+                                                               "@{code=TikTok Shop; label=TikTok Shop; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}",
+                                                               "@{code=物流与支付; label=物流与支付; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}"
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "本地生活",
+                                              "label":  "本地生活",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.industry",
+                                              "children":  [
+                                                               "@{code=餐饮; label=餐饮; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}",
+                                                               "@{code=酒旅; label=酒旅; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}",
+                                                               "@{code=到店服务; label=到店服务; blockKeys=System.Object[]; dataSource=site.sub_industry; children=System.Object[]}"
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "basic",
+                          "key":  "audiences",
+                          "label":  "主要客户是谁",
+                          "select":  "multi",
+                          "required":  false,
+                          "evidence":  "存进站点画像的客户群，AI 写全站文案时按这群人说；说不出属于哪几类的，在下面那道原话题里补",
+                          "options":  [
+                                          {
+                                              "code":  "首次来华游客",
+                                              "label":  "首次来华游客",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.target_audience",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "背包客",
+                                              "label":  "背包客",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.target_audience",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "商务旅客",
+                                              "label":  "商务旅客",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.target_audience",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "留学生",
+                                              "label":  "留学生",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.target_audience",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "外籍工作者",
+                                              "label":  "外籍工作者",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.target_audience",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "家庭亲子游客",
+                                              "label":  "家庭亲子游客",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.target_audience",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "高端定制游客",
+                                              "label":  "高端定制游客",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.target_audience",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "数字游民",
+                                              "label":  "数字游民",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.target_audience",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "采购商",
+                                              "label":  "采购商",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.target_audience",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "企业决策者",
+                                              "label":  "企业决策者",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.target_audience",
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "basic",
+                          "key":  "audience_note",
+                          "label":  "目标用户是谁（客户原话）",
+                          "select":  "textarea",
+                          "required":  false,
+                          "evidence":  "这句话逐字进喂给模型的那份摘要的【客户原话】段：勾选只能选十类人，客户那句「其实我们的客户是给工厂做配套的采购助理」只有这一格装得下",
+                          "options":  [
+
+                                      ]
+                      },
+                      {
+                          "group":  "basic",
+                          "key":  "business_scope",
+                          "label":  "主营业务（客户怎么说自己做什么）",
+                          "select":  "textarea",
+                          "required":  false,
+                          "evidence":  "逐字进喂给模型的那份摘要的【客户原话】段：主营业务是模型最该读、以前却没有格子承接的一段",
+                          "options":  [
+
+                                      ]
+                      },
+                      {
+                          "group":  "basic",
+                          "key":  "primary_goal",
+                          "label":  "最希望访客做完哪一件事",
+                          "select":  "single",
+                          "required":  true,
+                          "evidence":  "决定首页最显眼那一下引导访客做什么，也决定这一站靠什么收线索",
+                          "options":  [
+                                          {
+                                              "code":  "inquiry",
+                                              "label":  "留下联系方式",
+                                              "blockKeys":  [
+                                                                "inquiry-form"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "phone",
+                                              "label":  "电话咨询",
+                                              "blockKeys":  [
+                                                                "contact-block"
+                                                            ],
+                                              "dataSource":  "contactInfo.phone",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "social",
+                                              "label":  "加微信或社媒",
+                                              "blockKeys":  [
+                                                                "contact-block"
+                                                            ],
+                                              "dataSource":  "contactInfo.wechat",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "cases",
+                                              "label":  "看案例与实力",
+                                              "blockKeys":  [
+                                                                "case-grid",
+                                                                "case-list"
+                                                            ],
+                                              "dataSource":  "cases",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "services",
+                                              "label":  "了解产品与服务",
+                                              "blockKeys":  [
+                                                                "service-cards"
+                                                            ],
+                                              "dataSource":  "services",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "jobs",
+                                              "label":  "投递岗位意向",
+                                              "blockKeys":  [
+                                                                "job-list"
+                                                            ],
+                                              "dataSource":  "jobs",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "visit",
+                                              "label":  "到店或来厂参观",
+                                              "blockKeys":  [
+                                                                "cta-band",
+                                                                "contact-block"
+                                                            ],
+                                              "dataSource":  "contactInfo.address",
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "basic",
+                          "key":  "tone",
+                          "label":  "语气风格",
+                          "select":  "single",
+                          "required":  false,
+                          "evidence":  "AI 写全站文案的语气按这一格来",
+                          "options":  [
+                                          {
+                                              "code":  "professional",
+                                              "label":  "专业严谨",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "prompt:site_brief_copy_v1",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "friendly",
+                                              "label":  "亲和可信",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "prompt:site_brief_copy_v1",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "youthful",
+                                              "label":  "年轻活力",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "prompt:site_brief_copy_v1",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "premium",
+                                              "label":  "高端克制",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "prompt:site_brief_copy_v1",
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "basic",
+                          "key":  "scale",
+                          "label":  "站点规模",
+                          "select":  "single",
+                          "required":  false,
+                          "evidence":  "决定这一站先出几页：精简 5 页、标准 7 页，完整是在标准之上再让 AI 建议 1~3 页",
+                          "options":  [
+                                          {
+                                              "code":  "lite",
+                                              "label":  "精简（5 页）",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "skeleton:page-count",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "standard",
+                                              "label":  "标准（7 页）",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "skeleton:page-count",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "full",
+                                              "label":  "完整（7 页 + AI 建议的 1~3 个自定义页）",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "skeleton:page-count",
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "basic",
+                          "key":  "languages",
+                          "label":  "站点主语言",
+                          "select":  "single",
+                          "required":  false,
+                          "evidence":  "存进站点画像的主语言，全站文案与页面都按这一门语言出；本期不做自动翻译",
+                          "options":  [
+                                          {
+                                              "code":  "zh-CN",
+                                              "label":  "简体中文",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.default_locale",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "en",
+                                              "label":  "English",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.default_locale",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "ja",
+                                              "label":  "日本語",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.default_locale",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "ko",
+                                              "label":  "한국어",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.default_locale",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "es",
+                                              "label":  "Español",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.default_locale",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "fr",
+                                              "label":  "Français",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.default_locale",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "de",
+                                              "label":  "Deutsch",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.default_locale",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "ru",
+                                              "label":  "Русский",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.default_locale",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "th",
+                                              "label":  "ไทย",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.default_locale",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "vi",
+                                              "label":  "Tiếng Việt",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "site.default_locale",
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "structure",
+                          "key":  "page_plan",
+                          "label":  "页面清单（客户点名要哪些页）",
+                          "select":  "pages",
+                          "required":  false,
+                          "evidence":  "客户点名要的页都写在下面，一页一行。最多 12 页、同一页不许重复、页上摆的区块与归的栏目都必须是系统里真有的那一个，首页和联系页必须都在——任一条不符都会逐页用中文拒掉，不会悄悄少做一页",
+                          "options":  [
+
+                                      ]
+                      },
+                      {
+                          "group":  "structure",
+                          "key":  "home_layout",
+                          "label":  "首页区块顺序",
+                          "select":  "block-order",
+                          "required":  false,
+                          "evidence":  "客户写「首页按这个顺序排」时，这里存的就是那个顺序：从上到下一个个摆什么。每一个都要是系统里真有的版位，判据与上面那道页面清单是同一套",
+                          "options":  [
+
+                                      ]
+                      },
+                      {
+                          "group":  "content",
+                          "key":  "must_have",
+                          "label":  "必须放上去的内容",
+                          "select":  "multi",
+                          "required":  false,
+                          "evidence":  "勾中的每一项都有系统真能摆的位置，AI 排首页时会优先把它们摆上；接不住内容的选项根本不会出现在这一题里",
+                          "options":  [
+                                          {
+                                              "code":  "cases",
+                                              "label":  "客户案例",
+                                              "blockKeys":  [
+                                                                "case-grid",
+                                                                "case-list"
+                                                            ],
+                                              "dataSource":  "cases",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "services",
+                                              "label":  "服务与产品介绍",
+                                              "blockKeys":  [
+                                                                "service-cards"
+                                                            ],
+                                              "dataSource":  "services",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "stats",
+                                              "label":  "经营数据成绩",
+                                              "blockKeys":  [
+                                                                "stats-band"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "partners",
+                                              "label":  "合作客户 logo",
+                                              "blockKeys":  [
+                                                                "logo-wall"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "banner",
+                                              "label":  "横幅",
+                                              "blockKeys":  [
+                                                                "banner-carousel"
+                                                            ],
+                                              "dataSource":  "banners",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "jobs",
+                                              "label":  "招聘信息",
+                                              "blockKeys":  [
+                                                                "job-list"
+                                                            ],
+                                              "dataSource":  "jobs",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "news",
+                                              "label":  "新闻动态",
+                                              "blockKeys":  [
+                                                                "news-list"
+                                                            ],
+                                              "dataSource":  "newsList",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "contact",
+                                              "label":  "联系方式",
+                                              "blockKeys":  [
+                                                                "contact-block"
+                                                            ],
+                                              "dataSource":  "contactInfo.phone",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "inquiry",
+                                              "label":  "留资表单",
+                                              "blockKeys":  [
+                                                                "inquiry-form"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "content",
+                          "key":  "trust_anchors",
+                          "label":  "拿什么让客户相信我们",
+                          "select":  "multi",
+                          "required":  false,
+                          "evidence":  "这一题每一项都点名了拿什么摆给访客看：客户名单、成果数字、完整案例、团队与资质、评价原话各有各的位置。接不上内容的位置一律不摆进这一题，勾了就一定有地方放",
+                          "options":  [
+                                          {
+                                              "code":  "client_logos",
+                                              "label":  "合作客户名单（标志墙）",
+                                              "blockKeys":  [
+                                                                "logo-wall"
+                                                            ],
+                                              "dataSource":  "logoWall",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "numbers",
+                                              "label":  "经营数据与成果数字",
+                                              "blockKeys":  [
+                                                                "stats-band"
+                                                            ],
+                                              "dataSource":  "statsBand",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "full_cases",
+                                              "label":  "完整的客户案例",
+                                              "blockKeys":  [
+                                                                "case-grid",
+                                                                "case-list"
+                                                            ],
+                                              "dataSource":  "cases",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "team_credentials",
+                                              "label":  "团队与资质证书",
+                                              "blockKeys":  [
+                                                                "team-grid"
+                                                            ],
+                                              "dataSource":  "teamMembers",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "testimonials",
+                                              "label":  "客户评价原话",
+                                              "blockKeys":  [
+                                                                "text-band"
+                                                            ],
+                                              "dataSource":  "testimonials",
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "content",
+                          "key":  "uvp",
+                          "label":  "独特价值主张（凭什么选他们）",
+                          "select":  "text",
+                          "required":  false,
+                          "evidence":  "客户说自己凭什么被选中的那一句话，会一个字不改地摆进给 AI 读的需求摘要里：首页大图下面那句副标题、以及「联系我们」那一栏的措辞，都是从这一句长出来的",
+                          "options":  [
+
+                                      ]
+                      },
+                      {
+                          "group":  "content",
+                          "key":  "channels",
+                          "label":  "开通哪些联系与社媒渠道",
+                          "select":  "multi",
+                          "required":  false,
+                          "evidence":  "勾了哪一个，页面上的联系区就多那一个入口。这一题问的是系统本来就已经支持、却一直没人替客户填的几样渠道",
+                          "options":  [
+                                          {
+                                              "code":  "phone",
+                                              "label":  "电话",
+                                              "blockKeys":  [
+                                                                "contact-block"
+                                                            ],
+                                              "dataSource":  "contactInfo.phone",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "email",
+                                              "label":  "邮箱",
+                                              "blockKeys":  [
+                                                                "contact-block"
+                                                            ],
+                                              "dataSource":  "contactInfo.email",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "wechat",
+                                              "label":  "微信",
+                                              "blockKeys":  [
+                                                                "contact-block"
+                                                            ],
+                                              "dataSource":  "contactInfo.wechat",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "weibo",
+                                              "label":  "微博",
+                                              "blockKeys":  [
+                                                                "contact-block"
+                                                            ],
+                                              "dataSource":  "contactInfo.weibo",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "douyin",
+                                              "label":  "抖音",
+                                              "blockKeys":  [
+                                                                "contact-block"
+                                                            ],
+                                              "dataSource":  "contactInfo.douyin",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "linkedin",
+                                              "label":  "LinkedIn",
+                                              "blockKeys":  [
+                                                                "contact-block"
+                                                            ],
+                                              "dataSource":  "contactInfo.linkedin",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "github",
+                                              "label":  "GitHub",
+                                              "blockKeys":  [
+                                                                "contact-block"
+                                                            ],
+                                              "dataSource":  "contactInfo.github",
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "content",
+                          "key":  "business_model",
+                          "label":  "经营形态（帮我们判断该侧重获客还是内容）",
+                          "select":  "single",
+                          "required":  false,
+                          "evidence":  "这一格决定整站先给访客看什么：靠联系收线索的多摆行动号召，靠内容带流量的多摆资讯，靠品牌印象的多摆介绍。订阅与电商这一期也按收线索那一套来，差别由 AI 写文案时承担",
+                          "options":  [
+                                          {
+                                              "code":  "lead",
+                                              "label":  "线索型",
+                                              "blockKeys":  [
+                                                                "cta-band",
+                                                                "inquiry-form"
+                                                            ],
+                                              "dataSource":  "skeleton:lead-gen",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "content",
+                                              "label":  "内容资讯型",
+                                              "blockKeys":  [
+                                                                "news-list"
+                                                            ],
+                                              "dataSource":  "skeleton:content-first",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "brand",
+                                              "label":  "品牌展示型",
+                                              "blockKeys":  [
+                                                                "about-rich",
+                                                                "site-header"
+                                                            ],
+                                              "dataSource":  "skeleton:corporate-base",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "subscription",
+                                              "label":  "订阅会员型",
+                                              "blockKeys":  [
+                                                                "cta-band"
+                                                            ],
+                                              "dataSource":  "skeleton:lead-gen",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "ecommerce",
+                                              "label":  "电商型",
+                                              "blockKeys":  [
+                                                                "cta-band",
+                                                                "service-cards"
+                                                            ],
+                                              "dataSource":  "skeleton:lead-gen",
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "constraint",
+                          "key":  "brand_color",
+                          "label":  "品牌主色",
+                          "select":  "color",
+                          "required":  false,
+                          "evidence":  "全站点哪里都是这一个颜色：按钮、链接、强调那一处。只认 # 打头的六位或八位色值，不知道就交给 AI 从行业和语气里定",
+                          "options":  [
+                                          {
+                                              "code":  "ai",
+                                              "label":  "AI 决定",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "constraint",
+                          "key":  "color_secondary",
+                          "label":  "辅助色",
+                          "select":  "color",
+                          "required":  false,
+                          "evidence":  "第二那个颜色，用在按钮 hover、标签底色这些配角位置。写法与上面那格一样：# 打头的色值，或者选「AI 决定」",
+                          "options":  [
+                                          {
+                                              "code":  "ai",
+                                              "label":  "AI 决定",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "constraint",
+                          "key":  "font_hint",
+                          "label":  "字体调性",
+                          "select":  "single",
+                          "required":  false,
+                          "evidence":  "整站的字体调性由 AI 在排样式时定，这一格是它唯一的依据：客户要「稳重」还是要「活泼」，总得有个地方落这一句",
+                          "options":  [
+                                          {
+                                              "code":  "modern",
+                                              "label":  "现代无衬线",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "prompt:site_brief_plan_v1",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "classic",
+                                              "label":  "衬线稳重",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "prompt:site_brief_plan_v1",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "soft",
+                                              "label":  "圆润亲和",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "prompt:site_brief_plan_v1",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "ai",
+                                              "label":  "交给 AI 定",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "prompt:site_brief_plan_v1",
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "constraint",
+                          "key":  "reference_urls",
+                          "label":  "参考站（0~3 个网址）",
+                          "select":  "text",
+                          "required":  false,
+                          "evidence":  "填进来的网址会被真的打开、拆开看它有几页每页摆什么，这份结构会作为 AI 规划这一站的输入之一；最多三个",
+                          "options":  [
+
+                                      ]
+                      },
+                      {
+                          "group":  "constraint",
+                          "key":  "compliance_note",
+                          "label":  "合规与措辞要求（含广告法禁用词）",
+                          "select":  "textarea",
+                          "required":  false,
+                          "evidence":  "客户不能怎么写、必须怎么写的那几句话会一个字不改地进给 AI 读的需求摘要，写文案那一步读的就是这一份。这一格空着，AI 只能按通用的广告法限制自己兜着写",
+                          "options":  [
+
+                                      ]
+                      },
+                      {
+                          "group":  "constraint",
+                          "key":  "avoid",
+                          "label":  "明确不要什么",
+                          "select":  "multi",
+                          "required":  false,
+                          "evidence":  "勾了的这几样会以「客户明确不要」那一行写进给 AI 读的需求摘要，它在规划页面和摆内容时会避开；这一题列的都是系统本来就能不给访客看的那几样",
+                          "options":  [
+                                          {
+                                              "code":  "news",
+                                              "label":  "新闻动态",
+                                              "blockKeys":  [
+                                                                "news-list"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "jobs",
+                                              "label":  "招聘信息",
+                                              "blockKeys":  [
+                                                                "job-list"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "banner",
+                                              "label":  "横幅",
+                                              "blockKeys":  [
+                                                                "banner-carousel"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "long_text",
+                                              "label":  "大段文字",
+                                              "blockKeys":  [
+                                                                "text-band",
+                                                                "about-rich"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "stats",
+                                              "label":  "数据条",
+                                              "blockKeys":  [
+                                                                "stats-band"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "partners",
+                                              "label":  "合作客户 logo",
+                                              "blockKeys":  [
+                                                                "logo-wall"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "constraint",
+                          "key":  "not_doing",
+                          "label":  "本期不做什么（下期再说）",
+                          "select":  "multi",
+                          "required":  false,
+                          "evidence":  "这一格说的是「这期先不做、以后再说」，与上面那题的「永远别做」分开存：摘要里两栏各写各的，二期排期才分得清谁被暂缓",
+                          "options":  [
+                                          {
+                                              "code":  "cases",
+                                              "label":  "客户案例",
+                                              "blockKeys":  [
+                                                                "case-grid",
+                                                                "case-list"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "news",
+                                              "label":  "新闻动态",
+                                              "blockKeys":  [
+                                                                "news-list"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "jobs",
+                                              "label":  "招聘信息",
+                                              "blockKeys":  [
+                                                                "job-list"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "banner",
+                                              "label":  "横幅",
+                                              "blockKeys":  [
+                                                                "banner-carousel"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "long_text",
+                                              "label":  "大段公司介绍文字",
+                                              "blockKeys":  [
+                                                                "text-band",
+                                                                "about-rich"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "inquiry",
+                                              "label":  "留资表单",
+                                              "blockKeys":  [
+                                                                "inquiry-form"
+                                                            ],
+                                              "dataSource":  null,
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "custom_pages",
+                                              "label":  "AI 建议的自定义页",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "skeleton:page-count",
+                                              "children":  [
+
+                                                           ]
+                                          },
+                                          {
+                                              "code":  "i18n",
+                                              "label":  "多语言站点",
+                                              "blockKeys":  [
+
+                                                            ],
+                                              "dataSource":  "prompt:site_brief_plan_v1",
+                                              "children":  [
+
+                                                           ]
+                                          }
+                                      ]
+                      },
+                      {
+                          "group":  "constraint",
+                          "key":  "notes",
+                          "label":  "补充说明",
+                          "select":  "text",
+                          "required":  false,
+                          "evidence":  "前面那些格子装不下的原话写在这里，可以空着；写了就会以「补充说明」那一行进给 AI 读的需求摘要，一个字不改",
+                          "options":  [
+
+                                      ]
+                      }
+                  ],
+    "groups":  {
+                   "basic":  "基础：这是谁、给谁看、要访客做什么",
+                   "structure":  "结构：要哪几页、首页怎么排",
+                   "content":  "内容：拿什么说话",
+                   "constraint":  "约束：不能碰的与本期不做的"
+               },
+    "siteProfile":  [
+                        {
+                            "group":  "basic",
+                            "key":  "regions",
+                            "label":  "目标市场",
+                            "select":  "multi",
+                            "required":  false,
+                            "evidence":  "这一站面向哪些市场：内容与语言按它准备，站点画像上存的就是同一格",
+                            "options":  [
+                                            {
+                                                "code":  "全球",
+                                                "label":  "全球",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "中国大陆",
+                                                "label":  "中国大陆",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "香港",
+                                                "label":  "香港",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "澳门",
+                                                "label":  "澳门",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "台湾",
+                                                "label":  "台湾",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "美国",
+                                                "label":  "美国",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "加拿大",
+                                                "label":  "加拿大",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "英国",
+                                                "label":  "英国",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "德国",
+                                                "label":  "德国",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "法国",
+                                                "label":  "法国",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "西班牙",
+                                                "label":  "西班牙",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "日本",
+                                                "label":  "日本",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "韩国",
+                                                "label":  "韩国",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "新加坡",
+                                                "label":  "新加坡",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "马来西亚",
+                                                "label":  "马来西亚",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "泰国",
+                                                "label":  "泰国",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "越南",
+                                                "label":  "越南",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "澳大利亚",
+                                                "label":  "澳大利亚",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.target_regions",
+                                                "children":  [
+
+                                                             ]
+                                            }
+                                        ]
+                        },
+                        {
+                            "group":  "basic",
+                            "key":  "business_models",
+                            "label":  "商业模式（站点画像用，9 项）",
+                            "select":  "multi",
+                            "required":  false,
+                            "evidence":  "站点画像上那一格商业模式，这里是 9 项逐条；前采问卷的经营形态那一题问的是同一件事，只是收拢成 5 个说法",
+                            "options":  [
+                                            {
+                                                "code":  "广告",
+                                                "label":  "广告",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.business_model",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "Affiliate",
+                                                "label":  "Affiliate",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.business_model",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "线索",
+                                                "label":  "线索",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.business_model",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "订阅",
+                                                "label":  "订阅",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.business_model",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "会员",
+                                                "label":  "会员",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.business_model",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "电商",
+                                                "label":  "电商",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.business_model",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "咨询服务",
+                                                "label":  "咨询服务",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.business_model",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "SaaS授权",
+                                                "label":  "SaaS授权",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.business_model",
+                                                "children":  [
+
+                                                             ]
+                                            },
+                                            {
+                                                "code":  "品牌赞助",
+                                                "label":  "品牌赞助",
+                                                "blockKeys":  [
+
+                                                              ],
+                                                "dataSource":  "site.business_model",
+                                                "children":  [
+
+                                                             ]
+                                            }
+                                        ]
+                        }
+                    ],
+    "demoContentModes":  [
+                             {
+                                 "value":  "full",
+                                 "label":  "完整演示内容（10 篇文章 + 3 条案例 + 3 个岗位）",
+                                 "articleCount":  10,
+                                 "caseCount":  3,
+                                 "jobCount":  3
+                             },
+                             {
+                                 "value":  "lite",
+                                 "label":  "精简演示（3 篇文章 + 1 条案例 + 2 个岗位）",
+                                 "articleCount":  3,
+                                 "caseCount":  1,
+                                 "jobCount":  2
+                             },
+                             {
+                                 "value":  "none",
+                                 "label":  "不生成演示内容",
+                                 "articleCount":  0,
+                                 "caseCount":  0,
+                                 "jobCount":  0
+                             }
+                         ],
+    "statusLabels":  {
+                         "draft":  "草稿",
+                         "ready":  "待出方案",
+                         "generating":  "方案生成中",
+                         "awaiting_client":  "等客户确认",
+                         "decided":  "客户已选定",
+                         "promoted":  "已转正交付",
+                         "cancelled":  "已作废"
+                     }
+}

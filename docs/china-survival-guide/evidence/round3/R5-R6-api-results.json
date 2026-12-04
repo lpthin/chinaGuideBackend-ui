@@ -1,0 +1,290 @@
+{
+  "KB-05-06": {
+    "http": 200,
+    "total": 6,
+    "docs": [
+      {
+        "id": 20,
+        "title": "06-emergency-numbers.md",
+        "status": "PUBLISHED",
+        "chunkCount": 4,
+        "category": null
+      },
+      {
+        "id": 19,
+        "title": "05-medical-care.md",
+        "status": "PUBLISHED",
+        "chunkCount": 5,
+        "category": null
+      },
+      {
+        "id": 18,
+        "title": "04-train-travel.md",
+        "status": "PUBLISHED",
+        "chunkCount": 5,
+        "category": null
+      },
+      {
+        "id": 17,
+        "title": "03-sim-and-internet.md",
+        "status": "PUBLISHED",
+        "chunkCount": 5,
+        "category": null
+      },
+      {
+        "id": 16,
+        "title": "02-mobile-payment.md",
+        "status": "PUBLISHED",
+        "chunkCount": 6,
+        "category": null
+      },
+      {
+        "id": 15,
+        "title": "01-entry-and-visa.md",
+        "status": "PUBLISHED",
+        "chunkCount": 5,
+        "category": null
+      }
+    ],
+    "stats": {
+      "pending": 0,
+      "total": 6,
+      "vectorized": 6,
+      "parsed": 6,
+      "published": 6
+    }
+  },
+  "KB-10-11": [
+    {
+      "query": "visa free transit 144 hours",
+      "http": 200,
+      "total": 3,
+      "top": [
+        {
+          "type": "document",
+          "title": "01-entry-and-visa.md",
+          "docType": "FILE"
+        },
+        {
+          "type": "document",
+          "title": "02-mobile-payment.md",
+          "docType": "FILE"
+        },
+        {
+          "type": "document",
+          "title": "06-emergency-numbers.md",
+          "docType": "FILE"
+        }
+      ]
+    },
+    {
+      "query": "how to pay with Alipay wechat foreign card",
+      "http": 200,
+      "total": 6,
+      "top": [
+        {
+          "type": "document",
+          "title": "02-mobile-payment.md",
+          "docType": "FILE"
+        },
+        {
+          "type": "document",
+          "title": "05-medical-care.md",
+          "docType": "FILE"
+        },
+        {
+          "type": "document",
+          "title": "03-sim-and-internet.md",
+          "docType": "FILE"
+        }
+      ]
+    },
+    {
+      "query": "buy SIM card at Shanghai airport",
+      "http": 200,
+      "total": 6,
+      "top": [
+        {
+          "type": "document",
+          "title": "03-sim-and-internet.md",
+          "docType": "FILE"
+        },
+        {
+          "type": "document",
+          "title": "02-mobile-payment.md",
+          "docType": "FILE"
+        },
+        {
+          "type": "document",
+          "title": "06-emergency-numbers.md",
+          "docType": "FILE"
+        }
+      ]
+    },
+    {
+      "query": "high speed train ticket with passport 12306",
+      "http": 200,
+      "total": 6,
+      "top": [
+        {
+          "type": "document",
+          "title": "04-train-travel.md",
+          "docType": "FILE"
+        },
+        {
+          "type": "document",
+          "title": "05-medical-care.md",
+          "docType": "FILE"
+        },
+        {
+          "type": "document",
+          "title": "03-sim-and-internet.md",
+          "docType": "FILE"
+        }
+      ]
+    },
+    {
+      "query": "hospital emergency 120 ambulance",
+      "http": 200,
+      "total": 2,
+      "top": [
+        {
+          "type": "document",
+          "title": "06-emergency-numbers.md",
+          "docType": "FILE"
+        },
+        {
+          "type": "document",
+          "title": "05-medical-care.md",
+          "docType": "FILE"
+        }
+      ]
+    }
+  ],
+  "KB-12": {
+    "http": 200,
+    "total": 0,
+    "rows": 0,
+    "own": 3
+  },
+  "KB-VECTOR": {
+    "http": 200,
+    "code": "OK",
+    "message": "success",
+    "count": 2
+  },
+  "KW": {
+    "statsHttp": 200,
+    "stats": {
+      "trendData": {
+        "counts": [
+          948
+        ],
+        "dates": [
+          "11-15"
+        ]
+      },
+      "sourceDistribution": [
+        {
+          "name": "product_expand",
+          "value": 546
+        },
+        {
+          "name": "baidu_suggest",
+          "value": 370
+        },
+        {
+          "name": "manual_import",
+          "value": 32
+        }
+      ]
+    },
+    "libraryHttp": 200,
+    "library": {
+      "cat_choice": 204,
+      "total": 948,
+      "cat_price": 108,
+      "cat_effect": 120,
+      "cat_guide": 102,
+      "cat_local": 0,
+      "stage_articled": 11,
+      "cat_news": 0,
+      "stage_new": 948,
+      "stage_suggested": 0,
+      "cat_basic": 0
+    },
+    "jobsHttp": 200,
+    "jobCount": 7,
+    "recentJobs": [
+      {
+        "id": 18,
+        "status": "success",
+        "createdAt": "2026-11-15T15:27:25"
+      },
+      {
+        "id": 17,
+        "status": "success",
+        "createdAt": "2026-11-15T11:50:18"
+      },
+      {
+        "id": 16,
+        "status": "success",
+        "createdAt": "2026-11-15T11:49:07"
+      },
+      {
+        "id": 15,
+        "status": "success",
+        "createdAt": "2026-11-15T11:48:10"
+      },
+      {
+        "id": 14,
+        "status": "success",
+        "createdAt": "2026-11-15T11:47:08"
+      }
+    ]
+  },
+  "CL-LIST": {
+    "http": 200,
+    "total": 3,
+    "clusters": [
+      {
+        "id": 22,
+        "name": "中国签证与入境政策",
+        "keywordCount": 3,
+        "status": "active"
+      },
+      {
+        "id": 24,
+        "name": "中国境内交通出行攻略",
+        "keywordCount": 6,
+        "status": "active"
+      },
+      {
+        "id": 23,
+        "name": "中国旅行支付指南",
+        "keywordCount": 4,
+        "status": "active"
+      }
+    ],
+    "uniqueNames": true
+  },
+  "CL-PREVIEW": {
+    "http": 200,
+    "code": "OK",
+    "message": "success",
+    "clusterCount": 30,
+    "usedRuleFallback": false,
+    "processedKeywords": 120,
+    "remainingKeywords": 54,
+    "previewNames": [
+      "China Entry Checklist Pricing and Vendor Selection",
+      "China Entry Checklist Efficacy and Risk Assessment",
+      "China Travel Telecom, Internet and Power Essentials",
+      "China Destination Itinerary and Accommodation Guides",
+      "China Dining and Food Safety Guides",
+      "China Foreign Traveler Emergency and Administrative Support",
+      "China Travel Culture and Weather Guidance",
+      "Internal System Validation Test Keywords"
+    ]
+  }
+}

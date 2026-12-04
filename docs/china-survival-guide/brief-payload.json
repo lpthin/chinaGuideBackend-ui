@@ -1,0 +1,149 @@
+{
+    "scale":  "full",
+    "audiences":  [
+                      "首次来华游客",
+                      "背包客",
+                      "商务旅客",
+                      "数字游民"
+                  ],
+    "demoContentMode":  "none",
+    "uvp":  "把落地第一小时到日常生活的每一步讲成可执行步骤，并给出官方来源",
+    "brandColor":  "ai",
+    "industry":  "入境旅游",
+    "homeLayout":  [
+
+                   ],
+    "candidateCount":  2,
+    "pagePlan":  [
+                     {
+                         "blocks":  [
+
+                                    ],
+                         "slug":  "home",
+                         "purpose":  "首页：落地第一小时清单与 12 个模块入口",
+                         "sectionKey":  null,
+                         "priority":  "high",
+                         "key":  "home",
+                         "title":  "China Survival Guide"
+                     },
+                     {
+                         "blocks":  [
+
+                                    ],
+                         "slug":  "about",
+                         "purpose":  "站点定位、编辑原则与校对流程",
+                         "sectionKey":  "about",
+                         "priority":  "medium",
+                         "key":  "about",
+                         "title":  "About"
+                     },
+                     {
+                         "blocks":  [
+
+                                    ],
+                         "slug":  "services",
+                         "purpose":  "按场景组织的指南索引（出行/支付/上网等）",
+                         "sectionKey":  "services",
+                         "priority":  "high",
+                         "key":  "services",
+                         "title":  "Guides"
+                     },
+                     {
+                         "blocks":  [
+
+                                    ],
+                         "slug":  "news",
+                         "purpose":  "全部科普文章，按模块分类浏览",
+                         "sectionKey":  "news",
+                         "priority":  "high",
+                         "key":  "news",
+                         "title":  "Articles"
+                     },
+                     {
+                         "blocks":  [
+
+                                    ],
+                         "slug":  "contact",
+                         "purpose":  "纠错反馈与联系入口",
+                         "sectionKey":  "contact",
+                         "priority":  "medium",
+                         "key":  "contact",
+                         "title":  "Contact"
+                     },
+                     {
+                         "blocks":  [
+
+                                    ],
+                         "slug":  "toolkit",
+                         "purpose":  "紧急电话、必备 App、随身清单（可打印）",
+                         "sectionKey":  null,
+                         "priority":  "high",
+                         "key":  "toolkit",
+                         "title":  "Toolkit"
+                     },
+                     {
+                         "blocks":  [
+
+                                    ],
+                         "slug":  "disclaimer",
+                         "purpose":  "非法律医疗建议与信息时效说明",
+                         "sectionKey":  null,
+                         "priority":  "medium",
+                         "key":  "disclaimer",
+                         "title":  "Disclaimer"
+                     },
+                     {
+                         "blocks":  [
+
+                                    ],
+                         "slug":  "updates",
+                         "purpose":  "政策变化与文章复核记录",
+                         "sectionKey":  null,
+                         "priority":  "low",
+                         "key":  "updates",
+                         "title":  "Updates"
+                     }
+                 ],
+    "mustHave":  [
+                     "contact"
+                 ],
+    "audienceNote":  "不会中文、以手机为主要工具、对中国互联网生态零基础的首次来华旅客与短期居留者",
+    "status":  "ready",
+    "tone":  "professional",
+    "languages":  [
+                      "en"
+                  ],
+    "colorSecondary":  "ai",
+    "channels":  [
+                     "email"
+                 ],
+    "notes":  "12 个内容模块（入境签证/支付/通讯/交通/住宿/美食/旅游与城市指南/医疗/安全/文化/应急工具/长期生活）作为资讯分类落地；城市指南含北京、上海、杭州、广州、义乌。",
+    "fontHint":  "modern",
+    "businessScope":  "面向入境外国人的英文科普内容站，海外部署",
+    "complianceNote":  "只整理公开政策与通行做法，法律/医疗/税务不给个案建议",
+    "businessModel":  "content",
+    "notDoing":  [
+                     "cases",
+                     "jobs",
+                     "banner",
+                     "i18n"
+                 ],
+    "referenceUrls":  [
+                          "https://www.travelchinaguide.com",
+                          "https://www.chinahighlights.com",
+                          "https://chinatripos.com"
+                      ],
+    "avoid":  [
+                  "jobs",
+                  "banner",
+                  "long_text"
+              ],
+    "subIndustry":  "中国自由行",
+    "brandName":  "China Survival Guide",
+    "trustAnchors":  [
+                         "numbers",
+                         "team_credentials"
+                     ],
+    "tenantId":  1070,
+    "primaryGoal":  "services"
+}

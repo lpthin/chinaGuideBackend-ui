@@ -1,0 +1,58 @@
+{
+  "ERR-02-404-article": {
+    "state": {
+      "title": "This article does not exist or is no longer available",
+      "detail": null,
+      "text": "This article does not exist or is no longer available\nBack to home"
+    },
+    "englishNoChinese": true,
+    "pageErrors": []
+  },
+  "ERR-04-empty-category": {
+    "state": {
+      "emptyText": null,
+      "errorText": "News failed to load",
+      "cards": 0
+    },
+    "englishNoChinese": true,
+    "pageErrors": []
+  },
+  "ERR-01-list-api-down": {
+    "state": {
+      "headerVisible": true,
+      "heroVisible": true,
+      "errorText": "News failed to load",
+      "bodyChars": 2064
+    },
+    "englishNoChinese": true,
+    "pageErrors": []
+  },
+  "ERR-03-504-article": {
+    "state": {
+      "title": "Article failed to load",
+      "detail": null,
+      "text": "Article failed to load\nBack to home"
+    },
+    "englishNoChinese": true,
+    "pageErrors": []
+  },
+  "ERR-05-comments-down": {
+    "state": {
+      "articleTitle": "Emergency Numbers and First Response Actions for Foreign Nationals Residing or Traveling in China",
+      "articleChars": 8047,
+      "commentErr": "Comments failed to load"
+    },
+    "bodyStillReadable": true,
+    "englishNoChinese": true,
+    "pageErrors": []
+  },
+  "SEC-03-comment-injection": {
+    "state": {
+      "xssRan": false,
+      "injectedImg": 0,
+      "scriptTagsInArticle": 0,
+      "probeVisible": true
+    },
+    "pageErrors": []
+  }
+}

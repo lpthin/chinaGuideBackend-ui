@@ -1,0 +1,162 @@
+﻿[
+    {
+        "kind":  "keyword",
+        "cat":  59,
+        "topic":  "China visa-free transit and entry requirements for foreign visitors",
+        "taskId":  50,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "keyword",
+        "cat":  60,
+        "topic":  "How foreign visitors can use Alipay and WeChat Pay with international cards",
+        "taskId":  51,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "keyword",
+        "cat":  61,
+        "topic":  "Buying a SIM card and getting mobile internet in China as a foreigner",
+        "taskId":  52,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "keyword",
+        "cat":  62,
+        "topic":  "Booking and boarding high-speed trains in China with a passport",
+        "taskId":  53,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "keyword",
+        "cat":  63,
+        "topic":  "Hotel registration and accommodation rules for foreign guests in China",
+        "taskId":  54,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "keyword",
+        "cat":  64,
+        "topic":  "Food safety and dining etiquette for first-time visitors to China",
+        "taskId":  55,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "keyword",
+        "cat":  65,
+        "topic":  "How to plan a two-week China itinerary across major cities",
+        "taskId":  56,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "keyword",
+        "cat":  66,
+        "topic":  "Seeing a doctor and using hospitals in China as a foreign visitor",
+        "taskId":  57,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "keyword",
+        "cat":  67,
+        "topic":  "Personal safety and common scams to avoid in China",
+        "taskId":  58,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "keyword",
+        "cat":  68,
+        "topic":  "Chinese business and social etiquette for foreign visitors",
+        "taskId":  59,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "keyword",
+        "cat":  69,
+        "topic":  "Emergency numbers and first actions for foreigners in China",
+        "taskId":  60,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "keyword",
+        "cat":  70,
+        "topic":  "Opening a bank account and long-term living setup in China",
+        "taskId":  61,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "city",
+        "cat":  65,
+        "topic":  "Beijing",
+        "taskId":  62,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "city",
+        "cat":  65,
+        "topic":  "Shanghai",
+        "taskId":  63,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "city",
+        "cat":  65,
+        "topic":  "Hangzhou",
+        "taskId":  64,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "city",
+        "cat":  65,
+        "topic":  "Guangzhou",
+        "taskId":  65,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "city",
+        "cat":  65,
+        "topic":  "Yiwu",
+        "taskId":  66,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "custom",
+        "cat":  69,
+        "topic":  "first 24 hours",
+        "taskId":  67,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "document",
+        "cat":  59,
+        "topic":  "entry doc",
+        "taskId":  null,
+        "articleId":  null,
+        "error":  null
+    },
+    {
+        "kind":  "suggestion",
+        "cat":  62,
+        "topic":  "suggestion 4",
+        "taskId":  68,
+        "articleId":  null,
+        "error":  null
+    }
+]

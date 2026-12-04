@@ -1,0 +1,110 @@
+{
+  "desktop": {
+    "links": [
+      "Home",
+      "Articles",
+      "Contact"
+    ],
+    "groups": [
+      {
+        "label": "About",
+        "items": [
+          "About Us",
+          "Services",
+          "Disclaimer",
+          "Updates"
+        ]
+      },
+      {
+        "label": "Guides",
+        "items": [
+          "Entry & Visa",
+          "Payments & Money",
+          "Mobile & Connectivity",
+          "Transport & Trains",
+          "Accommodation",
+          "Food & Dining",
+          "City Guides",
+          "Health & Medical",
+          "Safety & Emergencies",
+          "Culture & Etiquette",
+          "Emergency Toolkit",
+          "Long-Term Living"
+        ]
+      },
+      {
+        "label": "Cities",
+        "items": [
+          "Beijing City Guide",
+          "Shanghai City Guide",
+          "Hangzhou City Guide",
+          "Guangzhou City Guide",
+          "Yiwu City Guide"
+        ]
+      }
+    ],
+    "grouped": true,
+    "sw": 1440,
+    "cw": 1440,
+    "panelOpen": true,
+    "firstSubHref": "/p/entry-visa",
+    "errors": []
+  },
+  "mobile": {
+    "links": [
+      "Home",
+      "Articles",
+      "Contact"
+    ],
+    "groups": [
+      {
+        "label": "About",
+        "items": [
+          "About Us",
+          "Services",
+          "Disclaimer",
+          "Updates"
+        ]
+      },
+      {
+        "label": "Guides",
+        "items": [
+          "Entry & Visa",
+          "Payments & Money",
+          "Mobile & Connectivity",
+          "Transport & Trains",
+          "Accommodation",
+          "Food & Dining",
+          "City Guides",
+          "Health & Medical",
+          "Safety & Emergencies",
+          "Culture & Etiquette",
+          "Emergency Toolkit",
+          "Long-Term Living"
+        ]
+      },
+      {
+        "label": "Cities",
+        "items": [
+          "Beijing City Guide",
+          "Shanghai City Guide",
+          "Hangzhou City Guide",
+          "Guangzhou City Guide",
+          "Yiwu City Guide"
+        ]
+      }
+    ],
+    "grouped": true,
+    "sw": 375,
+    "cw": 375,
+    "mobile": {
+      "groupLabels": [
+        "About",
+        "Guides",
+        "Cities"
+      ],
+      "items": 24
+    },
+    "errors": []
+  }
+}

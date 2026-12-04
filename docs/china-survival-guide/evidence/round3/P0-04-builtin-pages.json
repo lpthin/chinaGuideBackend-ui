@@ -1,0 +1,117 @@
+{
+  "ui": {
+    "disclaimer": {
+      "desktop": {
+        "lang": "en",
+        "h1": "Disclaimer",
+        "sectionCount": 6,
+        "sw": 1440,
+        "cw": 1440,
+        "hasLiability": true,
+        "bodyChars": 3027,
+        "consoleErrors": []
+      },
+      "mobile": {
+        "lang": "en",
+        "h1": "Disclaimer",
+        "sectionCount": 6,
+        "sw": 375,
+        "cw": 375,
+        "hasLiability": true,
+        "bodyChars": 2668,
+        "consoleErrors": []
+      }
+    },
+    "updates": {
+      "desktop": {
+        "lang": "en",
+        "h1": "Policy Updates & Content Review Log",
+        "sectionCount": 6,
+        "sw": 1440,
+        "cw": 1440,
+        "hasLiability": true,
+        "bodyChars": 2826,
+        "consoleErrors": []
+      },
+      "mobile": {
+        "lang": "en",
+        "h1": "Policy Updates & Content Review Log",
+        "sectionCount": 6,
+        "sw": 375,
+        "cw": 375,
+        "hasLiability": true,
+        "bodyChars": 2467,
+        "consoleErrors": []
+      }
+    },
+    "toolkit": {
+      "desktop": {
+        "lang": "en",
+        "h1": "China Travel Survival Toolkit",
+        "sectionCount": 5,
+        "sw": 1440,
+        "cw": 1440,
+        "hasLiability": false,
+        "bodyChars": 2239,
+        "consoleErrors": []
+      },
+      "mobile": {
+        "lang": "en",
+        "h1": "China Travel Survival Toolkit",
+        "sectionCount": 5,
+        "sw": 375,
+        "cw": 375,
+        "hasLiability": false,
+        "bodyChars": 1880,
+        "consoleErrors": []
+      }
+    }
+  },
+  "api": {
+    "disclaimer": {
+      "http": 200,
+      "success": true,
+      "blocks": [
+        "siteHeader",
+        "breadcrumb",
+        "hero",
+        "textBand",
+        "textBand",
+        "textBand",
+        "textBand",
+        "ctaBand",
+        "siteFooter"
+      ]
+    },
+    "updates": {
+      "http": 200,
+      "success": true,
+      "blocks": [
+        "siteHeader",
+        "breadcrumb",
+        "hero",
+        "textBand",
+        "textBand",
+        "textBand",
+        "textBand",
+        "ctaBand",
+        "siteFooter"
+      ]
+    },
+    "toolkit": {
+      "http": 200,
+      "success": true,
+      "blocks": [
+        "siteHeader",
+        "breadcrumb",
+        "hero",
+        "textBand",
+        "textBand",
+        "textBand",
+        "faqAccordion",
+        "ctaBand",
+        "siteFooter"
+      ]
+    }
+  }
+}

@@ -84,10 +84,22 @@ describe('portalPagesApi', () => {
     await portalPagesApi.publish(9)
     await portalPagesApi.offline(9)
     await portalPagesApi.rollback(9, 3)
-    expect(http.post).toHaveBeenNthCalledWith(1, '/portal/pages/9/publish')
+    expect(http.post).toHaveBeenNthCalledWith(1, '/portal/pages/9/publish', {})
     expect(http.post).toHaveBeenNthCalledWith(2, '/portal/pages/9/offline')
     expect(http.post).toHaveBeenNthCalledWith(3, '/portal/pages/9/rollback/3')
     expect(http.put).not.toHaveBeenCalled()
+  })
+
+  it('确认按旧译文发布时把 confirmStaleTranslations 带给后端', async () => {
+    const http = await httpMock()
+    await portalPagesApi.publish(9, { confirmStaleTranslations: true })
+    expect(http.post).toHaveBeenCalledWith('/portal/pages/9/publish', { confirmStaleTranslations: true })
+  })
+
+  it('页面译文过期状态读 /portal/pages/{id}/translation-freshness', async () => {
+    const http = await httpMock()
+    await portalPagesApi.translationFreshness(9)
+    expect(http.get).toHaveBeenCalledWith('/portal/pages/9/translation-freshness')
   })
 
   it('新建页面的 siteId 走查询参数（与后端 @RequestParam 同形状）', async () => {
@@ -97,6 +109,18 @@ describe('portalPagesApi', () => {
 
     await portalPagesApi.create({ title: '无站点归属' })
     expect(http.post).toHaveBeenLastCalledWith('/portal/pages', { title: '无站点归属' }, { params: { siteId: undefined } })
+  })
+
+  it('批量建栏目页走 /portal/pages/columns，siteId 仍是查询参数', async () => {
+    const http = await httpMock()
+    const columns = [{ slug: 'entry-visa', title: 'Entry & Visa', description: '签证入境' }]
+    await portalPagesApi.createColumns(9, columns)
+    expect(http.post).toHaveBeenCalledWith('/portal/pages/columns', { columns }, { params: { siteId: 9 } })
+
+    await portalPagesApi.createColumns(null, [{ slug: 'news', title: '资讯' }])
+    expect(http.post).toHaveBeenLastCalledWith('/portal/pages/columns', {
+      columns: [{ slug: 'news', title: '资讯' }]
+    }, { params: { siteId: undefined } })
   })
 
   it('区块元数据读 /portal/blocks：搭建器的字段清单只有一个来源', async () => {

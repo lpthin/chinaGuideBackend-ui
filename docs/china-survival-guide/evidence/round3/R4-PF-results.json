@@ -1,0 +1,62 @@
+{
+  "PF-05-CREATE": {
+    "http": 200,
+    "success": true,
+    "pageId": 7944
+  },
+  "PF-VALIDATE-BAD": {
+    "http": 200,
+    "success": true,
+    "errors": [
+      "区块「not-a-block」(b1) 不在区块白名单内，可使用的区块：site-header/utility-bar/breadcrumb/hero/page-hero/banner-carousel/service-cards/case-grid/case-list/news-list/related-content/job-list/about-rich/text-band/team-grid/stats-band/logo-wall/testimonial-cards/milestone-timeline/award-grid/faq-accordion/cta-band/contact-block/map-block/inquiry-form/site-footer"
+    ]
+  },
+  "PF-05-LAYOUT": {
+    "http": 200,
+    "success": true,
+    "code": "OK",
+    "message": "success",
+    "version": 2
+  },
+  "PF-05-META": {
+    "http": 200,
+    "success": true,
+    "code": "OK",
+    "message": "success"
+  },
+  "PF-05-PUBLISH": {
+    "http": 200,
+    "success": true,
+    "code": "OK",
+    "message": "success",
+    "status": "published"
+  },
+  "PF-05-PUBLIC": {
+    "http": 200,
+    "success": true,
+    "blocks": [
+      "siteHeader",
+      "breadcrumb",
+      "pageHero",
+      "textBand",
+      "siteFooter"
+    ],
+    "matchesBuilder": true
+  },
+  "PF-06-OFFLINE": {
+    "http": 200,
+    "success": true,
+    "code": "OK",
+    "message": "success",
+    "status": "offline"
+  },
+  "PF-06-AFTER-OFFLINE": {
+    "http": 404,
+    "success": false,
+    "code": "PORTAL_NOT_FOUND"
+  },
+  "PF-CLEANUP": {
+    "http": 200,
+    "success": true
+  }
+}

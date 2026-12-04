@@ -1,0 +1,65 @@
+{
+  "before": {
+    "total": 3,
+    "names": [
+      "中国签证与入境政策",
+      "中国境内交通出行攻略",
+      "中国旅行支付指南"
+    ]
+  },
+  "confirm": {
+    "http": 200,
+    "success": true,
+    "code": "OK",
+    "submitted": 4,
+    "persisted": 3,
+    "names": [
+      "QA Split Probe B",
+      "QA Split Probe A",
+      "QA Merge Probe"
+    ],
+    "mergeCollapsed": true
+  },
+  "after": {
+    "total": 6,
+    "qaRows": [
+      {
+        "id": 26,
+        "name": "QA Split Probe A"
+      },
+      {
+        "id": 27,
+        "name": "QA Split Probe B"
+      },
+      {
+        "id": 25,
+        "name": "QA Merge Probe"
+      }
+    ]
+  },
+  "cleanup": {
+    "removed": [
+      {
+        "id": 27,
+        "http": 200,
+        "success": true
+      },
+      {
+        "id": 26,
+        "http": 200,
+        "success": true
+      },
+      {
+        "id": 25,
+        "http": 200,
+        "success": true
+      }
+    ],
+    "total": 3,
+    "names": [
+      "中国签证与入境政策",
+      "中国境内交通出行攻略",
+      "中国旅行支付指南"
+    ]
+  }
+}

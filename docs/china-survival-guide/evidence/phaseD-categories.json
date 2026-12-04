@@ -1,0 +1,62 @@
+﻿[
+    {
+        "name":  "Entry \u0026 Visa",
+        "id":  59,
+        "code":  "entry-visa"
+    },
+    {
+        "name":  "Payments \u0026 Money",
+        "id":  60,
+        "code":  "payments-money"
+    },
+    {
+        "name":  "Mobile \u0026 Connectivity",
+        "id":  61,
+        "code":  "mobile-connectivity"
+    },
+    {
+        "name":  "Transport \u0026 Trains",
+        "id":  62,
+        "code":  "transport-trains"
+    },
+    {
+        "name":  "Accommodation",
+        "id":  63,
+        "code":  "accommodation"
+    },
+    {
+        "name":  "Food \u0026 Dining",
+        "id":  64,
+        "code":  "food-dining"
+    },
+    {
+        "name":  "Travel \u0026 City Guides",
+        "id":  65,
+        "code":  "city-guides"
+    },
+    {
+        "name":  "Health \u0026 Medical",
+        "id":  66,
+        "code":  "health-medical"
+    },
+    {
+        "name":  "Safety \u0026 Emergencies",
+        "id":  67,
+        "code":  "safety-emergencies"
+    },
+    {
+        "name":  "Culture \u0026 Etiquette",
+        "id":  68,
+        "code":  "culture-etiquette"
+    },
+    {
+        "name":  "Emergency Toolkit",
+        "id":  69,
+        "code":  "emergency-toolkit"
+    },
+    {
+        "name":  "Long-term Living",
+        "id":  70,
+        "code":  "long-term-living"
+    }
+]

@@ -1,0 +1,22 @@
+{
+  "layout": {
+    "http": 200,
+    "success": true,
+    "code": "OK",
+    "message": "success"
+  },
+  "meta": {
+    "http": 200,
+    "success": true
+  },
+  "publishShell": {
+    "http": 200,
+    "success": false,
+    "code": "PORTAL_PAGE_BODY_EMPTY",
+    "message": "这一页只有页头、标题条和页脚，没有任何正文区块（text-band、FAQ、列表、卡片这类），发布出去访客看到的就是一张空壳页。请先在「页面搭建」里补至少一个正文区块（演示页不受这条限制）"
+  },
+  "cleanup": {
+    "http": 200,
+    "success": true
+  }
+}

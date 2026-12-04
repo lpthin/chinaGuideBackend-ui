@@ -1,0 +1,135 @@
+{
+  "AR-04": {
+    "page1Http": 200,
+    "page2Http": 200,
+    "total": 5,
+    "page1": [
+      285,
+      259,
+      258
+    ],
+    "page2": [
+      257,
+      251
+    ],
+    "page1Categories": [
+      "payments-money"
+    ],
+    "page2Categories": [
+      "payments-money"
+    ],
+    "noOverlap": true
+  },
+  "AR-02": {
+    "http": 404,
+    "code": "PORTAL_NOT_FOUND",
+    "message": "文章不存在或未发布"
+  },
+  "AR-03": {
+    "http": 404,
+    "code": "PORTAL_NOT_FOUND",
+    "message": "文章不存在或未发布"
+  },
+  "ERR-04": {
+    "http": 404,
+    "total": null,
+    "records": null
+  },
+  "AR-10": {
+    "http": [
+      200,
+      200
+    ],
+    "count1": 1,
+    "count2": 1,
+    "idempotent": true
+  },
+  "COMMENT-WRITE": [
+    {
+      "http": 200,
+      "code": "OK",
+      "accepted": true,
+      "needsReview": true,
+      "message": "已提交，站主审核通过后会显示在页面上"
+    },
+    {
+      "http": 200,
+      "code": "OK",
+      "accepted": true,
+      "needsReview": true,
+      "message": "已提交，站主审核通过后会显示在页面上"
+    },
+    {
+      "http": 200,
+      "code": "OK",
+      "accepted": true,
+      "needsReview": true,
+      "message": "已提交，站主审核通过后会显示在页面上"
+    }
+  ],
+  "COMMENT-HONEYPOT": {
+    "http": 200,
+    "accepted": false,
+    "message": "已提交，感谢留言"
+  },
+  "INQUIRY-WRITE": {
+    "http": 200,
+    "code": "OK",
+    "accepted": true
+  },
+  "INQUIRY-HONEYPOT": {
+    "http": 200,
+    "accepted": true
+  },
+  "SEC-03": {
+    "crossArticleHttp": 200,
+    "crossArticleCode": "ARTICLE_NOT_FOUND",
+    "crossArticleHasTitle": false,
+    "crossListHttp": 200,
+    "crossListRows": 0,
+    "ownListRows": 5
+  },
+  "COMMENT-MODERATE": {
+    "queueHttp": 200,
+    "pendingCount": 3,
+    "mineCount": 3,
+    "approved": [
+      {
+        "id": 72,
+        "http": 200,
+        "status": "approved"
+      },
+      {
+        "id": 71,
+        "http": 200,
+        "status": "approved"
+      },
+      {
+        "id": 70,
+        "http": 200,
+        "status": "approved"
+      }
+    ]
+  },
+  "AR-08": {
+    "http": [
+      200,
+      200
+    ],
+    "total": 3,
+    "likeCount": 1,
+    "page1": [],
+    "page2": [],
+    "noOverlap": true,
+    "pendingVisible": false
+  },
+  "COMMENT-REJECT": {
+    "posted": 200,
+    "rejectRes": {
+      "id": 73,
+      "http": 200,
+      "status": "rejected"
+    },
+    "visibleAfterReject": false
+  }
+}
