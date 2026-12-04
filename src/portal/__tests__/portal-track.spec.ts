@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('axios', () => ({ default: { post: mocks.post } }))
-vi.mock('../api/portalData', () => ({ resolveSiteCode: () => mocks.siteCode.current }))
+vi.mock('../api/portalData', () => ({ resolveSiteCode: () => mocks.siteCode.current, resolvePortalLocale: () => '' }))
 
 async function loadTracking() {
   vi.resetModules()

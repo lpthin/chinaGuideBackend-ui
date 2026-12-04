@@ -7,9 +7,9 @@
 
       <!-- 分类标签：真站上名单来自 /categories（后端栏目树摊平），画廊里从绑定条目的分类字段数出来。
            两条路都不写死分类名；不足两个分类时整条不摆。 -->
-      <div v-if="chips.length > 1" class="pb-filter" role="group" aria-label="按分类筛选">
+      <div v-if="chips.length > 1" class="pb-filter" role="group" :aria-label="copy.filterByCategory">
         <button type="button" class="pb-filter__chip" :class="{ 'is-active': selected === '' }" @click="pick('')">
-          全部
+          {{ copy.filterAll }}
         </button>
         <button v-for="chip in chips" :key="chip.value" type="button" class="pb-filter__chip"
           :class="{ 'is-active': selected === chip.value }" @click="pick(chip.value)">
@@ -18,9 +18,9 @@
       </div>
 
       <!-- 加载中 / 失败 / 空 三种状态分开说：接口挂了不能演「暂无新闻」 -->
-      <p v-if="status === 'loading'" class="pb-block-state">新闻加载中…</p>
+      <p v-if="status === 'loading'" class="pb-block-state">{{ copy.newsLoading }}</p>
       <p v-else-if="status === 'error'" class="pb-block-state pb-block-state--error" role="alert">
-        新闻加载失败：{{ errorMessage }}
+        {{ copy.newsLoadFailed }}<template v-if="!english">{{ errorMessage }}</template>
       </p>
       <template v-else>
         <div v-if="visibleRows.length" class="pb-grid pb-grid--3">
@@ -39,17 +39,17 @@
           </PortalBlockLink>
         </div>
         <p v-else class="pb-block-state pb-block-state--empty">
-          {{ selected ? '这个分类还没有新闻' : '还没有发布新闻' }}
+          {{ selected ? copy.newsEmptyCategory : copy.newsEmpty }}
         </p>
 
         <!-- 只有一页就不摆翻页控件：摆一对点了不动的箭头是谎报「还有更多」 -->
-        <div v-if="totalPages > 1" class="pb-pager">
+        <div v-if="pagerVisible" class="pb-pager">
           <button type="button" class="pb-pager__btn" :disabled="page <= 1" @click="go(page - 1)">
-            上一页
+            {{ copy.previousPage }}
           </button>
-          <span class="pb-pager__position">第 {{ page }} / {{ totalPages }} 页</span>
+          <span class="pb-pager__position">{{ copy.pagePosition(page, totalPages) }}</span>
           <button type="button" class="pb-pager__btn" :disabled="page >= totalPages" @click="go(page + 1)">
-            下一页
+            {{ copy.nextPage }}
           </button>
         </div>
       </template>
@@ -61,6 +61,7 @@
 import { computed, onMounted, ref } from 'vue'
 import type { BlockContext, Item } from './types'
 import { field, flag, isDemoContext, list, text } from './types'
+import { isEnglishLocale, portalCopy } from '../copy'
 import PortalBlockLink from './PortalBlockLink.vue'
 import { fetchArticles, fetchCategories } from '../api/portalPublic'
 import { formatDate } from '../../utils/format'
@@ -79,9 +80,28 @@ const props = defineProps<BlockContext>()
 const NEWS_PAGE_SIZE = 6
 
 const heading = computed(() => text(props.blockProps, 'heading'))
+const copy = computed(() => portalCopy(props.shell?.locale))
+/** 后端错误原文是中文；英文站只念本地化那一句，不把中文串拼在英文页上 */
+const english = computed(() => isEnglishLocale(props.shell?.locale))
 const boundItems = computed(() => list(props.blockProps, 'items'))
 /** 摘要默认显示：旧模板的新闻卡片一直带摘要，区块配置没写 showSummary 时不该突然变样 */
 const showSummary = computed(() => flag(props.blockProps, 'showSummary', true))
+/**
+ * 栏目页专用：填了 categorySlug 就只看这一个栏目（页面即栏目之后，栏目页不再是跳转壳）。
+ * 留空仍是全站资讯流 —— 老页面与首页用的都是这一档，行为不变。
+ */
+const fixedCategory = computed(() => text(props.blockProps, 'categorySlug').trim())
+
+/**
+ * limit：把这一屏钉死为几条（首页 3 条、能力详解页 9 条）。
+ * 设定后不再翻页——limit 的语义就是「这一屏」，翻页只属于没有 limit 的资讯流；
+ * 没设时仍是原来的 6 条一页 + 真分页，老页面行为不变。
+ */
+const limit = computed(() => {
+  const value = props.blockProps.limit
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? Math.min(value, 50) : 0
+})
+const pageSize = computed(() => limit.value || NEWS_PAGE_SIZE)
 
 const demo = isDemoContext(props.shell)
 
@@ -107,16 +127,18 @@ const visibleRows = computed<Item[]>(() => {
   const filtered = selected.value
     ? boundItems.value.filter(item => categoryName(item) === selected.value || field(item, 'categorySlug') === selected.value)
     : boundItems.value
-  const start = (page.value - 1) * NEWS_PAGE_SIZE
-  return filtered.slice(start, start + NEWS_PAGE_SIZE)
+  const start = (page.value - 1) * pageSize.value
+  return filtered.slice(start, start + pageSize.value)
 })
 
 const totalPages = computed(() => {
   if (!demo) {
-    return Math.ceil(total.value / NEWS_PAGE_SIZE)
+    return Math.ceil(total.value / pageSize.value)
   }
-  return Math.max(1, Math.ceil(demoFilteredCount.value / NEWS_PAGE_SIZE))
+  return Math.max(1, Math.ceil(demoFilteredCount.value / pageSize.value))
 })
+
+const pagerVisible = computed(() => limit.value === 0 && totalPages.value > 1)
 
 const demoFilteredCount = computed(() => {
   if (!selected.value) {
@@ -140,7 +162,7 @@ async function loadArticles(category: string, targetPage: number) {
   const token = ++requestSeq
   status.value = 'loading'
   try {
-    const params = { page: targetPage, size: NEWS_PAGE_SIZE, ...(category ? { category } : {}) }
+    const params = { page: targetPage, size: pageSize.value, ...(category ? { category } : {}) }
     const result = await fetchArticles(params)
     if (token !== requestSeq) {
       return
@@ -191,6 +213,13 @@ onMounted(() => {
     chips.value = seen
     return
   }
+  // 栏目页（区块上钉了 categorySlug）：只列本栏目文章，不摆分类标签——那一条条正是「别的栏目」。
+  // 固定栏目时把 selected 也设上，空态话术才落到「该栏目暂无内容」而不是全站那句。
+  if (fixedCategory.value) {
+    selected.value = fixedCategory.value
+    loadArticles(fixedCategory.value, 1)
+    return
+  }
   // 分类标签与首屏新闻各自取：栏目口挂了只丢标签条，不该把整块新闻报成加载失败
   fetchCategories()
     .then(nodes => {
@@ -206,7 +235,13 @@ onMounted(() => {
     .catch(() => {
       chips.value = []
     })
-  loadArticles('', 1)
+  // 模块页的「Browse all verified guides」会落到 /news?category=<slug>：
+  // 带着分类进来就直接按该分类取首屏，而不是先拉全量再让用户自己点一遍。
+  const preset = new URLSearchParams(window.location.search).get('category') || ''
+  if (preset) {
+    selected.value = preset
+  }
+  loadArticles(preset, 1)
 })
 </script>
 

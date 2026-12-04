@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { designTokenLabel, designTokenPlaceholder } from '../designTokens'
-import { FONT_STACKS, themeVars } from '../blocks/portalTheme'
+import { designPackClass, FONT_STACKS, themeVars } from '../blocks/portalTheme'
 import type { ThemeTokenField } from '../../api/themePresets'
 
 /**
@@ -25,6 +25,22 @@ describe('designTokens 展示词表', () => {
   it('品牌辅助色（前采需求单里那支 VI 辅助色）有中文名与示例值', () => {
     expect(designTokenLabel('colorAccent')).toBe('强调色')
     expect(designTokenPlaceholder('colorAccent')).toBe('#ff6b35')
+  })
+
+  it('扩容后的颜色与长度都有中文名和示例值，不留原始键名', () => {
+    expect(designTokenLabel('colorSurface')).toBe('卡片底色')
+    expect(designTokenLabel('colorInverseText')).toBe('反底文字')
+    expect(designTokenLabel('radiusPill')).toBe('胶囊圆角')
+    expect(designTokenPlaceholder('colorText')).toBe('#1f1f1f')
+    expect(designTokenPlaceholder('sectionPadding')).toBe('96px')
+  })
+
+  it('枚举档也有中文名（下拉里显示的是后端给的中文选项，不是这里的键名）', () => {
+    expect(designTokenLabel('headingWeight')).toBe('标题字重')
+    expect(designTokenLabel('motion')).toBe('动效档位')
+    expect(designTokenLabel('shadow')).toBe('卡片阴影')
+    expect(designTokenLabel('imageRatio')).toBe('图片比例')
+    expect(designTokenLabel('designPack')).toBe('设计包')
   })
 })
 
@@ -79,5 +95,22 @@ describe('字体标识落到 font-family', () => {
   it('标题字体与正文字体有中文名', () => {
     expect(designTokenLabel('fontHeading')).toBe('标题字体')
     expect(designTokenLabel('fontBody')).toBe('正文字体')
+  })
+})
+
+/**
+ * 设计包只认后端那 10 个枚举（byte-for-byte）：值会拼进根节点 class，
+ * 认不出就回落默认皮肤，绝不把 theme_json 原文当选择器用。
+ * 河南祈飞官网用的就是 flight-path（Spec §6.1，新增第 10 套）。
+ */
+describe('设计包根 class', () => {
+  it('flight-path 挂上 pb-style-flight-path', () => {
+    expect(designPackClass({ designPack: 'flight-path' })).toBe('pb-style-flight-path')
+  })
+
+  it('未设置或认不出的设计包不挂 class，回落到默认皮肤', () => {
+    expect(designPackClass(undefined)).toBe('')
+    expect(designPackClass({})).toBe('')
+    expect(designPackClass({ designPack: 'flight-path; body{display:none}' })).toBe('')
   })
 })

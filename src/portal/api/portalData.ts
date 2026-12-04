@@ -11,6 +11,38 @@
  * 绑定由后端解析，前端不再自己拉一份聚合结果。</p>
  */
 const SITE_SESSION_KEY = 'portal.site'
+const LOCALE_SESSION_KEY = 'portal.locale'
+
+import { splitPortalLocale } from '../localePath'
+
+/**
+ * 地址栏里的语言前缀：默认语言不带前缀，其余语言走 `/{canonical}`（/en、/zh-cn、/ja…）。
+ * 与后端 PortalUrls.localePrefix / PortalLocales.canonical 同一口径。
+ */
+export function resolvePortalLocale(): string {
+  if (typeof window === 'undefined') {
+    return ''
+  }
+  const { locale } = splitPortalLocale(window.location.pathname)
+  try {
+    if (locale) {
+      sessionStorage.setItem(LOCALE_SESSION_KEY, locale)
+    }
+  } catch {
+    // 隐私模式：当页仍按地址栏走，下一页回默认语言
+  }
+  return locale || ''
+}
+
+/** 切换语言后要落一份偏好（URL 永远优先；这里只用于「回到首页」这类链接） */
+export function preferredPortalLocale(): string {
+  try {
+    return sessionStorage.getItem(LOCALE_SESSION_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
 
 export function resolveSiteCode(): string {
   const fromUrl = new URLSearchParams(window.location.search).get('site')

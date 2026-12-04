@@ -117,6 +117,21 @@ describe('详情页壳的导航：不给截断留第二条路', () => {
     expect(headerTitles(wrapper)).toEqual(NAV.map(item => item.title))
   })
 
+  it('分组标题用后端 groupLabel，中文站不露出 Guides/Cities/About', () => {
+    const grouped = {
+      ...SHELL,
+      nav: [
+        { title: '关于我们', url: '/about', articleCount: null, group: 'about', groupLabel: '关于' },
+        { title: '入境与签证', url: '/p/entry-visa', articleCount: null, group: 'guides', groupLabel: '指南' },
+        { title: '北京城市指南', url: '/p/city-beijing', articleCount: null, group: 'cities', groupLabel: '城市' }
+      ]
+    } as unknown as PortalSiteShell
+    const wrapper = mountBlock(SiteHeaderBlock, {}, grouped)
+
+    expect(wrapper.findAll('.pb-header__group-btn').map(button => button.text()))
+      .toEqual(['关于', '指南', '城市'])
+  })
+
   it('详情页挂的是那两个组件本体，而不是又一份同姓的页头页脚', async () => {
     const wrapper = await mountShell()
     expect(wrapper.find('.pb-header').exists()).toBe(true)

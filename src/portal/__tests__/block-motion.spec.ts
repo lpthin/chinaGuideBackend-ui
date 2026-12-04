@@ -2,11 +2,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import HeroBlock from '../blocks/HeroBlock.vue'
 import StatsBandBlock from '../blocks/StatsBandBlock.vue'
+import StickyChapterBlock from '../blocks/StickyChapterBlock.vue'
 import type { PortalSiteShell } from '../api/portalPublic'
 // ?raw：vite/client 已声明该通配模块。读组件源文件是为了钉住「写过的样式守卫没被顺手删掉」——
 // jsdom 不算 CSS，动效类规则在挂载里永远是绿的，只能对着源文件断言。
 import heroSource from '../blocks/HeroBlock.vue?raw'
 import caseGridSource from '../blocks/CaseGridBlock.vue?raw'
+import lookbookSource from '../blocks/LookbookStripBlock.vue?raw'
+import marqueeSource from '../blocks/LogoMarqueeBlock.vue?raw'
+import storySource from '../blocks/StoryScrollBlock.vue?raw'
+import cinematicSource from '../blocks/CinematicHeroBlock.vue?raw'
+import beforeAfterSource from '../blocks/BeforeAfterBlock.vue?raw'
+import stickySource from '../blocks/StickyChapterBlock.vue?raw'
 
 /**
  * Spec-D D2 门户动效：全屏 hero、文字入场、stats-band 数字滚动、案例卡图片缩放。
@@ -215,5 +222,63 @@ describe('案例卡图片 zoom 的样式守卫', () => {
 
   it('reduced-motion 的访客不该被缩放动画追着跑', () => {
     expect(caseGridSource).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?transition:\s*none;/)
+  })
+})
+
+// ---------- Phase 2 动效区块 ----------
+
+describe('横向画册 / 品牌跑马灯 / 滚动叙事的动效守卫', () => {
+  it('横向画册用 scroll-snap 且 reduced-motion 关闭悬停位移', () => {
+    expect(lookbookSource).toMatch(/scroll-snap-type:\s*x mandatory/)
+    expect(lookbookSource).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?transition:\s*none;/)
+  })
+
+  it('品牌跑马灯用 CSS 位移循环，悬停暂停，reduced-motion 停滚', () => {
+    expect(marqueeSource).toMatch(/@keyframes pb-marquee-scroll/)
+    expect(marqueeSource).toMatch(/animation-play-state:\s*paused/)
+    expect(marqueeSource).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?animation:\s*none;/)
+  })
+
+  it('滚动叙事用 IntersectionObserver 逐条显现，无观察器/reduced-motion 时全部可见', () => {
+    expect(storySource).toMatch(/IntersectionObserver/)
+    expect(storySource).toMatch(/prefersReducedMotion/)
+    expect(storySource).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?transition:\s*none;/)
+  })
+
+  it('电影感首屏有缓慢推近与入场，reduced-motion 全部关闭', () => {
+    expect(cinematicSource).toMatch(/@keyframes pb-cinematic-zoom/)
+    expect(cinematicSource).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?animation:\s*none;/)
+  })
+
+  it('前后对比是原生 range 滑块，缺图整块不渲染，reduced-motion 只关过渡', () => {
+    expect(beforeAfterSource).toMatch(/type="range"/)
+    expect(beforeAfterSource).toMatch(/Boolean\(beforeImageUrl\.value && afterImageUrl\.value\)/)
+    expect(beforeAfterSource).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?transition:\s*none;/)
+  })
+
+  it('粘性章节用 position: sticky 跟随视口，当前章节靠观察器判定，窄屏收起索引', () => {
+    expect(stickySource).toMatch(/position:\s*sticky/)
+    expect(stickySource).toMatch(/IntersectionObserver/)
+    expect(stickySource).toMatch(/prefersReducedMotion/)
+    expect(stickySource).toMatch(/@container portal-viewport \(max-width: 900px\)/)
+    expect(stickySource).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?transition:\s*none;/)
+  })
+
+  it('粘性章节绑 faqs 时认问题/答案字段，6 条问答不会被过滤成空块', async () => {
+    // 线上事故：绑 faqs 的站整章消失——组件只认 title/body，question/answer 全被 filter 掉。
+    const wrapper = mount(StickyChapterBlock, {
+      props: {
+        blockProps: {
+          heading: '就诊常见问题',
+          items: [{ question: '周末可以预约看牙吗？', answer: '可以，电话或微信预约即可。' }]
+        },
+        shell: realShell
+      }
+    })
+    await flushAndRun()
+
+    expect(wrapper.findAll('.pb-sticky__chapter')).toHaveLength(1)
+    expect(wrapper.text()).toContain('周末可以预约看牙吗？')
+    expect(wrapper.text()).toContain('可以，电话或微信预约即可。')
   })
 })

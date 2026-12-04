@@ -79,23 +79,37 @@ const hasContent = computed(() => Boolean(title.value || subtitle.value || descr
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 520px;
-  padding: calc(96px * var(--portal-spacing-scale)) 0;
+  min-height: 580px;
+  padding: calc(112px * var(--portal-spacing-scale)) 0 calc(96px * var(--portal-spacing-scale));
   overflow: hidden;
+  /* 深色底由「主色 + 深海蓝」混出来：参照火山引擎的深蓝主视觉，
+     冷色站是蓝，暖色站也不会退回陶土褐。 */
   background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--portal-color-primary) 62%, #05010f) 0%,
-    color-mix(in srgb, var(--portal-color-primary) 38%, #1b1035) 55%,
-    color-mix(in srgb, var(--portal-color-primary) 22%, #14122b) 100%
+    118deg,
+    color-mix(in srgb, var(--portal-color-primary) 58%, #041B3D) 0%,
+    color-mix(in srgb, var(--portal-color-primary) 28%, #07204A) 52%,
+    #050F24 100%
   );
 
   &__bg {
     position: absolute;
     inset: 0;
     background-image:
-      linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+      linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
     background-size: 56px 56px;
+
+    /* 右侧一团暖光，让深底不至于平：颜色仍派生自主色，换配色不用改这里 */
+    &::after {
+      content: '';
+      position: absolute;
+      width: 560px;
+      height: 560px;
+      right: -90px;
+      bottom: -260px;
+      border-radius: 50%;
+      background: radial-gradient(circle, color-mix(in srgb, var(--portal-color-primary) 42%, transparent), transparent 68%);
+    }
   }
 
   /* 主视觉底图：压在渐变之上、文字之下，靠透明度让位给白色标题——
@@ -109,31 +123,35 @@ const hasContent = computed(() => Boolean(title.value || subtitle.value || descr
     opacity: 0.34;
   }
 
+  /* 右侧两道同心细弧，与 logo 的飞线同一种语言；
+     以前是两团模糊色块，糊在标题后面看着像渲染没画完。 */
   &__shape {
     position: absolute;
     border-radius: 50%;
-    filter: blur(60px);
-    background: color-mix(in srgb, var(--portal-color-accent) 55%, transparent);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: none;
 
     &--1 {
-      width: 320px;
-      height: 320px;
-      top: -80px;
-      right: 8%;
+      width: 560px;
+      height: 560px;
+      top: -210px;
+      right: -120px;
     }
 
     &--2 {
-      width: 260px;
-      height: 260px;
-      bottom: -100px;
-      left: 12%;
-      opacity: 0.7;
+      width: 880px;
+      height: 880px;
+      top: -360px;
+      right: -250px;
+      border-color: rgba(255, 255, 255, 0.08);
     }
   }
 
   &__content {
     position: relative;
-    text-align: center;
+    max-width: 820px;
+    margin-right: auto;
+    text-align: left;
     color: #fff;
 
     /* 文字入场：逐层淡入上移。动效只长在装饰层，内容本身不依赖动画才可见——
@@ -160,39 +178,55 @@ const hasContent = computed(() => Boolean(title.value || subtitle.value || descr
   }
 
   &__eyebrow {
-    display: inline-block;
-    padding: 6px 16px;
-    margin-bottom: 18px;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 17px 7px 13px;
+    margin-bottom: 22px;
+    border: 1px solid rgba(255, 255, 255, 0.26);
     border-radius: 20px;
     font-size: calc(13px * var(--portal-font-scale));
-    background: rgba(255, 255, 255, 0.14);
+    letter-spacing: 0.02em;
+    background: rgba(255, 255, 255, 0.08);
+
+    &::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.9);
+    }
   }
 
   &__title {
-    margin: 0 0 14px;
-    font-size: calc(52px * var(--portal-font-scale));
+    margin: 0 0 18px;
+    max-width: 760px;
+    font-size: calc(clamp(34px, 4.4vw, 56px) * var(--portal-font-scale));
     font-weight: 700;
-    line-height: 1.15;
+    line-height: 1.12;
+    letter-spacing: -1px;
   }
 
   &__subtitle {
-    margin: 0 0 10px;
-    font-size: calc(20px * var(--portal-font-scale));
-    color: rgba(255, 255, 255, 0.86);
+    margin: 0 0 12px;
+    max-width: 720px;
+    font-size: calc(19px * var(--portal-font-scale));
+    line-height: 1.65;
+    color: rgba(255, 255, 255, 0.88);
   }
 
   &__desc {
-    margin: 0 auto 28px;
-    max-width: 720px;
-    font-size: calc(16px * var(--portal-font-scale));
-    line-height: 1.8;
-    color: rgba(255, 255, 255, 0.72);
+    margin: 0 0 32px;
+    max-width: 620px;
+    font-size: calc(15px * var(--portal-font-scale));
+    line-height: 1.85;
+    color: rgba(255, 255, 255, 0.62);
   }
 
   &__actions {
     display: flex;
-    gap: 16px;
-    justify-content: center;
+    gap: 14px;
+    justify-content: flex-start;
     flex-wrap: wrap;
   }
 
@@ -205,30 +239,39 @@ const hasContent = computed(() => Boolean(title.value || subtitle.value || descr
     &--primary {
       background: #fff;
       color: var(--portal-color-text);
+      font-weight: 600;
 
-      /* 主 CTA 的强调色落在交互态上：静止态仍是白底（与接这个变量之前一致），
-         悬停/键盘聚焦时底色翻成客户 VI 的那支辅助色、外圈同色半透明描边。
-         文字仍是正文色而不是白色——辅助色可能是 #ff6b35 这种亮色，白字压上去对比度不够。 */
+      /* 主 CTA 的强调色落在交互态上：静止态仍是白底，
+         悬停/键盘聚焦时底色翻成辅助色、外圈同色半透明描边。
+         文字翻白：暖色方案里的辅助色是深陶土，深字压上去等于没有对比。 */
       &:hover,
       &:focus-visible {
         background: var(--portal-color-accent);
+        color: #fff;
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--portal-color-accent) 35%, transparent);
       }
     }
 
     &--ghost {
-      border: 1px solid rgba(255, 255, 255, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.5);
       color: #fff;
+
+      &:hover,
+      &:focus-visible {
+        border-color: rgba(255, 255, 255, 0.9);
+        background: rgba(255, 255, 255, 0.08);
+      }
     }
   }
 }
 
 @container portal-viewport (max-width: 640px) {
   .pb-hero {
-    min-height: 420px;
+    min-height: 440px;
+    padding: calc(88px * var(--portal-spacing-scale)) 0 calc(64px * var(--portal-spacing-scale));
 
-    &__title {
-      font-size: calc(30px * var(--portal-font-scale));
+    &__desc {
+      margin-bottom: 26px;
     }
   }
 }

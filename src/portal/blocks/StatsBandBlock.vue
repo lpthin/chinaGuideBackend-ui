@@ -159,10 +159,10 @@ onBeforeUnmount(() => {
   }
 
   &__row {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: calc(32px * var(--portal-spacing-scale));
-    justify-content: center;
+    justify-items: center;
   }
 
   &__item {

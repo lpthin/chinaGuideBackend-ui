@@ -6,8 +6,13 @@
  */
 export const PAGE_PATH_PREFIX = '/p/'
 
+import { splitPortalLocale } from './localePath'
+
 export function slugOfPath(path: string | null | undefined): string {
-  const value = (path ?? '').trim()
+  let value = (path ?? '').trim()
+  // 语言前缀（/en、/zh-cn、/ja…）只是语言标记，不是页面 slug；去掉后再按原规则换算
+  const { bare } = splitPortalLocale(value)
+  value = bare.split(/[?#]/)[0]
   if (!value || value === '/') {
     return 'home'
   }

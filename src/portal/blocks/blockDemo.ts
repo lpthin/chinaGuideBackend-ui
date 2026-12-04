@@ -106,6 +106,8 @@ const DEMO_ITEMS: Array<Record<string, unknown>> = [1, 2, 3, 4, 5, 6].map(index 
   quote: `这是第 ${index} 条演示评价正文，正式内容里它是客户的原话，不是写在这里的第二份真相。`,
   role: `演示身份 ${index}`,
   avatar: PLACEHOLDER_IMAGE,
+  image: PLACEHOLDER_IMAGE,
+  coverImage: PLACEHOLDER_IMAGE,
   // 里程碑的时间点：库里是 VARCHAR（2016 / 2016-03 都行），这里按年份档演示
   date: `202${index}`,
   // 资质荣誉的颁发方；证书图沿用 image 槽位名，条目里刻意不给——缺图不留灰块这条也要在画廊里看得见

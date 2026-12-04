@@ -12,7 +12,7 @@
       <form v-else class="pb-inquiry__form" novalidate @submit.prevent="send">
         <!-- 蜜罐：访客看不到它，也绝不给它初值；机器人填了后端会当场演一次成功并丢掉这条记录（见 InquiryService） -->
         <div class="pb-inquiry__honeypot" aria-hidden="true">
-          <label for="pb-inquiry-website">网站</label>
+          <label for="pb-inquiry-website">{{ copy.inquiryWebsite }}</label>
           <input id="pb-inquiry-website"
                  v-model="form.website"
                  name="website"
@@ -22,7 +22,7 @@
         </div>
 
         <div class="pb-inquiry__row">
-          <label class="pb-inquiry__label" for="pb-inquiry-name">姓名</label>
+          <label class="pb-inquiry__label" for="pb-inquiry-name">{{ copy.inquiryName }}</label>
           <input id="pb-inquiry-name"
                  v-model="form.name"
                  class="pb-inquiry__input"
@@ -33,7 +33,7 @@
         </div>
 
         <div class="pb-inquiry__row">
-          <label class="pb-inquiry__label" for="pb-inquiry-phone">电话</label>
+          <label class="pb-inquiry__label" for="pb-inquiry-phone">{{ copy.inquiryPhone }}</label>
           <input id="pb-inquiry-phone"
                  v-model="form.phone"
                  class="pb-inquiry__input"
@@ -44,7 +44,7 @@
         </div>
 
         <div class="pb-inquiry__row">
-          <label class="pb-inquiry__label" for="pb-inquiry-email">邮箱</label>
+          <label class="pb-inquiry__label" for="pb-inquiry-email">{{ copy.inquiryEmail }}</label>
           <input id="pb-inquiry-email"
                  v-model="form.email"
                  class="pb-inquiry__input"
@@ -55,7 +55,7 @@
         </div>
 
         <div class="pb-inquiry__row">
-          <label class="pb-inquiry__label" for="pb-inquiry-company">公司</label>
+          <label class="pb-inquiry__label" for="pb-inquiry-company">{{ copy.inquiryCompany }}</label>
           <input id="pb-inquiry-company"
                  v-model="form.company"
                  class="pb-inquiry__input"
@@ -68,12 +68,12 @@
         <!-- 档位不在这里写死：那是我们筛线索用的枚举，唯一出处是后端 InquiryBudgets（I-1）。
              拉不到词表时下拉只剩占位，访客照样能把线索留下——这一格本来就是可跳过的 -->
         <div class="pb-inquiry__row">
-          <label class="pb-inquiry__label" for="pb-inquiry-budget">预算范围</label>
+          <label class="pb-inquiry__label" for="pb-inquiry-budget">{{ copy.inquiryBudget }}</label>
           <select id="pb-inquiry-budget"
                   v-model="form.budget"
                   class="pb-inquiry__input"
                   name="budget">
-            <option value="">{{ budgetOptions.length ? '请选择（可跳过）' : '档位暂时取不到，可在留言里说明' }}</option>
+            <option value="">{{ budgetOptions.length ? copy.inquiryBudgetPlaceholder : copy.inquiryBudgetUnavailable }}</option>
             <option v-for="option in budgetOptions" :key="option.code" :value="option.code">
               {{ option.label }}
             </option>
@@ -82,7 +82,7 @@
 
         <div class="pb-inquiry__row">
           <label class="pb-inquiry__label" for="pb-inquiry-content">
-            留言<span class="pb-inquiry__required">必填</span>
+             {{ copy.inquiryContent }}<span class="pb-inquiry__required">{{ copy.inquiryRequired }}</span>
           </label>
           <textarea id="pb-inquiry-content"
                     v-model="form.content"
@@ -94,6 +94,17 @@
 
         <p v-if="errors.contact" class="pb-inquiry__error">{{ errors.contact }}</p>
         <p v-if="failure" class="pb-inquiry__error">{{ failure }}</p>
+
+        <!-- 隐私告知（Spec v3 §5.6）：正文来自站点设置，没配就用默认文案兜底；勾选始终必选，
+             后端还会二次校验（未勾选的整条静默丢弃） -->
+        <div class="pb-inquiry__privacy">
+          <p id="inquiry-privacy" class="pb-inquiry__privacy-text">{{ privacyText }}</p>
+          <label class="pb-inquiry__consent">
+            <input v-model="form.consent" type="checkbox" name="consent">
+            <span>{{ copy.inquiryPrivacyConsent }}</span>
+          </label>
+          <p v-if="errors.consent" class="pb-inquiry__error">{{ errors.consent }}</p>
+        </div>
 
         <button class="pb-primary-btn pb-inquiry__submit" type="submit" :disabled="readOnly || sending">
           {{ submitText }}
@@ -109,6 +120,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import type { BlockContext } from './types'
 import { isDemoContext, isPreviewContext, text } from './types'
 import { fetchInquiryBudgets, submitInquiry } from '../api/portalPublic'
+import { portalCopy, isEnglishLocale } from '../copy'
 
 /**
  * 留资表单（inquiry-form）。
@@ -130,8 +142,19 @@ const EMAIL_PATTERN = /^[^\s@]{1,64}@[^\s@]{1,120}\.[^\s@.]{2,20}$/
 
 const heading = computed(() => text(props.blockProps, 'heading'))
 const body = computed(() => text(props.blockProps, 'text'))
-const submitText = computed(() => text(props.blockProps, 'submitText') || '提交')
-const successText = computed(() => text(props.blockProps, 'successText') || '已收到，感谢留言')
+const copy = computed(() => portalCopy(props.shell?.locale))
+const english = computed(() => isEnglishLocale(props.shell?.locale))
+const submitText = computed(() => text(props.blockProps, 'submitText') || copy.value.inquirySubmit)
+const successText = computed(() => text(props.blockProps, 'successText') || copy.value.inquirySubmitted)
+
+/**
+ * 隐私告知正文：优先站点设置里配的那一段（公开壳下发的 privacyNotice），没配才用默认文案。
+ * 勾选本身不看正文有没有配——合规要求是「必须有同意」，不是「必须填过正文」。
+ */
+const privacyText = computed(() => {
+  const configured = props.shell?.privacyNotice
+  return configured && configured.trim() ? configured : copy.value.inquiryPrivacy
+})
 
 /** 画廊与搭建器预览里没有可信站点：提交是写操作，宁可不给点 */
 const demoView = computed(() => isDemoContext(props.shell))
@@ -156,8 +179,8 @@ const readOnlyNote = computed(() => {
   return ''
 })
 
-const form = reactive({ name: '', phone: '', email: '', company: '', budget: '', content: '', website: '' })
-const errors = reactive<{ contact?: string; name?: string; company?: string; phone?: string; email?: string; content?: string }>({})
+const form = reactive({ name: '', phone: '', email: '', company: '', budget: '', content: '', website: '', consent: false })
+const errors = reactive<{ contact?: string; name?: string; company?: string; phone?: string; email?: string; content?: string; consent?: string }>({})
 const sending = ref(false)
 const failure = ref('')
 const receipt = ref('')
@@ -184,19 +207,33 @@ function validate() {
   const phone = form.phone.trim()
   const email = form.email.trim()
   const content = form.content.trim()
-  errors.contact = !name && !phone && !email ? '姓名、电话、邮箱至少留一个' : undefined
-  errors.name = name.length > NAME_MAX ? `姓名不超过 ${NAME_MAX} 个字` : undefined
-  errors.company = company.length > COMPANY_MAX ? `公司名不超过 ${COMPANY_MAX} 个字` : undefined
+  errors.contact = !name && !phone && !email
+    ? (english.value ? 'Leave at least one of name, phone or email' : '姓名、电话、邮箱至少留一个')
+    : undefined
+  errors.name = name.length > NAME_MAX
+    ? (english.value ? `Name must be under ${NAME_MAX} characters` : `姓名不超过 ${NAME_MAX} 个字`)
+    : undefined
+  errors.company = company.length > COMPANY_MAX
+    ? (english.value ? `Company must be under ${COMPANY_MAX} characters` : `公司名不超过 ${COMPANY_MAX} 个字`)
+    : undefined
   errors.phone = phone.length > PHONE_MAX
-    ? `电话不超过 ${PHONE_MAX} 位`
-    : (phone && !PHONE_PATTERN.test(phone) ? '电话只能含数字与 + - ( ) 空格，至少 5 位' : undefined)
+    ? (english.value ? `Phone must be under ${PHONE_MAX} characters` : `电话不超过 ${PHONE_MAX} 位`)
+    : (phone && !PHONE_PATTERN.test(phone)
+        ? (english.value ? 'Phone may contain digits and + - ( ) spaces, at least 5 characters' : '电话只能含数字与 + - ( ) 空格，至少 5 位')
+        : undefined)
   errors.email = email.length > EMAIL_MAX
-    ? `邮箱不超过 ${EMAIL_MAX} 个字符`
-    : (email && !EMAIL_PATTERN.test(email) ? '邮箱格式不对' : undefined)
+    ? (english.value ? `Email must be under ${EMAIL_MAX} characters` : `邮箱不超过 ${EMAIL_MAX} 个字符`)
+    : (email && !EMAIL_PATTERN.test(email)
+        ? (english.value ? 'Email format is invalid' : '邮箱格式不对')
+        : undefined)
   errors.content = !content
-    ? '请填写留言内容'
-    : (content.length > CONTENT_MAX ? `留言不超过 ${CONTENT_MAX} 个字` : undefined)
-  return ![errors.contact, errors.name, errors.company, errors.phone, errors.email, errors.content].some(Boolean)
+    ? (english.value ? 'Please write your message' : '请填写留言内容')
+    : (content.length > CONTENT_MAX
+        ? (english.value ? `Message must be under ${CONTENT_MAX} characters` : `留言不超过 ${CONTENT_MAX} 个字`)
+        : undefined)
+  // 隐私告知同意是必选：不勾就当场拦下，别等后端静默丢弃（那条线索对访客就是「没有下文」）
+  errors.consent = form.consent ? undefined : copy.value.inquiryPrivacyRequired
+  return ![errors.contact, errors.name, errors.company, errors.phone, errors.email, errors.content, errors.consent].some(Boolean)
 }
 
 async function send() {
@@ -218,12 +255,15 @@ async function send() {
       email: form.email.trim(),
       content: form.content.trim(),
       website: form.website,
-      page: typeof window === 'undefined' ? '' : window.location.pathname
+      page: typeof window === 'undefined' ? '' : window.location.pathname,
+      // 同意与版本一起交上去：后端按它二次校验，并把 consentAt/consentVersion 记在线索上
+      consent: form.consent,
+      consentVersion: props.shell?.privacyVersion ?? null
     })
     receipt.value = successText.value
   } catch (error) {
     // 请求真的没到后端才说失败；「到了但被丢掉」前端无从得知，也不该得知
-    failure.value = error instanceof Error && error.message ? error.message : '提交失败，请稍后重试'
+    failure.value = error instanceof Error && error.message ? error.message : copy.value.inquiryFailed
   } finally {
     sending.value = false
   }
@@ -283,6 +323,39 @@ async function send() {
     margin: 6px 0 0;
     font-size: calc(13px * var(--portal-font-scale));
     color: #cf1322;
+  }
+
+  // 隐私告知：说明正文 + 必选勾选，放在提交按钮之前（Spec v3 §5.6）
+  &__privacy {
+    margin: calc(18px * var(--portal-spacing-scale)) 0;
+    padding: calc(14px * var(--portal-spacing-scale));
+    border: 1px solid var(--portal-color-border);
+    border-radius: calc(var(--portal-radius) - 4px);
+    background: color-mix(in srgb, var(--portal-color-primary) 4%, transparent);
+  }
+
+  &__privacy-text {
+    margin: 0 0 10px;
+    font-size: calc(13px * var(--portal-font-scale));
+    line-height: 1.7;
+    color: var(--portal-color-muted);
+    white-space: pre-wrap;
+  }
+
+  &__consent {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: calc(13px * var(--portal-font-scale));
+    line-height: 1.6;
+    color: var(--portal-color-text);
+    cursor: pointer;
+
+    input[type='checkbox'] {
+      margin-top: 2px;
+      flex: none;
+      accent-color: var(--portal-color-primary);
+    }
   }
 
   &__receipt {

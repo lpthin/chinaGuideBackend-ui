@@ -139,6 +139,7 @@ describe('通用卡片 genericCard', () => {
   })
 
   it('列数走类名而不是行内 style，非法列数落回 3 列', () => {
+    expect(mountCard({ items: [{ title: 'A' }], columns: 1 }).find('.pb-grid').classes()).toContain('pb-grid--1')
     expect(mountCard({ items: [{ title: 'A' }], columns: 4 }).find('.pb-grid').classes()).toContain('pb-grid--4')
     expect(mountCard({ items: [{ title: 'A' }], columns: 7 }).find('.pb-grid').classes()).toContain('pb-grid--3')
     expect(mountCard({ items: [{ title: 'A' }] }).find('.pb-grid').attributes('style')).toBeUndefined()

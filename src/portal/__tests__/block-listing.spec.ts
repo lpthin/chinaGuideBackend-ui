@@ -126,6 +126,7 @@ describe('案例网格按行业筛选（真站取数走 /cases + /cases/facets�
 
   it('筛选后没有结果 ⇒ 明说「这个行业还没有案例」，不摆空网格糊弄', async () => {
     caseFacets.mockResolvedValue({ industries: ['制造', '零售'] })
+    cases.mockResolvedValue(page(caseRows))
     const wrapper = mountGrid()
     await flushPromises()
     cases.mockResolvedValue(page<PortalCaseItem>([], 0))
@@ -135,6 +136,17 @@ describe('案例网格按行业筛选（真站取数走 /cases + /cases/facets�
 
     expect(wrapper.text()).toContain('这个行业还没有案例')
     expect(wrapper.find('.pb-grid').exists()).toBe(false)
+  })
+
+  it('一个案例都没有 ⇒ 整块不渲染，不摆空网格和筛选条', async () => {
+    caseFacets.mockResolvedValue({ industries: ['制造', '零售'] })
+    cases.mockResolvedValue(page<PortalCaseItem>([], 0))
+    const wrapper = mountGrid()
+    await flushPromises()
+
+    expect(wrapper.find('.pb-filter').exists()).toBe(false)
+    expect(wrapper.find('.pb-grid').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('还没有发布案例')
   })
 
   it('接口挂了说失败并带原因，不演「暂无案例」', async () => {
@@ -275,6 +287,16 @@ describe('新闻列表真分页 + 分类标签（走 /articles 的 category/page
     expect(wrapper.find('.pb-pager').exists()).toBe(false)
   })
 
+  it('limit 钉死这一屏：按 limit 取数、不摆翻页（首页 3 条 / 能力详解页 9 条）', async () => {
+    articles.mockResolvedValue(page(articleRows(3), 9))
+    const wrapper = mountNews({ limit: 3 }, realShell)
+    await flushPromises()
+
+    expect(articles).toHaveBeenCalledWith({ page: 1, size: 3 })
+    expect(wrapper.findAll('.pb-card')).toHaveLength(3)
+    expect(wrapper.find('.pb-pager').exists()).toBe(false)
+  })
+
   it('加载中 / 失败 / 空 三种状态各说各的', async () => {
     let resolve: (v: PortalPage<PortalArticleItem>) => void = () => {}
     articles.mockImplementationOnce(() => new Promise<PortalPage<PortalArticleItem>>(r => { resolve = r }))
@@ -332,5 +354,14 @@ describe('新闻列表真分页 + 分类标签（走 /articles 的 category/page
     await wrapper.findAll('.pb-filter__chip')[2].trigger('click')
     expect(wrapper.findAll('.pb-card')).toHaveLength(3)
     expect(wrapper.find('.pb-pager').exists()).toBe(false)
+  })
+
+  it('英文站点（shell.locale=en）：空态文案走英文，不留中文残留', async () => {
+    articles.mockResolvedValue(page(articleRows(0), 0))
+    const wrapper = mountNews({}, { ...realShell, locale: 'en' } as unknown as PortalSiteShell)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('No news published yet')
+    expect(wrapper.text()).not.toContain('还没有发布新闻')
   })
 })

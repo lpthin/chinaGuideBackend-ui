@@ -21,7 +21,7 @@ import { PREVIEW_TOKEN_PARAM } from './api/portalPublic'
  * 这一份清单同时也是下面 isPortalPath 的根据：凡是不该出现门户外壳的地方，
  * 也就不该被续上门户预览令牌——两件事判的是同一个事实，所以只留一份前缀表。
  */
-const NON_PORTAL_PREFIXES = ['/workspace', '/login', '/admin', '/brief/']
+const NON_PORTAL_PREFIXES = ['/workspace', '/login', '/admin', '/brief/', '/showcase']
 
 let siteScopedToken: string | null = null
 

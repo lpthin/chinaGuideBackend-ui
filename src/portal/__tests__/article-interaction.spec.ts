@@ -177,6 +177,22 @@ describe('写评论', () => {
   })
 })
 
+describe('站点语言', () => {
+  it('英文站：评论区标题、按钮与提示都走英文，界面字里不留中文', async () => {
+    vi.mocked(fetchArticleComments).mockResolvedValue({ items: [], total: 0, likeCount: 0 } as any)
+    const wrapper = mount(PortalArticleInteraction, { props: { idOrSlug: '42', locale: 'en' } })
+    await flushPromises()
+
+    const text = wrapper.text()
+    expect(text).toContain('Reader comments')
+    expect(text).toContain('No comments yet')
+    expect(text).toContain('Post comment')
+    expect(text).toContain('Anonymous reader')
+    // 正文与他人昵称可能是中文（内容侧的事），这里只钉「界面字」——当前列表为空，整块理应无中文
+    expect(text).not.toMatch(/[\u4e00-\u9fa5]/)
+  })
+})
+
 describe('翻页', () => {
   it('还有未读到的条数时才摆展开入口，点开带的是下一页', async () => {
     vi.mocked(fetchArticleComments).mockResolvedValue(comments({ total: 25 }) as any)

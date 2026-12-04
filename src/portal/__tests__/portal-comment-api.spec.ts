@@ -26,7 +26,7 @@ vi.mock('axios', () => ({
   }
 }))
 
-vi.mock('../api/portalData', () => ({ resolveSiteCode: () => mocks.siteCode.current }))
+vi.mock('../api/portalData', () => ({ resolveSiteCode: () => mocks.siteCode.current, resolvePortalLocale: () => '' }))
 
 const ok = (data: unknown) => ({ data: { success: true, data } })
 
@@ -85,7 +85,7 @@ describe('评论与点赞带预览令牌，留资与埋点不带', () => {
     urlWith('?reviewToken=tok-1')
     const api = await loadApi()
 
-    await api.submitInquiry({ name: '张三', content: '想问问价格', page: '/news' })
+    await api.submitInquiry({ name: '张三', content: '想问问价格', page: '/news', consent: true })
 
     expect(mocks.post).toHaveBeenCalledTimes(1)
     expect(mocks.post.mock.calls[0][0]).toBe('/api/portal/public/inquiry')

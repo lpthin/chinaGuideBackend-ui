@@ -7,9 +7,9 @@
 
       <!-- 与案例网格同一套行业筛选：名单来自数据本身（真站 /cases/facets，画廊从条目里数），
            两个区块的取数口径一致，访客在哪儿筛到的都是同一批案例。 -->
-      <div v-if="industries.length > 1" class="pb-filter" role="group" aria-label="按行业筛选">
+      <div v-if="industries.length > 1" class="pb-filter" role="group" :aria-label="copy.filterByIndustry">
         <button type="button" class="pb-filter__chip" :class="{ 'is-active': selected === '' }" @click="pick('')">
-          全部
+          {{ copy.filterAll }}
         </button>
         <button v-for="industry in industries" :key="industry" type="button" class="pb-filter__chip"
           :class="{ 'is-active': selected === industry }" @click="pick(industry)">
@@ -18,9 +18,9 @@
       </div>
 
       <!-- 加载中 / 失败 / 空 三种状态分开说 -->
-      <p v-if="status === 'loading'" class="pb-block-state">案例加载中…</p>
+      <p v-if="status === 'loading'" class="pb-block-state">{{ copy.casesLoading }}</p>
       <p v-else-if="status === 'error'" class="pb-block-state pb-block-state--error" role="alert">
-        案例加载失败：{{ errorMessage }}
+        {{ copy.casesLoadFailed }}{{ errorMessage }}
       </p>
       <ul v-else-if="visibleRows.length" class="pb-case-list">
         <li v-for="(item, index) in visibleRows" :key="index">
@@ -32,7 +32,7 @@
         </li>
       </ul>
       <p v-else class="pb-block-state pb-block-state--empty">
-        {{ selected ? '这个行业还没有案例' : '还没有发布案例' }}
+        {{ selected ? copy.casesEmptyIndustry : copy.casesEmpty }}
       </p>
     </div>
   </section>
@@ -42,6 +42,7 @@
 import { computed, onMounted, ref } from 'vue'
 import type { BlockContext, Item } from './types'
 import { field, isDemoContext, list, text } from './types'
+import { portalCopy } from '../copy'
 import PortalBlockLink from './PortalBlockLink.vue'
 import { fetchCaseFacets, fetchCases } from '../api/portalPublic'
 
@@ -58,6 +59,7 @@ const props = defineProps<BlockContext>()
 const CASE_PAGE_SIZE = 10
 
 const heading = computed(() => text(props.blockProps, 'heading'))
+const copy = computed(() => portalCopy(props.shell?.locale))
 const boundItems = computed(() => list(props.blockProps, 'items'))
 
 const demo = isDemoContext(props.shell)

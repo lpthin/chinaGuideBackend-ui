@@ -33,46 +33,53 @@
 }
 
 .pb-section {
-  padding: calc(100px * var(--portal-spacing-scale)) 0;
+  padding: var(--portal-section-padding) 0;
   background: var(--portal-color-bg);
   color: var(--portal-color-text);
   font-size: calc(16px * var(--portal-font-scale));
 
   &--tight {
-    padding: calc(64px * var(--portal-spacing-scale)) 0;
+    padding: calc(var(--portal-section-padding) * 0.64) 0;
   }
 
+  /* 淡底由主色与页面底色现算：靛蓝站还是原来那层浅灰蓝，暖色站自动变成米褐，
+     不再需要为了换一套配色去改代码。 */
   &--muted {
-    background: #f7f8fb;
+    background: color-mix(in srgb, var(--portal-color-primary) 5%, var(--portal-color-bg));
   }
 }
 
 .pb-section-header {
   text-align: center;
-  margin-bottom: calc(48px * var(--portal-spacing-scale));
+  margin-bottom: calc(var(--portal-content-gap) * 2);
 }
 
 .pb-section-tag {
   display: inline-block;
   padding: 6px 16px;
   margin-bottom: 14px;
-  border-radius: 20px;
+  border-radius: var(--portal-radius-pill);
   font-size: calc(13px * var(--portal-font-scale));
   color: var(--portal-color-primary);
-  background: color-mix(in srgb, var(--portal-color-primary) 12%, transparent);
+  background: var(--portal-color-accent-soft);
 }
 
 .pb-section-title {
   margin: 0;
-  font-size: calc(34px * var(--portal-font-scale));
-  font-weight: 700;
-  color: var(--portal-color-text);
+  font-size: calc(34px * var(--portal-font-scale) * var(--portal-heading-scale));
+  font-weight: var(--portal-font-heading-weight);
+  letter-spacing: -0.3px;
+  color: var(--portal-color-heading);
 }
 
 .pb-grid {
   display: grid;
-  gap: calc(24px * var(--portal-spacing-scale));
+  gap: var(--portal-content-gap);
   grid-template-columns: repeat(3, minmax(0, 1fr));
+
+  &--1 {
+    grid-template-columns: minmax(0, 1fr);
+  }
 
   &--2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -90,16 +97,22 @@
 .pb-card {
   display: block;
   padding: calc(28px * var(--portal-spacing-scale));
-  background: var(--portal-color-bg);
-  border: 1px solid var(--portal-color-border);
+  background: var(--portal-color-surface);
+  border: var(--portal-border-width) solid var(--portal-color-border);
   border-radius: var(--portal-radius);
+  box-shadow: var(--portal-shadow-card);
   color: inherit;
   text-decoration: none;
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  transition:
+    transform calc(0.25s * var(--portal-motion-speed)) ease,
+    box-shadow calc(0.25s * var(--portal-motion-speed)) ease,
+    border-color calc(0.25s * var(--portal-motion-speed)) ease;
 
   &:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 14px 30px rgba(15, 12, 41, 0.08);
+    /* 悬停上浮也跟着动效档位走：none 档位下卡片原地变色，不做位移 */
+    transform: translateY(calc(-4px * var(--portal-motion-speed)));
+    border-color: color-mix(in srgb, var(--portal-color-primary) 32%, transparent);
+    box-shadow: 0 16px 32px color-mix(in srgb, var(--portal-color-text) 10%, transparent);
   }
 }
 
@@ -107,7 +120,7 @@
   margin: 0 0 10px;
   font-size: calc(18px * var(--portal-font-scale));
   font-weight: 600;
-  color: var(--portal-color-text);
+  color: var(--portal-color-heading);
 }
 
 .pb-card-text {
@@ -136,7 +149,7 @@
   border: none;
   border-radius: calc(var(--portal-radius) - 2px);
   background: var(--portal-color-primary);
-  color: #fff;
+  color: var(--portal-color-on-primary);
   font-size: calc(15px * var(--portal-font-scale));
   cursor: pointer;
 
@@ -188,7 +201,7 @@
   }
 
   .pb-section {
-    padding: calc(56px * var(--portal-spacing-scale)) 0;
+    padding: calc(var(--portal-section-padding) * 0.56) 0;
   }
 
   .pb-section-title {

@@ -35,31 +35,34 @@ const hasContent = computed(() => Boolean(title.value || subtitle.value))
 .pb-page-hero {
   /* 比主视觉浅一档的底色：同一支主色，压得更实、渐变幅度更小——
      它是「页首的一条」，不是「整屏的一张海报」，深浅差别就是两者的分工。 */
-  padding: calc(46px * var(--portal-spacing-scale)) 0;
+  padding: calc(60px * var(--portal-spacing-scale)) 0;
   background: linear-gradient(
-    120deg,
-    color-mix(in srgb, var(--portal-color-primary) 88%, #05010f) 0%,
-    color-mix(in srgb, var(--portal-color-primary) 66%, #1b1035) 100%
+    112deg,
+    color-mix(in srgb, var(--portal-color-primary) 74%, #241c17) 0%,
+    color-mix(in srgb, var(--portal-color-primary) 42%, #2b2521) 100%
   );
   color: #fff;
 
+  /* 与首页主视觉同一套左对齐；内页标题条居中时，
+     下面每块版式都是左起飞，页首反而像一张贴上去的横幅。 */
   &__inner {
     display: grid;
     gap: calc(10px * var(--portal-spacing-scale));
-    justify-items: center;
-    text-align: center;
+    justify-items: start;
+    text-align: left;
   }
 
   &__title {
     margin: 0;
-    font-size: calc(34px * var(--portal-font-scale));
+    font-size: calc(clamp(28px, 3vw, 38px) * var(--portal-font-scale));
     font-weight: 700;
     line-height: 1.25;
+    letter-spacing: -0.5px;
   }
 
   &__subtitle {
     margin: 0;
-    max-width: 720px;
+    max-width: 780px;
     font-size: calc(15px * var(--portal-font-scale));
     line-height: 1.8;
     color: rgba(255, 255, 255, 0.78);

@@ -73,11 +73,32 @@ const entries = computed(() => list(props.blockProps, 'items')
   }
 
   &__title {
+    position: relative;
     margin: 0;
+  }
+
+  /* 无图卡片在标题上方压一道短横线：三张纯文字卡并排时，
+     有这道笔触就有了「章节」的观感，不再像三块表格单元格。
+     有图时不加（标题此时不是第一个子元素），免得横线贴着图片。 */
+  &__title:first-child {
+    padding-top: 16px;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 26px;
+      height: 2px;
+      background: var(--portal-color-primary);
+    }
   }
 
   &__summary {
     margin: 0;
+    /* 场景叙事在摘要里用换行写「现象 / 做法 / 结果」，
+       不保留换行的话三段会挤成一句读不出层次的话。 */
+    white-space: pre-wrap;
   }
 }
 </style>

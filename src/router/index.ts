@@ -3,6 +3,7 @@ import type { RouteComponent } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { message } from 'ant-design-vue'
 import { slugOfPath } from '../portal/portalPath'
+import { PORTAL_LOCALE_ROUTE_PARAM } from '../portal/localePath'
 import { isPortalPath, withSitePreviewToken } from '../portal/previewNavigation'
 import { useReviewMode } from '../portal/useReviewMode'
 import { safeInternalPath } from '../utils/redirect'
@@ -49,7 +50,7 @@ const ImageLibraryView = () => import('../views/article/ImageLibraryView.vue')
 // 📚 热词库模块（原热词管理→企业关键词生产体系，统一走 keyword SOT）
 // 菜单标签叫「热词库（搜索联想）」（Spec-F Q11-A）：这一页装的是百度联想抓来的真词，
 // 与 GEO 向导里那列「核心词」（人给 AI 出的题定锚点用的）不是同一个东西，一个词只指一个东西。
-const KeywordLibraryView = () => import('../views/workspace/KeywordLibraryView.vue')
+const ContentStudioView = () => import('../views/workspace/ContentStudioView.vue')
 
 // 💼 案例管理模块
 const CaseListView = () => import('../views/case/CaseListView.vue')
@@ -72,11 +73,16 @@ const JobManageView = () => import('../views/portal/JobManageView.vue')
 const MessageManageView = () => import('../views/portal/MessageManageView.vue')
 const GuestbookManageView = () => import('../views/portal/GuestbookManageView.vue')
 const CompanyInfoView = () => import('../views/portal/CompanyInfoView.vue')
+// 法务页（隐私政策 / 服务条款）：系统按本租户企业信息默认生成，租户可改正文四格
+const LegalPageView = () => import('../views/portal/LegalPageView.vue')
 const PortalSiteInfoView = () => import('../views/portal/PortalSiteInfoView.vue')
 const PortalContentWorkbenchView = () => import('../views/portal/PortalContentWorkbenchView.vue')
 const SectionManageView = () => import('../views/portal/SectionManageView.vue')
 const BlockShowcaseView = () => import('../views/portal/BlockShowcaseView.vue')
 const SkeletonLibraryView = () => import('../views/portal/SkeletonLibraryView.vue')
+const RecipeLibraryView = () => import('../views/portal/RecipeLibraryView.vue')
+// b4 配方质量看板：与配方库同两枚权限码、同样只给平台超管
+const RecipeQualityView = () => import('../views/portal/RecipeQualityView.vue')
 const AssembleJobView = () => import('../views/portal/AssembleJobView.vue')
 const SiteBriefsView = () => import('../views/portal/SiteBriefsView.vue')
 const SiteWizardView = () => import('../views/portal/SiteWizardView.vue')
@@ -118,6 +124,8 @@ const ModelConfigView = () => import('../views/ai/ModelConfigView.vue')
 const EmbeddingConfigView = () => import('../views/ai/EmbeddingConfigView.vue')
 const ModelUsageView = () => import('../views/ai/ModelUsageView.vue')
 const ArticleTemplateView = () => import('../views/ai/ArticleTemplateView.vue')
+// b5 模型评测台：内部选型记录（10 单 × 3 模型 × 6 维），读口沿用配方库
+const ModelEvalView = () => import('../views/ai/ModelEvalView.vue')
 
 // 📊 运营管理模块
 const CaseManageView = () => import('../views/operation/CaseManageView.vue')
@@ -130,13 +138,9 @@ const UserProfileView = () => import('../views/user/UserProfileView.vue')
 
 // 工作流页面
 const DashboardView = () => import('../views/workspace/DashboardView.vue')
-const ClusterPanel = () => import('../views/workspace/ClusterPanel.vue')
-const ArticleGeneratePanel = () => import('../views/workspace/ArticleGeneratePanel.vue')
 const ReviewPanel = () => import('../views/workspace/ReviewPanel.vue')
 const PublishCenterView = () => import('../views/workspace/PublishCenterView.vue')
-const PublishConfigView = () => import('../views/workspace/PublishConfigView.vue')
 const ArticlesPanel = () => import('../views/workspace/ArticlesPanel.vue')
-const CategoriesPanel = () => import('../views/workspace/CategoriesPanel.vue')
 const SystemPromptPanel = () => import('../views/workspace/SystemPromptPanel.vue')
 const RolesPanel = () => import('../views/workspace/RolesPanel.vue')
 const PermissionsPanel = () => import('../views/workspace/PermissionsPanel.vue')
@@ -154,9 +158,10 @@ const AlertRecordView = () => import('../views/workspace/AlertRecordView.vue')
 const AlertChannelView = () => import('../views/workspace/AlertChannelView.vue')
 const AlertCenterView = () => import('../views/workspace/AlertCenterView.vue')
 const NotificationInboxView = () => import('../views/workspace/NotificationInboxView.vue')
-const DailyOutputView = () => import('../views/workspace/DailyOutputView.vue')
 const InteractionView = () => import('../views/workspace/InteractionView.vue')
 const NotFoundView = () => import('../views/NotFoundView.vue')
+// Q3 对外行业展示页：匿名可读，不进客户后台；数据只来自公开端点
+const IndustryShowcaseView = () => import('../views/public/IndustryShowcaseView.vue')
 // 列表三态契约示例页（SPEC-UI-8 G3）：只在地址栏可达，不进菜单
 const ListStateDemoView = () => import('../views/dev/ListStateDemoView.vue')
 // 读失败度量看板（SPEC-UI-9 H4-2）：现场排障用，只在地址栏可达
@@ -172,7 +177,91 @@ const ErrorMetricsView = () => import('../views/dev/ErrorMetricsView.vue')
  * 于是「面包屑」这件事只有一个来源：路由 meta.title（标签）+ navigation/workspaceMenu.ts（分组）。
  * 用例见 navigation/__tests__/workspace-menu.spec.ts 里「面包屑仍然只从菜单树算出来」那一条。
  */
+/**
+ * 非默认语言的门户路由：默认语言不带前缀，其余语言 `/{canonical}`（en、zh-cn、ja…）。
+ * 组件与取数逻辑完全复用默认语言那一套，语言由 `resolvePortalLocale()` 从路径读出来。
+ * 这里用词表约束，而不是像过去那样只给 `/en` 写一套：切换默认语言后 /zh-cn 必须有路由。
+ */
+const localizedPortalRoutes: RouteRecordRaw[] = [
+  {
+    path: `/:lang${PORTAL_LOCALE_ROUTE_PARAM}`,
+    name: 'portal-home-localized',
+    component: PortalDynamicPage,
+    props: { slug: 'home' },
+    meta: { title: 'Home', requiresAuth: false }
+  },
+  {
+    path: `/:lang${PORTAL_LOCALE_ROUTE_PARAM}/about`,
+    name: 'portal-about-localized',
+    component: PortalDynamicPage,
+    props: { slug: 'about' },
+    meta: { title: 'About Us', requiresAuth: false }
+  },
+  {
+    path: `/:lang${PORTAL_LOCALE_ROUTE_PARAM}/services`,
+    name: 'portal-services-localized',
+    component: PortalDynamicPage,
+    props: { slug: 'services' },
+    meta: { title: 'Services', requiresAuth: false }
+  },
+  {
+    path: `/:lang${PORTAL_LOCALE_ROUTE_PARAM}/cases`,
+    name: 'portal-cases-localized',
+    component: PortalDynamicPage,
+    props: { slug: 'cases' },
+    meta: { title: 'Case Studies', requiresAuth: false }
+  },
+  {
+    path: `/:lang${PORTAL_LOCALE_ROUTE_PARAM}/news`,
+    name: 'portal-news-localized',
+    component: PortalDynamicPage,
+    props: { slug: 'news' },
+    meta: { title: 'Articles', requiresAuth: false }
+  },
+  {
+    path: `/:lang${PORTAL_LOCALE_ROUTE_PARAM}/contact`,
+    name: 'portal-contact-localized',
+    component: PortalDynamicPage,
+    props: { slug: 'contact' },
+    meta: { title: 'Contact', requiresAuth: false }
+  },
+  {
+    path: `/:lang${PORTAL_LOCALE_ROUTE_PARAM}/jobs`,
+    name: 'portal-jobs-localized',
+    component: PortalDynamicPage,
+    props: { slug: 'jobs' },
+    meta: { title: 'Careers', requiresAuth: false }
+  },
+  {
+    path: `/:lang${PORTAL_LOCALE_ROUTE_PARAM}/p/:slug`,
+    name: 'portal-page-localized',
+    component: PortalDynamicPage,
+    props: route => ({ slug: String(route.params.slug ?? '') }),
+    meta: { title: 'Page', requiresAuth: false }
+  },
+  {
+    path: `/:lang${PORTAL_LOCALE_ROUTE_PARAM}/news/:idOrSlug`,
+    name: 'portal-article-detail-localized',
+    component: PortalArticleDetail,
+    meta: { title: 'Article', requiresAuth: false }
+  },
+  {
+    path: `/:lang${PORTAL_LOCALE_ROUTE_PARAM}/cases/:id`,
+    name: 'portal-case-detail-localized',
+    component: PortalCaseDetail,
+    meta: { title: 'Case Study', requiresAuth: false }
+  }
+]
+
 export const routes: RouteRecordRaw[] = [
+  // Q3 对外行业展示页。放在门户路由之前：它是平台公开面，不解析访问域名，
+  // 也不吃 ?site= 的站点身份；五个演示站从卡片点出去才是各自的站。
+  {
+    path: '/showcase',
+    name: 'industry-showcase',
+    component: IndustryShowcaseView,
+    meta: { title: '行业样板间', requiresAuth: false }
+  },
   // 🌐 门户网站前台页面。内置页的短路径都挂同一个组件：slug 由路径换算（见 portalPath.ts），
   // 取数与渲染只此一条路。这里曾经是「灰度闸门」PortalHome——站点没开页面模型就
   // 退回三套写死的旧模板，两条渲染路径并存；旧模板与那个开关已整条删除（Spec D3 / R8 的 sunset 项）。
@@ -250,6 +339,8 @@ export const routes: RouteRecordRaw[] = [
     component: PortalCaseDetail,
     meta: { title: '案例详情', requiresAuth: false }
   },
+  // 非默认语言门户：与上面同一批组件，只多一个语言前缀（中英双语改造）
+  ...localizedPortalRoutes,
   // 登录页面
   {
     path: '/login',
@@ -290,40 +381,19 @@ export const routes: RouteRecordRaw[] = [
 
       // ===== 📚 内容生产工作流 =====
       {
-        path: 'keywords',
-        name: 'workspace-keywords',
-        component: KeywordLibraryView,
-        // Spec-H §4.2 规则 3（Q5-a）：菜单标签只留「热词库」三个字，被砍掉的括号语进 tooltip 与页内。
-        // 这一条推翻了 Spec-F 的 Q11-A（当年特意加括号是为了跟旧名「关键词库」区分），
-        // 区分这件事由 desc 这句话继续做，不再靠菜单里那 4 个字的噪音。
-        meta: { title: '热词库', desc: '搜索联想用的热词库（旧名「关键词库」）', icon: 'database' }
-      },
-      {
-        // P9-B（G-04）：到点自动选题、产出草稿这一条链的设置与留痕。
-        // 路由挂 content:output:view（V166 已发 SITE_ADMIN/SUPER_ADMIN，且是可分配码——拍板 Q7 后半句），
-        // 保存那一半另要 content:output:manage，视图里按码把按钮摆出来。
-        path: 'daily-output',
-        name: 'workspace-daily-output',
-        component: DailyOutputView,
-        meta: { title: '每日产出', desc: '到点自动选题、产出草稿的设置与留痕', icon: 'clock', requiredPermission: 'content:output:view' }
+        // 2026-11-25 收口：热词库 / 聚类分析 / AI生成 / 每日产出 四颗菜单合并成这一颗（页内 tab）。
+        // 旧地址（keywords / cluster / article-generate / daily-output）连同栏目一起下线，不保留跳转。
+        // tab 与子视图进 query（tab=topics|writing|auto、view=keywords|clusters），页内跳转不丢上下文。
+        path: 'content-studio',
+        name: 'workspace-content-studio',
+        component: ContentStudioView,
+        meta: { title: '写稿工作台', desc: '找选题、写文章、自动写稿，一条流水线', icon: 'ai' }
       },
       {
         path: 'article-templates',
         name: 'workspace-article-templates',
         component: ArticleTemplateManageView,
         meta: { title: '软文模板', icon: 'file-text' }
-      },
-      {
-        path: 'cluster',
-        name: 'workspace-cluster',
-        component: ClusterPanel,
-        meta: { title: '聚类分析', icon: 'cluster' }
-      },
-      {
-        path: 'article-generate',
-        name: 'workspace-article-generate',
-        component: ArticleGeneratePanel,
-        meta: { title: 'AI生成', icon: 'ai' }
       },
       {
         path: 'review',
@@ -336,12 +406,6 @@ export const routes: RouteRecordRaw[] = [
         name: 'workspace-publish',
         component: PublishCenterView,
         meta: { title: '发布中心', icon: 'upload' }
-      },
-      {
-        path: 'publish-config',
-        name: 'workspace-publish-config',
-        component: PublishConfigView,
-        meta: { title: '发布配置', icon: 'setting' }
       },
       {
         // 发布队列已合并进发布中心，保留旧地址可达
@@ -369,15 +433,6 @@ export const routes: RouteRecordRaw[] = [
         name: 'workspace-article-edit',
         component: ArticleEditView,
         meta: { title: '编辑文章', hidden: true }
-      },
-      {
-        path: 'categories',
-        name: 'workspace-categories',
-        component: CategoriesPanel,
-        // 改名（Spec「建站重构」§2.1）：这一项管的是**文章的分类**，
-        // 而「栏目」在这个系统里指的是访客侧的站点栏目（`site_section`，超管开通）。
-        // 两个不同东西共用「栏目管理」这四个字，是用户说「不知道哪个入口好」的直接来源之一。
-        meta: { title: '文章分类', icon: 'category' }
       },
       {
         path: 'media/library',
@@ -670,6 +725,35 @@ export const routes: RouteRecordRaw[] = [
         }
       },
       {
+        // 模板配方库（SPEC-T T-07）：配方是建站的上游资产（设计系统 + 页面蓝图 + 变量 + 素材许可），
+        // 只引用骨架与皮肤、不复制渲染 layout。读口 portal:recipe:read；
+        // 后端 TemplateRecipeController 整类还要求平台超管（checkSuperAdmin），所以路由也挂上 requiresSuperAdmin。
+        path: 'portal/recipes',
+        name: 'workspace-portal-recipes',
+        component: RecipeLibraryView,
+        meta: {
+          title: '模板配方库',
+          desc: '行业配方：设计系统、页面蓝图、变量契约与素材许可；引用骨架与皮肤，不复制渲染版式',
+          icon: 'template',
+          requiredPermission: 'portal:recipe:read',
+          requiresSuperAdmin: true
+        }
+      },
+      {
+        // 配方质量看板（SPEC-T b4）：只算质量指标（一次通过率/自动与人工返工/死链/人工抽检分），
+        // 读口与配方库同一枚 portal:recipe:read，后端 RecipeQualityService 同样只回平台超管。
+        path: 'portal/recipe-quality',
+        name: 'workspace-portal-recipe-quality',
+        component: RecipeQualityView,
+        meta: {
+          title: '配方质量看板',
+          desc: '配方质量指标：一次通过率、自动/人工返工、当前死链与人工抽检分；不做经营与毛利',
+          icon: 'safety',
+          requiredPermission: 'portal:recipe:read',
+          requiresSuperAdmin: true
+        }
+      },
+      {
         path: 'portal/blocks',
         name: 'workspace-portal-blocks',
         component: BlockShowcaseView,
@@ -775,6 +859,20 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '企业信息', icon: 'building', requiredPermission: 'portal:siteinfo:manage', contentEntry: 'company' }
       },
       {
+        // 隐私政策 / 服务条款：系统的默认能力，每个站点建出来就带两页，公开页脚写死了 /p/privacy 与 /p/terms。
+        // 权限码跟「企业信息」同一条：法务文本讲的就是这一家企业的主体、地址与联系方式；
+        // 页面搭建器那扇门（portal:build:manage）不因此对租户打开——这里只改正文四格，不动版式。
+        path: 'portal/legal',
+        name: 'workspace-portal-legal',
+        component: LegalPageView,
+        meta: {
+          title: '法务页面',
+          desc: '隐私政策与服务条款：按企业信息默认生成，可自行修改',
+          icon: 'safety',
+          requiredPermission: 'portal:siteinfo:manage'
+        }
+      },
+      {
         path: 'portal/site-info',
         name: 'workspace-portal-site-info',
         component: PortalSiteInfoView,
@@ -807,6 +905,15 @@ export const routes: RouteRecordRaw[] = [
           icon: 'template',
           requiredPermission: 'portal:page:manage'
         }
+      },
+      {
+        // 「页面即栏目」的租户入口（2026-11-16）：复用页面搭建视图，只列 page_kind=column 的页。
+        // 权限码与 portal/pages 同一条（portal:page:manage）：租户读、改信息、发布/下线自己的栏目页；
+        // 新建页/区块装配那半仍由视图里的 portal:build:manage 拦住。
+        path: 'portal/columns',
+        name: 'workspace-portal-columns',
+        component: PageBuilderView,
+        meta: { title: '栏目页', icon: 'template', requiredPermission: 'portal:page:manage' }
       },
       {
         path: 'portal/tickets',
@@ -988,6 +1095,21 @@ export const routes: RouteRecordRaw[] = [
         // ai_article_template 是 AI 生成时真正读取的模板表，与「文章管理 > 软文模板」(article_template) 不是同一份数据
         meta: { title: '生成模板', icon: 'article', requiresSuperAdmin: true }
       },
+      {
+        // 模型评测台（SPEC-T b5）：一批固定 10 个需求单 × 3 个模型 = 30 格，
+        // 人工录六维分；它只服务内部选型，不做对外售卖。读口与配方库同一枚 portal:recipe:read，
+        // 后端 AiModelEvalController 每个方法也再判一次超管。
+        path: 'ai/model-evals',
+        name: 'workspace-ai-model-evals',
+        component: ModelEvalView,
+        meta: {
+          title: '模型评测台',
+          desc: '内部选型：10 个需求单 × 3 个模型 × 6 维人工评分；通过=六维均≥4 分，不做经营与毛利',
+          icon: 'robot',
+          requiredPermission: 'portal:recipe:read',
+          requiresSuperAdmin: true
+        }
+      },
 
       // ===== 📊 运营管理 =====
       {
@@ -1162,11 +1284,38 @@ export const routes: RouteRecordRaw[] = [
   }
 ]
 
+/**
+ * 锚点深链：目标区块要等页面数据回来才渲染（/services#s-geo 的 s-geo 在异步区块里），
+ * scrollBehavior 执行时 DOM 里往往还没有它。直接返回 { el } 会被判成「找不到目标」而整段
+ * 滚动丢失，所以这里给出有上限的等待：找到就滚到页头下方，超时退回页顶，不无限等。
+ */
+function scrollToHash(hash: string) {
+  return new Promise<
+    { el: string; top: number; behavior: 'smooth' | 'auto' } | { top: number }
+  >(resolve => {
+    const deadline = performance.now() + 2500
+    const attempt = () => {
+      // 用 getElementById 而不是 querySelector：地址栏里的 hash 可能不是合法选择器，不能让它把滚动抛崩
+      if (document.getElementById(hash.slice(1))) {
+        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        resolve({ el: hash, top: 88, behavior: reduce ? 'auto' : 'smooth' })
+        return
+      }
+      if (performance.now() >= deadline) {
+        resolve({ top: 0 })
+        return
+      }
+      setTimeout(attempt, 80)
+    }
+    attempt()
+  })
+}
+
 export const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior() {
-    return { top: 0 }
+  scrollBehavior(to) {
+    return to.hash ? scrollToHash(to.hash) : { top: 0 }
   }
 })
 

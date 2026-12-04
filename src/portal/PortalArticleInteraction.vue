@@ -1,6 +1,6 @@
 <template>
   <section class="portal-interaction">
-    <h2 class="portal-interaction__title">读者评论</h2>
+    <h2 class="portal-interaction__title">{{ copy.commentsTitle }}</h2>
 
     <div class="portal-interaction__like-row">
       <button
@@ -10,37 +10,37 @@
         :disabled="liking || liked"
         @click="sendLike"
       >
-        <span aria-hidden="true">赞</span>
+        <span aria-hidden="true">{{ copy.likeLabel }}</span>
         <span class="portal-interaction__count">{{ likeCount }}</span>
       </button>
-      <span v-if="liked" class="portal-interaction__muted">你已经点过赞了</span>
+      <span v-if="liked" class="portal-interaction__muted">{{ copy.likedAlready }}</span>
       <span v-else-if="likeError" class="portal-interaction__error">{{ likeError }}</span>
     </div>
 
-    <p v-if="loading" class="portal-interaction__muted">评论加载中…</p>
+    <p v-if="loading" class="portal-interaction__muted">{{ copy.commentsLoading }}</p>
     <p v-else-if="loadError" class="portal-interaction__error">{{ loadError }}</p>
     <ul v-else-if="items.length" class="portal-interaction__list">
       <li v-for="item in items" :key="item.id" class="portal-interaction__item">
         <p class="portal-interaction__who">
-          <span class="portal-interaction__name">{{ item.authorName || '匿名读者' }}</span>
+          <span class="portal-interaction__name">{{ item.authorName || copy.anonymousReader }}</span>
           <span v-if="item.createdAt" class="portal-interaction__time">{{ formatDate(item.createdAt) }}</span>
         </p>
         <!-- 读者写的是纯文本：这里绝不 v-html，后端那四道闸里有一道就是不收带标签的内容 -->
         <p class="portal-interaction__text">{{ item.content }}</p>
       </li>
     </ul>
-    <p v-else class="portal-interaction__muted">还没有评论，来说两句。</p>
+    <p v-else class="portal-interaction__muted">{{ copy.commentsEmpty }}</p>
 
     <p v-if="hasMore" class="portal-interaction__more">
       <button class="portal-interaction__link" type="button" :disabled="loadingMore" @click="loadMore">
-        {{ loadingMore ? '加载中…' : `还有 ${total - items.length} 条，展开看` }}
+        {{ loadingMore ? copy.commentLoadingMore : copy.commentsMore(total - items.length) }}
       </button>
     </p>
 
     <form v-if="!receipt" class="portal-interaction__form" novalidate @submit.prevent="send">
       <!-- 蜜罐：访客看不到它，也绝不给它初值；机器人填了后端会演一次成功并把这条丢掉 -->
       <div class="portal-interaction__honeypot" aria-hidden="true">
-        <label for="portal-comment-website">网站</label>
+        <label for="portal-comment-website">{{ copy.commentWebsite }}</label>
         <input id="portal-comment-website"
                v-model="form.website"
                name="website"
@@ -50,7 +50,7 @@
       </div>
 
       <div class="portal-interaction__row">
-        <label class="portal-interaction__label" for="portal-comment-name">昵称</label>
+        <label class="portal-interaction__label" for="portal-comment-name">{{ copy.commentNickname }}</label>
         <input id="portal-comment-name"
                v-model="form.authorName"
                class="portal-interaction__input"
@@ -58,11 +58,11 @@
                type="text"
                maxlength="40"
                autocomplete="nickname">
-        <p class="portal-interaction__muted">不填就显示「匿名读者」。</p>
+        <p class="portal-interaction__muted">{{ copy.commentNicknameHint }}</p>
       </div>
 
       <div class="portal-interaction__row">
-        <label class="portal-interaction__label" for="portal-comment-content">评论<span class="portal-interaction__required">必填</span></label>
+        <label class="portal-interaction__label" for="portal-comment-content">{{ copy.commentLabel }}<span class="portal-interaction__required">{{ copy.commentRequired }}</span></label>
         <textarea id="portal-comment-content"
                   v-model="form.content"
                   class="portal-interaction__input portal-interaction__input--area"
@@ -73,9 +73,9 @@
 
       <p v-if="error" class="portal-interaction__error">{{ error }}</p>
       <button id="portal-comment-submit" class="portal-interaction__submit" type="submit" :disabled="sending">
-        {{ sending ? '提交中…' : '提交评论' }}
+        {{ sending ? copy.commentSending : copy.commentSubmit }}
       </button>
-      <p class="portal-interaction__muted">评论内容会先经过检查，再决定要不要站主确认。</p>
+      <p class="portal-interaction__muted">{{ copy.commentScreening }}</p>
     </form>
 
     <!-- 回执与表单互斥：提交成功就把表单收走，访客不会再点第二次 -->
@@ -84,7 +84,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import {
   fetchArticleComments,
   likeArticle,
@@ -92,6 +92,7 @@ import {
   type PortalCommentItem
 } from './api/portalPublic'
 import { formatDate } from '../utils/format'
+import { isEnglishLocale, portalCopy } from './copy'
 
 /**
  * 门户文章页底下的评论区与点赞（P9-C / G-08）。
@@ -105,8 +106,10 @@ import { formatDate } from '../utils/format'
  *
  * 数字同理：点赞数以接口回的当前总数为准，绝不本地 +1，否则一个人连点五下页面就多了五个赞。
  */
-const props = defineProps<{ idOrSlug: string | number }>()
+const props = defineProps<{ idOrSlug: string | number; locale?: string | null }>()
 
+// 站点主语言由文章页从公开壳传进来；不传（历史调用）就按中文，与改造前逐字一致
+const copy = computed(() => portalCopy(props.locale))
 
 const PAGE_SIZE = 10
 const CONTENT_MIN = 2
@@ -142,13 +145,16 @@ async function load(targetPage: number) {
     hasMore.value = items.value.length < total.value
     loadError.value = ''
   } catch (e) {
-    // 读失败就说读失败：摆一张空列表读起来像「这篇还没有人评论过」，那是谎报
+    // 读失败就说读失败：摆一张空列表读起来像「这篇还没有人评论过」，那是谎报。
+    // 后端错误原文是中文，英文站只念本地化那一句（否则英文页上会挂一条中文错误）。
+    const english = isEnglishLocale(props.locale)
+    const detail = e instanceof Error && e.message ? e.message : ''
     if (targetPage === 1) {
       items.value = []
       total.value = 0
-      loadError.value = e instanceof Error && e.message ? e.message : '评论加载失败'
+      loadError.value = english || !detail ? copy.value.commentsLoadFailed : detail
     } else {
-      loadError.value = e instanceof Error && e.message ? e.message : '评论加载失败'
+      loadError.value = english || !detail ? copy.value.commentsLoadFailed : detail
     }
   } finally {
     loading.value = false
@@ -173,7 +179,7 @@ async function sendLike() {
     likeCount.value = receiptValue?.likeCount ?? likeCount.value
     liked.value = true
   } catch (e) {
-    likeError.value = e instanceof Error && e.message ? e.message : '点赞没成功，请稍后再试'
+    likeError.value = e instanceof Error && e.message ? e.message : copy.value.likeFailed
   } finally {
     liking.value = false
   }
@@ -186,11 +192,11 @@ async function send() {
   error.value = ''
   const content = form.content.trim()
   if (content.length < CONTENT_MIN) {
-    error.value = `评论至少写 ${CONTENT_MIN} 个字`
+    error.value = copy.value.commentMinLength(CONTENT_MIN)
     return
   }
   if (content.length > CONTENT_MAX) {
-    error.value = `评论不超过 ${CONTENT_MAX} 个字`
+    error.value = copy.value.commentMaxLength(CONTENT_MAX)
     return
   }
   sending.value = true
@@ -202,11 +208,11 @@ async function send() {
       website: form.website
     })
     // 那句话的出处是后端（「已发布」/「站主审核后会显示」/预览阶段不收/命中蜜罐），这里一个字都不改
-    receipt.value = result?.message || '已提交，感谢留言'
+    receipt.value = result?.message || copy.value.commentSubmitted
     form.content = ''
     await load(1)
   } catch (e) {
-    error.value = e instanceof Error && e.message ? e.message : '提交失败，请稍后重试'
+    error.value = e instanceof Error && e.message ? e.message : copy.value.commentSubmitFailed
   } finally {
     sending.value = false
   }

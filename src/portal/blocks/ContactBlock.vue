@@ -1,5 +1,7 @@
 <template>
-  <section v-if="heading || entries.length" class="pb-section">
+  <!-- 一项联系方式都没有、也没有说明时整块不渲染：只剩一个「联系方式」标题的空盒子，
+       比不放这一块更像故障（P0 资料未齐时联系页正是这个状态）。 -->
+  <section v-if="entries.length || description" class="pb-section">
     <div class="pb-container pb-contact">
       <div v-if="heading" class="pb-section-header">
         <h2 class="pb-section-title">{{ heading }}</h2>
@@ -23,24 +25,37 @@
 import { computed } from 'vue'
 import type { BlockContext } from './types'
 import { text } from './types'
+import { portalCopy } from '../copy'
 
 /**
  * 联系方式。
  *
- * 值只来自站点壳（portal_company_info），一项都没填就只显示标题；
+ * 值只来自站点壳（portal_company_info）；一项都没填且没写说明时整块不渲染，
  * 绝不写死 400-800-1234 / demo@example.com 这类占位号码——那是旧模板留给访客的假信息。
  */
 const props = defineProps<BlockContext>()
 
 const heading = computed(() => text(props.blockProps, 'heading'))
-const description = computed(() => text(props.blockProps, 'description'))
+/**
+ * 描述可能是「一段串」，也可能是模型写成的「分段数组」：
+ * ["您可通过电话 ", {"$data":"contactInfo.phone"}, ...]。
+ * 绑定在服务端已逐段解析成值，这里按段拼回一句话；对象段（没解析出来）丢掉，不把 JSON 印到页面上。
+ */
+const description = computed(() => {
+  const raw = props.blockProps?.description
+  if (Array.isArray(raw)) {
+    return raw.filter((segment): segment is string => typeof segment === 'string').join('')
+  }
+  return text(props.blockProps, 'description')
+})
+const copy = computed(() => portalCopy(props.shell?.locale))
 
 const entries = computed(() => {
   const company = props.shell?.company
   return [
-    { label: '电话', value: company?.phone ?? '', href: company?.phone ? `tel:${company.phone}` : '' },
-    { label: '邮箱', value: company?.email ?? '', href: company?.email ? `mailto:${company.email}` : '' },
-    { label: '地址', value: company?.address ?? '', href: '' }
+    { label: copy.value.contactPhone, value: company?.phone ?? '', href: company?.phone ? `tel:${company.phone}` : '' },
+    { label: copy.value.contactEmail, value: company?.email ?? '', href: company?.email ? `mailto:${company.email}` : '' },
+    { label: copy.value.contactAddress, value: company?.address ?? '', href: '' }
   ].filter(row => row.value)
 })
 </script>

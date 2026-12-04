@@ -15,15 +15,22 @@
     </main>
 
     <SiteFooterBlock :block-props="EMPTY_BLOCK_PROPS" :shell="shell" />
+
+    <!-- M9 回到顶部航线环：详情页没有主题来源，颜色用品牌默认的深蓝/蓝，不跟站点设计包 -->
+    <BackToTopRing :label="portalCopy(shell?.locale).backToTop" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useHead } from '@vueuse/head'
 import SiteHeaderBlock from './blocks/SiteHeaderBlock.vue'
 import SiteFooterBlock from './blocks/SiteFooterBlock.vue'
+import BackToTopRing from './BackToTopRing.vue'
 import type { BlockProps } from './blocks/types'
 import { fetchSiteShell, type PortalSiteShell } from './api/portalPublic'
+import { applyDocumentLocale, portalCopy } from './copy'
+import { applyPortalLocaleRedirect } from './localePath'
 // 区块的排版类（.pb-container 这类）与运行时变量必须全局生效：入口与 PortalDynamicPage.vue 是同一条，
 // 而这一族详情页按路由懒加载，不保证同一个 chunk 里已经有人导入过那两份表
 import '@/styles/portal-preview.less'
@@ -43,9 +50,23 @@ const EMPTY_BLOCK_PROPS: BlockProps = {}
 
 const shell = ref<PortalSiteShell | null>(null)
 
+// 站点图标与区块页同源：壳里 company.favicon（企业资料优先、租户兜底）。
+// 详情页过去没有 head 逻辑，从搜索引擎直链进来的这一族页面用的还是宿主的默认图标。
+useHead({
+  link: computed(() => {
+    const favicon = shell.value?.company?.favicon
+    return favicon ? [{ rel: 'icon', href: favicon }] : []
+  })
+})
+
 onMounted(async () => {
   try {
     shell.value = await fetchSiteShell()
+    // 地址规范化 + 按访问者语言猜测：默认语言的旧前缀地址换回无前缀，
+    // 无前缀地址在双语站上换成访客语言对应的前缀（与后端壳同一套规则）
+    applyPortalLocaleRedirect(shell.value)
+    // 英文站不许继续带着 index.html 的 zh-CN：语言标记要跟站点主语言走
+    applyDocumentLocale(shell.value?.locale)
   } catch {
     // 壳取不到时导航就是一条都不渲（组件读的就是 shell.nav），正文照常渲染：
     // 那种状态下访客看到的是「这一站没报出导航」，而不是前端自己补的一份假链接

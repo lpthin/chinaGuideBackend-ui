@@ -1,0 +1,3062 @@
+/**
+ * 整站设计包（designPack）的九套版式变体。
+ *
+ * 挂载点：PortalViewportPreview 把 theme_json.designPack 翻成根节点上的 `.pb-style-*`
+ *（见 portalTheme.designPackClass），这里按根 class 重写区块的版式语法，而不是改颜色变量。
+ * 选择器刻意写成 `.pbv__frame.pb-style-x .pb-...`（0,3,0），压过各区块 scoped 样式的
+ * （0,2,0）；不写 `!important`，也不往 theme_json 里拼任意 CSS。
+ *
+ * 每套只做四件事：页头形态、首屏构图、区块标题/卡片质感、一个记忆点区块。
+ * 普通站点不挂 designPack，以下分支一条都不会命中。
+ */
+
+/* ============================================================
+ * 1. soft-album · 柔光画册（美容 / 护肤）
+ * 奶油底、宋体标题、拱形大图、留白与柔和投影；记忆点在前后对比的拱形画框。
+ * ============================================================ */
+.pbv__frame.pb-style-soft-album {
+  background: #faf5ef;
+
+  .pb-header {
+    background: rgba(250, 245, 239, 0.94);
+    border-bottom: 1px solid #e9dacd;
+
+    &__bar {
+      height: 76px;
+    }
+
+    &__brand {
+      font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
+      font-weight: 400;
+      font-size: calc(22px * var(--portal-font-scale));
+      letter-spacing: 0.16em;
+      color: #2f2320;
+    }
+
+    &__demo {
+      border: none;
+      background: #f3e5da;
+      color: #9c6b57;
+      border-radius: 4px;
+    }
+
+    &__link {
+      font-size: calc(13px * var(--portal-font-scale));
+      letter-spacing: 0.1em;
+      color: #7c6a61;
+
+      &.is-active {
+        color: #2f2320;
+      }
+    }
+  }
+
+  .pb-section {
+    background: #faf5ef;
+
+    &--muted {
+      background: #f3e8de;
+    }
+  }
+
+  .pb-section-header {
+    text-align: left;
+    margin-bottom: 54px;
+  }
+
+  .pb-section-title {
+    font-family: "Songti SC", "STSong", serif;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+
+    &::before {
+      content: '';
+      display: block;
+      width: 34px;
+      height: 2px;
+      margin-bottom: 16px;
+      background: #c69c8b;
+    }
+  }
+
+  .pb-card {
+    border: none;
+    background: #fffdfa;
+    border-radius: 22px 22px 22px 6px;
+    box-shadow: 0 16px 44px rgba(160, 120, 95, 0.13);
+
+    &:hover {
+      border-color: transparent;
+      transform: translateY(-6px) rotate(-0.4deg);
+      box-shadow: 0 26px 54px rgba(160, 120, 95, 0.19);
+    }
+  }
+
+  .pb-card-title {
+    font-family: "Songti SC", "STSong", serif;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+  }
+
+  .pb-primary-btn {
+    background: #3b2a24;
+    border-radius: 999px;
+    letter-spacing: 0.12em;
+  }
+
+  /* 首屏：左文右图，图片做成拱形画框 */
+  .pb-cinematic {
+    min-height: 88vh;
+    background: #f5ece3;
+    color: #33241f;
+
+    &__media {
+      inset: 0 0 0 auto;
+      width: 47%;
+      padding: 26px 34px 0 0;
+    }
+
+    &__image {
+      height: 100%;
+      border-radius: 280px 280px 0 0;
+    }
+
+    &__scrim {
+      display: none;
+    }
+
+    &__content {
+      max-width: 56%;
+      padding-top: 72px;
+      padding-bottom: 64px;
+    }
+
+    &__eyebrow {
+      border: none;
+      border-radius: 0;
+      background: none;
+      padding: 0;
+      font-family: "Songti SC", "STSong", serif;
+      font-size: calc(13px * var(--portal-font-scale));
+      letter-spacing: 0.24em;
+      color: #a0735f;
+    }
+
+    &__title {
+      font-family: "Songti SC", "STSong", serif;
+      font-weight: 500;
+      line-height: 1.12;
+      letter-spacing: 0.02em;
+      color: #2e211d;
+      text-shadow: none;
+    }
+
+    &__subtitle {
+      font-family: "Songti SC", "STSong", serif;
+      color: #8a6f62;
+    }
+
+    &__text {
+      color: #7d675c;
+    }
+
+    &__cta {
+      background: #3b2a24;
+      color: #f7ede5;
+      border-radius: 999px;
+      letter-spacing: 0.12em;
+    }
+
+    &__cta--ghost {
+      background: transparent;
+      border: 1px solid #cdb3a3;
+      color: #8a6a5a;
+    }
+  }
+
+  /* 记忆点：前后对比做成奶白画框，护理前一侧降饱和 */
+  .pb-ba {
+    border: 8px solid #fffdfa;
+    border-radius: 28px 28px 8px 28px;
+    box-shadow: 0 30px 70px rgba(160, 120, 95, 0.2);
+  }
+
+  .pb-ba__before {
+    filter: sepia(0.42) saturate(0.55) brightness(0.94) contrast(0.9);
+  }
+
+  .pb-stats__value {
+    font-family: "Songti SC", "STSong", serif;
+    font-weight: 500;
+    color: #8a5f4c;
+  }
+}
+
+/* ============================================================
+ * 2. clean-clinic · 清透临床（口腔 / 医疗）
+ * 纯白 + 青绿细线 + 方格；首屏把图片压成一张「片头」，下方浮一张白卡。
+ * ============================================================ */
+.pbv__frame.pb-style-clean-clinic {
+  background: #ffffff;
+
+  .pb-header {
+    background: rgba(255, 255, 255, 0.96);
+    border-bottom: 1px solid #dceceb;
+
+    &__bar {
+      height: 64px;
+    }
+
+    &__brand {
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: #0b3438;
+
+      &::before {
+        content: '+';
+        display: inline-grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        margin-right: 10px;
+        border: 1.5px solid #0e8f8b;
+        border-radius: 6px;
+        color: #0e8f8b;
+        font-size: 15px;
+        line-height: 1;
+      }
+    }
+
+    &__demo {
+      border-radius: 4px;
+      border-color: #9dd6d1;
+      color: #0e7f7b;
+      background: #f1faf9;
+    }
+
+    &__link {
+      font-size: calc(13px * var(--portal-font-scale));
+      letter-spacing: 0.06em;
+      color: #5e7c7f;
+    }
+  }
+
+  .pb-section {
+    background: #ffffff;
+
+    &--muted {
+      background: #f2faf9;
+    }
+  }
+
+  .pb-section-header {
+    text-align: left;
+    margin-bottom: 40px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid #dceceb;
+  }
+
+  .pb-section-title {
+    font-weight: 650;
+    letter-spacing: 0.01em;
+  }
+
+  .pb-card {
+    border: 1px solid #dceceb;
+    border-radius: 4px;
+    background: #ffffff;
+    box-shadow: none;
+
+    &:hover {
+      border-color: #0e8f8b;
+      transform: translateY(-2px);
+    }
+  }
+
+  .pb-card-title {
+    color: #0b3438;
+  }
+
+  .pb-primary-btn {
+    border-radius: 4px;
+    letter-spacing: 0.04em;
+  }
+
+  /* 首屏：图片占上 72%，白卡压在下缘 */
+  .pb-cinematic {
+    min-height: 94vh;
+    display: block;
+    padding: 0;
+    background: #ffffff;
+
+    &__media {
+      inset: 0 0 auto 0;
+      height: 72%;
+    }
+
+    &__image {
+      filter: saturate(0.92) contrast(1.04);
+    }
+
+    &__scrim {
+      background: linear-gradient(180deg, rgba(4, 48, 51, 0.18) 0%, rgba(255, 255, 255, 0) 34%, rgba(255, 255, 255, 0.72) 72%, #ffffff 100%);
+    }
+
+    &__content {
+      position: relative;
+      z-index: 1;
+      max-width: 780px;
+      margin-top: calc(72vh - 150px);
+      padding: 40px 44px 44px;
+      background: #ffffff;
+      border: 1px solid #d6eae8;
+      border-radius: 10px;
+      box-shadow: 0 30px 70px rgba(6, 71, 74, 0.14);
+    }
+
+    &__eyebrow {
+      border: none;
+      border-radius: 3px;
+      background: #e6f5f3;
+      color: #0e7f7b;
+      font-size: calc(12px * var(--portal-font-scale));
+      letter-spacing: 0.14em;
+    }
+
+    &__title {
+      color: #073b3f;
+      letter-spacing: -0.005em;
+      text-shadow: none;
+    }
+
+    &__subtitle {
+      color: #4d7275;
+      font-weight: 500;
+    }
+
+    &__text {
+      color: #5e7c7f;
+    }
+
+    &__cta {
+      border-radius: 4px;
+      background: #0e8f8b;
+      letter-spacing: 0.06em;
+    }
+
+    &__cta--ghost {
+      border: 1px solid #a8cecb;
+      color: #0e7f7b;
+    }
+  }
+
+  /* 数字条做成体检读数排 */
+  .pb-stats {
+    background: #f2faf9;
+    border-top: 1px solid #dceceb;
+    border-bottom: 1px solid #dceceb;
+
+    &__row {
+      border: 1px solid #dceceb;
+      background: #ffffff;
+    }
+
+    &__item {
+      padding: 26px 24px;
+      border-right: 1px solid #e5f1f0;
+
+      &:last-child {
+        border-right: none;
+      }
+    }
+
+    &__value {
+      font-family: "SF Mono", "Consolas", monospace;
+      font-weight: 500;
+      color: #0e7f7b;
+    }
+
+    &__label {
+      letter-spacing: 0.06em;
+      color: #5e7c7f;
+    }
+  }
+
+  /* 里程碑：一条青绿轴线，节点带光圈 */
+  .pb-timeline {
+    padding-left: 26px;
+    border-left: 1px solid #cfe8e5;
+  }
+
+  .pb-timeline__item {
+    position: relative;
+    border-bottom: none;
+    padding: 18px 0 18px 14px;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: -29px;
+      top: 26px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #0e8f8b;
+      box-shadow: 0 0 0 4px #e6f5f3;
+    }
+  }
+
+  .pb-timeline__date {
+    color: #0e7f7b;
+  }
+}
+
+/* ============================================================
+ * 3. newsroom · 报纸头版（律所 / 咨询）
+ * 米纸、双线报头、宋体大标题、图版压成黑白；区块之间用细黑线分栏。
+ * ============================================================ */
+.pbv__frame.pb-style-newsroom {
+  background: #f4f0e6;
+  color: #17140f;
+
+  .pb-header {
+    background: #f4f0e6;
+    backdrop-filter: none;
+    border-bottom: 3px double #17140f;
+
+    &__bar {
+      height: 90px;
+    }
+
+    &__brand {
+      font-family: Georgia, "Times New Roman", "Songti SC", serif;
+      font-weight: 700;
+      font-size: calc(24px * var(--portal-font-scale));
+      letter-spacing: 0.04em;
+      color: #17140f;
+    }
+
+    &__demo {
+      border: 1px solid #17140f;
+      border-radius: 0;
+      color: #17140f;
+      background: transparent;
+    }
+
+    &__link {
+      font-family: Georgia, "Times New Roman", "Songti SC", serif;
+      font-size: calc(13px * var(--portal-font-scale));
+      letter-spacing: 0.1em;
+      color: #3b352c;
+
+      &.is-active {
+        color: #9c2b21;
+      }
+    }
+  }
+
+  .pb-section {
+    background: #f4f0e6;
+
+    &--muted {
+      background: #ece6d8;
+    }
+  }
+
+  .pb-section-header {
+    text-align: left;
+    margin-bottom: 30px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #17140f;
+  }
+
+  .pb-section-title {
+    font-family: Georgia, "Times New Roman", "Songti SC", serif;
+    font-weight: 700;
+    font-size: calc(34px * var(--portal-font-scale));
+    letter-spacing: -0.01em;
+    color: #17140f;
+  }
+
+  .pb-card {
+    border: none;
+    border-top: 2px solid #17140f;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 22px 0 26px;
+
+    &:hover {
+      transform: none;
+      border-color: #17140f;
+      background: #faf7ee;
+    }
+  }
+
+  .pb-card-title {
+    font-family: Georgia, "Times New Roman", "Songti SC", serif;
+    font-weight: 700;
+    font-size: calc(21px * var(--portal-font-scale));
+    color: #17140f;
+  }
+
+  .pb-card-text {
+    color: #4a443a;
+  }
+
+  .pb-grid {
+    gap: 34px;
+  }
+
+  .pb-primary-btn {
+    border-radius: 0;
+    letter-spacing: 0.1em;
+    font-family: Georgia, "Times New Roman", serif;
+  }
+
+  /* 首屏：报头在上，文在左，图版在右 */
+  .pb-cinematic {
+    min-height: 84vh;
+    display: block;
+    padding: 34px 0 60px;
+    background: #f4f0e6;
+    color: #17140f;
+    border-bottom: 1px solid #17140f;
+
+    &__media {
+      top: 34px;
+      right: 24px;
+      bottom: auto;
+      left: auto;
+      width: 37%;
+      height: 48vh;
+      padding: 8px;
+      background: #fffdf7;
+      border: 1px solid #17140f;
+    }
+
+    &__image {
+      filter: grayscale(1) contrast(1.15) sepia(0.18);
+    }
+
+    &__scrim {
+      display: none;
+    }
+
+    &__content {
+      position: relative;
+      z-index: 1;
+      max-width: 58%;
+      padding-top: 0;
+    }
+
+    &__eyebrow {
+      border: none;
+      border-top: 4px solid #17140f;
+      border-radius: 0;
+      background: none;
+      padding: 10px 0 0;
+      font-family: Georgia, "Times New Roman", "Songti SC", serif;
+      font-size: calc(12px * var(--portal-font-scale));
+      letter-spacing: 0.28em;
+      color: #17140f;
+    }
+
+    &__title {
+      font-family: Georgia, "Times New Roman", "Songti SC", serif;
+      font-weight: 700;
+      font-size: calc(clamp(46px, 5.6vw, 82px) * var(--portal-font-scale));
+      line-height: 1.04;
+      letter-spacing: -0.015em;
+      color: #17140f;
+      text-shadow: none;
+    }
+
+    &__subtitle {
+      font-family: Georgia, "Times New Roman", "Songti SC", serif;
+      font-style: italic;
+      font-size: calc(20px * var(--portal-font-scale));
+      color: #3b352c;
+      border-bottom: 1px solid #17140f;
+      padding-bottom: 16px;
+    }
+
+    &__text {
+      font-size: calc(14px * var(--portal-font-scale));
+      color: #4a443a;
+    }
+
+    &__actions {
+      gap: 0;
+      border-top: 1px solid #17140f;
+      padding-top: 20px;
+    }
+
+    &__cta {
+      border-radius: 0;
+      background: #17140f;
+      color: #f4f0e6;
+      font-family: Georgia, "Times New Roman", serif;
+      letter-spacing: 0.1em;
+    }
+
+    &__cta--ghost {
+      background: transparent;
+      border: 1px solid #17140f;
+      color: #17140f;
+    }
+  }
+
+  /* 记忆点：文字横幅变成报纸的编者按 */
+  .pb-band__text {
+    max-width: 940px;
+    margin: 0 auto;
+    padding: 30px 0;
+    border-top: 3px double #17140f;
+    border-bottom: 3px double #17140f;
+    font-family: Georgia, "Times New Roman", "Songti SC", serif;
+    font-style: italic;
+    font-size: calc(26px * var(--portal-font-scale));
+    line-height: 1.55;
+    color: #17140f;
+    text-align: center;
+  }
+
+  .pb-band__list {
+    justify-content: center;
+    border-top: 1px solid #c9c1ae;
+    margin-top: 22px;
+    padding-top: 16px;
+  }
+
+  .pb-story__date,
+  .pb-timeline__date {
+    font-family: Georgia, "Times New Roman", serif;
+    font-style: italic;
+    color: #9c2b21;
+  }
+}
+
+/* ============================================================
+ * 4. route-map · 路线地图（搬家 / 物流）
+ * 沥青底 + 信号橙 + 虚线路径；首屏是一张压在路线图上的报价卡。
+ * ============================================================ */
+.pbv__frame.pb-style-route-map {
+  background: #f5f2ea;
+
+  .pb-header {
+    background: #111418;
+    border-bottom: 1px solid #2a3038;
+    backdrop-filter: none;
+
+    &__brand {
+      font-family: "Arial Narrow", "DIN Alternate", sans-serif;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      color: #f5f2ea;
+
+      &::before {
+        content: '→';
+        display: inline-grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        margin-right: 10px;
+        border: 2px solid #ff5a1f;
+        color: #ff5a1f;
+        font-size: 13px;
+        line-height: 1;
+      }
+    }
+
+    &__demo {
+      background: #1d2228;
+      border-color: #ff5a1f;
+      color: #ff8a5c;
+      border-radius: 2px;
+    }
+
+    &__link {
+      font-family: "SF Mono", "Consolas", monospace;
+      font-size: calc(12px * var(--portal-font-scale));
+      letter-spacing: 0.14em;
+      color: #b9bfc7;
+
+      &.is-active {
+        color: #ff5a1f;
+      }
+    }
+
+    &__toggle {
+      color: #f5f2ea;
+    }
+
+    &__mobile {
+      border-top-color: #2a3038;
+      background: #111418;
+
+      & a {
+        color: #d6dbe1;
+      }
+    }
+  }
+
+  .pb-search__trigger,
+  .pb-lang__item {
+    color: #b9bfc7;
+  }
+
+  .pb-section {
+    background: #f5f2ea;
+
+    &--muted {
+      background: #ece7db;
+    }
+  }
+
+  .pb-section-header {
+    text-align: left;
+    margin-bottom: 36px;
+  }
+
+  .pb-section-title {
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    color: #111418;
+
+    &::before {
+      content: '●';
+      margin-right: 12px;
+      color: #ff5a1f;
+      font-size: 0.55em;
+      vertical-align: 0.18em;
+    }
+  }
+
+  .pb-card {
+    border: 1px solid #dcd5c5;
+    border-left: 4px solid #ff5a1f;
+    border-radius: 2px;
+    background: #fffdf8;
+    box-shadow: none;
+
+    &:hover {
+      transform: translateX(6px);
+      border-color: #dcd5c5;
+      border-left-color: #ff5a1f;
+      box-shadow: -6px 6px 0 rgba(17, 20, 24, 0.06);
+    }
+  }
+
+  .pb-primary-btn {
+    border-radius: 2px;
+    background: #ff5a1f;
+    color: #111418;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+  }
+
+  /* 首屏：沥青路线图上的虚线报价卡 */
+  .pb-cinematic {
+    min-height: 90vh;
+    background: #111418;
+    color: #f5f2ea;
+
+    &__media {
+      filter: grayscale(0.85) contrast(1.1);
+      opacity: 0.55;
+    }
+
+    &__scrim {
+      background: linear-gradient(105deg, rgba(17, 20, 24, 0.96) 28%, rgba(17, 20, 24, 0.55) 62%, rgba(17, 20, 24, 0.82) 100%);
+    }
+
+    &__content {
+      border: 1px dashed rgba(245, 242, 234, 0.34);
+      background: rgba(17, 20, 24, 0.62);
+      padding: 42px 46px 46px;
+      max-width: 660px;
+      backdrop-filter: blur(6px);
+    }
+
+    &__eyebrow {
+      border: 1px solid #ff5a1f;
+      border-radius: 2px;
+      background: none;
+      color: #ff8a5c;
+      font-family: "SF Mono", "Consolas", monospace;
+      font-size: calc(11px * var(--portal-font-scale));
+      letter-spacing: 0.2em;
+    }
+
+    &__title {
+      font-family: "Arial Narrow", "DIN Alternate", sans-serif;
+      font-weight: 800;
+      line-height: 1.06;
+      color: #f5f2ea;
+      text-shadow: none;
+    }
+
+    &__subtitle {
+      color: #ff8a5c;
+      font-family: "SF Mono", "Consolas", monospace;
+      font-size: calc(14px * var(--portal-font-scale));
+      letter-spacing: 0.06em;
+    }
+
+    &__text {
+      color: #b9bfc7;
+    }
+
+    &__cta {
+      border-radius: 2px;
+      background: #ff5a1f;
+      color: #111418;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+    }
+
+    &__cta--ghost {
+      border: 1px solid #f5f2ea;
+      color: #f5f2ea;
+    }
+
+    /* 首屏右缘的虚线路程线 */
+    &::after {
+      content: '';
+      position: absolute;
+      right: 7%;
+      top: 17%;
+      bottom: 19%;
+      width: 2px;
+      background: repeating-linear-gradient(180deg, #ff5a1f 0 10px, transparent 10px 20px);
+      opacity: 0.7;
+    }
+  }
+
+  /* 记忆点：里程碑变成路线站点 */
+  .pb-timeline {
+    position: relative;
+    padding-left: 42px;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 13px;
+      top: 10px;
+      bottom: 10px;
+      border-left: 2px dashed #ff5a1f;
+    }
+  }
+
+  .pb-timeline__item {
+    position: relative;
+    border-bottom: none;
+    padding: 16px 0 16px 8px;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: -35px;
+      top: 24px;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #f5f2ea;
+      border: 3px solid #ff5a1f;
+    }
+  }
+
+  .pb-timeline__when {
+    justify-content: flex-start;
+  }
+
+  .pb-timeline__date {
+    font-family: "SF Mono", "Consolas", monospace;
+    color: #ff5a1f;
+    letter-spacing: 0.04em;
+  }
+}
+
+/* ============================================================
+ * 5. tech-manual · 工程手册（暖通 / 设备）
+ * 蓝图网格、等宽字标注、硬阴影面板；每屏都像一页设备说明书。
+ * ============================================================ */
+.pbv__frame.pb-style-tech-manual {
+  background: #f4f8fb;
+
+  .pb-header {
+    background: #ffffff;
+    border-bottom: 2px solid #123a63;
+    backdrop-filter: none;
+
+    &__bar {
+      height: 60px;
+    }
+
+    &__brand {
+      font-family: "JetBrains Mono", "Consolas", monospace;
+      font-weight: 700;
+      font-size: calc(16px * var(--portal-font-scale));
+      letter-spacing: 0.06em;
+      color: #0b2239;
+
+      &::before {
+        content: '//';
+        margin-right: 8px;
+        color: #0b6e99;
+      }
+    }
+
+    &__demo {
+      border-radius: 0;
+      border-color: #9dc3df;
+      color: #0b6e99;
+      background: #eef6fb;
+      font-family: "JetBrains Mono", "Consolas", monospace;
+      font-size: calc(10px * var(--portal-font-scale));
+      letter-spacing: 0.08em;
+    }
+
+    &__link {
+      font-family: "JetBrains Mono", "Consolas", monospace;
+      font-size: calc(12px * var(--portal-font-scale));
+      letter-spacing: 0.04em;
+      color: #43627f;
+    }
+  }
+
+  .pb-section {
+    background:
+      linear-gradient(rgba(18, 58, 99, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(18, 58, 99, 0.045) 1px, transparent 1px),
+      #f4f8fb;
+    background-size: 28px 28px;
+
+    &--muted {
+      background-color: #eaf2f8;
+    }
+  }
+
+  .pb-section-header {
+    text-align: left;
+    margin-bottom: 34px;
+    padding-left: 16px;
+    border-left: 4px solid #0b6e99;
+  }
+
+  .pb-section-title {
+    font-family: "JetBrains Mono", "Consolas", "PingFang SC", monospace;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+
+  .pb-card {
+    border: 1px solid #c9dbea;
+    border-radius: 0;
+    background: #ffffff;
+    box-shadow: 6px 6px 0 #dfe9f2;
+
+    &:hover {
+      border-color: #0b6e99;
+      transform: translate(-2px, -2px);
+      box-shadow: 9px 9px 0 #d5e3ee;
+    }
+  }
+
+  .pb-card-title {
+    font-family: "JetBrains Mono", "Consolas", "PingFang SC", monospace;
+    color: #0b2239;
+  }
+
+  .pb-primary-btn {
+    border-radius: 0;
+    background: #123a63;
+    font-family: "JetBrains Mono", "Consolas", monospace;
+    letter-spacing: 0.04em;
+  }
+
+  /* 首屏：左说明右图纸 */
+  .pb-cinematic {
+    min-height: 88vh;
+    background:
+      linear-gradient(rgba(18, 58, 99, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(18, 58, 99, 0.06) 1px, transparent 1px),
+      #f4f8fb;
+    background-size: 32px 32px;
+
+    &__media {
+      inset: 0 0 0 auto;
+      width: 45%;
+      padding: 46px 48px 46px 0;
+    }
+
+    &__image {
+      border: 1px solid #c9dbea;
+      box-shadow: 12px 12px 0 #dfe9f2;
+    }
+
+    &__scrim {
+      display: none;
+    }
+
+    &__content {
+      max-width: 54%;
+      padding-right: 32px;
+    }
+
+    &__eyebrow {
+      border: none;
+      border-left: 3px solid #0b6e99;
+      border-radius: 0;
+      background: none;
+      padding: 2px 0 2px 10px;
+      font-family: "JetBrains Mono", "Consolas", monospace;
+      font-size: calc(11px * var(--portal-font-scale));
+      letter-spacing: 0.16em;
+      color: #0b6e99;
+    }
+
+    &__title {
+      color: #0b2239;
+      letter-spacing: -0.01em;
+      text-shadow: none;
+    }
+
+    &__subtitle {
+      font-family: "JetBrains Mono", "Consolas", monospace;
+      font-size: calc(14px * var(--portal-font-scale));
+      color: #43627f;
+    }
+
+    &__text {
+      color: #43627f;
+    }
+
+    &__cta {
+      border-radius: 0;
+      background: #123a63;
+      font-family: "JetBrains Mono", "Consolas", monospace;
+      letter-spacing: 0.05em;
+    }
+
+    &__cta--ghost {
+      border: 1px solid #123a63;
+      color: #123a63;
+    }
+  }
+
+  /* 记忆点：数字条变成仪表读数排 */
+  .pb-stats {
+    background: #0b2239;
+    color: #e7f2fa;
+  }
+
+  .pb-stats__heading {
+    color: #e7f2fa;
+  }
+
+  .pb-stats__row {
+    border: 1px solid #2e5277;
+  }
+
+  .pb-stats__item {
+    padding: 26px 24px;
+    border-right: 1px solid #2e5277;
+
+    &:last-child {
+      border-right: none;
+    }
+  }
+
+  .pb-stats__value {
+    font-family: "JetBrains Mono", "Consolas", monospace;
+    color: #7dd3fc;
+  }
+
+  .pb-stats__label {
+    font-family: "JetBrains Mono", "Consolas", monospace;
+    font-size: calc(11px * var(--portal-font-scale));
+    letter-spacing: 0.1em;
+    color: #9cc1dc;
+  }
+}
+
+/* ============================================================
+ * 6. storybook · 绘本贴纸（幼儿园 / 亲子）
+ * 奶油纸、粗描边、手作感贴纸卡片与撞色投影；首屏是一张斜贴的绘本站台。
+ * ============================================================ */
+.pbv__frame.pb-style-storybook {
+  background: #fff8e8;
+
+  .pb-header {
+    background: #fff8e8;
+    backdrop-filter: none;
+    border-bottom: 3px dashed #ffd166;
+
+    &__bar {
+      height: 78px;
+    }
+
+    &__brand {
+      font-family: "Yuanti SC", "YouYuan", "PingFang SC", sans-serif;
+      font-weight: 800;
+      font-size: calc(21px * var(--portal-font-scale));
+      letter-spacing: 0.02em;
+      color: #274060;
+      padding-bottom: 3px;
+      border-bottom: 3px solid #ffc93c;
+      transform: rotate(-1deg);
+    }
+
+    &__demo {
+      border: none;
+      border-radius: 8px;
+      background: #ffc93c;
+      color: #274060;
+      font-weight: 700;
+    }
+
+    &__link {
+      font-size: calc(14px * var(--portal-font-scale));
+      color: #5a6b85;
+
+      &.is-active {
+        color: #274060;
+        text-decoration: underline wavy #ff7a6b;
+      }
+    }
+  }
+
+  .pb-section {
+    background: #fff8e8;
+
+    &--muted {
+      background: #eef6ff;
+    }
+  }
+
+  .pb-section-title {
+    font-family: "Yuanti SC", "YouYuan", "PingFang SC", sans-serif;
+    font-weight: 800;
+    color: #274060;
+    text-decoration: underline wavy #ffc93c;
+    text-decoration-thickness: 4px;
+    text-underline-offset: 12px;
+  }
+
+  .pb-card {
+    border: 3px solid #274060;
+    border-radius: 20px 20px 20px 6px;
+    background: #fffdf6;
+    box-shadow: 7px 7px 0 #ffc93c;
+
+    &:hover {
+      transform: translate(-2px, -2px) rotate(-0.8deg);
+      box-shadow: 10px 10px 0 #ffc93c;
+    }
+  }
+
+  .pb-card-title {
+    font-family: "Yuanti SC", "YouYuan", "PingFang SC", sans-serif;
+    font-weight: 800;
+    color: #274060;
+  }
+
+  .pb-primary-btn {
+    border: 3px solid #274060;
+    border-radius: 14px;
+    background: #ff7a6b;
+    box-shadow: 4px 4px 0 #274060;
+    font-weight: 800;
+  }
+
+  /* 首屏：蓝天 + 大图，底部一张斜贴的绘本站台 */
+  .pb-cinematic {
+    min-height: 92vh;
+    background: #bfe3ff;
+
+    &__scrim {
+      background: linear-gradient(180deg, rgba(191, 227, 255, 0.1) 0%, rgba(255, 248, 232, 0.9) 74%, #fff8e8 100%);
+    }
+
+    &__content {
+      background: #fff8e8;
+      border: 4px solid #274060;
+      border-radius: 28px 28px 28px 6px;
+      box-shadow: 10px 10px 0 #ffc93c;
+      padding: 34px 38px 38px;
+      max-width: 740px;
+      margin-bottom: 58px;
+      transform: rotate(-1deg);
+    }
+
+    &__eyebrow {
+      border: none;
+      border-radius: 8px;
+      background: #ff7a6b;
+      color: #ffffff;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      transform: rotate(-2deg);
+    }
+
+    &__title {
+      font-family: "Yuanti SC", "YouYuan", "PingFang SC", sans-serif;
+      font-weight: 800;
+      color: #274060;
+      text-shadow: none;
+    }
+
+    &__subtitle {
+      color: #4a6688;
+      font-weight: 600;
+    }
+
+    &__text {
+      color: #5a6b85;
+    }
+
+    &__cta {
+      border: 3px solid #274060;
+      border-radius: 14px;
+      background: #ff7a6b;
+      color: #ffffff;
+      box-shadow: 4px 4px 0 #274060;
+      font-weight: 800;
+    }
+
+    &__cta--ghost {
+      border: 3px solid #274060;
+      border-radius: 14px;
+      background: #ffc93c;
+      color: #274060;
+    }
+
+    /* 角落的太阳与云朵 */
+    &::before {
+      content: '';
+      position: absolute;
+      top: 7%;
+      right: 8%;
+      width: 92px;
+      height: 92px;
+      border-radius: 50%;
+      background: #ffc93c;
+      box-shadow: 0 0 0 14px rgba(255, 201, 60, 0.28);
+      z-index: 1;
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 20%;
+      left: 6%;
+      width: 150px;
+      height: 56px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.55);
+      z-index: 1;
+    }
+  }
+
+  /* 记忆点：团队卡做成歪贴的姓名贴 */
+  .pb-card.pb-team {
+    text-align: center;
+    padding-top: 30px;
+
+    &:nth-child(3n + 1) {
+      transform: rotate(-1.4deg);
+      border-top-color: #ff7a6b;
+    }
+
+    &:nth-child(3n + 2) {
+      transform: rotate(1.2deg);
+      border-top-color: #6ec6ff;
+    }
+
+    &:nth-child(3n) {
+      transform: rotate(-0.6deg);
+      border-top-color: #ffc93c;
+    }
+  }
+
+  .pb-team__position {
+    display: inline-block;
+    margin: 2px 0 10px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #e7f6ff;
+    color: #274060;
+    font-weight: 700;
+  }
+}
+
+/* ============================================================
+ * 7. care-calm · 沉稳关怀（家政 / 照护）
+ * 深青页头 + 米色底，竖图做成上圆下方的「家门」；表单是一张上门工单。
+ * ============================================================ */
+.pbv__frame.pb-style-care-calm {
+  background: #f7f2e8;
+
+  .pb-header {
+    background: #123c3a;
+    backdrop-filter: none;
+    border-bottom: none;
+
+    &__bar {
+      height: 70px;
+    }
+
+    &__brand {
+      color: #f6efe2;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+
+      &::before {
+        content: '';
+        display: inline-block;
+        width: 10px;
+        height: 17px;
+        margin-right: 9px;
+        border-radius: 999px 999px 3px 3px;
+        background: #d9a35a;
+        vertical-align: -2px;
+      }
+    }
+
+    &__demo {
+      border-color: rgba(246, 239, 226, 0.34);
+      background: rgba(246, 239, 226, 0.12);
+      color: #f6efe2;
+    }
+
+    &__link {
+      color: rgba(246, 239, 226, 0.74);
+      font-size: calc(13px * var(--portal-font-scale));
+      letter-spacing: 0.04em;
+
+      &.is-active {
+        color: #f6efe2;
+      }
+    }
+  }
+
+  .pb-search__trigger,
+  .pb-lang__item {
+    color: rgba(246, 239, 226, 0.8);
+    border-color: rgba(246, 239, 226, 0.3);
+  }
+
+  .pb-section {
+    background: #f7f2e8;
+
+    &--muted {
+      background: #efe6d5;
+    }
+  }
+
+  .pb-section-header {
+    text-align: center;
+    margin-bottom: 44px;
+  }
+
+  .pb-section-title {
+    color: #17322d;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+
+    &::after {
+      content: '';
+      display: block;
+      width: 40px;
+      height: 3px;
+      margin: 16px auto 0;
+      border-radius: 3px;
+      background: #d9a35a;
+    }
+  }
+
+  .pb-card {
+    border: 1px solid #e6dac5;
+    border-left: 4px solid #d9a35a;
+    border-radius: 16px;
+    background: #fffdf8;
+    box-shadow: 0 12px 30px rgba(104, 82, 48, 0.08);
+
+    &:hover {
+      border-color: #d9a35a;
+      border-left-color: #123c3a;
+      transform: translateY(-4px);
+      box-shadow: 0 20px 38px rgba(104, 82, 48, 0.14);
+    }
+  }
+
+  .pb-card-title {
+    color: #17322d;
+    font-weight: 650;
+  }
+
+  .pb-primary-btn {
+    border-radius: 999px;
+    background: #123c3a;
+    letter-spacing: 0.04em;
+  }
+
+  /* 首屏：米色左文，右侧一张「家门」竖图 */
+  .pb-hero {
+    min-height: 760px;
+    background: #f7f2e8;
+    color: #23302c;
+
+    &__bg {
+      inset: 92px 48px 92px auto;
+      width: 42%;
+      border-radius: 240px 240px 26px 26px;
+      overflow: hidden;
+      background-image: none;
+
+      &::after {
+        display: none;
+      }
+    }
+
+    &__photo {
+      opacity: 1;
+    }
+
+    &__shape {
+      display: none;
+    }
+
+    &__content {
+      max-width: 50%;
+      margin-left: 0;
+      color: #23302c;
+    }
+
+    &__eyebrow {
+      border: none;
+      background: #efe0c6;
+      color: #8a6636;
+      padding: 6px 15px;
+
+      &::before {
+        background: #d9a35a;
+      }
+    }
+
+    &__title {
+      color: #17322d;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+    }
+
+    &__subtitle {
+      color: #4c5f58;
+    }
+
+    &__desc {
+      color: #64736c;
+    }
+
+    &__btn {
+      border-radius: 999px;
+
+      &--primary {
+        background: #123c3a;
+        color: #f7f2e8;
+
+        &:hover,
+        &:focus-visible {
+          background: #d9a35a;
+          color: #1c2a26;
+          box-shadow: 0 0 0 3px rgba(217, 163, 90, 0.3);
+        }
+      }
+
+      &--ghost {
+        border-color: #c8bda8;
+        color: #5c6b62;
+      }
+    }
+  }
+
+  .pb-band {
+    background: #123c3a;
+
+    &__text {
+      font-family: "Songti SC", "STSong", serif;
+      color: #f2e7d3;
+    }
+
+    &__list {
+      color: rgba(242, 231, 211, 0.78);
+      border-color: rgba(242, 231, 211, 0.24);
+    }
+  }
+
+  .pb-stats {
+    background: #123c3a;
+
+    &__heading {
+      color: #f6efe2;
+    }
+
+    &__row {
+      border-top: 1px solid rgba(246, 239, 226, 0.18);
+      border-bottom: 1px solid rgba(246, 239, 226, 0.18);
+    }
+
+    &__value {
+      color: #e8c185;
+    }
+
+    &__label {
+      color: rgba(246, 239, 226, 0.7);
+    }
+  }
+
+  .pb-timeline__item {
+    padding: 20px 0;
+    border-bottom: 1px dashed #ddd0ba;
+  }
+
+  .pb-sticky__nav-item {
+    &.is-active {
+      border-left: 3px solid #d9a35a;
+    }
+  }
+
+  .pb-sticky__number {
+    color: #b8863f;
+  }
+
+  .pb-testimonial {
+    border: 1px solid #e6dac5;
+    border-radius: 18px;
+    background: #fffdf8;
+  }
+
+  .pb-testimonial__quote {
+    font-family: "Songti SC", "STSong", serif;
+    color: #3a4a44;
+  }
+
+  .pb-cta {
+    background: #123c3a;
+
+    &__title {
+      color: #f6efe2;
+    }
+
+    &__text {
+      color: rgba(246, 239, 226, 0.76);
+    }
+
+    &__btn {
+      border-radius: 999px;
+      background: #d9a35a;
+      color: #1c2a26;
+    }
+  }
+
+  /* 记忆点：留资表单做成一张带撕边的上门工单 */
+  .pb-inquiry__form {
+    max-width: 720px;
+    padding: 40px 44px 36px;
+    background: #fffdf8;
+    border: 1px solid #e6dac5;
+    border-radius: 18px;
+    box-shadow: 0 24px 60px rgba(104, 82, 48, 0.12);
+
+    &::before {
+      content: '';
+      display: block;
+      height: 6px;
+      margin: -40px -44px 28px;
+      border-radius: 18px 18px 0 0;
+      background: repeating-linear-gradient(90deg, #d9a35a 0 26px, #123c3a 26px 32px, #f7f2e8 32px 40px);
+    }
+  }
+
+  .pb-inquiry__receipt {
+    border: 1px dashed #d9a35a;
+    background: #fff8ea;
+    color: #6b5432;
+    border-radius: 10px;
+  }
+
+  .pb-inquiry__input {
+    border-radius: 10px;
+    border-color: #e2d5bf;
+    background: #fdfaf3;
+  }
+
+  .pb-inquiry__submit {
+    width: 100%;
+    border-radius: 999px;
+  }
+}
+
+/* ============================================================
+ * 8. workshop · 车间工业（汽修 / 制造）
+ * 石墨底 + 警示黄，等宽字编号，斜纹色带；FAQ 做成一张检修清单。
+ * ============================================================ */
+.pbv__frame.pb-style-workshop {
+  background: #f0f1f2;
+
+  .pb-header {
+    background: #191b1d;
+    border-bottom: 3px solid #ffc400;
+
+    &__bar {
+      height: 64px;
+    }
+
+    &__brand {
+      font-family: "Consolas", "SF Mono", monospace;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: #f4f5f6;
+
+      &::before {
+        content: '///';
+        margin-right: 10px;
+        color: #ffc400;
+        letter-spacing: 0;
+      }
+    }
+
+    &__demo {
+      border: 1px solid #ffc400;
+      border-radius: 0;
+      background: transparent;
+      color: #ffc400;
+    }
+
+    &__link {
+      color: #aeb4ba;
+      font-size: calc(12px * var(--portal-font-scale));
+      letter-spacing: 0.18em;
+
+      &.is-active {
+        color: #ffc400;
+      }
+    }
+  }
+
+  .pb-search__trigger,
+  .pb-lang__item {
+    color: #aeb4ba;
+    border-color: #3a3f44;
+  }
+
+  .pb-section {
+    background: #f0f1f2;
+
+    &--muted {
+      background: #e7e9ea;
+    }
+  }
+
+  .pb-section-header {
+    text-align: left;
+    margin-bottom: 36px;
+    padding-left: 16px;
+    border-left: 5px solid #ffc400;
+  }
+
+  .pb-section-title {
+    color: #191b1d;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+  }
+
+  .pb-card {
+    border: 1px solid #d9dde1;
+    border-top: 3px solid #ffc400;
+    border-radius: 2px;
+    background: #ffffff;
+    box-shadow: 0 10px 24px rgba(25, 27, 29, 0.07);
+
+    &:hover {
+      border-color: #191b1d;
+      transform: translateY(-3px);
+      box-shadow: 0 16px 34px rgba(25, 27, 29, 0.12);
+    }
+  }
+
+  .pb-card-title {
+    color: #191b1d;
+    font-weight: 750;
+  }
+
+  .pb-primary-btn {
+    border-radius: 2px;
+    background: #191b1d;
+    color: #ffc400;
+    letter-spacing: 0.08em;
+  }
+
+  /* 首屏：石墨车间 + 底部一圈警示斜纹 */
+  .pb-hero {
+    min-height: 86vh;
+    background: #191b1d;
+
+    &__bg {
+      background-image:
+        linear-gradient(rgba(255, 196, 0, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 196, 0, 0.06) 1px, transparent 1px);
+      background-size: 44px 44px;
+
+      &::after {
+        inset: 0;
+        width: auto;
+        height: auto;
+        border-radius: 0;
+        background:
+          linear-gradient(90deg, rgba(17, 19, 21, 0.9) 0%, rgba(17, 19, 21, 0.58) 55%, rgba(17, 19, 21, 0.16) 100%),
+          radial-gradient(circle at 82% 18%, rgba(255, 196, 0, 0.2), transparent 46%);
+      }
+    }
+
+    &__photo {
+      opacity: 0.5;
+      filter: grayscale(1) contrast(1.15) brightness(0.85);
+    }
+
+    &__shape {
+      border-radius: 0;
+      border-color: rgba(255, 196, 0, 0.26);
+
+      &--1 {
+        width: 320px;
+        height: 320px;
+        top: 96px;
+        right: 64px;
+        transform: rotate(18deg);
+      }
+
+      &--2 {
+        display: none;
+      }
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 12px;
+      background: repeating-linear-gradient(45deg, #ffc400 0 18px, #191b1d 18px 36px);
+    }
+
+    &__eyebrow {
+      border: 1px solid #ffc400;
+      border-radius: 0;
+      background: transparent;
+      color: #ffc400;
+      letter-spacing: 0.18em;
+
+      &::before {
+        border-radius: 2px;
+        background: #ffc400;
+      }
+    }
+
+    &__title {
+      font-weight: 800;
+      letter-spacing: 0.01em;
+    }
+
+    &__subtitle {
+      color: #d7dadd;
+    }
+
+    &__desc {
+      color: #9aa3ab;
+    }
+
+    &__btn {
+      border-radius: 2px;
+
+      &--primary {
+        background: #ffc400;
+        color: #191b1d;
+
+        &:hover,
+        &:focus-visible {
+          background: #f4f5f6;
+          color: #191b1d;
+          box-shadow: 0 0 0 3px rgba(255, 196, 0, 0.35);
+        }
+      }
+
+      &--ghost {
+        border: 1px solid #5a6066;
+        color: #e6e8ea;
+      }
+    }
+  }
+
+  .pb-band {
+    background: #191b1d;
+
+    &__text {
+      font-family: "Consolas", "SF Mono", monospace;
+      color: #e6e8ea;
+    }
+
+    &__list {
+      color: #9aa3ab;
+      border-color: #3a3f44;
+    }
+  }
+
+  .pb-stats {
+    background: #191b1d;
+
+    &__heading {
+      color: #f4f5f6;
+    }
+
+    &__row {
+      border: 1px solid #3a3f44;
+    }
+
+    &__item {
+      border-right: 1px solid #3a3f44;
+
+      &:last-child {
+        border-right: none;
+      }
+    }
+
+    &__value {
+      font-family: "Consolas", "SF Mono", monospace;
+      font-weight: 600;
+      color: #ffc400;
+    }
+
+    &__label {
+      color: #9aa3ab;
+      letter-spacing: 0.12em;
+    }
+  }
+
+  /* 记忆点：FAQ 变成检修清单，展开项染警示黄 */
+  .pb-faq {
+    border: 2px solid #191b1d;
+    border-radius: 0;
+    background: #ffffff;
+
+    &__item {
+      border-bottom: 1px solid #d9dde1;
+      padding: 0 22px;
+
+      &:last-child {
+        border-bottom: none;
+      }
+    }
+
+    &__trigger {
+      padding: 20px 0;
+
+      &[aria-expanded='true'] {
+        border-bottom: 1px dashed #ffc400;
+      }
+    }
+
+    &__question {
+      color: #191b1d;
+      font-weight: 700;
+    }
+
+    &__icon {
+      border-color: #191b1d;
+      background: #ffc400;
+      width: 12px;
+      height: 12px;
+      border-width: 0;
+      background: none;
+      border-right: 3px solid #191b1d;
+      border-bottom: 3px solid #191b1d;
+    }
+
+    &__panel--open {
+      background: #fff8e2;
+      margin: 0 -22px;
+    }
+
+    &__answer {
+      padding: 0 22px;
+      color: #4a5056;
+    }
+  }
+
+  .pb-cta {
+    background: #191b1d;
+    border-top: 6px solid #ffc400;
+
+    &__title {
+      color: #f4f5f6;
+      font-weight: 800;
+    }
+
+    &__text {
+      color: #9aa3ab;
+    }
+
+    &__btn {
+      border-radius: 2px;
+      background: #ffc400;
+      color: #191b1d;
+    }
+  }
+}
+
+/* ============================================================
+ * 9. bright-pet · 明快诊所（宠物 / 门店）
+ * 天蓝底 + 珊瑚橙，圆窗主图、果冻色卡片；团队头像做成彩色圆环。
+ * ============================================================ */
+.pbv__frame.pb-style-bright-pet {
+  background: #eef7fc;
+
+  .pb-header {
+    background: rgba(255, 255, 255, 0.92);
+    border-bottom: 1px solid #d8ecf7;
+
+    &__bar {
+      height: 72px;
+    }
+
+    &__brand {
+      color: #123a52;
+      font-weight: 750;
+      letter-spacing: 0.02em;
+
+      &::before {
+        content: '';
+        display: inline-block;
+        width: 13px;
+        height: 13px;
+        margin-right: 9px;
+        border-radius: 50%;
+        background: #ff7a5c;
+        box-shadow: 0 0 0 4px #ffe8e2;
+        vertical-align: -1px;
+      }
+    }
+
+    &__demo {
+      border: none;
+      border-radius: 999px;
+      background: #ffe8e2;
+      color: #c24528;
+    }
+
+    &__link {
+      padding: 7px 13px;
+      border-radius: 999px;
+      color: #3f5f73;
+      font-size: calc(13px * var(--portal-font-scale));
+
+      &.is-active {
+        background: #e2f4ff;
+        color: #0b6f78;
+      }
+    }
+  }
+
+  .pb-section {
+    background: #eef7fc;
+
+    &--muted {
+      background: #e2f2fa;
+    }
+  }
+
+  .pb-section-header {
+    text-align: left;
+    margin-bottom: 36px;
+  }
+
+  .pb-section-title {
+    color: #123a52;
+    font-weight: 750;
+    letter-spacing: -0.01em;
+
+    &::before {
+      content: '';
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      margin-right: 10px;
+      border-radius: 50%;
+      background: #ffd166;
+      vertical-align: 2px;
+    }
+  }
+
+  .pb-card {
+    border: 1px solid #d8ecf7;
+    border-radius: 24px;
+    background: #ffffff;
+    box-shadow: 0 14px 34px rgba(32, 110, 150, 0.1);
+
+    &:nth-child(3n + 1) {
+      border-top: 6px solid #7fd6d1;
+    }
+
+    &:nth-child(3n + 2) {
+      border-top: 6px solid #ffd166;
+    }
+
+    &:nth-child(3n) {
+      border-top: 6px solid #ff9c86;
+    }
+
+    &:hover {
+      border-color: #9fd9ef;
+      transform: translateY(-6px) rotate(-0.5deg);
+      box-shadow: 0 22px 46px rgba(32, 110, 150, 0.16);
+    }
+  }
+
+  .pb-card-title {
+    color: #123a52;
+    font-weight: 750;
+  }
+
+  .pb-primary-btn {
+    border-radius: 999px;
+    background: #ff7a5c;
+    letter-spacing: 0.03em;
+  }
+
+  /* 首屏：左文右「圆窗」，白圈 + 浅蓝遮罩 */
+  .pb-cinematic {
+    background: #eaf6fd;
+    color: #123a52;
+
+    &__media {
+      inset: 88px 56px 64px auto;
+      width: 44%;
+      border-radius: 46% 54% 48% 52% / 52% 46% 54% 48%;
+      overflow: hidden;
+      box-shadow: 0 0 0 10px #ffffff, 0 30px 70px rgba(32, 110, 150, 0.18);
+    }
+
+    &__scrim {
+      background: linear-gradient(180deg, rgba(234, 246, 253, 0.34) 0%, rgba(234, 246, 253, 0) 40%, rgba(234, 246, 253, 0.8) 100%);
+    }
+
+    &__content {
+      max-width: calc(56% - 120px);
+      margin-right: auto;
+      margin-left: 0;
+    }
+
+    &__eyebrow {
+      border: none;
+      border-radius: 999px;
+      background: #fff3cf;
+      color: #8a6415;
+      letter-spacing: 0.1em;
+    }
+
+    &__title {
+      color: #0f3650;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      text-shadow: none;
+    }
+
+    &__subtitle {
+      color: #3f657c;
+    }
+
+    &__text {
+      color: #5b7a8c;
+    }
+
+    &__cta {
+      border-radius: 999px;
+      background: #ff7a5c;
+      color: #ffffff;
+      font-weight: 700;
+
+      &:hover,
+      &:focus-visible {
+        background: #f2643f;
+      }
+    }
+
+    &__cta--ghost {
+      background: #ffffff;
+      border: 2px solid #a9dcf1;
+      color: #0b6f78;
+    }
+  }
+
+  .pb-stats {
+    &__value {
+      font-weight: 800;
+      color: #0f9d9a;
+    }
+
+    &__label {
+      color: #547386;
+    }
+
+    &__item:nth-child(2n) .pb-stats__value {
+      color: #ff7a5c;
+    }
+  }
+
+  .pb-team__avatar {
+    width: 108px;
+    height: 108px;
+    box-shadow: 0 0 0 6px #e2f4ff, 0 10px 24px rgba(32, 110, 150, 0.16);
+  }
+
+  .pb-team__position {
+    display: inline-block;
+    margin: 2px 0 10px;
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: #ffe8e2;
+    color: #c24528;
+    font-weight: 700;
+  }
+
+  .pb-faq {
+    &__item {
+      margin-bottom: 10px;
+      padding: 0 18px;
+      border: 1px solid #d8ecf7;
+      border-radius: 16px;
+      background: #ffffff;
+
+      &:last-child {
+        border-bottom: 1px solid #d8ecf7;
+      }
+    }
+
+    &__panel--open {
+      background: #f6fbff;
+      margin: 0 -18px;
+      border-radius: 0 0 16px 16px;
+    }
+
+    &__answer {
+      padding: 0 18px;
+    }
+  }
+
+  .pb-inquiry__form {
+    padding: 34px 38px 30px;
+    background: #ffffff;
+    border: 1px solid #d8ecf7;
+    border-radius: 24px;
+    box-shadow: 0 18px 44px rgba(32, 110, 150, 0.12);
+  }
+
+  .pb-inquiry__input {
+    border-radius: 14px;
+    border-color: #cfe8f5;
+    background: #f6fbff;
+  }
+
+  .pb-inquiry__submit {
+    width: 100%;
+    border-radius: 999px;
+  }
+}
+
+/* ------------------------------------------------------------
+ * 10. flight-path · 航线商务（企业服务 / 科技）
+ *
+ * 把品牌纸飞机的「航线 / 节点 / 上升」变成版式语法：深海军蓝首屏、
+ * 底部一条发光的航线、区块标题前的航段编号与竖线；卡片只描边不投影，
+ * 靠细线与留白撑秩序。动效只保留航线入场、卡片描边与图片轻推近。
+ * ---------------------------------------------------------- */
+@keyframes fp-route-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.pbv__frame.pb-style-flight-path {
+  background: #ffffff;
+  counter-reset: fp-section;
+
+  /* ---- 页头：白底一条细线，导航回到海军蓝 ---- */
+  .pb-header {
+    background: rgba(255, 255, 255, 0.96);
+    border-bottom: 1px solid #dde5f2;
+    backdrop-filter: saturate(1.2) blur(10px);
+
+    &__bar {
+      height: 72px;
+      transition: height calc(0.2s * var(--portal-motion-speed)) ease-out;
+    }
+
+    &--scrolled {
+      .pb-header__bar {
+        height: 60px;
+      }
+    }
+
+    &__brand {
+      color: #0b1f3a;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    &__demo {
+      border: 1px solid #dde5f2;
+      background: #f4f7fc;
+      color: #5b6b85;
+      border-radius: 999px;
+    }
+
+    &__link {
+      color: #475569;
+      letter-spacing: 0.02em;
+    }
+
+    &__link:hover,
+    &__link--active {
+      color: #0b1f3a;
+    }
+
+    &__link--active::after {
+      background: #06b6d4;
+    }
+
+    &__toggle {
+      color: #0b1f3a;
+    }
+
+    &__mobile {
+      background: #ffffff;
+      border-top: 1px solid #dde5f2;
+    }
+
+    &__mobile-link {
+      color: #334155;
+    }
+  }
+
+  /* ---- 区块：左边线 + 自动编号，像一段航程 ---- */
+  .pb-section {
+    background: #ffffff;
+
+    &--muted {
+      background: #f7f9fc;
+    }
+  }
+
+  .pb-section-header {
+    text-align: left;
+    padding-left: 22px;
+    border-left: 1px solid #dde5f2;
+    margin-bottom: calc(44px * var(--portal-spacing-scale));
+  }
+
+  .pb-section-title {
+    color: #0b1f3a;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+
+    &::before {
+      counter-increment: fp-section;
+      content: counter(fp-section, decimal-leading-zero);
+      display: block;
+      margin-bottom: 10px;
+      font-size: calc(11px * var(--portal-font-scale));
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      color: #06b6d4;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  /* 数字条是计数，不参与航段编号 */
+  .pb-stats__heading::before {
+    display: none;
+  }
+
+  /* ---- 卡片：一像素描边，悬停只换描边色与微抬 ---- */
+  .pb-card {
+    border: 1px solid #dde5f2;
+    border-radius: var(--portal-radius);
+    background: #ffffff;
+    box-shadow: none;
+    transition: transform calc(0.18s * var(--portal-motion-speed)) ease-out,
+      border-color calc(0.18s * var(--portal-motion-speed)) ease-out;
+  }
+
+  a.pb-card {
+    position: relative;
+  }
+
+  a.pb-card::after {
+    content: "→";
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    font-size: 15px;
+    color: #8a9ab4;
+    opacity: 0.72;
+    transition: transform calc(0.18s * var(--portal-motion-speed)) ease-out,
+      color calc(0.18s * var(--portal-motion-speed)) ease-out;
+  }
+
+  /* ---- 按钮：全站胶囊，只留颜色与按下的反馈 ---- */
+  .pb-primary-btn,
+  .pb-cta__btn,
+  .pb-inquiry__submit {
+    border-radius: 999px;
+    background: #1664ff;
+    color: #ffffff;
+    box-shadow: none;
+    transition: filter calc(0.18s * var(--portal-motion-speed)) ease-out;
+  }
+
+  /* ---- 数字条：白卡，首页从首屏下沿压上来 ---- */
+  .pb-stats {
+    background: transparent;
+    padding: 0;
+  }
+
+  .pb-stats__row {
+    background: #ffffff;
+    border: 1px solid #dde5f2;
+    border-radius: var(--portal-radius-large);
+    padding: 30px 34px;
+    box-shadow: 0 24px 56px -38px rgba(11, 31, 58, 0.5);
+  }
+
+  .pb-stats__value {
+    color: #0b1f3a;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pb-stats__label {
+    color: #5b6b85;
+  }
+
+  .pbv__block:has(> .pb-stats) {
+    position: relative;
+    z-index: 3;
+  }
+
+  .pbv__block:has(> .pb-cinematic) + .pbv__block:has(> .pb-stats) .pb-stats,
+  .pb-cinematic + .pb-stats {
+    margin-top: -48px;
+  }
+
+  /* ---- 电影感首屏：深海军蓝 + 航线网格 + 底部航线 ---- */
+  .pb-cinematic {
+    background: #0b1f3a;
+    min-height: max(720px, 100svh);
+    color: #ffffff;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.4;
+      background-image: linear-gradient(rgba(125, 227, 244, 0.12) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(125, 227, 244, 0.12) 1px, transparent 1px);
+      background-size: 96px 96px;
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, transparent 78%);
+      mask-image: linear-gradient(90deg, #000 0%, transparent 78%);
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 2;
+      height: 7px;
+      pointer-events: none;
+      background-image: radial-gradient(circle at 12% 50%, #06b6d4 0 3px, transparent 3.5px),
+        radial-gradient(circle at 37% 50%, #06b6d4 0 3px, transparent 3.5px),
+        radial-gradient(circle at 62% 50%, #06b6d4 0 3px, transparent 3.5px),
+        radial-gradient(circle at 87% 50%, #06b6d4 0 3px, transparent 3.5px),
+        linear-gradient(180deg, transparent 3px, rgba(6, 182, 212, 0.65) 3px,
+          rgba(6, 182, 212, 0.65) 4px, transparent 4px);
+      animation: fp-route-in calc(1.4s * var(--portal-motion-speed)) ease-out both;
+    }
+
+    &__media {
+      opacity: 1;
+    }
+
+    &__fallback {
+      background: #0b1f3a;
+    }
+
+    &__scrim {
+      background: linear-gradient(100deg, rgba(11, 31, 58, 0.96) 0%,
+        rgba(11, 31, 58, 0.7) 46%, rgba(11, 31, 58, 0.28) 100%);
+    }
+
+    &__content {
+      position: relative;
+      z-index: 2;
+      max-width: 780px;
+      padding-top: calc(84px * var(--portal-spacing-scale));
+      padding-bottom: calc(128px * var(--portal-spacing-scale));
+    }
+
+    &__eyebrow {
+      display: inline-block;
+      padding: 6px 14px;
+      border: 1px solid rgba(125, 227, 244, 0.45);
+      border-radius: 999px;
+      background: rgba(6, 182, 212, 0.08);
+      color: #7ee7f7;
+      letter-spacing: 0.1em;
+    }
+
+    &__title {
+      color: #ffffff;
+      font-size: calc(56px * var(--portal-font-scale));
+      line-height: 1.12;
+      letter-spacing: -0.015em;
+      max-width: 780px;
+    }
+
+    &__subtitle {
+      color: #d7e3f5;
+      max-width: 640px;
+    }
+
+    &__text {
+      color: #a9bdd8;
+    }
+
+    &__cta {
+      border-radius: 999px;
+      background: #1664ff;
+      color: #ffffff;
+      padding: 14px 30px;
+    }
+
+    &__cta--ghost {
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      color: #ffffff;
+    }
+  }
+
+  /* ---- 内页首屏：同一套深底与航线 ---- */
+  .pb-page-hero {
+    position: relative;
+    overflow: hidden;
+    background: #0b1f3a;
+    border-bottom: 1px solid #1c3557;
+    padding: calc(96px * var(--portal-spacing-scale)) 0
+      calc(88px * var(--portal-spacing-scale));
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.45;
+      background-image: linear-gradient(rgba(125, 227, 244, 0.1) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(125, 227, 244, 0.1) 1px, transparent 1px);
+      background-size: 96px 96px;
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, transparent 82%);
+      mask-image: linear-gradient(90deg, #000 0%, transparent 82%);
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      bottom: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(6, 182, 212, 0.55), transparent);
+    }
+
+    &__inner {
+      position: relative;
+      z-index: 1;
+    }
+
+    &__title {
+      color: #ffffff;
+    }
+
+    &__subtitle {
+      color: #cbd8ea;
+    }
+  }
+
+  /* ---- 滚动叙事：一条航段竖线，每章一个节点 ---- */
+  .pb-story {
+    position: relative;
+    padding-left: 42px;
+    counter-reset: fp-chapter;
+
+    &::before {
+      content: "";
+      position: absolute;
+      left: 10px;
+      top: 6px;
+      bottom: 6px;
+      width: 1px;
+      background: linear-gradient(180deg, #06b6d4, rgba(6, 182, 212, 0.12));
+    }
+  }
+
+  .pb-story__item {
+    position: relative;
+    padding: 18px 0 24px 8px;
+    border-bottom: 1px solid #e8eff9;
+
+    &::before {
+      counter-increment: fp-chapter;
+      content: counter(fp-chapter);
+      position: absolute;
+      left: -43px;
+      top: 18px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 1px solid #06b6d4;
+      background: #ffffff;
+      color: #0b1f3a;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 20px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  .pb-story__item:last-child {
+    border-bottom: none;
+  }
+
+  .pb-story__date {
+    color: #06b6d4;
+    letter-spacing: 0.08em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pb-story__title {
+    color: #0b1f3a;
+  }
+
+  .pb-story__text {
+    color: #5b6b85;
+  }
+
+  /* ---- 横向画册：描边卡片 + 图片轻推近 ---- */
+  .pb-lookbook__card {
+    border: 1px solid #dde5f2;
+    border-radius: var(--portal-radius);
+    background: #ffffff;
+    box-shadow: none;
+  }
+
+  .pb-lookbook__image {
+    aspect-ratio: 16 / 9;
+    transition: transform calc(0.3s * var(--portal-motion-speed)) ease-out;
+  }
+
+  .pb-lookbook__title {
+    color: #0b1f3a;
+  }
+
+  .pb-lookbook__text {
+    color: #5b6b85;
+  }
+
+  /* ---- 文章卡：封面圆角与分类色 ---- */
+  .pb-news .pb-cover {
+    border-radius: var(--portal-radius-small);
+  }
+
+  .pb-news__category {
+    color: #06b6d4;
+    letter-spacing: 0.06em;
+  }
+
+  /* ---- 尾部 CTA：深色航段，按钮落在航线末端 ---- */
+  .pb-cta {
+    position: relative;
+    overflow: hidden;
+    background: #0b1f3a;
+    color: #ffffff;
+    padding: calc(88px * var(--portal-spacing-scale)) 0;
+
+    &::before {
+      content: "";
+      position: absolute;
+      right: -6%;
+      top: 22%;
+      width: 48%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(6, 182, 212, 0.55));
+      transform: rotate(-14deg);
+    }
+
+    &__inner {
+      position: relative;
+      z-index: 1;
+    }
+
+    &__title {
+      color: #ffffff;
+    }
+
+    &__text {
+      color: #cbd8ea;
+    }
+
+    &__btn {
+      background: #1664ff;
+      color: #ffffff;
+    }
+  }
+
+  /* ---- 页脚：与首屏同一块海军蓝，顶边一条航线 ---- */
+  .pb-footer {
+    background: #0b1f3a;
+    color: #cbd8ea;
+    border-top: 1px solid rgba(6, 182, 212, 0.45);
+
+    &__links a {
+      color: #dbe6f5;
+    }
+
+    &__links a:hover {
+      color: #7ee7f7;
+    }
+
+    &__contact {
+      color: #a9bdd8;
+    }
+
+    &__copy,
+    &__icp {
+      color: #7d90ad;
+    }
+  }
+}
+
+/* 悬停只对真能点的卡片生效：没有链接的卡片不出现箭头与抬起 */
+@media (hover: hover) {
+  .pbv__frame.pb-style-flight-path {
+    a.pb-card:hover {
+      transform: translateY(-4px);
+      border-color: #1664ff;
+    }
+
+    a.pb-card:hover::after {
+      transform: translateX(4px);
+      color: #1664ff;
+      opacity: 1;
+    }
+
+    .pb-lookbook__card:hover {
+      transform: translateY(-4px);
+      border-color: #1664ff;
+    }
+
+    .pb-lookbook__card:hover .pb-lookbook__image {
+      transform: scale(1.02);
+    }
+
+    .pb-cinematic__cta:hover,
+    .pb-primary-btn:hover,
+    .pb-cta__btn:hover,
+    .pb-inquiry__submit:hover {
+      filter: brightness(1.06);
+    }
+  }
+}
+
+/* 减弱动效：航线直接落位，卡片与图片不再位移 */
+@media (prefers-reduced-motion: reduce) {
+  .pbv__frame.pb-style-flight-path {
+    a.pb-card,
+    a.pb-card::after,
+    .pb-lookbook__card,
+    .pb-lookbook__image,
+    .pb-header__bar,
+    .pb-cinematic__cta,
+    .pb-primary-btn,
+    .pb-cta__btn,
+    .pb-inquiry__submit {
+      transition: none !important;
+      transform: none !important;
+    }
+
+    .pb-cinematic::after {
+      animation: none;
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/* ------------------------------------------------------------
+ * 窄屏收口：十套都退成单列，首屏图从「侧边/底图」回到一条独立图带，
+ * 文字重新压回浅底，避免窄屏下图把字吃掉。
+ * ---------------------------------------------------------- */
+@container portal-viewport (max-width: 900px) {
+  .pbv__frame.pb-style-soft-album .pb-header__bar,
+  .pbv__frame.pb-style-clean-clinic .pb-header__bar,
+  .pbv__frame.pb-style-newsroom .pb-header__bar,
+  .pbv__frame.pb-style-route-map .pb-header__bar,
+  .pbv__frame.pb-style-tech-manual .pb-header__bar,
+  .pbv__frame.pb-style-storybook .pb-header__bar,
+  .pbv__frame.pb-style-care-calm .pb-header__bar,
+  .pbv__frame.pb-style-workshop .pb-header__bar,
+  .pbv__frame.pb-style-bright-pet .pb-header__bar,
+  .pbv__frame.pb-style-flight-path .pb-header__bar {
+    height: 62px;
+  }
+
+  /* 1 soft-album：拱形图单独成带 */
+  .pbv__frame.pb-style-soft-album {
+    .pb-cinematic {
+      display: block;
+      min-height: 0;
+    }
+
+    .pb-cinematic__media {
+      position: relative;
+      inset: auto;
+      width: auto;
+      height: 62vw;
+      padding: 24px 16px 0;
+    }
+
+    .pb-cinematic__image {
+      border-radius: 160px 160px 0 0;
+    }
+
+    .pb-cinematic__content {
+      max-width: 100%;
+      padding: 30px 0 44px;
+    }
+
+    .pb-section-header {
+      margin-bottom: 30px;
+    }
+
+    .pb-ba {
+      border-width: 5px;
+      border-radius: 20px 20px 6px 20px;
+    }
+  }
+
+  /* 2 clean-clinic：图在上、白卡往上压 */
+  .pbv__frame.pb-style-clean-clinic {
+    .pb-cinematic {
+      display: block;
+      min-height: 0;
+      padding: 0;
+    }
+
+    .pb-cinematic__media {
+      position: relative;
+      inset: auto;
+      height: 52vw;
+    }
+
+    .pb-cinematic__content {
+      margin: -34px 16px 0;
+      padding: 28px 22px 30px;
+    }
+
+    .pb-timeline {
+      padding-left: 16px;
+    }
+
+    .pb-timeline__item {
+      padding-left: 10px;
+    }
+
+    .pb-timeline__item::before {
+      left: -19px;
+    }
+  }
+
+  /* 3 newsroom：图版从右栏回到报头下方 */
+  .pbv__frame.pb-style-newsroom {
+    .pb-header__brand {
+      font-size: calc(20px * var(--portal-font-scale));
+      letter-spacing: 0.02em;
+    }
+
+    .pb-cinematic {
+      display: block;
+      min-height: 0;
+    }
+
+    .pb-cinematic__media {
+      position: relative;
+      inset: auto;
+      width: auto;
+      height: 60vw;
+      margin: 0 16px;
+    }
+
+    .pb-cinematic__content {
+      max-width: 100%;
+      padding: 28px 0 40px;
+    }
+
+    .pb-section-title {
+      font-size: calc(26px * var(--portal-font-scale));
+    }
+  }
+
+  /* 4 route-map：底图保留，文字收窄 */
+  .pbv__frame.pb-style-route-map {
+    .pb-cinematic {
+      min-height: 84svh;
+    }
+
+    .pb-cinematic__content {
+      max-width: 100%;
+    }
+
+    .pb-timeline {
+      padding-left: 22px;
+    }
+  }
+
+  /* 5 tech-manual：图纸单独成块 */
+  .pbv__frame.pb-style-tech-manual {
+    .pb-cinematic {
+      display: block;
+      min-height: 0;
+    }
+
+    .pb-cinematic__media {
+      position: relative;
+      inset: auto;
+      width: auto;
+      height: 54vw;
+      margin: 0 16px;
+    }
+
+    .pb-cinematic__content {
+      max-width: 100%;
+      padding: 28px 0 44px;
+    }
+
+    .pb-stats__item {
+      border-right: none;
+    }
+  }
+
+  /* 6 storybook：贴纸图带圆角 */
+  .pbv__frame.pb-style-storybook {
+    .pb-cinematic {
+      display: block;
+      min-height: 0;
+    }
+
+    .pb-cinematic__media {
+      position: relative;
+      inset: auto;
+      width: auto;
+      height: 58vw;
+      margin: 0 16px;
+      border-radius: 24px;
+      overflow: hidden;
+    }
+
+    .pb-cinematic__content {
+      max-width: 100%;
+      padding: 26px 0 40px;
+    }
+
+    .pb-section-title {
+      font-size: calc(28px * var(--portal-font-scale));
+    }
+  }
+
+  /* 7 care-calm：竖图从右栏回到正文上方 */
+  .pbv__frame.pb-style-care-calm {
+    .pb-hero {
+      display: block;
+      min-height: 0;
+      padding: 92px 0 56px;
+    }
+
+    .pb-hero__bg {
+      position: relative;
+      inset: auto;
+      width: auto;
+      height: 54vw;
+      margin: 0 16px 26px;
+      border-radius: 24px;
+    }
+
+    .pb-hero__content {
+      max-width: 100%;
+    }
+
+    .pb-inquiry__form {
+      margin: 0 16px;
+      padding: 30px 22px 26px;
+    }
+
+    .pb-inquiry__form::before {
+      margin: -30px -22px 22px;
+    }
+  }
+
+  /* 8 workshop：警示带收窄 */
+  .pbv__frame.pb-style-workshop {
+    .pb-hero {
+      min-height: 78svh;
+    }
+
+    .pb-hero::after {
+      height: 8px;
+    }
+
+    .pb-faq__item {
+      padding: 0 16px;
+    }
+
+    .pb-faq__panel--open {
+      margin: 0 -16px;
+    }
+
+    .pb-faq__answer {
+      padding: 0 16px;
+    }
+  }
+
+  /* 9 bright-pet：圆窗回到正文上方 */
+  .pbv__frame.pb-style-bright-pet {
+    .pb-cinematic {
+      display: block;
+      min-height: 0;
+      padding-top: 92px;
+    }
+
+    .pb-cinematic__media {
+      position: relative;
+      inset: auto;
+      width: auto;
+      height: 58vw;
+      margin: 0 22px;
+      border-radius: 40px;
+      box-shadow: 0 0 0 6px #ffffff, 0 18px 40px rgba(32, 110, 150, 0.16);
+    }
+
+    .pb-cinematic__content {
+      max-width: 100%;
+      padding: 26px 0 44px;
+    }
+
+    .pb-team__avatar {
+      width: 88px;
+      height: 88px;
+    }
+
+    .pb-inquiry__form {
+      padding: 28px 22px 26px;
+    }
+  }
+
+  /* 10 flight-path：首屏保持整屏深底，统计卡不再压首屏 */
+  .pbv__frame.pb-style-flight-path {
+    .pb-cinematic {
+      min-height: 92svh;
+    }
+
+    .pb-cinematic__content {
+      max-width: 100%;
+      padding: 84px 0 96px;
+    }
+
+    .pb-cinematic__title {
+      font-size: calc(34px * var(--portal-font-scale));
+    }
+
+    .pb-cinematic__eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+    }
+
+    .pbv__block:has(> .pb-cinematic) + .pbv__block:has(> .pb-stats) .pb-stats,
+    .pb-cinematic + .pb-stats {
+      margin-top: 0;
+    }
+
+    .pb-stats__row {
+      padding: 22px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .pb-page-hero {
+      padding: 56px 0 48px;
+    }
+
+    .pb-section-header {
+      padding-left: 16px;
+      margin-bottom: 28px;
+    }
+
+    .pb-section-title::before {
+      margin-bottom: 6px;
+    }
+
+    .pb-story {
+      padding-left: 30px;
+    }
+
+    .pb-story__item {
+      padding-left: 6px;
+    }
+
+    .pb-story__item::before {
+      left: -39px;
+      top: 16px;
+      width: 18px;
+      height: 18px;
+      line-height: 16px;
+      font-size: 10px;
+    }
+
+    .pb-lookbook__card {
+      flex-basis: 86%;
+    }
+
+    .pb-cta {
+      padding: 56px 0;
+    }
+  }
+}

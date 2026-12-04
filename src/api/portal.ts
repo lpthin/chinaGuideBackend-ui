@@ -180,6 +180,48 @@ export const companyInfoApi = {
 }
 
 
+/**
+ * 系统默认法务页（隐私政策 / 服务条款）：后端按本租户的企业信息生成，
+ * 租户只能改「标题 / 生效日期与版本 / 正文小标题 / 正文」四格，版式不开放。
+ */
+export interface LegalPage {
+  slug: 'privacy' | 'terms'
+  title: string
+  /** 生效日期与版本，例如「生效日期：2026-11-24　版本 1.0」 */
+  subtitle: string | null
+  heading: string | null
+  text: string | null
+  version: number
+  /** 公开地址，页脚写死的就是 /p/privacy 与 /p/terms */
+  path: string
+  updatedAt: string | null
+}
+
+export interface LegalPageForm {
+  title?: string
+  subtitle?: string
+  heading: string
+  text: string
+  /** 乐观锁基线；页面被别人改过时后端会拒，界面据此提示刷新 */
+  baseVersion?: number
+}
+
+export const legalPageApi = {
+  list: (tenantId?: number | null) =>
+    http.get<LegalPage[]>('/portal/legal', { params: tenantId ? { tenantId } : {} }),
+
+  save: (slug: string, data: LegalPageForm, tenantId?: number | null) =>
+    http.put<LegalPage>(`/portal/legal/${slug}`, data, { params: tenantId ? { tenantId } : {} }),
+
+  reset: (slug: string, baseVersion?: number | null, tenantId?: number | null) =>
+    http.post<LegalPage>(`/portal/legal/${slug}/reset`, null, {
+      params: {
+        ...(tenantId ? { tenantId } : {}),
+        ...(baseVersion != null ? { baseVersion } : {})
+      }
+    })
+}
+
 export default {
   banner: bannerApi,
   jobPost: jobPostApi,

@@ -20,6 +20,7 @@
 import { computed } from 'vue'
 import type { BlockContext } from './types'
 import { field, list, text } from './types'
+import { isEnglishLocale } from '../copy'
 import PortalBlockLink from './PortalBlockLink.vue'
 
 /**
@@ -50,10 +51,18 @@ const links = computed(() => {
   const bound = list(props.blockProps, 'links')
     .map(item => ({ title: field(item, 'title', 'name'), url: field(item, 'url', 'link') }))
     .filter(link => link.title && link.url)
-  if (bound.length) {
-    return bound
-  }
-  return (props.shell?.nav ?? []).map(item => ({ title: item.title, url: item.url }))
+  const base = bound.length
+    ? bound
+    : (props.shell?.nav ?? []).map(item => ({ title: item.title, url: item.url }))
+  // 法务入口是常驻项，不跟 privacyNotice 走：那一条是留资表单里的告知摘要，
+  // 而这里要的是完整文本页（slug: privacy / terms）。两页已经发布，页脚就固定给入口，
+  // 免得「告知文案没填」顺带把法定入口也藏了。
+  const english = isEnglishLocale(props.shell?.locale)
+  return [
+    ...base,
+    { title: english ? 'Privacy' : '隐私政策', url: '/p/privacy' },
+    { title: english ? 'Terms' : '服务条款', url: '/p/terms' },
+  ]
 })
 
 const contactLine = computed(() => {

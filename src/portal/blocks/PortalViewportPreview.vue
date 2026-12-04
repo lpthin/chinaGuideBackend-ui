@@ -13,7 +13,7 @@
     </div>
 
     <div class="pbv__scroll" :class="device && device !== 'desktop' ? `pbv__scroll--${device}` : null">
-      <div class="pbv__frame" :style="frameStyle">
+      <div ref="frameEl" class="pbv__frame" :class="packClass" :style="frameStyle">
         <!-- 区块序列里没有任何可渲染组件：通常是页面引用了已下线区块，留一句线索而不是白屏 -->
         <p v-if="!renderedBlocks.length" class="pbv__empty">该页面暂无可显示的内容</p>
         <template v-for="(block, index) in renderedBlocks" :key="block.instanceId + block.blockKey">
@@ -26,6 +26,17 @@
             :data-review-block-key="block.blockKey"
             :data-review-path="pagePath || ''"
             :data-review-index="index + 1"
+          >
+            <component :is="rendererFor(block)" :block-props="block.props ?? {}" :shell="shell" />
+          </div>
+          <!-- 访客页面：内容区块包一层入场壳；页头/页脚/粘性区块这些靠自身布局的块不包，
+               包了会把 position: sticky 的参照系变成壳，粘性失效。
+               id 用 instanceId：/services#s-geo 这类跨页深链要落在这里（Spec §4.3），
+               instanceId 是版式里唯一稳定的锚，别另起一套锚点清单 -->
+          <div
+            v-else-if="shouldReveal(block)"
+            :id="block.instanceId"
+            class="pbv__block"
           >
             <component :is="rendererFor(block)" :block-props="block.props ?? {}" :shell="shell" />
           </div>
@@ -42,10 +53,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { PortalSiteShell, RenderedBlock } from '../api/portalPublic'
 import { resolveRenderer } from '../blocks/registry'
-import { themeVars } from '../blocks/portalTheme'
+import { designPackClass, themeVars } from '../blocks/portalTheme'
 import { useReviewMode } from '../useReviewMode'
 
 /**
@@ -95,6 +106,9 @@ const frameWidth = computed(() => {
   return matched?.width ? `${matched.width}px` : '自适应宽度'
 })
 
+/** 设计包的根 class：只认枚举（见 portalTheme.designPackClass），认不出就是默认皮肤 */
+const packClass = computed(() => designPackClass(props.theme))
+
 const frameStyle = computed<Record<string, string>>(() => {
   const style: Record<string, string> = { ...themeVars(props.theme) }
   const matched = DEVICES.find(item => item.value === props.device)
@@ -103,6 +117,109 @@ const frameStyle = computed<Record<string, string>>(() => {
   }
   return style
 })
+
+/**
+ * 逐块入场：访客页面上，内容区块进入视口时淡入上移，让整站不再是「一屏一屏硬切」。
+ *
+ * <p>只在访客正常浏览（device=null 且非圈选）时启用：搭建器预览、AI 改前/改后比对和批注
+ * 都要求所见即所得，不能把还没滚到的内容藏起来。页头/页脚与靠自身布局的块不入场壳——
+ * 包一层 div 会把 sticky 的参照系从页面换成壳，粘性就失效了。</p>
+ *
+ * <p>内容优先：没有 IntersectionObserver、访客开了 reduced-motion、或这一站把动效关到 0
+ * （theme.motion=none），一律不藏内容，直接按静止页面显示。</p>
+ */
+const REVEAL_SKIP = new Set([
+  'siteHeader', 'utilityBar', 'breadcrumb', 'siteFooter',
+  'hero', 'pageHero', 'cinematicHero', 'bannerCarousel', 'storyScroll', 'stickyChapter'
+])
+
+const revealActive = computed(() => !props.review && props.device === null)
+
+function shouldReveal(block: RenderedBlock): boolean {
+  return revealActive.value && !REVEAL_SKIP.has(block.rendererKey)
+}
+
+const frameEl = ref<HTMLElement | null>(null)
+let revealObserver: IntersectionObserver | null = null
+let revealRun = 0
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    : false
+}
+
+function stopReveal() {
+  revealRun += 1
+  revealObserver?.disconnect()
+  revealObserver = null
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise(resolve => {
+    if (typeof requestAnimationFrame === 'undefined') {
+      setTimeout(resolve, 16)
+      return
+    }
+    requestAnimationFrame(() => resolve())
+  })
+}
+
+async function startReveal() {
+  stopReveal()
+  const run = revealRun
+  if (!revealActive.value || typeof window === 'undefined' || !frameEl.value) {
+    return
+  }
+  const speed = getComputedStyle(frameEl.value).getPropertyValue('--portal-motion-speed').trim()
+  if (speed === '0' || prefersReducedMotion() || typeof IntersectionObserver === 'undefined') {
+    return
+  }
+  const shells = Array.from(frameEl.value.querySelectorAll<HTMLElement>('.pbv__block'))
+  if (!shells.length) {
+    return
+  }
+  // 区块渲染器是异步组件：数据刚回来时壳的高度还是 0，此时观察会把它们全判成「已在视口」，
+  // 滚到下面时反而没有动画。先立即藏住（避免异步组件挂上来时闪一下），等它们长出子节点再算视口。
+  shells.forEach((el, index) => {
+    // 同屏最多错开三档，再往后延只会让人等，而不是更好看
+    el.style.setProperty('--reveal-delay', `${Math.min(index, 3) * 60}ms`)
+    el.classList.add('pbv__block--armed')
+  })
+  const deadline = performance.now() + 2000
+  while (run === revealRun && performance.now() < deadline
+    && !shells.every(el => el.childElementCount > 0)) {
+    await nextFrame()
+  }
+  if (run !== revealRun) {
+    return
+  }
+  try {
+    revealObserver = new IntersectionObserver(records => {
+      for (const record of records) {
+        if (!record.isIntersecting) continue
+        ;(record.target as HTMLElement).classList.add('pbv__block--in')
+        revealObserver?.unobserve(record.target)
+      }
+    }, { threshold: 0.08, rootMargin: '0px 0px -8% 0px' })
+  } catch {
+    // 极少数内嵌 webview 的 IntersectionObserver 不可构造：宁可整页静止，也不能把内容藏起来
+    shells.forEach(el => el.classList.remove('pbv__block--armed'))
+    revealObserver = null
+    return
+  }
+  shells.forEach(el => revealObserver?.observe(el))
+}
+
+onMounted(() => {
+  nextTick(startReveal)
+})
+
+watch([() => props.blocks, revealActive], () => {
+  nextTick(startReveal)
+})
+
+onBeforeUnmount(stopReveal)
 </script>
 
 <style scoped lang="less">
@@ -156,6 +273,31 @@ const frameStyle = computed<Record<string, string>>(() => {
     padding: 80px 24px;
     text-align: center;
     color: var(--portal-color-muted, rgba(0, 0, 0, 0.45));
+  }
+
+  // 入场壳平时只是个占位 div；armed 后先藏住，观察器命中再加 --in，过渡才从 0 跑到 1。
+  // 时长跟全站动效档位走（motion=none 时 JS 根本不 armed，页面保持静止可读）。
+  &__block {
+    transition:
+      opacity calc(0.65s * var(--portal-motion-speed, 1)) cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms),
+      transform calc(0.65s * var(--portal-motion-speed, 1)) cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms);
+  }
+
+  &__block--armed {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+
+  &__block--armed.pbv__block--in {
+    opacity: 1;
+    transform: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &__block--armed {
+      opacity: 1;
+      transform: none;
+    }
   }
 }
 

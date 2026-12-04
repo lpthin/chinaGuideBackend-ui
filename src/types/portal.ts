@@ -152,6 +152,10 @@ export interface Guestbook {
   replierName?: string | null
   replyTime?: string | null
   createTime?: string | null
+  /** 访客勾选隐私告知同意的时刻（V223）：留资线索才有，普通留言为空 */
+  consentAt?: string | null
+  /** 访客同意的那一版隐私告知（V223） */
+  consentVersion?: string | null
 }
 
 /**

@@ -7,6 +7,7 @@ import { sitePreviewToken, withSitePreviewToken } from '../previewNavigation'
 
 const api = vi.hoisted(() => ({
   article: vi.fn(),
+  articles: vi.fn(),
   caseDetail: vi.fn(),
   shell: vi.fn(),
   context: vi.fn()
@@ -29,6 +30,7 @@ vi.mock('../api/portalPublic', () => ({
   PREVIEW_TOKEN_PARAM: 'reviewToken',
   previewTokenOfUrl: vi.fn(() => ''),
   fetchArticle: (...args: unknown[]) => api.article(...args),
+  fetchArticles: (...args: unknown[]) => api.articles(...args),
   fetchCase: (...args: unknown[]) => api.caseDetail(...args),
   fetchSiteShell: () => api.shell(),
   fetchReviewContext: (...args: unknown[]) => api.context(...args),
@@ -55,6 +57,7 @@ const routeState = vi.hoisted(() => ({
 
 vi.mock('vue-router', () => ({
   useRoute: () => routeState,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   RouterLink: { name: 'RouterLink', template: '<a><slot /></a>' }
 }))
 
@@ -103,6 +106,7 @@ const CASE_DETAIL = {
 beforeEach(() => {
   vi.clearAllMocks()
   api.article.mockResolvedValue({ ...ARTICLE })
+  api.articles.mockResolvedValue({ records: [], total: 0, page: 1, size: 4 })
   api.caseDetail.mockResolvedValue({ ...CASE_DETAIL })
   api.shell.mockResolvedValue({ ...SHELL })
   api.context.mockResolvedValue({ ...SITE_CONTEXT })

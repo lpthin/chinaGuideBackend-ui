@@ -1,7 +1,7 @@
 <template>
   <div class="portal-dynamic-page" :style="pageStyle">
-    <p v-if="loading" class="portal-dynamic-page__state">页面加载中…</p>
-    <p v-else-if="error" class="portal-dynamic-page__state">{{ error }}</p>
+    <p v-if="loading" class="portal-dynamic-page__state">{{ copy.pageLoading }}</p>
+    <p v-else-if="error" class="portal-dynamic-page__state">{{ english ? copy.pageLoadFailed : error }}</p>
     <template v-else-if="page">
       <!-- Q-P7-1(a)：令牌排在 `?site=` 前面是有意的设计（候选站不绑域名；SPA 会把 `?site=` 缓在
            sessionStorage，让缓存赢就是「内容对了、壳错了」），这条不改。改的是可见性：
@@ -15,6 +15,7 @@
       <p v-if="reviewActive && page.skippedBlocks?.length" class="portal-dynamic-page__state">
         本页有 {{ page.skippedBlocks.length }} 个区块当前不可显示，需要在「页面搭建」里替换掉
       </p>
+      <p v-if="page.localeFallback" class="portal-dynamic-page__state">{{ copy.translationFallback }}</p>
       <!-- 渲染逻辑在 PortalViewportPreview 里和搭建器、AI 草稿比对视图共用：
            分两套写的话，「搭建器里看到的」和「客户在预览链接里看到的」迟早会不一致。
            圈选壳（区块外那圈虚线）只在真能圈选时套：整站预览没有写口，虚线框只会让客户
@@ -51,6 +52,8 @@ import {
 import PortalViewportPreview from './blocks/PortalViewportPreview.vue'
 import { themeVars } from './blocks/portalTheme'
 import { SITE_PREVIEW_NOTICE, reviewTokenOf, useReviewMode } from './useReviewMode'
+import { applyDocumentLocale, isEnglishLocale, portalCopy } from './copy'
+import { applyPortalLocaleRedirect } from './localePath'
 
 /**
  * 页面模型的访客入口：按 slug（或预览令牌）取 RenderedPage，交给共用的区块渲染框。
@@ -78,6 +81,13 @@ const {
 
 const page = ref<RenderedPage | null>(null)
 const shell = ref<PortalSiteShell | null>(null)
+
+/**
+ * 界面文案跟站点语言走：后端 404/403 的原文是中文（「页面不存在或未发布」「预览链接无效或已过期」），
+ * 英文站原样念就是中文残留；这里只把英文站那一支换成英文文案，中文站仍原样念后端原话。
+ */
+const copy = computed(() => portalCopy(shell.value?.locale))
+const english = computed(() => isEnglishLocale(shell.value?.locale))
 const loading = ref(true)
 const error = ref('')
 
@@ -112,22 +122,43 @@ const previewIdentity = computed(() => {
 // 主题变量落在页面根上：整页背景要跟着换肤，写满视口，不能只有内容那么高
 const pageStyle = computed<Record<string, string>>(() => themeVars(page.value?.theme))
 
+/**
+ * 分享卡片图：页面版式里声明 ogImage 的区块（cinematic-hero 的图槽）优先，
+ * 没声明才回落到站点壳给的图——与后端首包 PortalPageDocument#headFragment 同一口径，
+ * 两边都从这里读，不各认一套。
+ */
+const ogImage = computed(() => {
+  for (const block of page.value?.blocks ?? []) {
+    const value = block.props?.ogImage
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim()
+    }
+  }
+  return shell.value?.seo?.ogImage || ''
+})
+
 useHead({
   title: computed(() => page.value?.seo?.title || page.value?.title || shell.value?.siteName || '企业门户'),
+  // 站点图标读企业资料那一格（后端壳 company.favicon，企业没填回落到租户）；
+  // 不在这里放第二份默认图标，没有就是没有，浏览器用自己那一枚。
+  link: computed(() => {
+    const favicon = shell.value?.company?.favicon
+    return favicon ? [{ rel: 'icon', href: favicon }] : []
+  }),
   meta: computed(() => {
     const seo = page.value?.seo
-    if (!seo) {
-      return []
-    }
-    return [
+    const entries = [
       // 预览链接不该被搜索引擎收：草稿一旦进索引，客户看到的就是「线上莫名多出半成品页」。
       // 令牌页面本身不在站点地图里，这里再补一层 noindex 是防御，不是替代。
       ...(reviewToken.value ? [{ name: 'robots', content: 'noindex,nofollow' }] : []),
       // 页面没单独填 SEO 描述时用站点企业介绍兜底：那是页面上已经真实存在的一段话，不是占位文案；
       // 描述位留空只会让搜索引擎自己编摘要，对租户没有好处。
-      { name: 'description', content: seo.description || shell.value?.company?.description || '' },
-      { name: 'keywords', content: seo.keywords || '' }
+      { name: 'description', content: (seo?.description || shell.value?.company?.description || '') },
+      { name: 'keywords', content: seo?.keywords || '' },
+      // OG 图只有真配了才输出：输出一个空 og:image 比不输出更糟，分享卡片会显示成空白框
+      ...(ogImage.value ? [{ property: 'og:image', content: ogImage.value }] : [])
     ]
+    return entries
   })
 })
 
@@ -146,6 +177,8 @@ async function load() {
     ])
     page.value = rendered
     shell.value = siteShell
+    applyPortalLocaleRedirect(siteShell)
+    applyDocumentLocale(rendered.locale || siteShell?.locale)
     if (token) {
       activate(token, rendered.reviewLabel)
     }

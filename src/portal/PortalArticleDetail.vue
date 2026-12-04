@@ -1,11 +1,20 @@
 <template>
   <PortalPageShell v-slot="{ shell }">
-    <div v-if="loading" class="portal-article__state">内容加载中…</div>
-    <div v-else-if="errorMessage" class="portal-article__state">
-      <h1>{{ errorMessage }}</h1>
-      <router-link to="/">返回站点首页</router-link>
+    <div v-if="loading" class="portal-article__state">{{ portalCopy(shell?.locale).articleLoading }}</div>
+    <div v-else-if="errorKind" class="portal-article__state">
+      <h1>{{ errorKind === 'notFound' ? portalCopy(shell?.locale).articleNotFound : portalCopy(shell?.locale).articleLoadFailed }}</h1>
+      <!-- 后端原话是中文；英文站只念上面那句本地化标题，不把中文错误串挂在英文页上 -->
+      <p v-if="errorDetail && !isEnglishLocale(shell?.locale)" class="portal-article__detail">{{ errorDetail }}</p>
+      <router-link to="/">{{ portalCopy(shell?.locale).backToHome }}</router-link>
     </div>
     <article v-else-if="article" class="portal-article">
+      <nav class="portal-article__crumbs" aria-label="面包屑">
+        <router-link to="/">{{ portalCopy(shell?.locale).breadcrumbHome }}</router-link>
+        <span aria-hidden="true">/</span>
+        <router-link to="/news">{{ portalCopy(shell?.locale).breadcrumbCapabilities }}</router-link>
+        <span aria-hidden="true">/</span>
+        <span class="portal-article__crumbs-current">{{ article.title }}</span>
+      </nav>
       <!-- 与 PortalDynamicPage 同一句身份横幅：预览的人在详情页也不能失去「这是哪一套」的线索。
            壳数据走同一条令牌，所以名字跟着内容一起变。 -->
       <p v-if="reviewActive" class="portal-article__identity">
@@ -21,38 +30,56 @@
           <li v-if="article.categoryName">
             <router-link :to="categoryLink">{{ article.categoryName }}</router-link>
           </li>
-          <li v-if="article.source">来源：{{ article.source }}</li>
+          <li v-if="article.source">{{ portalCopy(shell?.locale).articleSource }}{{ article.source }}</li>
+          <li v-if="article.verifiedAt">{{ portalCopy(shell?.locale).lastVerified }}{{ formatDate(article.verifiedAt) }}</li>
         </ul>
       </header>
 
       <img v-if="article.coverImage" :src="article.coverImage" :alt="article.title || ''" class="portal-article__cover" />
 
       <section v-if="citationPoints.length" class="portal-article__keypoints">
-        <h2>本文要点</h2>
+        <h2>{{ portalCopy(shell?.locale).keyPoints }}</h2>
         <ul>
           <li v-for="point in citationPoints" :key="point">{{ point }}</li>
         </ul>
       </section>
 
       <div v-if="bodyHtml" class="portal-article__body" v-html="bodyHtml" />
-      <p v-else class="portal-article__state">这篇内容还没有可显示的正文。</p>
+      <p v-else class="portal-article__state">{{ portalCopy(shell?.locale).articleBodyEmpty }}</p>
 
       <ul v-if="article.tags?.length" class="portal-article__tags">
         <li v-for="tag in article.tags" :key="tag">{{ tag }}</li>
       </ul>
 
       <nav class="portal-article__neighbours">
-        <router-link v-if="article.prev" :to="article.prev.link">上一篇：{{ article.prev.title }}</router-link>
+        <router-link v-if="article.prev" :to="article.prev.link">{{ portalCopy(shell?.locale).previousArticle }}{{ article.prev.title }}</router-link>
         <span v-else />
-        <router-link v-if="article.next" :to="article.next.link">下一篇：{{ article.next.title }}</router-link>
+        <router-link v-if="article.next" :to="article.next.link">{{ portalCopy(shell?.locale).nextArticle }}{{ article.next.title }}</router-link>
       </nav>
 
-      <!-- 靠预览令牌翻开的那一套候选站还没交付：这一整页的内容都不算数，评论与点赞干脆不摆。
-           判据只认后端壳层那一个字段（与 InquiryFormBlock 同一口径），不按地址栏有没有令牌猜 -->
+      <!-- 相关阅读：同交付线（分类）优先，最多 2 篇；取不到分类就取最新，仍剔除当前篇 -->
+      <section v-if="related.length" class="portal-article__related">
+        <h2>{{ portalCopy(shell?.locale).articleRelated }}</h2>
+        <ul>
+          <li v-for="item in related" :key="item.id">
+            <router-link :to="item.link">{{ item.title }}</router-link>
+            <span v-if="item.categoryName">{{ item.categoryName }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- 内容到线索的路：详情页尾部固定一个低摩擦咨询入口（Spec §3.3） -->
+      <section class="portal-article__cta">
+        <h2>{{ portalCopy(shell?.locale).articleCtaTitle }}</h2>
+        <p>{{ portalCopy(shell?.locale).articleCtaText }}</p>
+        <router-link to="/contact" class="portal-article__cta-btn">{{ portalCopy(shell?.locale).articleCtaButton }}</router-link>
+      </section>
+
+      <!-- 评论与点赞能力保留在后端与组件里（含测试），但本期不对外开放：线上文章页不摆入口。
+           能力本身仍可由预览/测试环境验证，不需要靠一个常驻界面占位。 -->
       <p v-if="isPreviewContext(shell)" class="portal-article__preview-note">
-        这一套方案还在预览阶段，评论与点赞要等它被选定、上线之后才开通。
+        {{ portalCopy(shell?.locale).articlePreviewNote }}
       </p>
-      <PortalArticleInteraction v-else :id-or-slug="idOrSlug" />
     </article>
   </PortalPageShell>
 </template>
@@ -62,11 +89,11 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useHead } from '@vueuse/head'
 import PortalPageShell from './PortalPageShell.vue'
-import PortalArticleInteraction from './PortalArticleInteraction.vue'
-import { fetchArticle, PortalApiError, type PortalArticleDetail } from './api/portalPublic'
+import { fetchArticle, fetchArticles, PortalApiError, type PortalArticleDetail, type PortalArticleItem } from './api/portalPublic'
 import { isPreviewContext } from './blocks/types'
 import { renderMarkdown } from './portalMarkdown'
 import { formatDate } from '../utils/format'
+import { isEnglishLocale, portalCopy } from './copy'
 import { SITE_PREVIEW_NOTICE, reviewTokenOf, useReviewMode } from './useReviewMode'
 
 /**
@@ -75,8 +102,15 @@ import { SITE_PREVIEW_NOTICE, reviewTokenOf, useReviewMode } from './useReviewMo
  */
 const route = useRoute()
 const article = ref<PortalArticleDetail | null>(null)
+/** 同交付线的 2 篇相关阅读（Spec §4.4）；取不到就整块不出现 */
+const related = ref<PortalArticleItem[]>([])
 const loading = ref(true)
-const errorMessage = ref<string | null>(null)
+/**
+ * 读失败分成两档：404 与其它（后端 message）。文案由模板按站点语言取（脚本这层不揣测语言），
+ * `errorDetail` 只留给后端原话——真错照原样念，正是本仓库对读失败的一贯口径。
+ */
+const errorKind = ref<'notFound' | 'failed' | null>(null)
+const errorDetail = ref('')
 
 // 预览态也要接：一是把地址栏里的令牌重新「记住」，路由守卫才能把后续每一跳的地址补上
 // （列表页卸载时会把记住的令牌清掉，详情页不接就是断链的第一现场）；二是横幅在详情页不缺席。
@@ -146,16 +180,43 @@ useHead({
   })
 })
 
+async function loadRelated(item: PortalArticleDetail) {
+  related.value = []
+  try {
+    // 分类筛选依赖栏目页在线（columnPageIdOf）；/capabilities 按 D5 下线后，带 category 取数会 404。
+    // 所以这里取最新一页，再在本地按「同分类优先」排，仍剔除当前篇、最多两篇。
+    const page = await fetchArticles({ size: 12 })
+    // 路由可能已经换到下一篇：只认「发起这次请求的那一篇」仍在屏上的结果
+    if (article.value?.id !== item.id) {
+      return
+    }
+    const others = page.records.filter((row) => row.id !== item.id)
+    const sameCategory = item.categorySlug
+      ? others.filter((row) => row.categorySlug === item.categorySlug)
+      : []
+    related.value = [...sameCategory, ...others.filter((row) => row.categorySlug !== item.categorySlug)].slice(0, 2)
+  } catch {
+    related.value = []
+  }
+}
+
 async function load(idOrSlug: string) {
   loading.value = true
-  errorMessage.value = null
+  related.value = []
+  errorKind.value = null
+  errorDetail.value = ''
   try {
     article.value = await fetchArticle(idOrSlug)
+    // 不阻塞正文渲染：相关阅读是尾部增强， 取不到也不影响文章可读
+    void loadRelated(article.value)
   } catch (error) {
     article.value = null
-    errorMessage.value = error instanceof PortalApiError && error.status === 404
-        ? '这篇文章不存在或已下架'
-        : (error as Error).message || '内容加载失败'
+    if (error instanceof PortalApiError && error.status === 404) {
+      errorKind.value = 'notFound'
+    } else {
+      errorKind.value = 'failed'
+      errorDetail.value = (error as Error).message || ''
+    }
   } finally {
     loading.value = false
     window.scrollTo({ top: 0 })
@@ -209,6 +270,39 @@ watch(reviewToken, token => activate(token), { immediate: true })
     padding: 48px;
     text-align: center;
     color: #6b7280;
+  }
+
+  &__detail {
+    margin: 8px 0 16px;
+    font-size: 13px;
+    color: #9ca3af;
+  }
+
+  &__crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 20px;
+    font-size: 13px;
+    color: #9ca3af;
+
+    a {
+      color: #2563eb;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+
+    &-current {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #6b7280;
+    }
   }
 
   &__header h1 {
@@ -320,6 +414,88 @@ watch(reviewToken, token => activate(token), { immediate: true })
       padding: 4px 10px;
       font-size: 13px;
       color: #4b5563;
+    }
+  }
+
+  &__related {
+    margin-top: 40px;
+    padding-top: 24px;
+    border-top: 1px solid #eef0f3;
+
+    h2 {
+      margin: 0 0 16px;
+      font-size: 18px;
+      color: #1f2937;
+    }
+
+    ul {
+      display: grid;
+      gap: 12px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 8px 12px;
+      padding: 14px 16px;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+
+      a {
+        color: #1f2937;
+        font-size: 15px;
+        font-weight: 600;
+        text-decoration: none;
+
+        &:hover {
+          color: #2563eb;
+        }
+      }
+
+      span {
+        font-size: 12px;
+        color: #9ca3af;
+      }
+    }
+  }
+
+  &__cta {
+    margin-top: 40px;
+    padding: 28px 32px;
+    border-radius: 10px;
+    background: #0b1f3a;
+    color: #fff;
+
+    h2 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      color: #fff;
+    }
+
+    p {
+      margin: 0 0 18px;
+      font-size: 15px;
+      line-height: 1.8;
+      color: rgba(255, 255, 255, 0.78);
+    }
+
+    &-btn {
+      display: inline-block;
+      padding: 10px 24px;
+      border-radius: 999px;
+      background: #1664ff;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+
+      &:hover {
+        background: #0f55e0;
+      }
     }
   }
 

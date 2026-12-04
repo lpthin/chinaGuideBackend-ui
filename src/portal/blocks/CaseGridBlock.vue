@@ -7,9 +7,9 @@
 
       <!-- 筛选条：行业名单来自数据本身（真站走 /cases/facets，画廊从绑定条目里数），
            这里不写死任何行业词；不足两个行业时整条不摆——只有一个可选项的筛选不是筛选。 -->
-      <div v-if="industries.length > 1" class="pb-filter" role="group" aria-label="按行业筛选">
+      <div v-if="industries.length > 1" class="pb-filter" role="group" :aria-label="copy.filterByIndustry">
         <button type="button" class="pb-filter__chip" :class="{ 'is-active': selected === '' }" @click="pick('')">
-          全部
+          {{ copy.filterAll }}
         </button>
         <button v-for="industry in industries" :key="industry" type="button" class="pb-filter__chip"
           :class="{ 'is-active': selected === industry }" @click="pick(industry)">
@@ -18,9 +18,9 @@
       </div>
 
       <!-- 加载中 / 失败 / 空 三种状态分开说：一句「暂无数据」把接口挂了演成没内容，是谎报 -->
-      <p v-if="status === 'loading'" class="pb-block-state">案例加载中…</p>
+      <p v-if="status === 'loading'" class="pb-block-state">{{ copy.casesLoading }}</p>
       <p v-else-if="status === 'error'" class="pb-block-state pb-block-state--error" role="alert">
-        案例加载失败：{{ errorMessage }}
+        {{ copy.casesLoadFailed }}<template v-if="!english">{{ errorMessage }}</template>
       </p>
       <div v-else-if="visibleRows.length" class="pb-grid" :class="gridClass">
         <PortalBlockLink v-for="(item, index) in visibleRows" :key="index" :url="field(item, 'link')"
@@ -33,7 +33,7 @@
         </PortalBlockLink>
       </div>
       <p v-else class="pb-block-state pb-block-state--empty">
-        {{ selected ? '这个行业还没有案例' : '还没有发布案例' }}
+        {{ selected ? copy.casesEmptyIndustry : copy.casesEmpty }}
       </p>
     </div>
   </section>
@@ -43,6 +43,7 @@
 import { computed, onMounted, ref } from 'vue'
 import type { BlockContext, Item } from './types'
 import { columnsClassOf, field, isDemoContext, list, text } from './types'
+import { isEnglishLocale, portalCopy } from '../copy'
 import PortalBlockLink from './PortalBlockLink.vue'
 import { fetchCaseFacets, fetchCases } from '../api/portalPublic'
 
@@ -55,6 +56,9 @@ import { fetchCaseFacets, fetchCases } from '../api/portalPublic'
  * 前端只在已给出的有限条目里做假筛选的话，翻页后的案例永远筛不到。</p>
  */
 const props = defineProps<BlockContext>()
+const copy = computed(() => portalCopy(props.shell?.locale))
+/** 后端错误原文是中文；英文站只念本地化那一句，不把中文串拼在英文页上 */
+const english = computed(() => isEnglishLocale(props.shell?.locale))
 
 /**
  * 一次摆满网格一屏半的量。后端把 size 收在 50（Math.min 那一刀），这儿取 12：
@@ -84,8 +88,21 @@ const visibleRows = computed<Item[]>(() => {
     : boundItems.value
 })
 
-/** 演示壳且没绑条目 ⇒ 整块不渲染（旧行为）；真站哪怕空态也要出那句话 */
-const showSection = computed(() => !demo || boundItems.value.length > 0)
+/** 没有案例可摆就整块不渲染：演示壳看绑定条目，真站看接口回来那一页；
+ *  加载中/加载失败保留整块，好把状态或失败说出来（把接口挂了演成空态是谎报）。 */
+const showSection = computed(() => {
+  if (demo) {
+    return boundItems.value.length > 0
+  }
+  if (status.value === 'loading' || status.value === 'error') {
+    return true
+  }
+  if (selected.value) {
+    // 用户点了某个行业：这时候“这个行业还没有案例”是有效信息，不能整块吞掉
+    return true
+  }
+  return visibleRows.value.length > 0
+})
 
 let requestSeq = 0
 

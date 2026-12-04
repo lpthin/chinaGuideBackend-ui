@@ -6,7 +6,7 @@
  * 该参数只在后端打开 app.portal.allow-site-param 时生效（生产关闭）。
  */
 import axios from 'axios'
-import { resolveSiteCode } from './portalData'
+import { resolvePortalLocale, resolveSiteCode } from './portalData'
 
 const BASE = '/api/portal/public'
 
@@ -57,24 +57,55 @@ export interface PortalCompanyBrief {
    * 而这份仓库为这类字段名流过不止一次的红。</p>
    */
   icpNumber?: string | null
+  /** 站点图标（企业资料 favicon_url，没填回落到租户那一格）：访客页 head 的 icon 直接读它 */
+  favicon?: string | null
 }
 
 export interface PortalNavItem {
   title: string
   url: string
   articleCount: number | null
+  /** 导航分组稳定键（guides / cities / about）；为空表示这一条直接摆在一级。后端只给标记，不改条数与组内顺序 */
+  group?: string | null
+  /** 分组显示名（按当前语言）：中文站「指南 / 城市 / 关于」，英文站 Guides / Cities / About */
+  groupLabel?: string | null
+}
+
+export interface PortalLocaleOption {
+  code: string
+  label: string
+  isDefault: boolean
+}
+
+/** 可切换语言：目标语言码、显示名、那一语言下的地址、是否存在译文 */
+export interface PortalAlternate {
+  locale: string
+  label: string
+  path: string
+  available: boolean
 }
 
 export interface PortalSiteShell {
   siteId: number
   siteName: string | null
   siteCode: string | null
+  /** 这次实际出内容的语言（可能因缺译稿回落到默认语言） */
+  locale?: string | null
+  defaultLocale?: string | null
+  enabledLocales?: PortalLocaleOption[] | null
+  localeFallback?: boolean
   baseUrl: string | null
   company: PortalCompanyBrief
   seo: PortalSeo | null
   nav: PortalNavItem[]
   /** 这一份壳是预览令牌翻出来的（只有候选站那一档为 true）：界面上会写库的区块据此关掉操作 */
   previewAuthorized?: boolean
+  /** Q3 对外行业演示站（site_type=demo_showcase 且 enabled）：页头据此挂「演示站」标识 */
+  demoShowcase?: boolean
+  /** 留资隐私告知正文（站点设置里配）；null 时留资表单用默认文案兜底（同意勾选始终必选） */
+  privacyNotice?: string | null
+  /** 隐私告知版本号：访客勾选同意后随线索一起留痕 */
+  privacyVersion?: string | null
 }
 
 export interface PortalArticleItem {
@@ -105,6 +136,8 @@ export interface PortalArticleDetail {
   contentMd: string | null
   coverImage: string | null
   publishedAt: string | null
+  /** 5.1 第 8 项：最后一次人工核对日期；老文章没有就为 null，界面不占位 */
+  verifiedAt: string | null
   categoryName: string | null
   categorySlug: string | null
   tags: string[]
@@ -116,6 +149,9 @@ export interface PortalArticleDetail {
   prev: PortalArticleRef | null
   next: PortalArticleRef | null
   link: string
+  locale?: string | null
+  defaultLocale?: string | null
+  alternates?: PortalAlternate[] | null
 }
 
 export interface PortalCaseDetail {
@@ -130,6 +166,9 @@ export interface PortalCaseDetail {
   publishedAt: string | null
   seo: PortalSeo | null
   link: string
+  locale?: string | null
+  defaultLocale?: string | null
+  alternates?: PortalAlternate[] | null
 }
 
 export interface PortalCategoryNode {
@@ -191,6 +230,10 @@ export interface RenderedPage {
   path: string | null
   title: string | null
   pageKind: string | null
+  locale?: string | null
+  defaultLocale?: string | null
+  localeFallback?: boolean
+  alternates?: PortalAlternate[] | null
   theme: Record<string, string | number> | null
   seo: RenderedPageSeo | null
   blocks: RenderedBlock[] | null
@@ -213,7 +256,8 @@ export class PortalApiError extends Error {
 async function request<T>(method: 'get' | 'post', path: string, payload: Record<string, unknown> = {},
   sendPreviewToken = false): Promise<T> {
   const site = resolveSiteCode()
-  const params = { ...(site ? { site } : {}) }
+  const locale = resolvePortalLocale()
+  const params = { ...(site ? { site } : {}), ...(locale ? { locale } : {}) }
   // 预览令牌走请求头这一条通道（后端 SiteVisibilityGuard.PREVIEW_TOKEN_HEADER）：
   // 站级令牌（候选站那一档）认的就是「这一整站」，公开取数口的每一条——站点壳、导航、
   // 文章列表、案例详情——都必须带着同一枚令牌才拿得到内容。只在少数几条口上带，
@@ -269,6 +313,28 @@ function post<T>(path: string, payload: Record<string, unknown> = {}, withPrevie
 
 export function fetchSiteShell(): Promise<PortalSiteShell> {
   return get<PortalSiteShell>(`${BASE}/site`)
+}
+
+/**
+ * Q3 对外行业展示页的一条：后端只回已上线演示站 + 已发布且 public_visible 的配方，
+ * 不含设计系统/提示词/变量契约。`url` 在本地是 `/?site=code`，生产按演示站域名拼绝对地址。
+ */
+export interface IndustryShowcaseItem {
+  recipeKey: string
+  recipeName: string
+  industryCode: string
+  industryLabel: string
+  tagline: string
+  siteCode: string | null
+  siteName: string | null
+  brandName: string | null
+  url: string | null
+  demoLabel: string
+}
+
+/** 展示页不依赖访问域名：这一口是平台公开面，不是某个租户的门户 */
+export function fetchIndustryShowcase(): Promise<IndustryShowcaseItem[]> {
+  return get<IndustryShowcaseItem[]>(`${BASE}/industry-showcase`)
 }
 
 export function fetchArticles(params: { category?: string; page?: number; size?: number } = {}) {
@@ -460,10 +526,14 @@ export interface PortalInquiryPayload {
   website?: string
   /** 来源页路径，后端按门户地址白名单收，超范围的整条静默丢弃 */
   page?: string | null
+  /** 隐私告知同意（必选）：缺省 / false 后端整条静默丢弃（Spec v3 §5.6） */
+  consent: boolean
+  /** 访客勾选时看到的那一版隐私告知版本号：空时后端按站点当前版本留痕 */
+  consentVersion?: string | null
 }
 
 export function submitInquiry(payload: PortalInquiryPayload): Promise<void> {
-  return post<void>(`${BASE}/inquiry`, payload as Record<string, unknown>)
+  return post<void>(`${BASE}/inquiry`, { ...payload })
 }
 
 /**

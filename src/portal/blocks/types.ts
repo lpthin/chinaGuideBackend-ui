@@ -58,7 +58,7 @@ export function image(item: Item | undefined | null, ...keys: string[]): string 
 /** 列数用类名而不是行内 style：行内样式会盖掉窄屏的响应式规则，等于把移动端锁死在配置的列数上 */
 export function columnsClassOf(blockProps: BlockProps | undefined | null): string {
   const value = blockProps?.columns
-  const columns = typeof value === 'number' && [2, 3, 4].includes(value) ? value : 3
+  const columns = typeof value === 'number' && [1, 2, 3, 4].includes(value) ? value : 3
   return `pb-grid--${columns}`
 }
 
