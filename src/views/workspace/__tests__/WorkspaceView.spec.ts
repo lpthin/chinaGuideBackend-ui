@@ -67,10 +67,12 @@ const MENU_STUBS = {
 const TENANT_CODES = ['portal:siteinfo:manage', 'portal:page:manage', 'media:manage', 'analytics:view', 'portal:ticket:submit', 'case:manage']
 
 /**
- * 租户档（超管选中租户 / 租户管理员）看得见的组：超管专属组（搭建与设置）整组退场——
- * 2026-11-11 拍板：切进租户视角，看到的东西必须与租户管理员一模一样。
+ * 租户档（超管选中租户 / 租户管理员）看得见的组。
+ * 2026-12-11 W-10 修正：超管切进租户视角时「搭建与设置」组不再整组退场（页面搭建要能点到），
+ * 组内只有 requiresSuperAdmin 的叶子（门户上线）退场；真正的租户管理员（非超管）仍看不到这一组。
+ * 这里按「超管选中租户」这一档取全租户段组名。
  */
-const TENANT_VISIBLE_GROUPS = MENU_GROUPS.filter(group => group.domain === 'tenant' && !group.superAdminOnly)
+const TENANT_VISIBLE_GROUPS = MENU_GROUPS.filter(group => group.domain === 'tenant')
 
 /**
  * 「满权限」那份码表：从路由 meta 现取，不手抄。
@@ -204,9 +206,12 @@ describe('WorkspaceView 侧边菜单', () => {
     // 2026-11-16 拍板：文章分类这一层删掉（页面即栏目），菜单里它必须随之绝迹
     expect(text).not.toContain('文章分类')
     expect(text).toContain('文章列表')
-    // 2026-11-11 拍板：超管切进租户视角 = 与租户管理员一模一样，超管专属的组整组退场
-    expect(text).not.toContain('搭建与设置')
-    expect(text).not.toContain('站点设置')
+    // 2026-12-11 W-10：超管选中租户时保留「搭建与设置」组（页面搭建/站点设置要能点到），
+    // 只有 requiresSuperAdmin 的叶子（门户上线）与未登记的旧入口退场
+    expect(text).toContain('搭建与设置')
+    expect(text).toContain('站点设置')
+    expect(text).toContain('页面搭建')
+    expect(text).not.toContain('门户上线')
     expect(text).not.toContain('栏目管理')
     expect(text).not.toContain('建站工作台')
   })
