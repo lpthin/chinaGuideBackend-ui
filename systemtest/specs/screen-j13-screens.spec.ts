@@ -301,9 +301,9 @@ test('SYS-J13 六屏浏览器重放（N-04 / N-05）', async ({ page }, testInfo
     await page.waitForTimeout(700);
   }
 
-  // ── 6~10 租户档五屏（页面搭建按直达地址重放，菜单缺口在下面这条 note 里单记） ──
+  // ── 6~10 租户档五屏（W-10 起页面搭建走真实菜单点击） ──────────────────────
   j.note('N-04 菜单事实（本轮实测）', {
-    页面搭建: '租户档 viewingAsTenant=true 时「搭建与设置」整组退场，平台档只摆 platform 组 ⇒ 菜单两档都点不到，本用例按路由直达重放',
+    页面搭建: 'W-10 已修：超管客户档保留「搭建与设置」组（仅 requiresSuperAdmin 的项退场），页面搭建点得到',
   });
   for (const s of TENANT_SCREENS) {
     await openByMenu(page, s);
