@@ -15,6 +15,9 @@ scratch/
 # 跑测日志：本机产物，跟源码无关
 *.log
 
+# 渲染审核 sidecar 的截图取证：每次真跑都会生成，不入库
+scripts/pre-publish-review/artifacts/
+
 # 真测矩阵的报告（scripts/e2e 每次跑出来的「页 / 模式 / 步骤」账）
 e2e-out/
 

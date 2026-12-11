@@ -15,8 +15,12 @@
     "check:table-states": "node scripts/check-table-states.mjs",
     "check:notices": "node scripts/check-notices.mjs",
     "check:submit-guards": "node scripts/check-submit-guards.mjs",
+    "test:e2e:prepare": "playwright install chromium",
     "test:e2e:retry": "node scripts/e2e/retry-matrix.mjs",
-    "test:e2e:mock": "node scripts/e2e/retry-matrix.mjs --mock"
+    "test:e2e:mock": "node scripts/e2e/retry-matrix.mjs --mock",
+    "check:section-alignment": "node scripts/e2e/check-section-alignment.mjs",
+    "check:first-screen": "node scripts/e2e/check-first-screen.mjs",
+    "review:pre-publish": "node scripts/pre-publish-review/server.mjs"
   },
   "dependencies": {
     "@ant-design/icons-vue": "^7.0.0",
