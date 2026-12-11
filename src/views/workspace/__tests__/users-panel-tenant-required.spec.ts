@@ -14,6 +14,7 @@ import { adminApi } from '../../../api/workspace'
 
 const authState = vi.hoisted(() => ({
   selectedTenantId: null as number | null,
+  isSuperAdmin: true,
   user: { id: 1 }
 }))
 
@@ -51,7 +52,9 @@ vi.mock('../../../stores/auth', () => ({
       return authState.selectedTenantId
     },
     user: authState.user,
-    isSuperAdmin: true,
+    get isSuperAdmin() {
+      return authState.isSuperAdmin
+    },
     hasPermission: () => true
   })
 }))
@@ -177,6 +180,7 @@ describe('UsersPanel：新增账号必须挂在一家客户名下', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     authState.selectedTenantId = null
+    authState.isSuperAdmin = true
   })
 
   it('平台档没选客户时表单拦住，一个账号都不建', async () => {
@@ -211,5 +215,25 @@ describe('UsersPanel：新增账号必须挂在一家客户名下', () => {
     )
     expect(wrapper.text()).toContain('蓝山科技')
     expect(wrapper.text()).toContain('未绑定客户')
+  })
+
+  /**
+   * SEC-06 / Q10：租户管理员（非超管）只看本租户——「客户」列与建号时的客户下拉都不该出现，
+   * 建号报文不带 tenantId，由后端按登录身份落到本租户。
+   */
+  it('租户管理员视角不摆客户列，建号也不传客户', async () => {
+    authState.isSuperAdmin = false
+    const wrapper = await mountPanel([ROW])
+
+    const table = wrapper.findComponent({ name: 'ATable' })
+    expect(table.props('columns').map((column: any) => column.key)).not.toContain('tenant')
+
+    await openCreateForm(wrapper)
+    expect(wrapper.text()).not.toContain('请选择账号所属客户')
+    await wrapper.find('.modal-ok').trigger('click')
+    await flushPromises()
+
+    expect(adminApi.users.create).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(adminApi.users.create).mock.calls[0][0].tenantId).toBeUndefined()
   })
 })

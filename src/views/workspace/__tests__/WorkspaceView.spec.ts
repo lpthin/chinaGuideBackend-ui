@@ -220,28 +220,27 @@ describe('WorkspaceView 侧边菜单', () => {
     expect(items).not.toContain('新建站点')
     expect(items).not.toContain('栏目开通')
     expect(items).not.toContain('页面搭建')
-    // 2026-11-16「页面即栏目」：租户菜单多了「栏目页」这一颗（复用页面搭建视图、只列 column 页）
-    expect(items).toContain('栏目页')
+    // 2026-12 导航收口：栏目页不再单列，从内容工作台的「栏目页」卡片进入
+    expect(items).not.toContain('栏目页')
     expect(items).not.toContain('站点清单')
     expect(items).not.toContain('模型配置')
-    // 该看的还在：AI 写稿那组、企业信息、以及固定在菜单最下方的「联系平台」
+    // 该看的还在：AI 写稿那组、站点资料、以及固定在菜单最下方的「联系平台」
     expect(text).toContain('AI 写稿')
-    expect(items).toContain('企业信息')
+    expect(items).toContain('站点资料')
     expect(items).toContain('联系平台')
   })
 
-  it('栏目没开通时，招聘与企业信息这两项从菜单里退场（词表驱动，不是前端常量）', async () => {
+  it('栏目没开通时，招聘管理从菜单里退场（词表驱动，不是前端常量）', async () => {
     ;(portalSectionsApi.list as any).mockResolvedValue([
       { key: 'news', contentEntry: 'article', enabled: true }
     ])
     const wrapper = mountView({ username: 'siteadmin', roles: ['SITE_ADMIN'], permissions: TENANT_CODES })
     await flushPromises()
-    // 只判菜单项本身：组标题的 tooltip 里也写着「企业信息」，用整页 text() 判会自欺欺人
     const items = wrapper.findAll('.menu-item-stub').map(node => node.text().trim())
     expect(items).not.toContain('招聘管理')
-    expect(items).not.toContain('企业信息')
     expect(items).toContain('文章列表')
-    expect(items).toContain('横幅')
+    // 2026-12 导航收口：站点资料不声明 contentEntry，可见性只由码决定，不被词表读取连坐
+    expect(items).toContain('站点资料')
     // 2026-11 导航收口（7 颗 → 3 颗）：热词库已收进「写稿工作台」的页内 tab，菜单里只剩合并后的入口
     expect(items).not.toContain('热词库')
     expect(items).toContain('写稿工作台')
@@ -281,7 +280,7 @@ describe('WorkspaceView 侧边菜单', () => {
     expect(items).not.toContain('新建站点')
     expect(items).not.toContain('栏目开通')
     expect(items.filter(label => label === '文章列表')).toHaveLength(1)
-    expect(items.filter(label => label === '企业信息')).toHaveLength(1)
+    expect(items.filter(label => label === '站点资料')).toHaveLength(1)
     expect(new Set(items).size).toBe(items.length)
     // 工作台（固定在最上方）+ 平台工单队列（超管固定在最下方）也在同一批渲染里。
     // 超管跳过权限检查，所以能看到需要 `portal:build:review` 的「平台工单队列」。

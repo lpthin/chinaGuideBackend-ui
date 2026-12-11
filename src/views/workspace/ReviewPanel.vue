@@ -80,6 +80,11 @@
                   优先级说明
                 </a-button>
               </a-tooltip>
+              <a-tooltip title="对已发布/排期/已批准/待审的存量文章逐篇重跑 AI 相关性预审：无关的已发布文章自动下架、排期中取消排期、待审积压直接退回（带理由），未确认的转人工待审">
+                <a-button :loading="reauditLoading" :disabled="isPlatformMode" @click="startReaudit">
+                  存量重审
+                </a-button>
+              </a-tooltip>
               <a-button type="primary" :loading="batchLoading" :disabled="!selectedRows.length || isPlatformMode" @click="batchPass">
                 <template #icon><CheckOutlined /></template>
                 批量通过 ({{ selectedRows.length }})
@@ -147,6 +152,9 @@
           />
                   <a-tag :color="getPriorityColor(article.priority)" size="small">P{{ article.priority }}</a-tag>
                   <a-tag :color="articleStatusMeta(article.status).color" size="small">{{ articleStatusMeta(article.status).label }}</a-tag>
+                  <!-- 主题一致性闸门：无关的稿子不该等到点开详情才发现，列表上先标出来 -->
+                  <a-tag v-if="normalizedRelevance(article) === 'off_topic'" color="red" size="small">与站点无关</a-tag>
+                  <a-tag v-else-if="normalizedRelevance(article) === 'unknown'" color="orange" size="small">相关性待确认</a-tag>
                 </div>
                 <div class="card-item-title">{{ article.title }}</div>
                 <div class="card-item-meta">
@@ -302,6 +310,32 @@
                   </a-col>
                 </a-row>
 
+                <!-- 主题一致性（SPEC 闸门）：这一块直接决定「通过审核」能不能按 -->
+                <a-alert
+                  v-if="normalizedRelevance(currentArticle) === 'off_topic'"
+                  class="relevance-alert"
+                  type="error"
+                  show-icon
+                  :message="`与站点业务无关（相关性 ${scoreText(currentArticle.relevanceScore, '分')}）：不能审核通过`"
+                  :description="currentArticle.relevanceReason || 'AI 预审判定这篇的主题与站点业务无关，请退回修改或换一个与站点业务相关的题。'"
+                />
+                <a-alert
+                  v-else-if="normalizedRelevance(currentArticle) === 'unknown'"
+                  class="relevance-alert"
+                  type="warning"
+                  show-icon
+                  :message="`相关性待人工确认（相关性 ${scoreText(currentArticle.relevanceScore, '分')}）`"
+                  :description="(currentArticle.relevanceReason || 'AI 无法确认这篇与站点业务相关') + '；通过审核前需要你勾选确认。'"
+                />
+                <a-alert
+                  v-else-if="hasPreReview(currentArticle)"
+                  class="relevance-alert"
+                  type="success"
+                  show-icon
+                  :message="`与站点业务相关（相关性 ${scoreText(currentArticle.relevanceScore, '分')}）`"
+                  :description="currentArticle.relevanceReason || ''"
+                />
+
                 <!-- 风险点：预审给出的具体问题，没有风险时不占版面 -->
                 <div v-if="currentArticle.aiRiskFlags?.length" class="sensitive-section">
                   <div class="section-subtitle">
@@ -381,10 +415,18 @@
                   />
                 </div>
                 <div class="action-buttons">
-                  <a-button type="primary" size="large" class="pass-btn" :disabled="isPlatformMode" @click="passArticle">
-                    <template #icon><CheckCircleOutlined /></template>
-                    通过审核
-                  </a-button>
+                  <a-tooltip :title="normalizedRelevance(currentArticle) === 'off_topic' ? 'AI 预审判定与站点业务无关，不能审核通过' : ''">
+                    <a-button
+                      type="primary"
+                      size="large"
+                      class="pass-btn"
+                      :disabled="isPlatformMode || normalizedRelevance(currentArticle) === 'off_topic'"
+                      @click="passArticle"
+                    >
+                      <template #icon><CheckCircleOutlined /></template>
+                      通过审核
+                    </a-button>
+                  </a-tooltip>
                   <a-button type="primary" danger size="large" class="reject-btn" :disabled="isPlatformMode" @click="showRejectModal = true">
                     <template #icon><CloseCircleOutlined /></template>
                     驳回
@@ -476,7 +518,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick } from 'vue'
-import { message } from 'ant-design-vue'
+import { message, Modal } from 'ant-design-vue'
 import * as echarts from 'echarts'
 import { useRouter } from 'vue-router'
 import {
@@ -525,6 +567,7 @@ const requestedTenantId = computed(() => (authStore.isSuperAdmin ? authStore.sel
 const isPlatformMode = computed(() => requestedTenantId.value === null)
 const loading = ref(false)
 const batchLoading = ref(false)
+const reauditLoading = ref(false)
 const showRejectModal = ref(false)
 const showBatchRejectModal = ref(false)
 const showPriorityGuide = ref(false)
@@ -546,12 +589,15 @@ const opinionTemplates = [
   '语言表达需更加严谨',
 ]
 
-/** 快速筛选项：状态取值与文案都来自 contentStatus，避免手写映射漂移 */
-const statusFilterOptions = computed(() =>
-  (['all', 'pending_review', 'approved', 'rejected'] as const).map(value =>
+/** 快速筛选项：状态取值与文案都来自 contentStatus，避免手写映射漂移；
+ * 「相关性未判定」不是文章状态（它在 article_ai_review 里），走后端 relevance=unjudged 分页筛选，
+ * 单独给一项，不能混进本地 status 比对 */
+const statusFilterOptions = computed(() => {
+  const options = (['all', 'pending_review', 'approved', 'rejected'] as const).map(value =>
     value === 'all' ? { value, label: '全部', color: undefined as string | undefined } : { value, ...articleStatusMeta(value) }
   )
-)
+  return [...options, { value: 'relevance_unjudged', label: '相关性未判定', color: 'orange' }]
+})
 
 const stats = reactive({
   pendingCount: 0,
@@ -630,7 +676,8 @@ const batchRejectReason = ref('')
 
 const filteredArticles = computed(() => {
   let result = articles.value
-  if (statusFilter.value !== 'all') {
+  // relevance_unjudged 已经是后端筛过的一页，本地只再按关键词收一遍
+  if (statusFilter.value !== 'all' && statusFilter.value !== 'relevance_unjudged') {
     result = result.filter(a => a.status === statusFilter.value)
   }
   if (searchKeyword.value) {
@@ -646,7 +693,9 @@ const filteredArticles = computed(() => {
 /** 筛选没命中那一句话要把「按什么筛的」念出来，否则那一句说不清是谁把行挡住 */
 const filterLabel = computed(() => {
   const parts: string[] = []
-  if (statusFilter.value !== 'all') {
+  if (statusFilter.value === 'relevance_unjudged') {
+    parts.push('相关性＝未判定')
+  } else if (statusFilter.value !== 'all') {
     parts.push(`状态＝${articleStatusMeta(statusFilter.value as 'pending_review').label}`)
   }
   if (searchKeyword.value) {
@@ -695,6 +744,13 @@ function verdictStyle(verdict?: string | null) {
 
 function hasPreReview(article: any) {
   return !!article && (article.originalScore != null || article.qualityScore != null)
+}
+
+/** 后端三值口径：relevant / off_topic / unknown；老预审没有这一列或字段为空，一律按 unknown（需人工确认） */
+function normalizedRelevance(article: any): 'relevant' | 'off_topic' | 'unknown' {
+  const verdict = article?.relevanceVerdict
+  if (verdict === 'relevant' || verdict === 'off_topic') return verdict
+  return 'unknown'
 }
 
 const preReviewing = ref(false)
@@ -804,10 +860,17 @@ async function loadData() {
   listEmptyLine.value = ''
   listEmptyReason.value = null
   try {
-    const articlesRes = await reviewApi.pendingList({ tenantId: requestedTenantId.value ?? undefined }) as any
+    const unjudged = statusFilter.value === 'relevance_unjudged'
+    const articlesRes = await reviewApi.pendingList({
+      tenantId: requestedTenantId.value ?? undefined,
+      ...(unjudged ? { relevance: 'unjudged' } : {}),
+    }) as any
     articles.value = articlesRes?.records || []
     listTotal.value = articlesRes?.total || 0
-    listEmptyLine.value = articlesRes?.emptyLine || ''
+    // 这一档的空是「筛出来的这一档没有」，把后端那句通用空态换成这筛选自己的话
+    listEmptyLine.value = unjudged && !articles.value.length
+      ? '当前没有「相关性未判定」的待审文章'
+      : (articlesRes?.emptyLine || '')
     listEmptyReason.value = asEmptyReason(articlesRes?.emptyReason)
     await loadReviewStats()
   } catch (error) {
@@ -826,17 +889,15 @@ function articleIdOf(row: any) {
   return row?.articleId ?? row?.id
 }
 
-async function passArticle() {
-  if (isPlatformMode.value) {
-    message.warning('请先在右上角选择客户')
-    return
-  }
-  if (!currentArticle.value) return
+async function doApprove(confirmRelevance: boolean) {
+  const article = currentArticle.value
+  if (!article) return
   try {
     await reviewApi.approve(
-      articleIdOf(currentArticle.value),
+      articleIdOf(article),
       reviewOpinion.value,
-      requestedTenantId.value ?? undefined
+      requestedTenantId.value ?? undefined,
+      confirmRelevance
     )
     message.success('审核通过')
     await loadData()
@@ -845,6 +906,33 @@ async function passArticle() {
     message.error((error as Error)?.message || '操作失败')
     logError('workspace/review-panel', error)
   }
+}
+
+async function passArticle() {
+  if (isPlatformMode.value) {
+    message.warning('请先在右上角选择客户')
+    return
+  }
+  const article = currentArticle.value
+  if (!article) return
+  const verdict = normalizedRelevance(article)
+  if (verdict === 'off_topic') {
+    message.error('AI 预审判定这篇与站点业务无关，不能审核通过')
+    return
+  }
+  if (verdict === 'relevant') {
+    await doApprove(false)
+    return
+  }
+  // unknown（含没有预审记录）：AI 没有给出「相关」的结论，必须由人当面确认一次；
+  // 确认动作与确认人由后端写进 article_relevance_audit，所以自动批（system）永远走不到这里。
+  Modal.confirm({
+    title: '这篇还没有确认与站点业务相关',
+    content: `AI 判定：${article.relevanceReason || '没有可用的相关性结论'}。通过审核即表示你已人工核对，确认这篇与本站业务相关，确认记录会写入审计留痕。`,
+    okText: '我已确认，通过审核',
+    cancelText: '再看看',
+    onOk: () => doApprove(true),
+  })
 }
 
 async function rejectArticle() {
@@ -870,12 +958,12 @@ async function rejectArticle() {
 }
 
 /** 批量：逐条调用审核接口，如实汇报成功/失败条数（全部失败时不报成功） */
-async function batchReview(mode: 'approve' | 'reject', comment: string, label: string) {
+async function batchReview(mode: 'approve' | 'reject', comment: string, label: string, rowsOverride?: any[]) {
   if (isPlatformMode.value) {
     message.warning('请先在右上角选择客户')
     return { succeeded: 0, failed: 0 }
   }
-  const rows = selectedRows.value.slice()
+  const rows = (rowsOverride ?? selectedRows.value).slice()
   if (!rows.length) return { succeeded: 0, failed: 0 }
   batchLoading.value = true
   let succeeded = 0
@@ -902,19 +990,66 @@ async function batchReview(mode: 'approve' | 'reject', comment: string, label: s
     message.error(`批量${label}失败，${failed} 篇均未生效`)
   }
   if (succeeded) {
-    selectedRows.value = []
+    const doneIds = new Set(rows.map(row => row.id))
+    selectedRows.value = selectedRows.value.filter(row => !doneIds.has(row.id))
     await loadData()
   }
   return { succeeded, failed }
 }
 
 async function batchPass() {
-  await batchReview('approve', reviewOpinion.value || '批量通过', '通过')
+  const rows = selectedRows.value.slice()
+  const passable = rows.filter(row => normalizedRelevance(row) === 'relevant')
+  const blocked = rows.length - passable.length
+  if (!rows.length) return
+  if (!passable.length) {
+    // 批量通过不替人做相关性确认：unknown / off_topic 的稿子必须逐篇核对，
+    // 否则「人工确认」这一跳被一个批量按钮绕过去了。
+    message.warning(`选中的 ${rows.length} 篇都没有「与站点业务相关」的 AI 结论（无关或待确认），不能批量通过，请逐篇核对`)
+    return
+  }
+  await batchReview('approve', reviewOpinion.value || '批量通过', '通过', passable)
+  if (blocked > 0) {
+    message.info(`另有 ${blocked} 篇相关性待确认或判定无关，未批量通过，请逐篇核对`)
+  }
 }
 
 async function batchReject() {
   const { succeeded } = await batchReview('reject', batchRejectReason.value, '驳回')
   if (succeeded) showBatchRejectModal.value = false
+}
+
+/**
+ * 存量重审（SPEC 拍板③ / DATA-01）：一次性对当前客户范围最多 10 篇存量文章重跑相关性预审。
+ * 处置口径由后端按三值分流（无关→下架/取消排期/待审退回，未确认→转待审），界面只报数。
+ */
+async function startReaudit() {
+  if (isPlatformMode.value) {
+    message.warning('请先在右上角选择客户')
+    return
+  }
+  Modal.confirm({
+    title: '重审存量文章的主题相关性',
+    content: '将按当前客户范围逐篇重跑 AI 预审，本次最多处理 10 篇（单次上限 30 篇）。判定与站点业务无关的：已发布文章自动下架、排期中取消排期、待审积压直接退回（驳回理由会写进文章记录）；相关性未确认的转人工待审。不删除、不重写正文。',
+    okText: '开始重审',
+    cancelText: '再想想',
+    onOk: async () => {
+      reauditLoading.value = true
+      try {
+        const res = await reviewApi.reaudit({ tenantId: requestedTenantId.value ?? undefined, limit: 10 })
+        message.success(
+          `重审 ${res.scanned} 篇：保留 ${res.kept}，无关 ${res.offTopic}（下架/取消排期 ${res.offlined}，待审退回 ${res.rejected ?? 0}），` +
+          `待确认 ${res.unknown}（转待审 ${res.toReview}），失败 ${res.failed}`
+        )
+        await loadData()
+      } catch (error) {
+        message.error(`存量重审失败：${(error as Error)?.message || '未知错误'}`)
+        throw error
+      } finally {
+        reauditLoading.value = false
+      }
+    },
+  })
 }
 
 const initRejectChart = () => {
@@ -1011,6 +1146,16 @@ watch(statsPanelKey, (val) => {
 // 顶栏切客户不会重挂这一屏：待审列表与统计都是那一家的，切过去要跟着换
 watch(requestedTenantId, () => {
   loadData()
+})
+
+// 「相关性未判定」是后端筛选（分页/total 都由后端算），进出这一档要重新读那一页；
+// 其余状态项仍在本地过滤，不必重发请求
+watch(statusFilter, (next, prev) => {
+  const entering = next === 'relevance_unjudged'
+  const leaving = prev === 'relevance_unjudged'
+  if (entering || leaving) {
+    loadData()
+  }
 })
 
 onUnmounted(() => {
@@ -1450,6 +1595,15 @@ onUnmounted(() => {
 .sensitive-section,
 .suggestions-section {
   margin-top: 16px;
+}
+
+/* 相关性结论块：在评分卡下面单独占一行，三种结论各用 alert 的语义色 */
+.relevance-alert {
+  margin-top: 16px;
+
+  :deep(.ant-alert-description) {
+    font-size: var(--admin-font-size-dense);
+  }
 }
 
 .progress-section {

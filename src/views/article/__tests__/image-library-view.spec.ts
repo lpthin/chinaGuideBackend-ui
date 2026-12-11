@@ -16,6 +16,8 @@ import { JUMP_BACK_NOTICE } from '../../../utils/emptyPage'
 const api = vi.hoisted(() => ({
   list: vi.fn(),
   categories: vi.fn(),
+  projects: vi.fn(),
+  stats: vi.fn(),
   get: vi.fn(),
   upload: vi.fn(),
   uploadBatch: vi.fn(),
@@ -73,6 +75,13 @@ describe('素材库（原图片库）的类别口径', () => {
       { category: '企业基础资料', count: 9 },
       { category: '诊疗项目库', count: 9 },
     ])
+    api.projects.mockResolvedValue([
+      { name: '企业基础资料', count: 9, totalSize: 900, coverUrl: null, imageCount: 8, videoCount: 1 },
+      { name: 'uncategorized', displayName: '未分类', count: 1, totalSize: 50, coverUrl: null, imageCount: 1, videoCount: 0 },
+    ])
+    api.stats.mockResolvedValue({
+      total: 10, totalSize: 950, images: 9, videos: 1, audios: 0, documents: 0, totalUsed: 3,
+    })
   })
 
   it('筛选项来自真实类别接口，旧的六个假类别一个都不在', async () => {
@@ -93,10 +102,37 @@ describe('素材库（原图片库）的类别口径', () => {
     expect(statValues).toContain('2')
   })
 
+  it('分类聚合与类型统计来自服务端全档聚合：点分类卡按该类别筛', async () => {
+    const wrapper = await mountView()
+    expect(api.projects).toHaveBeenCalledWith(15)
+    expect(api.stats).toHaveBeenCalledWith(15)
+
+    // 四张卡读 stats 的真汇总：本页只有 1 次引用，卡上是 3，证明不是按当前页累加
+    const statValues = wrapper.findAll('.stat-value').map(n => n.text())
+    expect(statValues).toContain('10')
+    expect(statValues).toContain('3')
+
+    const typeStats = wrapper.find('.type-stats').text()
+    expect(typeStats).toContain('图片')
+    expect(typeStats).toContain('文档')
+
+    const cards = wrapper.findAll('.category-card')
+    expect(cards.map(c => c.text()).join('|')).toContain('企业基础资料')
+    expect(cards.map(c => c.text()).join('|')).toContain('未分类')
+
+    // 点分类卡 = 按该类别重新读列表
+    await cards[0].trigger('click')
+    await flushPromises()
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ category: '企业基础资料' }))
+  })
+
   it('类别接口失败不弹一墙空筛选项之外的谎：列表照常，类别选项就是空', async () => {
     api.categories.mockRejectedValue(new Error('接口没起来'))
     const wrapper = await mountView()
-    const categoryOptions = wrapper.findAll('.opt').map(o => o.text()).filter(t => t.includes('（'))
+    // 「未分类（n）」来自 /media/projects 的真实聚合（与 categories 各走各的），不算「假类别」；
+    // 这里判的是 categories 挂了时不许再出现任何它没给过的类别名
+    const categoryOptions = wrapper.findAll('.opt').map(o => o.text())
+      .filter(t => t.includes('（') && !t.startsWith('未分类'))
     expect(categoryOptions).toHaveLength(0)
     expect(wrapper.findAll('.grid-item')).toHaveLength(1)
   })

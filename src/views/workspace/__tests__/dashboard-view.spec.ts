@@ -90,6 +90,7 @@ const CITATION_OK = {
   notice: '该租户有 2 个站点，这里展示的是「站A」',
   summary: {
     siteId: 3, siteName: '站A', probeCount: 4, callCount: 40, citedCallCount: 17,
+    campaignCallCount: 6, campaignCitedCallCount: 2,
     distinctModels: 3, citedTargets: 5, totalTargets: 8, coveredTargets: 6,
     citedPageCount: 2, citedArticleCount: 3, citedCaseCount: 0,
     lastProbedAt: '2026-10-01T10:00:00', lastProbeStatus: 'done', lastProbeNotice: null,

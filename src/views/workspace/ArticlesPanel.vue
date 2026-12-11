@@ -365,6 +365,11 @@
                         <div class="title">
                           {{ record.title }}
                           <DemoFlag :is-demo="record.isDemo" />
+                          <!-- GEN-09：缺头图的稿子不等发布才暴露，列表上就标黄（发布门禁会拦） -->
+                          <a-tooltip v-if="!record.coverImage && record.status !== 'published'"
+                            title="缺少头图：发布门禁会拦下，请到文章编辑页「AI 补封面」或上传封面">
+                            <a-tag color="warning">待补封面</a-tag>
+                          </a-tooltip>
                         </div>
                         <div class="subtitle">{{ record.subtitle || '-' }}</div>
                       </div>

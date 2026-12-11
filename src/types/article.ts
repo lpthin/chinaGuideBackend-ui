@@ -123,6 +123,28 @@ export interface ImageLibrary {
   updatedAt: string
 }
 
+/** 素材分类聚合（GEN-17：旧 /workspace/media/projects 并入素材库，点卡片筛该类别） */
+export interface ImageLibraryProject {
+  name: string
+  displayName?: string
+  count: number
+  totalSize: number
+  coverUrl: string | null
+  imageCount: number
+  videoCount: number
+}
+
+/** 素材类型统计（全档聚合，不是当前页累加；totalUsed 与列表 useCount 同一算数） */
+export interface ImageLibraryStats {
+  total: number
+  totalSize: number
+  images: number
+  videos: number
+  audios: number
+  documents: number
+  totalUsed: number
+}
+
 // 查询参数
 export interface ArticleQuery {
   tenantId: number

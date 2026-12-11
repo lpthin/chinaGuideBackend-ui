@@ -8,6 +8,16 @@ import { ERROR_COPY } from '../utils/errorText'
 
 let isRedirecting = false
 
+/**
+ * 业务失败的错误对象带上后端 code（如 PAGE_REVIEW_RUNNING）。
+ * 调用方要按 code 分支时不靠文案猜测——中文文案改一个字就会把判断弄断。
+ */
+function businessError(message: string, code?: string | null): Error & { code?: string } {
+  const error = new Error(message) as Error & { code?: string }
+  if (code) error.code = code
+  return error
+}
+
 function handleUnauthorized() {
   if (isRedirecting) return
   isRedirecting = true
@@ -270,13 +280,13 @@ http.interceptors.response.use(
       }
       if (typeof body.success === 'boolean') {
         if (!body.success) {
-          return Promise.reject(new Error(body.message || String(body.code) || '请求失败'))
+          return Promise.reject(businessError(body.message || String(body.code) || '请求失败', code))
         }
         return body.data
       }
       if (code !== null) {
         if (code !== '0' && code !== 'OK') {
-          return Promise.reject(new Error(body.message || code || '请求失败'))
+          return Promise.reject(businessError(body.message || code || '请求失败', code))
         }
         return body.data
       }

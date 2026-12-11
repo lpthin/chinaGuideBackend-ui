@@ -3,6 +3,16 @@
     <div class="admin-card">
       <div class="admin-sec">报警记录</div>
 
+      <!-- SEC-05：这组数得先说自己是谁的数，否则平台合计会被念成「本客户」 -->
+      <p v-if="statsScope" class="stats-scope">
+        <template v-if="statsScope === 'platform'">
+          这四张卡是所有客户的合计（平台全局视角），不是某一家的数。
+        </template>
+        <template v-else>
+          这四张卡只算当前选中的客户{{ statsScopeTenantId ? `（编号 ${statsScopeTenantId}）` : '' }}。
+        </template>
+      </p>
+
       <!-- 统计卡片 -->
       <a-row :gutter="16" style="margin-bottom: 16px">
         <a-col :span="6">
@@ -305,6 +315,10 @@ const stats = reactive({
   criticalCount: 0
 })
 
+/** SEC-05：后端显式标了这组统计的视角（platform=全站合计 / tenant=单一客户），没标时界面不猜 */
+const statsScope = ref<'platform' | 'tenant' | ''>('')
+const statsScopeTenantId = ref<number | null>(null)
+
 const pagination = reactive<TablePaginationConfig>({
   current: 1,
   pageSize: 10,
@@ -426,6 +440,8 @@ const fetchStats = async () => {
   try {
     const result = await alertApi.records.getStats(authStore.selectedTenantId || undefined) as any
     Object.assign(stats, result)
+    statsScope.value = result?.scope === 'platform' || result?.scope === 'tenant' ? result.scope : ''
+    statsScopeTenantId.value = typeof result?.tenantId === 'number' ? result.tenantId : null
   } catch (error) {
     message.error(`获取统计数据失败：${describeHttpError(error)}`)
   }
@@ -508,6 +524,12 @@ onMounted(() => {
   /* 卡片里不再垫灰底：.admin-card 已经是白卡（Spec-Q 那支 var(--admin-surface-subtle) 收进 --admin-table-header-bg） */
   .filter-form {
     margin-bottom: 16px;
+  }
+
+  .stats-scope {
+    margin: -4px 0 12px;
+    font-size: 12px;
+    color: var(--admin-text-secondary, #8c8c8c);
   }
 }
 

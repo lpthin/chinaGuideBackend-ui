@@ -121,8 +121,9 @@
         layout="vertical"
       >
         <!-- 账号必须挂在一家客户名下（M-P106 第 4 批）：改前这里没有这一栏，
-             超管没选客户时后端只能当场拒「请先选择客户」，界面却像是能建。 -->
-        <a-form-item v-if="!formState.id" label="客户" name="tenantId">
+             超管没选客户时后端只能当场拒「请先选择客户」，界面却像是能建。
+             SEC-06：租户管理员只管本租户，后端按登录身份落客户，这一栏只给平台模式。 -->
+        <a-form-item v-if="!formState.id && platformScope" label="客户" name="tenantId">
           <tenant-select v-model:modelValue="formState.tenantId" placeholder="请选择账号所属客户" />
         </a-form-item>
         <a-row :gutter="16">
@@ -172,13 +173,14 @@
         <a-space direction="vertical" style="width: 100%">
           <a-checkbox v-for="role in roleList" :key="role.id" :value="role.id">
             {{ role.name }}
-            <a-tag v-if="role.code === 'admin'" color="red">管理员</a-tag>
+            <!-- 角色码是 SUPER_ADMIN / SITE_ADMIN 两档；租户管理员的下拉被后端滤掉了管理员档 -->
+            <a-tag v-if="ADMIN_ROLE_CODES.includes(role.code)" color="red">管理员</a-tag>
           </a-checkbox>
         </a-space>
       </a-checkbox-group>
     </a-modal>
 
-    <!-- 重置密码弹窗：只有平台超管拿得到这条口（后端 requireSuperAdmin），本行是自己的账号时按钮置灰 -->
+    <!-- 重置密码弹窗：平台超管与租户管理员都拿得到这条口（SEC-01 的成员管理闸），本行是自己的账号时按钮置灰 -->
     <a-modal
       v-model:open="pwdModalVisible"
       :title="`重置密码：${pwdForm.displayName}`"
@@ -222,7 +224,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, watch } from 'vue'
+import { ref, reactive, onMounted, watch, computed } from 'vue'
 import { message } from 'ant-design-vue'
 import {
   PlusOutlined,
@@ -248,6 +250,13 @@ import type { Role } from '../../types'
 import PageTitle from '../../components/PageTitle.vue'
 
 const authStore = useAuthStore()
+
+/**
+ * SEC-06 / Q10：平台档 = 超管。这一档看全站账号、建号要选客户；
+ * 租户管理员只看本租户，建号由后端按登录身份落客户。
+ */
+const platformScope = computed(() => authStore.isSuperAdmin)
+const ADMIN_ROLE_CODES = ['SUPER_ADMIN', 'SITE_ADMIN']
 
 const loading = ref(false)
 const searchKeyword = ref('')
@@ -294,10 +303,7 @@ const formState = reactive({
   status: 'enabled' as 'enabled' | 'disabled',
 })
 
-const rules = {
-  tenantId: [
-    { required: true, message: '请选择账号所属客户', trigger: 'change' },
-  ],
+const memberRules = {
   username: [
     { required: true, message: '请输入用户名', trigger: 'blur' },
     { min: 3, max: 20, message: '用户名长度为 3-20 个字符', trigger: 'blur' },
@@ -317,6 +323,14 @@ const rules = {
     { min: 6, max: 32, message: '密码长度为 6-32 个字符', trigger: 'blur' },
   ],
 }
+
+// 客户必选只在平台模式：租户管理员建号由后端按登录身份落到本租户，表单里没有这一栏
+const rules = computed(() => platformScope.value
+  ? {
+      tenantId: [{ required: true as const, message: '请选择账号所属客户', trigger: 'change' }],
+      ...memberRules,
+    }
+  : memberRules)
 
 const pwdRules = {
   newPassword: [
@@ -345,7 +359,7 @@ function statusMeta(status?: string) {
   return meta || { label: status || '-', color: 'default' }
 }
 
-const columns = [
+const allColumns = [
   {
     title: '头像',
     key: 'avatar',
@@ -406,6 +420,11 @@ const columns = [
   },
 ]
 
+// SEC-06：租户视角整屏都是同一家，不摆「客户」列
+const columns = computed(() => platformScope.value
+  ? allColumns
+  : allColumns.filter(col => col.key !== 'tenant'))
+
 async function loadUsers() {
   loading.value = true
   emptyLine.value = ''
@@ -461,8 +480,9 @@ function handleTableChange(pag: any) {
 
 function handleAdd() {
   formState.id = null
-  // 平台档没选客户时这里是空的，表单会拦住不让提交——不再让后端替人挑 1 号客户
-  formState.tenantId = authStore.selectedTenantId ?? undefined
+  // 平台档没选客户时这里是空的，表单会拦住不让提交——不再让后端替人挑 1 号客户；
+  // 租户视角不传客户，后端按登录身份落到本租户（SEC-06）
+  formState.tenantId = platformScope.value ? (authStore.selectedTenantId ?? undefined) : undefined
   formState.username = ''
   formState.nickname = ''
   formState.email = ''

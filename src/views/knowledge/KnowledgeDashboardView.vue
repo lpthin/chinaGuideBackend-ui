@@ -191,6 +191,9 @@
                 :loading="qaLoading"
                 :disabled="qaDisabled"
               />
+              <a-button v-if="qaLoading" size="small" danger class="qa-stop-btn" @click="stopQA">
+                停止生成
+              </a-button>
             </div>
           </a-card>
         </a-col>
@@ -802,15 +805,33 @@ const askQuestion = () => {
     },
     onError: (error: Error) => {
       logError('knowledge/knowledge-dashboard-view', '提问失败:', error)
+      // GEN-08：后端 error 事件带的是中文原因（问题不能为空/系统异常…），原样展示，别再吞成一句「请稍后重试」
+      const reason = error?.message?.trim() || '回答过程中出现错误，请稍后重试'
       if (qaHistory.value[currentIndex]) {
-        qaHistory.value[currentIndex].answer += '\n\n抱歉，回答过程中出现错误，请稍后重试。'
-        qaHistory.value[currentIndex].streaming = false
+        const item = qaHistory.value[currentIndex]
+        item.answer += (item.answer ? '\n\n' : '') + reason
+        item.streaming = false
       }
       qaLoading.value = false
       stopStream = null
-      message.error('提问失败，请稍后重试')
+      message.error(reason)
     }
   })
+}
+
+// GEN-08：除了 30 秒空转超时，用户也可以随时手动停止生成，不再只能等
+const stopQA = () => {
+  if (!stopStream) return
+  stopStream()
+  stopStream = null
+  qaLoading.value = false
+  const last = qaHistory.value[qaHistory.value.length - 1]
+  if (last && last.streaming) {
+    last.streaming = false
+    if (!last.answer) {
+      last.answer = '已停止生成'
+    }
+  }
 }
 
 const goToUpload = () => {

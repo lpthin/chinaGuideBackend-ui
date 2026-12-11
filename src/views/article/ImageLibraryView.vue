@@ -59,6 +59,36 @@
         </a-col>
       </a-row>
 
+      <!-- GEN-17/Q6：分类聚合 + 类型统计来自服务端全档聚合（旧 /workspace/media/projects|stats 并入），
+           不再是当前页累加；点分类卡直接按该类别筛，未分类卡筛 NULL/空类别 -->
+      <a-card v-if="requestedTenantId !== null" :bordered="false" class="media-overview" style="margin-bottom: 16px">
+        <div class="type-stats">
+          <span class="type-stat">图片 <b>{{ stats.images }}</b></span>
+          <span class="type-stat">视频 <b>{{ stats.videos }}</b></span>
+          <span class="type-stat">音频 <b>{{ stats.audios }}</b></span>
+          <span class="type-stat">文档 <b>{{ stats.documents }}</b></span>
+        </div>
+        <div v-if="projects.length" class="category-cards">
+          <button
+            v-for="p in projects"
+            :key="p.name"
+            type="button"
+            class="category-card"
+            :class="{ active: queryParams.category === p.name }"
+            @click="selectProject(p.name)"
+          >
+            <span class="category-card__cover">
+              <img v-if="p.coverUrl" :src="p.coverUrl" :alt="p.displayName || p.name" />
+              <FolderOutlined v-else />
+            </span>
+            <span class="category-card__info">
+              <span class="category-card__name">{{ p.displayName || p.name }}</span>
+              <span class="category-card__meta">{{ p.count }} 个 · {{ formatFileSize(p.totalSize) }}</span>
+            </span>
+          </button>
+        </div>
+      </a-card>
+
       <a-card :bordered="false">
         <!-- 卡头 #title/#extra 两处控件并到一行 FilterBar：#title 槽 overflow:hidden，窄容器下会被裁 -->
         <filter-bar>
@@ -71,6 +101,9 @@
           >
             <a-select-option v-for="cat in categories" :key="cat.category" :value="cat.category">
               {{ cat.category }}（{{ cat.count }}）
+            </a-select-option>
+            <a-select-option v-if="uncategorizedCount > 0" value="uncategorized">
+              未分类（{{ uncategorizedCount }}）
             </a-select-option>
           </a-select>
           <a-select
@@ -369,7 +402,7 @@ import {
 import { imageLibraryApi } from '../../api/article'
 import { describeHttpError } from '../../api/http'
 import { formatDateTime, formatFileSize } from '../../utils/format'
-import type { ImageLibrary } from '../../types/article'
+import type { ImageLibrary, ImageLibraryProject, ImageLibraryStats } from '../../types/article'
 import { useAuthStore } from '../../stores/auth'
 import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
@@ -413,6 +446,10 @@ const stats = reactive({
   total: 0,
   totalSize: '0 KB',
   totalUsed: 0,
+  images: 0,
+  videos: 0,
+  audios: 0,
+  documents: 0,
 })
 
 const queryParams = reactive({
@@ -454,6 +491,49 @@ async function loadCategories() {
 }
 
 const categoryCount = computed(() => categories.value.length)
+
+// GEN-17/Q6：分类聚合（旧 /workspace/media/projects 并入素材库）
+const projects = ref<ImageLibraryProject[]>([])
+const uncategorizedCount = computed(
+  () => projects.value.find(p => p.name === 'uncategorized')?.count || 0
+)
+
+/** 全档聚合：四张卡与每一行的 useCount 同一算数，不是「把当前页加起来」 */
+function applyStats(row: ImageLibraryStats | null | undefined) {
+  stats.total = row?.total || 0
+  stats.totalSize = formatFileSize(row?.totalSize || 0)
+  stats.totalUsed = row?.totalUsed || 0
+  stats.images = row?.images || 0
+  stats.videos = row?.videos || 0
+  stats.audios = row?.audios || 0
+  stats.documents = row?.documents || 0
+}
+
+async function loadAggregates() {
+  if (requestedTenantId.value === null) {
+    projects.value = []
+    applyStats(null)
+    return
+  }
+  try {
+    const [projectRows, statRow] = await Promise.all([
+      imageLibraryApi.projects(requestedTenantId.value),
+      imageLibraryApi.stats(requestedTenantId.value),
+    ])
+    projects.value = projectRows || []
+    applyStats(statRow)
+  } catch (error) {
+    logError('article/image-library-view', '分类聚合/类型统计加载失败:', error)
+    projects.value = []
+    applyStats(null)
+  }
+}
+
+/** 点分类卡：再点一次取消筛选；未分类卡传 uncategorized，由后端筛 NULL/空类别 */
+function selectProject(name: string) {
+  queryParams.category = queryParams.category === name ? undefined : name
+  handleQueryChange()
+}
 
 const listColumns = [
   { title: '预览', key: 'preview', width: 80 },
@@ -572,6 +652,7 @@ async function handleUploadOk() {
     uploadCategory.value = ''
     selectedKeys.value = []
     await loadData()
+    await loadAggregates()
   } catch (error) {
     logError('article/image-library-view', '上传失败:', error)
     message.error(describeHttpError(error))
@@ -595,6 +676,7 @@ async function handleDelete(id: number) {
       message.success('删除成功')
       selectedKeys.value = selectedKeys.value.filter(k => k !== id)
       await loadData()
+      await loadAggregates()
     } catch (error) {
       logError('article/image-library-view', '删除失败:', error)
       message.error(describeHttpError(error))
@@ -618,6 +700,7 @@ async function batchDelete() {
       message.success('批量删除成功')
       selectedKeys.value = []
       await loadData()
+      await loadAggregates()
     } catch (error) {
       logError('article/image-library-view', '批量删除失败:', error)
       message.error(describeHttpError(error))
@@ -678,8 +761,6 @@ async function loadData() {
       await loadData()
       message.info(JUMP_BACK_NOTICE)
     }
-
-    updateStats()
   } catch (error) {
     logError('article/image-library-view', '加载文件列表失败:', error)
     const said = describeHttpError(error)
@@ -692,13 +773,6 @@ async function loadData() {
   }
 }
 
-function updateStats() {
-  stats.total = pagination.total
-  const totalBytes = imageList.value.reduce((sum, item) => sum + (item.fileSize || 0), 0)
-  stats.totalSize = formatFileSize(totalBytes)
-  stats.totalUsed = imageList.value.reduce((sum, item) => sum + (item.useCount || 0), 0)
-}
-
 function filterCategoryOption(input: string, option: any) {
   return String(option.value).toLowerCase().includes(input.toLowerCase())
 }
@@ -708,11 +782,13 @@ watch(requestedTenantId, () => {
   pagination.page = 1
   loadData()
   loadCategories()
+  loadAggregates()
 })
 
 onMounted(() => {
   loadData()
   loadCategories()
+  loadAggregates()
 })
 </script>
 
@@ -972,5 +1048,102 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+/* GEN-17：分类聚合卡 + 类型统计条（数据来自 /media/projects 与 /media/stats） */
+.media-overview {
+  border-radius: 12px;
+
+  :deep(.ant-card-body) {
+    padding: 16px 20px;
+  }
+}
+
+.type-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--admin-border-soft);
+}
+
+.type-stat {
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
+
+  b {
+    margin-left: 6px;
+    color: var(--admin-text-primary);
+    font-size: var(--admin-font-size-body);
+  }
+}
+
+.category-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.category-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+  padding: 8px 12px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 10px;
+  background: var(--admin-surface);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s;
+
+  &:hover {
+    border-color: var(--admin-primary);
+  }
+
+  &.active {
+    border-color: var(--admin-primary);
+    background: var(--admin-primary-soft);
+  }
+
+  &__cover {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--admin-surface-subtle);
+    color: var(--admin-text-muted);
+    font-size: 18px;
+    flex-shrink: 0;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__name {
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__meta {
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
+  }
 }
 </style>

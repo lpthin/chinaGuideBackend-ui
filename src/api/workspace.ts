@@ -10,9 +10,6 @@ import type {
   ReviewItem,
   PublishTask,
   PublishRecord,
-  Media,
-  MediaStats,
-  MediaQuery,
   ReviewQuery,
   PublishQuery,
   GenerateContentParams,
@@ -33,6 +30,8 @@ import type {
   AlertRecordStats,
   AlertChannelConfig,
   AlertChannelQuery,
+  AlertChannelStatus,
+  AlertChannelTestResult,
 } from '../types/workspace'
 
 // ==================== 仪表盘 API ====================
@@ -73,6 +72,10 @@ export const keywordApi = {
   // 批量删除
   batchDelete: (ids: number[], tenantId?: number) =>
     http.post<{ deleted: number }>('/workspace/keywords/batch-delete', { ids }, { params: { tenantId } }),
+
+  // 确认「相关性待确认」关键词：放回正常排产池（后端只动 pending_relevance）
+  confirmRelevance: (ids: number[], tenantId?: number) =>
+    http.post<{ confirmed: number }>('/workspace/keywords/confirm-relevance', { ids }, { params: { tenantId } }),
 
   // 获取关键词图表数据（趋势图和来源分布）
   getKeywordStats: (tenantId?: number) =>
@@ -181,6 +184,11 @@ export type GenerationTaskView = {
   safetyReason?: string
   /** 位次与留痕表 quote_index 同一个算法，界面不许自己排序 */
   knowledgeReferences?: ArticleKnowledgeSource[]
+  /** GEN-09：封面没落成时后端把终态标成「需补图」，不再等到发布才暴露 */
+  coverMissing?: boolean
+  /** READY=可发布；NEEDS_COVER=需补封面（与后端 resultJson 同字） */
+  publishReadiness?: 'READY' | 'NEEDS_COVER' | string
+  coverMissingReason?: string
   /** 只有最近任务列表口给：提交时那一趟走的哪个生成入口、人填的是什么 */
   mode?: string
   driver?: string
@@ -195,6 +203,16 @@ export const articleApi = {
   // 获取生成任务状态
   getGenerationStatus: (taskId: number) =>
     http.get<GenerationTaskView>(`/workspace/articles/generate/${taskId}/status`),
+
+  /**
+   * 生成面板的写作模板选项（GEN-02）：article_draft 用途、当前客户可见的模板，
+   * 顺序即命中顺序（站点覆盖 → 客户自定义 → 平台默认）；只回名称与来源，不回模板正文。
+   */
+  listGenerationTemplates: (query?: { tenantId?: number }) =>
+    http.get<{ id: number; name: string; purpose: string; version?: number; scope: string }[]>(
+      '/workspace/articles/generate/templates',
+      { params: query },
+    ),
 
   /**
    * 最近几趟生成任务（M-P16 #249）：那张表原先只活在当前会话里，导航离开再回来就念「共 0 个任务」。
@@ -265,6 +283,13 @@ export const articleApi = {
   backfillInlineImages: (id: number, tenantId?: number) =>
     http.post<{ added: number; contentMd: string }>(`/workspace/articles/${id}/inline-images`, {}, { params: { tenantId } }),
 
+  /**
+   * 一键补封面（GEN-09）：生成链路之外的第二入口，与自动生成共用 CoverImageStep 的判据。
+   * 已有封面原样回；失败把中文原因回给界面，稿上同时留「待补封面」。
+   */
+  backfillCoverImage: (id: number, tenantId?: number) =>
+    http.post<{ coverImage: string; coverMissing: boolean }>(`/workspace/articles/${id}/cover-image`, {}, { params: { tenantId } }),
+
   // 删除文章
   delete: (id: number, tenantId?: number) =>
     http.delete<void>(`/workspace/articles/${id}`, { params: { tenantId } }),
@@ -296,18 +321,19 @@ export const columnGapApi = {
 
 // ==================== 内容审核 API ====================
 export const reviewApi = {
-  // 获取待审核列表
-  pendingList: (params: { page?: number; size?: number; tenantId?: number }) =>
+  // 获取待审核列表；relevance='unjudged' 时只回「相关性未判定」的那一档（后端分页筛选）
+  pendingList: (params: { page?: number; size?: number; tenantId?: number; relevance?: string }) =>
     http.get<PageResult<ReviewItem>>('/workspace/reviews/pending', { params }),
 
   // 提交审核
   submitForReview: (articleId: number, tenantId?: number) =>
     http.post<{ articleId: number; status: string; submittedAt: string }>(`/workspace/articles/${articleId}/submit-review`, null, { params: { tenantId } }),
 
-  // 通过审核
-  approve: (articleId: number, comment?: string, tenantId?: number) =>
+  // 通过审核；未知相关性（unknown）时由界面带上 confirmRelevance=true 表示人已确认与站点业务相关
+  approve: (articleId: number, comment?: string, tenantId?: number, confirmRelevance?: boolean) =>
     http.post<{ articleId: number; status: string; approvedAt: string; comment: string }>(`/workspace/reviews/${articleId}/approve`, {
-      comment: comment || ''
+      comment: comment || '',
+      confirmRelevance: confirmRelevance === true,
     }, { params: { tenantId } }),
 
   // 拒绝审核
@@ -336,9 +362,33 @@ export const reviewApi = {
       aiOpinion: string | null
       aiRiskFlags: string[]
       aiReviewedAt: string
+      relevanceScore?: number | null
+      relevanceVerdict?: string | null
+      relevanceReason?: string | null
       provider?: string
       model?: string
     }>(`/workspace/articles/${articleId}/ai-prereview`, null, { params: { tenantId }, timeout: AI_REQUEST_TIMEOUT }),
+
+  // 存量文章批量重审：逐篇重跑相关性预审并按三值分流处置（SPEC 拍板③）
+  // 单次同步处理上限 30 篇，默认 10 篇；dryRun=true 只判定不动状态
+  reaudit: (options?: { tenantId?: number; siteId?: number; limit?: number; dryRun?: boolean }) =>
+    http.post<{
+      dryRun: boolean
+      limit: number
+      scanned: number
+      kept: number
+      offTopic: number
+      unknown: number
+      offlined: number
+      rejected: number
+      toReview: number
+      failed: number
+      items: Array<Record<string, unknown>>
+    }>('/workspace/reviews/reaudit', {
+      siteId: options?.siteId ?? null,
+      limit: options?.limit ?? 10,
+      dryRun: options?.dryRun === true,
+    }, { params: { tenantId: options?.tenantId }, timeout: 600000 }),
 }
 
 // ==================== 发布 API ====================
@@ -434,40 +484,6 @@ export const publishQueueApi = {
       '/publish-queue/stats', { params: { tenantId } }),
 }
 
-// ==================== 媒体库 API ====================
-export const mediaApi = {
-  // 获取项目列表
-  projects: () =>
-    http.get<any[]>('/workspace/media/projects'),
-
-  // 获取媒体列表（可按项目筛选）
-  list: (params?: { tenantId?: number; page?: number; size?: number; type?: string; category?: string }) =>
-    http.get<PageResult<Media>>('/workspace/media', { params }),
-
-  // 上传单个媒体文件
-  upload: (file: File, category?: string, onProgress?: (progress: number) => void) => {
-    const formData = new FormData()
-    formData.append('file', file)
-    if (category) formData.append('category', category)
-    return http.post<Media>('/workspace/media/upload', formData, {
-      onUploadProgress: (progressEvent: any) => {
-        if (onProgress && progressEvent.total) {
-          const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total)
-          onProgress(percentCompleted)
-        }
-      },
-    })
-  },
-
-  // 删除媒体
-  delete: (id: number) =>
-    http.delete<void>(`/workspace/media/${id}`),
-
-  // 批量删除
-  deleteBatch: (ids: number[]) =>
-    http.post<{ deleted: number }>('/workspace/media/batch-delete', { ids }),
-}
-
 // ==================== 租户管理 API ====================
 export const tenantApi = {
   list: () =>
@@ -475,6 +491,24 @@ export const tenantApi = {
 }
 
 // ==================== 系统管理 API ====================
+/** GEN-18：AI 调用日志页的筛选条件；时间走后端认的 ISO 格式（YYYY-MM-DDTHH:mm:ss） */
+export interface AiCallLogQuery {
+  model?: string
+  /** success / failed 两档；后端给别的值会 400 */
+  status?: string
+  startTime?: string
+  endTime?: string
+}
+
+export interface AiCallLogStats {
+  totalCalls: number
+  todayCalls: number
+  successCalls: number
+  successRate: string
+  failureRate: string
+  avgDurationMs: number
+}
+
 export const adminApi = {
   // 用户管理
   users: {
@@ -588,9 +622,11 @@ export const adminApi = {
 
   // AI 调用统计
   ai: {
-    getStats: () =>
-      http.get<{ totalCalls: number; todayCalls: number; successCalls: number; successRate: string }>('/admin/ai/stats'),
-    getLogs: (params: { page?: number; size?: number; model?: string; status?: string }) =>
+    getStats: (params?: AiCallLogQuery) =>
+      params
+        ? http.get<AiCallLogStats>('/admin/ai/stats', { params })
+        : http.get<AiCallLogStats>('/admin/ai/stats'),
+    getLogs: (params: { page?: number; size?: number } & AiCallLogQuery) =>
       http.get<PageResult<any>>('/admin/ai/logs', { params }),
   },
 
@@ -661,6 +697,9 @@ export const adminApi = {
     channels: {
       list: (params: AlertChannelQuery) =>
         http.get<PageResult<AlertChannelConfig>>('/admin/alert/channels', { params }),
+      /** 通道状态（PLAT-03）：没配 / 配了但没默认启用时，页面据此摆「只入库不外发 + 怎么开」 */
+      status: (tenantId?: number) =>
+        http.get<AlertChannelStatus>('/admin/alert/channels/status', tenantId ? { params: { tenantId } } : {}),
       get: (id: number) =>
         http.get<AlertChannelConfig>(`/admin/alert/channels/${id}`),
       create: (data: Partial<AlertChannelConfig>) =>
@@ -669,6 +708,9 @@ export const adminApi = {
         http.put<AlertChannelConfig>(`/admin/alert/channels/${id}`, data),
       delete: (id: number) =>
         http.delete<void>(`/admin/alert/channels/${id}`),
+      /** 真发一条测试消息（webhook/邮件）；短信仍是预留接口，回执里会说清楚 */
+      testSend: (id: number) =>
+        http.post<AlertChannelTestResult>(`/admin/alert/channels/${id}/test`),
     }
   },
 }
@@ -693,7 +735,6 @@ export default {
   publish: publishApi,
   publishConfig: publishConfigApi,
   publishQueue: publishQueueApi,
-  media: mediaApi,
   tenant: tenantApi,
   admin: adminApi,
   site: siteApi,

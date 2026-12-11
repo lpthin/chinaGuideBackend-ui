@@ -627,7 +627,7 @@ import {
   CheckCircleOutlined,
   ExclamationCircleOutlined,
 } from '@ant-design/icons-vue'
-import { knowledgeDocumentApi, knowledgeCategoryApi, knowledgeTagApi, knowledgeCardApi } from '../../api/knowledge'
+import { knowledgeDocumentApi, knowledgeCategoryApi, knowledgeTagApi, knowledgeCardApi, knowledgeTaskApi } from '../../api/knowledge'
 import { describeHttpError } from '../../api/http'
 import type { KnowledgeCategory, KnowledgeTag, KnowledgeCard, KnowledgeDocument } from '../../types/knowledge'
 import { formatTime as formatAbsoluteTime, formatFileSize } from '@/utils/format'
@@ -1016,6 +1016,8 @@ async function reVectorize(id: number) {
     message.success(taskId
       ? `已重新排队向量化（任务 ${taskId}），这一行的状态会自己往下走`
       : '已重新排队向量化（后端没回任务号），这一行的状态会自己往下走')
+    // GEN-10：请求里带的模型不可用时后端会回退默认并带中文原因，别让这次回退静默发生
+    if (result?.modelFallbackReason) message.warning(result.modelFallbackReason)
     await followVectorization(id)
   } catch (e: any) {
     logError('knowledge/knowledge-document-view', '重新向量化失败:', e)
@@ -1196,7 +1198,7 @@ function goToCardDetail(cardId: number) {
   window.open(`/knowledge/card/${cardId}`, '_blank')
 }
 
-// 生成知识卡片：后端同步返回卡片数组，没有异步任务，因此不做轮询
+// 生成知识卡片：后端提交异步任务，前端轮询任务状态（同步接口会超过 30s 超时）
 async function startGenerateCards() {
   const docId = previewDocData.value?.id || previewMediaData.value?.id
   if (!docId) {
@@ -1212,7 +1214,12 @@ async function startGenerateCards() {
   generatedCards.value = []
 
   try {
-    const cards = await knowledgeDocumentApi.generateCards(docId) as any
+    const { taskId } = await knowledgeDocumentApi.generateCards(docId)
+    const task = await waitForCardTask(taskId)
+    if (task.status === 'FAILED') {
+      throw new Error(task.errorMessage || '模型生成卡片失败')
+    }
+    const cards = await knowledgeDocumentApi.getCards(docId)
     generatedCards.value = cards || []
     cardGenerating.value = false
     if (generatedCards.value.length > 0) {
@@ -1232,6 +1239,20 @@ async function startGenerateCards() {
     cardGenerationError.value = describeHttpError(e)
     message.error(cardGenerationError.value)
   }
+}
+
+// 轮询卡片生成任务，最多等 3 分钟
+async function waitForCardTask(taskId: number) {
+  for (let i = 0; i < 90; i++) {
+    await new Promise(resolve => setTimeout(resolve, 2000))
+    const task = await knowledgeTaskApi.get(taskId)
+    if (task.status === 'SUCCESS' || task.status === 'FAILED') {
+      return task
+    }
+    const progress = task.total > 0 ? `（${task.completed}/${task.total}）` : ''
+    cardGenerationMessage.value = `正在分析文档内容并提取知识卡片${progress}，请稍候...`
+  }
+  throw new Error('卡片生成超时，请稍后到卡片列表查看结果')
 }
 
 // 获取卡片生成状态颜色

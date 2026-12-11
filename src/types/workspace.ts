@@ -103,6 +103,8 @@ export interface GeneratedContent {
   seoTitle?: string
   seoDescription?: string
   seoKeywords?: string
+  /** 头图地址；为空且未发布时文章列表与编辑页标「待补封面」（GEN-09） */
+  coverImage?: string
   // 编辑页「GEO & SEO 设置」面板的四个字段，后端读写都在 /api/workspace/articles 上
   llmsSummary?: string | null
   geoCitationSummary?: string | null
@@ -129,6 +131,10 @@ export interface ReviewItem {
   aiOpinion?: string | null
   aiRiskFlags?: string[]
   aiReviewedAt?: string
+  /** 主题相关性：relevant 放行 / off_topic 禁止通过 / unknown（含空值）需人工确认 */
+  relevanceScore?: number | null
+  relevanceVerdict?: 'relevant' | 'off_topic' | 'unknown' | string | null
+  relevanceReason?: string | null
 }
 
 // 待发布队列记录（后端 PublishQueueDTO）
@@ -466,6 +472,9 @@ export interface AlertRecordStats {
   mediumCount: number
   highCount: number
   criticalCount: number
+  /** SEC-05：这组数的视角；platform=全站合计，tenant=只算 tenantId 那一家 */
+  scope?: 'platform' | 'tenant'
+  tenantId?: number | null
 }
 
 // 通知渠道配置
@@ -488,4 +497,22 @@ export interface AlertChannelQuery {
   size?: number
   tenantId?: number
   channelType?: string
+}
+
+/**
+ * 告警中心顶部的通道状态（PLAT-03）：total/enabled 是这一档的渠道条数，
+ * notice 非空时是「告警只入库不外发 + 怎么开」的后端原话；有任一默认启用渠道时为 null。
+ */
+export interface AlertChannelStatus {
+  total: number
+  enabled: number
+  notice: string | null
+}
+
+/** 单条渠道「测试发送」的结果：真发一条测试消息，不写通知日志 */
+export interface AlertChannelTestResult {
+  channelType: string
+  target: string
+  success: boolean
+  message: string
 }

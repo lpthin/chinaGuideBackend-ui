@@ -51,6 +51,8 @@ const props = withDefaults(
     /** 分组进度条（批 2 UI 收敛）：按信息域把几组合成一条彩条（5-6 组），替代锚点那排纯文字。
      *  不传就摆原来的锚点排（站点设置那页不受影响）。 */
     progressBands?: ReadonlyArray<{ label: string; keys: readonly string[] }>
+    /** 嵌在别的页面里（如「站点资料」的 tab）时不画自己的页头，标题由外层页负责 */
+    embedded?: boolean
   }>(),
   {
     description: '',
@@ -62,6 +64,7 @@ const props = withDefaults(
     groups: () => [],
     progressWord: '已填',
     progressBands: () => [],
+    embedded: false,
   }
 )
 
@@ -118,7 +121,7 @@ function jump(groupKey: string) {
 
 <template>
   <div class="settings-page" :class="{ 'settings-page--two': twoColumn }">
-    <PageTitle :description="description">
+    <PageTitle :description="description" :embedded="embedded">
       <template v-if="$slots.actions" #extra>
         <slot name="actions" />
       </template>

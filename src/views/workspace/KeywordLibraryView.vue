@@ -14,6 +14,7 @@ import {
   FileSearchOutlined,
   RiseOutlined,
   CalendarOutlined,
+  CheckOutlined,
 } from '@ant-design/icons-vue'
 import { message, Modal } from 'ant-design-vue'
 import * as echarts from 'echarts'
@@ -50,6 +51,8 @@ const showImportModal = ref(false)
 const showConfigModal = ref(false)
 const searchText = ref('')
 const stageFilter = ref<string>('all') // all / new / suggested / articled
+// 相关性准入状态（服务端过滤）：all / pending_relevance。热词采集判成 unknown 的词在这里等人工确认
+const statusFilter = ref<string>('all')
 const categoryFilter = ref<string>('all')
 const sortKey = ref<'suggestionCount' | 'articleCount'>('suggestionCount')
 const sortOrder = ref<'asc' | 'desc'>('desc')
@@ -260,6 +263,7 @@ async function loadKeywords() {
       page: currentPage.value,
       size: pageSize.value,
       keyword: searchText.value || undefined,
+      status: statusFilter.value === 'all' ? undefined : statusFilter.value,
       tenantId,
     }) as any
     const records: KW[] = (res?.records || []).map((r: any) => ({
@@ -441,6 +445,47 @@ async function batchDelete() {
       }
     },
   })
+}
+
+/** 相关性待确认是服务端过滤，切它要回第一页；生产阶段是本地过滤，不用 */
+function onStatusFilterChange() {
+  currentPage.value = 1
+  loadKeywords()
+}
+
+/**
+ * 人工确认「相关性待确认」的词：放回正常排产池（后端只动 pending_relevance）。
+ * 热词采集/日更准入判成 unknown 的词就是靠这一下恢复，不然会一直躺在池子里不被消费。
+ */
+async function confirmRelevanceByIds(ids: number[]) {
+  const tenantId = requestedTenantId.value
+  if (tenantId === null) {
+    message.warning('当前没有选定客户，确认这一发没发出去。请在右上角选一家客户。')
+    return
+  }
+  if (!ids.length) return message.warning('请先选择关键词')
+  try {
+    const res = await keywordApi.confirmRelevance(ids, tenantId) as any
+    const confirmed = Number(res?.confirmed ?? res?.data?.confirmed ?? 0)
+    if (confirmed === 0) {
+      message.info('选中的词里没有「相关性待确认」状态的关键词')
+    } else {
+      message.success(`已确认 ${confirmed} 个关键词，可正常参与日更排产`)
+    }
+    selectedRowKeys.value = []
+    await fetchAll()
+  } catch (e: any) {
+    message.error(e?.message || '确认失败')
+  }
+}
+
+function batchConfirmRelevance() {
+  if (!selectedRowKeys.value.length) return message.warning('请先选择关键词')
+  confirmRelevanceByIds(selectedRowKeys.value)
+}
+
+function confirmOneRelevance(record: KW) {
+  confirmRelevanceByIds([record.id])
 }
 
 function renderFunnelChart() {
@@ -673,6 +718,11 @@ watch(requestedTenantId, () => {
             <a-select-option value="articled">已生成文章</a-select-option>
           </a-select>
 
+          <a-select v-model:value="statusFilter" style="width:180px" @change="onStatusFilterChange">
+            <a-select-option value="all">全部相关性状态</a-select-option>
+            <a-select-option value="pending_relevance">相关性待确认</a-select-option>
+          </a-select>
+
           <a-select v-model:value="categoryFilter" style="width:160px" @change="loadKeywords">
             <a-select-option v-for="c in CATEGORY_OPTIONS" :key="c.value" :value="c.value">
               {{ c.label }}
@@ -693,6 +743,12 @@ watch(requestedTenantId, () => {
           </a-button>
 
           <template #actions>
+            <a-tooltip title="把选中词从「相关性待确认」放回日更排产池（只影响该状态的词）">
+              <a-button :disabled="requestedTenantId === null || !selectedRowKeys.length" @click="batchConfirmRelevance">
+                <template #icon><CheckOutlined /></template>
+                确认相关性（{{ selectedRowKeys.length }}）
+              </a-button>
+            </a-tooltip>
             <a-tooltip title="蒸馏时按优先级从高到低选词">
               <a-button :disabled="requestedTenantId === null || !selectedRowKeys.length" @click="openPriorityModal">
                 <template #icon><ThunderboltOutlined /></template>
@@ -779,7 +835,8 @@ watch(requestedTenantId, () => {
 
           <a-table-column title="生产状态" width="140">
             <template #default="{ record }">
-              <status-tag domain="keywordStage" :status="stageKey(record)" />
+              <a-tag v-if="record.status === 'pending_relevance'" color="orange">相关性待确认</a-tag>
+              <status-tag v-else domain="keywordStage" :status="stageKey(record)" />
             </template>
           </a-table-column>
 
@@ -805,6 +862,20 @@ watch(requestedTenantId, () => {
 
           <a-table-column title="收录时间" data-index="createdAt" width="160">
             <template #default="{ record }">{{ formatDateTime(record.createdAt) }}</template>
+          </a-table-column>
+
+          <a-table-column title="操作" width="120" fixed="right">
+            <template #default="{ record }">
+              <a-button
+                v-if="record.status === 'pending_relevance'"
+                type="link"
+                size="small"
+                @click="confirmOneRelevance(record)"
+              >
+                确认可用
+              </a-button>
+              <span v-else class="no-source">{{ PH_DASH }}</span>
+            </template>
           </a-table-column>
         </data-table>
       </a-card>

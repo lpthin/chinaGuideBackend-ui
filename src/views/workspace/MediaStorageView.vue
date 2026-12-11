@@ -1,6 +1,9 @@
 <template>
   <div class="media-storage">
     <PageTitle />
+    <!-- PLAT-01/Q8：对象存储这组能力默认关闭。落点是本地磁盘时先把「未启用 + 开启方式」摆在页头，
+         不等人搬完一批才从别处知道全站走的是磁盘（状态没取到就不猜，不出这一句） -->
+    <a-alert v-if="objectStorageDisabledHint" class="media-storage__notice" type="info" show-icon :message="objectStorageDisabledHint" />
     <!-- 三件事的口径已搬进引导机器人（SPEC-UI-11 R-5）：首访讲一句，全文留在页头问号里 -->
 
     <a-card size="small" class="media-storage__card">
@@ -288,6 +291,16 @@ const form = reactive<Required<MediaStorageConfigForm>>({
 const errorColumns = [{ title: '哪一条为什么没搬成', dataIndex: 'text', key: 'text' }]
 
 const isOss = computed(() => form.storage === 'oss')
+
+/**
+ * PLAT-01：对象存储是否启用只看后端那份状态（`activeStorage`），读不到就 null、不出横幅。
+ * 这句话只在落点是 local 时出现——已经是 oss 了再去说「未启用」就是把已经开了的人吓一跳。
+ */
+const objectStorageDisabledHint = computed(() => {
+  if (!state.value || state.value.activeStorage !== 'local') return ''
+  return '对象存储未启用：全站新素材现在写在本地磁盘（local），历史素材不受影响。'
+    + '要启用：把上面「新素材写到哪儿」选成 oss、填全四项连接参数，先点「测试连接」通过再保存（保存后立即生效）。'
+})
 
 /** 四项连接参数齐了才谈得上测一次（缺项后端当「这次测试没发生」，不记失败） */
 const TEST_FIELDS: Array<[keyof MediaStorageConfigForm, string]> = [

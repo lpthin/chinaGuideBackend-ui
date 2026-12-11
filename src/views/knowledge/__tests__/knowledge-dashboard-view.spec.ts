@@ -446,4 +446,51 @@ describe('问答入口跟着租户状态开合', () => {
     expect(wrapper.findComponent({ name: 'AInputSearch' }).props('disabled')).toBe(true)
     expect(wrapper.find('.qa-empty').text()).toContain('问答先不发请求')
   })
+
+  it('后端只回 error 事件：结束 loading 并原样展示中文原因', async () => {
+    const cancel = vi.fn()
+    vi.mocked(smartQAApi.streamQA).mockImplementation(
+      (_tenantId: number, _question: string, _topK?: number, callbacks?: any) => {
+        // GEN-08：只有 error、没有 done —— 改前这条链路会让界面永久停在「生成中」
+        callbacks?.onError(new Error('系统异常，请稍后重试'))
+        return cancel
+      }
+    )
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const qa = wrapper.findComponent({ name: 'AInputSearch' })
+    qa.vm.$emit('update:value', '今天有什么新资料')
+    await wrapper.vm.$nextTick()
+    qa.vm.$emit('search')
+    await flushPromises()
+
+    expect(smartQAApi.streamQA).toHaveBeenCalled()
+    expect(message.error).toHaveBeenCalledWith('系统异常，请稍后重试')
+    expect(wrapper.find('.qa-answer-text').text()).toContain('系统异常，请稍后重试')
+    expect(qa.props('loading')).toBe(false)
+  })
+
+  it('生成中可以手动停止：调用取消并结束 loading', async () => {
+    const cancel = vi.fn()
+    vi.mocked(smartQAApi.streamQA).mockImplementation(() => cancel)
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const qa = wrapper.findComponent({ name: 'AInputSearch' })
+    qa.vm.$emit('update:value', '介绍一下知识库')
+    await wrapper.vm.$nextTick()
+    qa.vm.$emit('search')
+    await flushPromises()
+
+    const stopBtn = wrapper.findAll('.btn-stub').find(node => node.text().includes('停止生成'))
+    expect(stopBtn).toBeTruthy()
+    await stopBtn!.trigger('click')
+
+    expect(cancel).toHaveBeenCalled()
+    expect(wrapper.findComponent({ name: 'AInputSearch' }).props('loading')).toBe(false)
+    expect(wrapper.text()).toContain('已停止生成')
+  })
 })

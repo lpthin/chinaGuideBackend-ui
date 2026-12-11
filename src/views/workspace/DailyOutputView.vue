@@ -20,7 +20,22 @@
         message="这一家的配置没读到"
         :description="configError"
       />
-      <a-form v-else :model="form" layout="vertical" class="config-form">
+      <!-- 配置开着 ≠ 到点会产出：四道闸（交付/站点/额度/栏目页）没过时，这里提前把原因摆出来，
+           而不是等到第二天在留痕里看见一条 SKIPPED -->
+      <a-alert
+        v-else-if="readinessBlockers.length > 0"
+        type="warning"
+        show-icon
+        message="配置是开着的，但到点会被下面这几道闸拦住，今天不会产出："
+        style="margin-bottom: 16px"
+      >
+        <template #description>
+          <ul class="readiness-blockers">
+            <li v-for="blocker in readinessBlockers" :key="blocker.code">{{ blocker.message }}</li>
+          </ul>
+        </template>
+      </a-alert>
+      <a-form v-if="!configError" :model="form" layout="vertical" class="config-form">
         <a-form-item label="开关">
           <a-switch
             id="daily-output-enabled"
@@ -136,6 +151,7 @@ import { message } from 'ant-design-vue'
 import {
   dailyOutputApi,
   type DailyOutputConfig,
+  type DailyOutputReadiness,
   type DailyOutputRun
 } from '../../api/dailyOutput'
 import { useAuthStore } from '../../stores/auth'
@@ -176,6 +192,12 @@ const runs = ref<DailyOutputRun[]>([])
 const runsError = ref('')
 const configError = ref('')
 const lastEditedAt = ref<string | null>(null)
+const readiness = ref<DailyOutputReadiness | null>(null)
+
+/** 只在「开着」的时候提示：关着的配置本来就不会到点跑，摆一串闸只会让人以为哪里坏了 */
+const readinessBlockers = computed(() =>
+  form.enabled === 1 && readiness.value && !readiness.value.ready ? readiness.value.blockers : []
+)
 
 const tenantId = computed(() => authStore.selectedTenantId ?? undefined)
 const canManage = computed(() => authStore.hasPermission(MANAGE_CODE))
@@ -233,6 +255,7 @@ function clearReadState() {
   runs.value = []
   runsError.value = ''
   configError.value = ''
+  readiness.value = null
 }
 
 async function load() {
@@ -270,6 +293,8 @@ async function save() {
     if (tenantScope.value !== savingTenant) return
     if (saved) applyConfig(saved)
     message.success('配置已保存')
+    // 开关/篇数都可能是刚改的：就绪判读跟着这一发重算一次
+    loadReadiness()
     await loadRuns()
   } catch (error: any) {
     if (tenantScope.value !== savingTenant) return
@@ -277,6 +302,23 @@ async function save() {
     message.error(error?.message || '保存失败')
   } finally {
     saving.value = false
+  }
+}
+
+/** 到点前的就绪判读：读不到就什么都不说（这时候摆一句「已就绪」才是谎报） */
+async function loadReadiness() {
+  if (isPlatformMode.value) {
+    readiness.value = null
+    return
+  }
+  const ticket = latestRead.begin('readiness')
+  try {
+    const data = await dailyOutputApi.readiness(tenantId.value)
+    if (!latestRead.isCurrent(ticket)) return
+    readiness.value = data ?? null
+  } catch {
+    if (!latestRead.isCurrent(ticket)) return
+    readiness.value = null
   }
 }
 
@@ -312,6 +354,7 @@ onMounted(() => {
   // 进这一页要 content:output:view（路由 meta 与后端注解读同一个码），所以这里不再判一次读权限：
   // 没有码的人根本到不了这一页，在这里补一层判断只会造出一个「没人看得见的空壳表单」。
   load()
+  loadReadiness()
   loadRuns()
 })
 
@@ -320,6 +363,7 @@ watch(
   () => {
     clearReadState()
     load()
+    loadReadiness()
     loadRuns()
   }
 )
@@ -329,6 +373,11 @@ watch(
 .daily-output-page {
   width: 100%;
   padding: 8px 0;
+}
+
+.readiness-blockers {
+  margin: 0;
+  padding-left: 18px;
 }
 
 .lead-hint {

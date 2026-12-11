@@ -235,9 +235,9 @@ export const knowledgeDocumentApi = {
   getCards: (id: number) =>
     http.get<KnowledgeCard[]>(`/knowledge/documents/${id}/cards`),
 
-  // 生成知识卡片
+  // 生成知识卡片：提交异步任务，前端轮询任务状态（同步接口会超时）
   generateCards: (id: number) =>
-    http.post<KnowledgeCard[]>(`/knowledge/documents/${id}/generate-cards`)
+    http.post<{ taskId: number; status: string }>(`/knowledge/documents/${id}/generate-cards`)
 }
 
 // 向量搜索 API
@@ -277,8 +277,47 @@ export const smartQAApi = {
 
     const abortController = new AbortController()
     let isCancelled = false
+    let completed = false
     let fullContent = ''
     let references: StreamQAReference[] = []
+
+    // GEN-08：30 秒收不到任何事件就结束等待 —— 后端卡住或链路中断时界面不能永久转圈
+    const STREAM_IDLE_TIMEOUT_MS = 30000
+    let idleTimer: ReturnType<typeof setTimeout> | null = null
+
+    const clearIdleTimer = () => {
+      if (idleTimer) {
+        clearTimeout(idleTimer)
+        idleTimer = null
+      }
+    }
+
+    const finishWithError = (reason: string, reader?: ReadableStreamDefaultReader<Uint8Array>) => {
+      if (completed) return
+      completed = true
+      clearIdleTimer()
+      isCancelled = true
+      // 先回告再取消读流：读流被 abort 时 read() 抛 AbortError，那条路径刻意静默
+      callbacks.onError?.(new Error(reason))
+      if (reader) {
+        try {
+          void reader.cancel()
+        } catch {
+          // 流已关闭，无所谓
+        }
+      }
+      abortController.abort()
+    }
+
+    const armIdleTimer = () => {
+      clearIdleTimer()
+      idleTimer = setTimeout(() => {
+        if (isCancelled || completed) return
+        finishWithError('30 秒未收到服务器响应，已停止生成，请稍后重试')
+      }, STREAM_IDLE_TIMEOUT_MS)
+    }
+
+    armIdleTimer()
 
     const headers: Record<string, string> = {
       'Accept': 'text/event-stream'
@@ -296,12 +335,12 @@ export const smartQAApi = {
     })
       .then(async (response) => {
         if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`)
+          throw new Error(`问答服务请求失败（HTTP ${response.status}）`)
         }
 
         const reader = response.body?.getReader()
         if (!reader) {
-          throw new Error('No response body')
+          throw new Error('问答服务未返回内容')
         }
 
         const decoder = new TextDecoder()
@@ -322,30 +361,70 @@ export const smartQAApi = {
             const dataStr = trimmed.slice(5).trim()
             if (!dataStr) continue
 
+            // 每收到一条事件就重置空转计时：只有真正长时间无事件才算卡住
+            armIdleTimer()
+
+            let event: any
             try {
-              const event = JSON.parse(dataStr)
-              if (event.type === 'content') {
-                fullContent += event.content
-                callbacks.onMessage?.(event.content)
-              } else if (event.type === 'references') {
-                references = event.data || []
-              } else if (event.type === 'done') {
+              event = JSON.parse(dataStr)
+            } catch {
+              console.warn('Failed to parse SSE event:', dataStr)
+              continue
+            }
+
+            if (event.type === 'content') {
+              fullContent += event.content
+              callbacks.onMessage?.(event.content)
+            } else if (event.type === 'references') {
+              references = event.data || []
+            } else if (event.type === 'error') {
+              // GEN-08：此前 error 事件被静默丢弃 —— 空问题/初始化失败时界面永久 loading
+              finishWithError(event.message || '回答生成失败', reader)
+              return
+            } else if (event.type === 'done') {
+              if (!completed) {
+                completed = true
+                clearIdleTimer()
                 callbacks.onDone?.(references)
               }
-            } catch (e) {
-              console.warn('Failed to parse SSE event:', dataStr)
+              isCancelled = true
+              try {
+                await reader.cancel()
+              } catch {
+                // 流已关闭，忽略
+              }
+              return
             }
+          }
+        }
+
+        // 服务端直接关流、既没 error 也没 done：收到过内容就当正常结束，什么都没收到才算失败
+        if (!completed && !isCancelled) {
+          if (fullContent) {
+            completed = true
+            clearIdleTimer()
+            callbacks.onDone?.(references)
+          } else {
+            finishWithError('问答服务未返回任何内容，请稍后重试')
           }
         }
       })
       .catch((error) => {
-        if (error.name === 'AbortError') return
+        if (error?.name === 'AbortError') {
+          clearIdleTimer()
+          return
+        }
         console.error('Stream QA error:', error)
-        callbacks.onError?.(error)
+        const raw = error instanceof Error ? error.message : ''
+        const reason = raw && !/^Failed to fetch|NetworkError|Load failed/i.test(raw)
+          ? raw
+          : '问答服务连接失败，请稍后重试'
+        finishWithError(reason)
       })
 
     return () => {
       isCancelled = true
+      clearIdleTimer()
       abortController.abort()
     }
   }

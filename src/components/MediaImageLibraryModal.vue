@@ -27,10 +27,13 @@ const props = withDefaults(defineProps<{
   /** 不传则按当前登录态推断（超管取右上角选定的客户，租户取自己） */
   tenantId?: number | null
   title?: string
+  /** 素材类型：横幅从 2026-12 起也要收视频，这里按类型列库、按类型限制上传 */
+  fileType?: 'image' | 'video'
 }>(), {
   open: false,
   tenantId: null,
-  title: '从素材库挑一张图'
+  title: '从素材库挑一张图',
+  fileType: 'image'
 })
 
 const emit = defineEmits<{
@@ -48,6 +51,10 @@ const loadFailed = ref(false)
 const keyword = ref('')
 const page = ref(1)
 const pageSize = 12
+
+const isVideo = computed(() => props.fileType === 'video')
+const accept = computed(() => isVideo.value ? 'video/mp4,video/webm' : 'image/*')
+const mediaWord = computed(() => isVideo.value ? '视频' : '图片')
 
 // 挑图弹窗也守同一条：超管没选定客户就不猜，绝不落回 1 号那一家
 const effectiveTenantId = computed<number | null>(() => {
@@ -77,7 +84,7 @@ async function load() {
     const data = await http.get<PageResult<MediaRow>>('/media', {
       params: {
         tenantId: effectiveTenantId.value,
-        fileType: 'image',
+        fileType: isVideo.value ? 'video' : 'image',
         keyword: keyword.value || undefined,
         page: page.value,
         size: pageSize
@@ -116,7 +123,7 @@ async function handleUpload(options: any) {
     }
     emit('pick', String(url), result?.name ?? options.file?.name)
     emit('update:open', false)
-    message.success('图片已入库并使用')
+    message.success(`${mediaWord.value}已入库并使用`)
   } catch (error: any) {
     message.error(error?.message || '上传失败')
   } finally {
@@ -163,24 +170,25 @@ watch(() => props.open, (opened) => {
         @search="search"
       />
       <a-button @click="load">刷新</a-button>
-      <a-upload :show-upload-list="false" accept="image/*" :custom-request="handleUpload">
-        <a-button type="primary" :loading="uploading">传一张新的</a-button>
+      <a-upload :show-upload-list="false" :accept="accept" :custom-request="handleUpload">
+        <a-button type="primary" :loading="uploading">传一条新的</a-button>
       </a-upload>
-      <span class="media-library__count">共 {{ total }} 张 · 当前第 {{ page }} 页</span>
+      <span class="media-library__count">共 {{ total }} {{ isVideo ? '条' : '张' }} · 当前第 {{ page }} 页</span>
     </div>
     <a-spin :spinning="loading">
       <!-- 读失败与真的空库是两件事：把失败说成「还没有图片」，运营就会去传一个本来就在库里的图 -->
       <a-empty v-if="loadFailed" description="素材库没读到，点刷新再试一次；一直失败就把这条报错发给平台">
         <a-button @click="load">刷新</a-button>
       </a-empty>
-      <a-empty v-else-if="!rows.length && !loading" description="这个客户的素材库里还没有图片，先传一张">
-        <a-upload :show-upload-list="false" accept="image/*" :custom-request="handleUpload">
-          <a-button type="primary" :loading="uploading">上传第一张</a-button>
+      <a-empty v-else-if="!rows.length && !loading" :description="`这个客户的素材库里还没有${mediaWord}，先传一条`">
+        <a-upload :show-upload-list="false" :accept="accept" :custom-request="handleUpload">
+          <a-button type="primary" :loading="uploading">上传第一条</a-button>
         </a-upload>
       </a-empty>
       <div class="media-library__grid">
         <button v-for="row in rows" :key="row.id" type="button" class="media-library__cell" @click="choose(row)">
-          <img :src="row.url" :alt="row.name || ''" loading="lazy">
+          <video v-if="isVideo" :src="row.url" class="media-library__video" muted preload="metadata"></video>
+          <img v-else :src="row.url" :alt="row.name || ''" loading="lazy">
           <span class="media-library__name">{{ row.name || `#${row.id}` }}</span>
           <span class="media-library__meta">
             {{ row.width && row.height ? `${row.width}×${row.height}` : '' }} {{ formatSize(row.fileSize) }}
@@ -231,7 +239,8 @@ watch(() => props.open, (opened) => {
 .media-library__cell:hover {
   border-color: var(--ant-color-primary, var(--admin-primary));
 }
-.media-library__cell img {
+.media-library__cell img,
+.media-library__video {
   width: 100%;
   height: 92px;
   object-fit: cover;

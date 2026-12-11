@@ -44,14 +44,17 @@ vi.mock('../../../api/case', () => ({
   }
 }))
 
+// 权限随用例可变：SEC-04 要钉「没有 article:manage 的账号看不到写口」，其余用例沿用全权限
+const authState = vi.hoisted(() => ({
+  selectedTenantId: 1 as number | null,
+  tenantId: 1,
+  user: { id: 1, tenantId: 1 },
+  isSuperAdmin: true,
+  hasPermission: vi.fn((_code: string) => true)
+}))
+
 vi.mock('../../../stores/auth', () => ({
-  useAuthStore: () => ({
-    selectedTenantId: 1,
-    tenantId: 1,
-    user: { id: 1, tenantId: 1 },
-    isSuperAdmin: true,
-    hasPermission: () => true
-  })
+  useAuthStore: () => authState
 }))
 
 // 真实控件替身：这一屏翻页走的是 pagination 里的 onChange（不是表格 @change），
@@ -83,7 +86,9 @@ const TABLE_STUB = {
           ? h('div', { class: 'empty' }, slots.emptyText ? slots.emptyText({}) : '暂无数据')
           : rows.map((record) =>
               h('div', { class: 'row', 'data-row': record.id }, [
-                h('span', { class: 'cell-id' }, String(record.id))
+                h('span', { class: 'cell-id' }, String(record.id)),
+                // 操作列那一格走 #bodyCell：不渲它，「行内还有哪些写口」就无从断言
+                slots.bodyCell ? slots.bodyCell({ column: { key: 'actions' }, record }) : null
               ])
             )
       ])
@@ -177,6 +182,8 @@ const THREE_EMPTIES: Array<[string, string]> = [
 describe('CaseListView 的空态成因', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    authState.isSuperAdmin = true
+    authState.hasPermission.mockReturnValue(true)
   })
 
   it.each(THREE_EMPTIES)('后端回 %s 那一档时逐字念那一句，页面上没有「暂无数据」', async (reason, line) => {
@@ -231,5 +238,59 @@ describe('CaseListView 的空态成因', () => {
 
     expect(wrapper.find('.empty').exists()).toBe(false)
     expect(wrapper.html()).not.toContain('一条都没有')
+  })
+})
+
+/**
+ * SEC-04（TEST-FE-04）：案例写口统一挂 article:manage。
+ * 界面按同一份权限隐藏按钮——普通成员（只读账号）不该看到「点了就吃 403」的入口。
+ */
+describe('CaseListView 的写口权限门（SEC-04）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  function asAccount(account: { superAdmin: boolean; manage: boolean }) {
+    authState.isSuperAdmin = account.superAdmin
+    authState.hasPermission.mockImplementation((code: string) =>
+      code === 'article:manage' ? account.manage : true
+    )
+  }
+
+  it('租户普通成员看不到新建/批量删除，行内只剩查看且不摆勾选框', async () => {
+    asAccount({ superAdmin: false, manage: false })
+    const wrapper = await mountView([ROW], { emptyReason: null, emptyLine: null })
+
+    const buttonTexts = wrapper.findAll('button').map((button) => button.text())
+    expect(buttonTexts).not.toContain('新建案例')
+    expect(buttonTexts).not.toContain('批量删除')
+
+    const menuItems = wrapper.findAll('.amenuitem-stub').map((node) => node.text().trim())
+    expect(menuItems).toEqual(['查看'])
+
+    // 没有写权限时不摆勾选框：勾了也只能看，还会让人以为「批量动作」存在
+    expect(wrapper.findComponent({ name: 'ATable' }).props('rowSelection')).toBeNull()
+  })
+
+  it('只读账号在「真的没有」的空态上也不摆新建按钮', async () => {
+    asAccount({ superAdmin: false, manage: false })
+    const wrapper = await mountView([], { emptyReason: 'NONE', emptyLine: THREE_EMPTIES[0][1] })
+
+    expect(wrapper.find('.create-on-empty').exists()).toBe(false)
+  })
+
+  it('握有 article:manage 的普通账号（非超管）能看到写口', async () => {
+    asAccount({ superAdmin: false, manage: true })
+    const wrapper = await mountView([ROW], { emptyReason: null, emptyLine: null })
+
+    const buttonTexts = wrapper.findAll('button').map((button) => button.text())
+    expect(buttonTexts).toContain('新建案例')
+    expect(buttonTexts).toContain('批量删除')
+
+    // ROW 是草稿：编辑 / 发布 / 复制 / 删除都在，下架不在
+    const menuItems = wrapper.findAll('.amenuitem-stub').map((node) => node.text().trim())
+    expect(menuItems).toEqual(['查看', '编辑', '发布', '复制', '删除'])
+
+    expect(wrapper.findComponent({ name: 'ATable' }).props('rowSelection')).not.toBeNull()
   })
 })

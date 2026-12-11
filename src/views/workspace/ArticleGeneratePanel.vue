@@ -52,12 +52,25 @@
                   </a-form-item>
                 </a-col>
                 <a-col :span="6">
-                  <a-form-item label="文章模板">
+                  <a-form-item label="文章体裁">
                     <a-select v-model:value="selectedTemplate">
                       <a-select-option value="default">默认模板</a-select-option>
                       <a-select-option value="guide">指南型</a-select-option>
                       <a-select-option value="review">评测型</a-select-option>
                       <a-select-option value="news">新闻型</a-select-option>
+                    </a-select>
+                  </a-form-item>
+                </a-col>
+                <a-col :span="6">
+                  <a-form-item label="写作模板">
+                    <a-select
+                      v-model:value="selectedPromptTemplate"
+                      allow-clear
+                      placeholder="默认模板（跟随站点设置）"
+                    >
+                      <a-select-option v-for="tpl in promptTemplateOptions" :key="tpl.name" :value="tpl.name">
+                        {{ tpl.name }}{{ tpl.scope === 'site' ? '（本站）' : tpl.scope === 'tenant' ? '（本客户）' : '' }}
+                      </a-select-option>
                     </a-select>
                   </a-form-item>
                 </a-col>
@@ -134,13 +147,47 @@
           <a-tab-pane key="document">
             <template #tab><FileTextOutlined /> 文档驱动</template>
             <a-form layout="vertical">
-              <a-form-item label="上传文档">
-                <a-upload-dragger v-model:file-list="uploadedDocuments" name="file"
-                  accept=".docx,.pdf,.txt" :before-upload="beforeDocumentUpload"
-                  @remove="handleDocumentRemove" @change="handleDocumentChange" :max-count="5">
-                  <p class="ant-upload-text"><InboxOutlined /> 点击或拖拽上传</p>
-                  <p class="ant-upload-hint">支持 .docx / .pdf / .txt，单个 ≤ 10MB</p>
-                </a-upload-dragger>
+              <!-- 这一格以前挂的是没有 action/customRequest 的 upload-dragger：拖进去只停在本地列表，
+                   既不进资料库，提交时 docContent 又只传文件名。改为直接从资料库选已解析的文档 -->
+              <a-form-item label="知识库文档">
+                <a-select
+                  v-model:value="selectedDocumentId"
+                  show-search
+                  allow-clear
+                  option-label-prop="label"
+                  :filter-option="filterKbDocument"
+                  :loading="kbDocumentsLoading"
+                  placeholder="从资料库选择一份已解析的文档"
+                  @change="handleDocumentSelect"
+                >
+                  <a-select-option
+                    v-for="doc in kbDocuments"
+                    :key="doc.id"
+                    :value="doc.id"
+                    :label="doc.fileName"
+                    :disabled="doc.parseStatus !== ParseStatus.SUCCESS"
+                  >
+                    <span style="display:inline-flex;align-items:center;gap:6px;width:100%;justify-content:space-between">
+                      <span>{{ doc.fileName }}</span>
+                      <a-tag :color="doc.parseStatus === ParseStatus.SUCCESS ? 'green' : 'default'" style="margin-right:0">
+                        {{ doc.parseStatus === ParseStatus.SUCCESS ? '已解析' : '未解析' }}
+                      </a-tag>
+                    </span>
+                  </a-select-option>
+                </a-select>
+                <p v-if="!kbDocumentsLoading && kbDocuments.length === 0" class="scope-hint" style="margin-top:8px">
+                  资料库里还没有文档，<a @click="goToKnowledge">去资料库上传并解析</a>后再回来选。
+                </p>
+              </a-form-item>
+              <a-form-item v-if="selectedDocument" label="正文预览">
+                <a-spin :spinning="documentContentLoading">
+                  <a-textarea :value="documentPreviewExcerpt" :rows="4" readonly
+                    placeholder="解析后这里会显示文档正文" />
+                  <span style="color: var(--admin-text-secondary, #8c8c8c); font-size: 12px">
+                    {{ documentPreviewContent.length }} 字符
+                    <template v-if="documentPreviewContent.length > DOC_CONTENT_LIMIT">，生成时取前 {{ DOC_CONTENT_LIMIT }} 字符</template>
+                  </span>
+                </a-spin>
               </a-form-item>
               <a-row :gutter="16">
                 <a-col :span="6">
@@ -304,7 +351,7 @@
 
             <a-row v-if="clusterSuggestions.length > 0" :gutter="16" style="margin-top: 16px">
               <a-col :span="6">
-                <a-form-item label="文章模板">
+                <a-form-item label="文章体裁">
                   <a-select v-model:value="selectedTemplate">
                     <a-select-option value="default">默认模板</a-select-option>
                     <a-select-option value="guide">指南型</a-select-option>
@@ -334,6 +381,21 @@
                     <a-radio-button value="positive">积极正向</a-radio-button>
                     <a-radio-button value="critical">批判性</a-radio-button>
                   </a-radio-group>
+                </a-form-item>
+              </a-col>
+            </a-row>
+            <a-row v-if="clusterSuggestions.length > 0" :gutter="16" style="margin-top: 8px">
+              <a-col :span="8">
+                <a-form-item label="写作模板">
+                  <a-select
+                    v-model:value="selectedPromptTemplate"
+                    allow-clear
+                    placeholder="默认模板（跟随站点设置）"
+                  >
+                    <a-select-option v-for="tpl in promptTemplateOptions" :key="tpl.name" :value="tpl.name">
+                      {{ tpl.name }}{{ tpl.scope === 'site' ? '（本站）' : tpl.scope === 'tenant' ? '（本客户）' : '' }}
+                    </a-select-option>
+                  </a-select>
                 </a-form-item>
               </a-col>
             </a-row>
@@ -420,6 +482,9 @@
               <a-tag :color="taskStatusMeta(record.status).color" :title="record.status">
                 {{ taskStatusMeta(record.status).label }}
               </a-tag>
+              <!-- GEN-09：封面没落成时任务终态不是「可发布」而是「需补图」，必须在行上标黄 -->
+              <a-tag v-if="record.publishReadiness === 'NEEDS_COVER' || record.coverMissing"
+                color="warning" style="margin-left: 4px">待补封面</a-tag>
               <div v-if="record.errorMessage" class="task-error">{{ record.errorMessage }}</div>
               <!-- 判拒那一档：闸判的是哪一类要点名（库里有这一格，改造前状态口不念） -->
               <div v-if="record.safetyCategories && record.safetyCategories.length" class="task-note">
@@ -581,10 +646,11 @@ import {
   FileTextOutlined, EditOutlined, SendOutlined, ClockCircleOutlined,
   RocketOutlined, StarOutlined, FireOutlined, TrophyOutlined,
   EyeOutlined, AppstoreOutlined, CheckOutlined,
-  InboxOutlined,
 } from '@ant-design/icons-vue'
 import { useRouter, useRoute } from 'vue-router'
 import { articleApi, dashboardApi, keywordApi, clusterApi } from '../../api'
+import { knowledgeDocumentApi } from '../../api/knowledge'
+import { ParseStatus, type KnowledgeDocument } from '../../types/knowledge'
 import { portalPagesApi } from '../../api/portalPages'
 import { caseApi } from '../../api/case'
 import { articleTemplateApi } from '../../api/articleTemplate'
@@ -670,6 +736,10 @@ const progressText = ref('准备生成...')
 const currentTaskId = ref<number | null>(null)
 let pollTimer: any = null
 let sseSource: EventSource | null = null
+/** GEN-14：轮询/SSE 共用一条上限，超时后停止自动刷新并提示去任务中心，不让界面无限转圈 */
+const POLL_MAX_DURATION_MS = 10 * 60 * 1000
+const POLL_TIMEOUT_TEXT = '任务可能卡住了：已停止自动刷新，请到任务中心查看'
+let pollStartedAt = 0
 const isCanceling = ref(false)
 const selectedRowKeys = ref<number[]>([])
 const highlightOptions = ref<string[]>(['data', 'result'])
@@ -705,6 +775,10 @@ type GenerationTask = {
   safetyCategories?: string[]
   /** 这一发引用了哪几份资料（resultJson.knowledgeReferences，位次与留痕表同一个算法） */
   knowledgeReferences?: ArticleKnowledgeSource[]
+  /** GEN-09：封面没落成时后端把终态标成「需补图」，与「可发布」区分开 */
+  coverMissing?: boolean
+  publishReadiness?: string
+  coverMissingReason?: string
   articleStatus?: ArticleStatus
 }
 
@@ -800,6 +874,10 @@ function navigateTo(path: string) {
 // 表单状态
 const selectedKeyword = ref('')
 const selectedTemplate = ref('default')
+// GEN-02：体裁（articleGenre）与写作模板（templateName）分开。
+// 过去这两个语义都塞在 templateType 里，后端把它当 purpose 查模板 ⇒ 永远查不到，每篇都静默回退默认提示词
+const selectedPromptTemplate = ref('')
+const promptTemplateOptions = ref<{ name: string; scope: string; version?: number }[]>([])
 const articleLength = ref(1500)
 const articleStyle = ref('professional')
 const articleTone = ref('neutral')
@@ -808,9 +886,19 @@ const selectedCase = ref<number>()
 const selectedCaseTemplate = ref('success')
 const caseSearch = ref('')
 
-const uploadedDocuments = ref<any[]>([])
-const selectedDocument = ref<any>(null)
+// 文档驱动改吃资料库：列已上传的文档，选中后取真实正文提交
+const kbDocuments = ref<KnowledgeDocument[]>([])
+const kbDocumentsLoading = ref(false)
+const selectedDocumentId = ref<number | undefined>(undefined)
+const selectedDocument = computed(() => kbDocuments.value.find(d => d.id === selectedDocumentId.value) || null)
 const documentPreviewContent = ref('')
+const documentContentLoading = ref(false)
+/** 生成接口的 docContent 限长：整份长文直接塞进去会拖垮提示词，按前 8000 字截断 */
+const DOC_CONTENT_LIMIT = 8000
+const documentPreviewExcerpt = computed(() => {
+  const text = documentPreviewContent.value
+  return text.length > 500 ? `${text.slice(0, 500)}…` : text
+})
 const selectedDocumentTemplate = ref('default')
 const documentArticleLength = ref(1500)
 const documentArticleStyle = ref('professional')
@@ -857,31 +945,51 @@ function getAudienceName(audience: string) {
   return map[audience] || '-'
 }
 
-function beforeDocumentUpload(file: any) {
-  const isDocx = file.name?.endsWith('.docx')
-  const isPdf = file.name?.endsWith('.pdf')
-  const isTxt = file.name?.endsWith('.txt')
-  if (!isDocx && !isPdf && !isTxt) {
-    message.error('只能上传 .docx、.pdf、.txt 格式')
-    return false
+async function loadKbDocuments() {
+  if (requestedTenantId.value === null) {
+    kbDocuments.value = []
+    return
   }
-  if (file.size / 1024 / 1024 > 10) {
-    message.error('文件不能超过 10MB')
-    return false
+  kbDocumentsLoading.value = true
+  try {
+    const res = await knowledgeDocumentApi.list({
+      tenantId: requestedTenantId.value,
+      page: 1,
+      size: 100,
+    })
+    kbDocuments.value = res?.records || []
+  } catch (e) {
+    kbDocuments.value = []
+    logError('workspace/article-generate-panel', '加载资料库文档失败', e)
+  } finally {
+    kbDocumentsLoading.value = false
   }
-  return true
 }
 
-function handleDocumentRemove(file: any) {
-  if (selectedDocument.value?.uid === file.uid) {
-    selectedDocument.value = null
-    documentPreviewContent.value = ''
+function filterKbDocument(input: string, option: any) {
+  return String(option?.label || '').toLowerCase().includes(input.toLowerCase())
+}
+
+async function handleDocumentSelect(docId: number | undefined) {
+  documentPreviewContent.value = ''
+  if (!docId) return
+  documentContentLoading.value = true
+  try {
+    const res = await knowledgeDocumentApi.preview(docId)
+    documentPreviewContent.value = (res?.content || '').trim()
+    if (!documentPreviewContent.value) {
+      message.warning('这份文档还没有可用的正文，请先在资料库完成解析')
+    }
+  } catch (e) {
+    logError('workspace/article-generate-panel', '读取文档正文失败', e)
+    message.error('读取文档正文失败')
+  } finally {
+    documentContentLoading.value = false
   }
 }
 
-function handleDocumentChange(info: any) {
-  if (info.file.status === 'done') message.success(`${info.file.name} 上传成功`)
-  else if (info.file.status === 'error') message.error(`${info.file.name} 上传失败`)
+function goToKnowledge() {
+  router.push('/workspace/knowledge/documents')
 }
 
 /** RETRYING 不算终态：重试调度器还会把它推回生成中，这里停了轮询就永远看不到结果 */
@@ -905,7 +1013,7 @@ function addTask(taskId: number, driver: string, topic: string) {
 
 type TaskUpdate = Partial<Pick<GenerationTask,
   'status' | 'progress' | 'stage' | 'articleId' | 'title' | 'wordCount' | 'errorMessage' | 'qualityNotes'
-  | 'safetyCategories' | 'knowledgeReferences'
+  | 'safetyCategories' | 'knowledgeReferences' | 'coverMissing' | 'publishReadiness' | 'coverMissingReason'
 >>
 
 function applyTaskUpdate(taskId: number, patch: TaskUpdate) {
@@ -921,6 +1029,9 @@ function applyTaskUpdate(taskId: number, patch: TaskUpdate) {
   if (patch.qualityNotes !== undefined) task.qualityNotes = patch.qualityNotes
   if (patch.safetyCategories !== undefined) task.safetyCategories = patch.safetyCategories
   if (patch.knowledgeReferences !== undefined) task.knowledgeReferences = patch.knowledgeReferences
+  if (patch.coverMissing !== undefined) task.coverMissing = patch.coverMissing
+  if (patch.publishReadiness !== undefined) task.publishReadiness = patch.publishReadiness
+  if (patch.coverMissingReason !== undefined) task.coverMissingReason = patch.coverMissingReason
 }
 
 function findTask(taskId: number) {
@@ -1007,6 +1118,9 @@ async function loadRecentTasks() {
       qualityNotes: r.qualityNotes,
       safetyCategories: r.safetyCategories,
       knowledgeReferences: r.knowledgeReferences,
+      coverMissing: r.coverMissing,
+      publishReadiness: r.publishReadiness,
+      coverMissingReason: r.coverMissingReason,
     }))
   if (hydrated.length === 0) return
   generationTasks.value.push(...hydrated)
@@ -1161,6 +1275,14 @@ async function handleTaskComplete(taskId: number, res: TaskUpdate) {
 
 function pollTaskStatus(taskId: number) {
   pollTimer = setInterval(async () => {
+    // GEN-14：超过 10 分钟没有终态就收手，界面不再无限转圈；进度与任务列表保留，人去任务中心看
+    if (Date.now() - pollStartedAt >= POLL_MAX_DURATION_MS) {
+      clearPolling()
+      generating.value = false
+      progressText.value = POLL_TIMEOUT_TEXT
+      message.warning(POLL_TIMEOUT_TEXT, 8)
+      return
+    }
     try {
       const res = await articleApi.getGenerationStatus(taskId)
       generateProgress.value = res.progress ?? 0
@@ -1181,11 +1303,23 @@ async function trySSE(taskId: number): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     let resolved = false
     let fallbackTimer: any = null
+    // GEN-14：SSE 也不能无限挂着——10 分钟没有终态就关流、给同一句提示
+    let capTimer: any = null
+    const stopCap = () => { if (capTimer) { clearTimeout(capTimer); capTimer = null } }
     try {
       const source = articleApi.streamGenerationStatus(taskId)
       sseSource = source
+      capTimer = setTimeout(() => {
+        if (resolved) return
+        resolved = true
+        clearSSE()
+        generating.value = false
+        progressText.value = POLL_TIMEOUT_TEXT
+        message.warning(POLL_TIMEOUT_TEXT, 8)
+        resolve(true)
+      }, POLL_MAX_DURATION_MS)
       fallbackTimer = setTimeout(() => {
-        if (!resolved) { resolved = true; clearSSE(); resolve(false) }
+        if (!resolved) { resolved = true; stopCap(); clearSSE(); resolve(false) }
       }, 3000)
       source.addEventListener('connected', () => {
         if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null }
@@ -1201,6 +1335,7 @@ async function trySSE(taskId: number): Promise<boolean> {
           if (isTerminal(data.status) && !resolved) {
             resolved = true
             if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null }
+            stopCap()
             clearSSE()
             handleTaskComplete(taskId, data)
             resolve(true)
@@ -1211,6 +1346,7 @@ async function trySSE(taskId: number): Promise<boolean> {
         if (resolved) return
         resolved = true
         if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null }
+        stopCap()
         try {
           const data = JSON.parse((event as MessageEvent).data)
           handleTaskComplete(taskId, data)
@@ -1223,10 +1359,12 @@ async function trySSE(taskId: number): Promise<boolean> {
         if (resolved) return
         resolved = true
         if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null }
+        stopCap()
         clearSSE(); resolve(false)
       })
     } catch (e) {
       if (fallbackTimer) clearTimeout(fallbackTimer)
+      stopCap()
       clearSSE(); resolve(false)
     }
   })
@@ -1268,7 +1406,11 @@ async function doGenerateArticle() {
       topic = suggestion?.title || clusterInfo.value?.name || `建议 #${selectedSuggestionId.value}`
       params.type = 'keyword'
       params.suggestionId = selectedSuggestionId.value
-      params.templateType = selectedTemplate.value
+      params.articleGenre = selectedTemplate.value
+      if (selectedPromptTemplate.value) {
+        params.templateName = selectedPromptTemplate.value
+        params.templatePurpose = 'article_draft'
+      }
       params.articleLength = articleLength.value
       params.articleStyle = articleStyle.value
       params.articleTone = articleTone.value
@@ -1277,7 +1419,11 @@ async function doGenerateArticle() {
       topic = selectedKeyword.value
       params.type = 'keyword'
       params.keyword = selectedKeyword.value
-      params.templateType = selectedTemplate.value
+      params.articleGenre = selectedTemplate.value
+      if (selectedPromptTemplate.value) {
+        params.templateName = selectedPromptTemplate.value
+        params.templatePurpose = 'article_draft'
+      }
       params.articleLength = articleLength.value
       params.articleStyle = articleStyle.value
       params.articleTone = articleTone.value
@@ -1286,14 +1432,21 @@ async function doGenerateArticle() {
       topic = selectedCaseData.value?.title || `案例 #${selectedCase.value}`
       params.type = 'case'
       params.caseId = selectedCase.value
-      params.templateType = selectedCaseTemplate.value
+      params.articleGenre = selectedCaseTemplate.value
       params.highlights = highlightOptions.value
     } else if (activeTab.value === 'document') {
-      if (!selectedDocument.value) { message.warning('请先选择文档'); generating.value = false; return }
-      topic = selectedDocument.value.name || '-'
+      if (!selectedDocument.value) { message.warning('请先从资料库选择文档'); generating.value = false; return }
+      // docContent 必须是正文：后端拿它当生成素材，文件名没有任何信息量
+      const content = documentPreviewContent.value.trim()
+      if (!content) {
+        message.warning('这份文档还没有可用的正文，请先在资料库完成解析')
+        generating.value = false
+        return
+      }
+      topic = selectedDocument.value.fileName || '-'
       params.type = 'document'
-      params.docContent = selectedDocument.value.name
-      params.templateType = selectedDocumentTemplate.value
+      params.docContent = content.slice(0, DOC_CONTENT_LIMIT)
+      params.articleGenre = selectedDocumentTemplate.value
       params.articleLength = documentArticleLength.value
       params.articleStyle = documentArticleStyle.value
       params.articleTone = documentArticleTone.value
@@ -1304,7 +1457,7 @@ async function doGenerateArticle() {
       params.customTopic = customTopic.value
       params.keywords = customKeywords.value
       params.audience = targetAudience.value
-      params.templateType = selectedCustomTemplate.value
+      params.articleGenre = selectedCustomTemplate.value
       params.articleLength = customArticleLength.value
       params.articleStyle = customArticleStyle.value
       params.articleTone = customArticleTone.value
@@ -1321,6 +1474,8 @@ async function doGenerateArticle() {
     generateProgress.value = 5
     progressText.value = '任务已提交'
 
+    // GEN-14：无论走 SSE 还是轮询，都从提交这一拍开始计时，10 分钟后不再自动刷新
+    pollStartedAt = Date.now()
     const sseOk = await trySSE(res.taskId)
     if (!sseOk) pollTaskStatus(res.taskId)
   } catch (error) {
@@ -1679,6 +1834,8 @@ onMounted(() => {
   loadClusterList()
   loadRecentTasks()
   loadColumnPages()
+  loadKbDocuments()
+  loadPromptTemplateOptions()
   const cid = route.query.clusterId
   if (cid) {
     selectedClusterId.value = Number(cid)
@@ -1707,6 +1864,10 @@ watch(requestedTenantId, () => {
   clusterInfo.value = null
   clusterSuggestions.value = []
   selectedClusterId.value = null
+  // 资料库也是按客户分开的：切客户要重读，已选文档与正文一起清掉
+  selectedDocumentId.value = undefined
+  documentPreviewContent.value = ''
+  loadKbDocuments()
   clearFollowUp()
   generationTasks.value = []
   selectedRowKeys.value = []
@@ -1714,7 +1875,29 @@ watch(requestedTenantId, () => {
   // 栏目页与缺口都是那一家的：切客户要重读，手选的栏目也随旧家一起清掉
   targetColumnPageId.value = null
   loadColumnPages()
+  // 写作模板按客户/站点分家，旧客户的选择不许带去新客户（GEN-02）
+  selectedPromptTemplate.value = ''
+  promptTemplateOptions.value = []
+  loadPromptTemplateOptions()
 })
+
+/**
+ * 写作模板选项（GEN-02）：真正的提示词模板清单，按「站点覆盖 → 客户自定义 → 平台默认」排序。
+ * 拉不到就保留空清单——面板照常可生成（默认模板兜底），不因这个读口挂掉而挡生成。
+ */
+async function loadPromptTemplateOptions() {
+  if (requestedTenantId.value === null) {
+    promptTemplateOptions.value = []
+    return
+  }
+  try {
+    const rows = await articleApi.listGenerationTemplates({ tenantId: requestedTenantId.value })
+    promptTemplateOptions.value = rows || []
+  } catch (error) {
+    logError('workspace/article-generate-panel', error)
+    promptTemplateOptions.value = []
+  }
+}
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)

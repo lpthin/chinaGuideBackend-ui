@@ -5,6 +5,8 @@ import type {
   ArticleKnowledgeSource,
   Article,
   ImageLibrary,
+  ImageLibraryProject,
+  ImageLibraryStats,
   ArticleQuery,
   ImageLibraryQuery,
   ArticleForm,
@@ -101,6 +103,14 @@ export const imageLibraryApi = {
   // 真实类别列表（Spec-J：筛选项不再硬编码。系统素材组由服务端排除，这里不抄名单）
   categories: (tenantId?: number) =>
     http.get<{ category: string; count: number }[]>('/media/categories', { params: { tenantId } }),
+
+  // 分类聚合（GEN-17/Q6：旧 /workspace/media/projects 并入素材库）
+  projects: (tenantId?: number) =>
+    http.get<ImageLibraryProject[]>('/media/projects', { params: { tenantId } }),
+
+  // 类型统计（全档聚合，不是当前页累加）
+  stats: (tenantId?: number) =>
+    http.get<ImageLibraryStats>('/media/stats', { params: { tenantId } }),
 
   // 上传图片
   upload: (formData: FormData, onProgress?: (progress: number) => void) =>

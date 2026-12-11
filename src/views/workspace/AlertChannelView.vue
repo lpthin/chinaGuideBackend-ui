@@ -71,6 +71,14 @@
               >
                 设为默认
               </a-button>
+              <a-button
+                type="link"
+                size="small"
+                :loading="testingId === record.id"
+                @click="handleTestSend(record)"
+              >
+                测试发送
+              </a-button>
               <a-popconfirm
                 title="确定删除该渠道吗？"
                 ok-text="确定"
@@ -292,6 +300,8 @@ const latestRead = useTenantReadGuard(tenantScope)
 
 const loading = ref(false)
 const submitLoading = ref(false)
+/** 正在「测试发送」的那一行 id（同一拍只允许一条在途，按钮自身的 loading 也按它算） */
+const testingId = ref<number | null>(null)
 const modalVisible = ref(false)
 const isEdit = ref(false)
 const formRef = ref<FormInstance>()
@@ -377,7 +387,7 @@ const columns = [
   { title: '渠道类型', key: 'channelType', dataIndex: 'channelType', width: 120 },
   { title: '是否默认', key: 'isDefault', dataIndex: 'isDefault', width: 100 },
   { title: '创建时间', dataIndex: 'createdAt', key: 'createdAt', width: 180, customRender: ({ text }: { text: string }) => formatDateTime(text) },
-  { title: '操作', key: 'actions', fixed: 'right' as const, width: 220 }
+  { title: '操作', key: 'actions', fixed: 'right' as const, width: 300 }
 ]
 
 const channelTypeMap: Record<string, { name: string; color: string }> = {
@@ -600,6 +610,27 @@ const handleSetDefault = async (record: AlertChannelConfig) => {
     fetchChannels()
   } catch (error) {
     message.error(`设为默认失败：${describeHttpError(error)}`)
+  }
+}
+
+/**
+ * PLAT-03：测试发送走的是后端正式外发链路（webhook 重试/签名与 SMTP 投递都是那一份），
+ * 成功失败都按后端回的那句话术展示——它不写通知日志，免得测试消息被读成一次真实外发。
+ */
+const handleTestSend = async (record: AlertChannelConfig) => {
+  if (testingId.value !== null) return
+  testingId.value = record.id
+  try {
+    const result = await alertApi.channels.testSend(record.id)
+    if (result.success) {
+      message.success(result.message)
+    } else {
+      message.error(result.message)
+    }
+  } catch (error) {
+    message.error(`测试发送失败：${describeHttpError(error)}`)
+  } finally {
+    testingId.value = null
   }
 }
 

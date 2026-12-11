@@ -12,7 +12,7 @@
  * 老的三个地址（`alert/rules`、`alert/records`、`alert/channels`）在路由表里改成
  * 无名 redirect，带 `?tab=…` 落到这一页对应 tab —— 收藏夹与文档链接不断。
  */
-import { computed } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   AlertOutlined,
@@ -23,6 +23,8 @@ import AlertRuleManageView from './AlertRuleManageView.vue'
 import AlertRecordView from './AlertRecordView.vue'
 import AlertChannelView from './AlertChannelView.vue'
 import PageTitle from '../../components/PageTitle.vue'
+import { alertApi } from '../../api/workspace'
+import { useAuthStore } from '../../stores/auth'
 
 const VALID_TABS = ['rules', 'records', 'channels'] as const
 type AlertTab = typeof VALID_TABS[number]
@@ -45,11 +47,42 @@ const TABS = [
   { key: 'records', label: '记录', icon: HistoryOutlined, component: AlertRecordView },
   { key: 'channels', label: '渠道', icon: SettingOutlined, component: AlertChannelView }
 ]
+
+/**
+ * PLAT-03：通道状态挂在整个报警中心的顶上，不是只挂在「渠道」tab。
+ * 「报警进来了却没人收到」这件事，人在看规则和记录时就该知道，等切到渠道tab才说已经晚了。
+ * 后端回的是「未配置 / 配了没启用 + 开启方式」的原话；读不到就 null，不替它猜。
+ */
+const authStore = useAuthStore()
+const channelNotice = ref<string | null>(null)
+
+async function loadChannelNotice() {
+  const tenantId = authStore.isSuperAdmin
+    ? authStore.selectedTenantId ?? undefined
+    : authStore.tenantId ?? undefined
+  try {
+    const status = await alertApi.channels.status(tenantId)
+    channelNotice.value = status?.notice ?? null
+  } catch {
+    channelNotice.value = null
+  }
+}
+
+onMounted(loadChannelNotice)
+watch(() => authStore.selectedTenantId, loadChannelNotice)
 </script>
 
 <template>
   <div class="alert-center">
     <PageTitle />
+    <!-- 没配渠道 / 配了但没默认启用：报警只入库不外发，这一句摆在整个中心顶上 -->
+    <a-alert
+      v-if="channelNotice"
+      class="alert-center__channel-notice"
+      type="warning"
+      show-icon
+      :message="channelNotice"
+    />
     <a-tabs :active-key="activeTab" @change="onTabChange" class="alert-center__tabs">
       <a-tab-pane v-for="tab in TABS" :key="tab.key">
         <template #tab>

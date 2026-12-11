@@ -175,6 +175,17 @@
               </a-form-item>
 
               <a-form-item label="封面图片">
+                <!-- GEN-09：没封面不等发布才暴露；生成链路落下的稿子在这里直接看见当前封面/黄条 -->
+                <div v-if="articleForm.coverImage" class="cover-preview">
+                  <img :src="articleForm.coverImage" alt="封面" />
+                </div>
+                <a-alert v-if="isEdit && !articleForm.coverImage" type="warning" show-icon
+                  message="这篇还没有封面，发布门禁会拦下"
+                  description="可以上传，或点下面「AI 补封面」按正文生成一张" style="margin-bottom: 8px" />
+                <a-button v-if="isEdit && !articleForm.coverImage" size="small" :loading="generatingCover"
+                  :disabled="isPlatformMode" @click="handleGenerateCover">
+                  <PictureOutlined /> AI 补封面
+                </a-button>
                 <a-upload
                   v-model:file-list="coverFileList"
                   list-type="picture-card"
@@ -483,6 +494,7 @@ const submittingReview = ref(false)
 const publishing = ref(false)
 const generatingSeo = ref(false)
 const backfillingImages = ref(false)
+const generatingCover = ref(false)
 const previewVisible = ref(false)
 const deleteVisible = ref(false)
 const rejectReason = ref('')
@@ -505,6 +517,8 @@ const articleForm = reactive({
   title: '',
   summary: '',
   content: '',
+  /** 头图地址：缺图时编辑页标「待补封面」并给一键补封面（GEN-09） */
+  coverImage: '',
   /** 所属栏目页（页面即栏目）：保存的是栏目页 id */
   columnPageId: null as number | null,
   source: '原创',
@@ -611,6 +625,29 @@ function formatText(type: string) {
 
 function handleInsertImage() {
   showImageModal.value = true
+}
+
+/**
+ * 一键补封面（GEN-09）：与自动生成共用后端同一支出图逻辑。
+ * 回体带封面地址，写回表单后「保存草稿」才真正带上；失败原因原样展示，不再静默留空。
+ */
+async function handleGenerateCover() {
+  if (!articleId.value) {
+    message.warning('先把这篇存成草稿，再补封面')
+    return
+  }
+  generatingCover.value = true
+  try {
+    const result = await articleApi.backfillCoverImage(articleId.value, requestedTenantId.value ?? undefined)
+    if (result?.coverImage) {
+      articleForm.coverImage = result.coverImage
+    }
+    message.success('封面已补上，保存后生效')
+  } catch (error) {
+    message.error((error as Error)?.message || '补封面失败')
+  } finally {
+    generatingCover.value = false
+  }
 }
 
 /**
@@ -964,6 +1001,7 @@ async function loadArticleDetail() {
 
     articleForm.title = article.title || ''
     articleForm.summary = article.summary || ''
+    articleForm.coverImage = article.coverImage || ''
     let content = article.content || ''
     content = content.replace(/\\n/g, '\n')
     content = content.replace(/\\r/g, '\r')
@@ -1056,6 +1094,19 @@ watch(requestedTenantId, () => {
   font-size: var(--admin-font-size-caption);
   color: var(--admin-text-muted);
   margin-top: 8px;
+}
+
+/* GEN-09：已有封面直接显示缩略图，缺图时黄条与「AI 补封面」在其位上 */
+.cover-preview {
+  margin-bottom: 8px;
+
+  img {
+    max-width: 240px;
+    max-height: 160px;
+    border-radius: 6px;
+    border: 1px solid var(--admin-border-soft);
+    object-fit: cover;
+  }
 }
 
 .status-tag {

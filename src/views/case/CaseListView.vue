@@ -119,11 +119,11 @@
           />
           <template #actions>
             <a-space>
-              <a-button @click="handleBatchDelete" :disabled="selectedRowKeys.length === 0" danger>
+              <a-button v-if="canManage" @click="handleBatchDelete" :disabled="selectedRowKeys.length === 0" danger>
                 <template #icon><DeleteOutlined /></template>
                 批量删除
               </a-button>
-              <a-button v-if="requestedTenantId !== null" type="primary" @click="handleAdd">
+              <a-button v-if="canManage && requestedTenantId !== null" type="primary" @click="handleAdd">
                 <template #icon><PlusOutlined /></template>
                 新建案例
               </a-button>
@@ -226,20 +226,21 @@
                       <a-menu-item @click="handleView(record)">
                         <EyeOutlined /> 查看
                       </a-menu-item>
-                      <a-menu-item @click="handleEdit(record)">
+                      <!-- 写口统一挂 article:manage（SEC-04）：没有这一码只留「查看」 -->
+                      <a-menu-item v-if="canManage" @click="handleEdit(record)">
                         <EditOutlined /> 编辑
                       </a-menu-item>
-                      <a-menu-item v-if="record.status === CaseStatus.PUBLISHED" @click="handleUnpublish(record)">
+                      <a-menu-item v-if="canManage && record.status === CaseStatus.PUBLISHED" @click="handleUnpublish(record)">
                         <StopOutlined /> 下架
                       </a-menu-item>
-                      <a-menu-item v-if="record.status !== CaseStatus.PUBLISHED" @click="handlePublish(record)">
+                      <a-menu-item v-if="canManage && record.status !== CaseStatus.PUBLISHED" @click="handlePublish(record)">
                         <CheckOutlined /> 发布
                       </a-menu-item>
-                      <a-menu-divider />
-                      <a-menu-item @click="handleCopy(record)">
+                      <a-menu-divider v-if="canManage" />
+                      <a-menu-item v-if="canManage" @click="handleCopy(record)">
                         <CopyOutlined /> 复制
                       </a-menu-item>
-                      <a-menu-item danger @click="handleDelete(record)">
+                      <a-menu-item v-if="canManage" danger @click="handleDelete(record)">
                         <DeleteOutlined /> 删除
                       </a-menu-item>
                     </a-menu>
@@ -330,8 +331,14 @@ const emptyReason = ref<EmptyReason>(null)
 const readFailed = ref('')
 /** 没发出去与读失败各说各的：两种都不是「这一家没有案例」 */
 const notSentLine = ref('')
+/**
+ * 案例写口（新建/编辑/发布下架/复制/删除）统一挂 article:manage（SEC-04）：
+ * 后端按权限码判，界面按同一份权限隐藏按钮，别让人点了才吃 403。
+ */
+const canManage = computed(() => authStore.isSuperAdmin || authStore.hasPermission('article:manage'))
 const canCreateHere = computed(
   () =>
+    canManage.value &&
     requestedTenantId.value !== null &&
     !notSentLine.value &&
     !readFailed.value &&
@@ -386,12 +393,17 @@ const columns = [
   { title: '操作', key: 'actions', fixed: 'right' as const, width: 100 },
 ]
 
-const rowSelection = computed(() => ({
-  selectedRowKeys: selectedRowKeys.value,
-  onChange: (keys: number[]) => {
-    selectedRowKeys.value = keys
-  },
-}))
+// 没有写权限时不摆勾选框：勾了也只能看，还会让人以为「批量动作」存在
+const rowSelection = computed(() =>
+  canManage.value
+    ? {
+        selectedRowKeys: selectedRowKeys.value,
+        onChange: (keys: number[]) => {
+          selectedRowKeys.value = keys
+        },
+      }
+    : undefined
+)
 
 function getTypeName(type: CaseType): string {
   const nameMap: Record<CaseType, string> = {

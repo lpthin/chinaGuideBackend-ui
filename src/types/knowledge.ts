@@ -391,7 +391,8 @@ export enum KnowledgeTaskType {
   VECTORIZE = 'VECTORIZE',
   PARSE_AND_VECTORIZE = 'PARSE_AND_VECTORIZE',
   EXTRACT_ENTITY = 'EXTRACT_ENTITY',
-  REBUILD_GRAPH = 'REBUILD_GRAPH'
+  REBUILD_GRAPH = 'REBUILD_GRAPH',
+  GENERATE_CARDS = 'GENERATE_CARDS'
 }
 
 // 任务状态枚举
@@ -399,6 +400,8 @@ export enum KnowledgeTaskStatus {
   PENDING = 'PENDING',
   PROCESSING = 'PROCESSING',
   SUCCESS = 'SUCCESS',
+  // GEN-07：子项有失败但并非全败（如部分分块没拿到向量），任务详情带失败清单
+  PARTIAL = 'PARTIAL',
   FAILED = 'FAILED'
 }
 
@@ -414,6 +417,8 @@ export interface KnowledgeTask {
   total: number
   completed: number
   errorMessage?: string
+  // GEN-07：失败子项清单 JSON 文本，如 {"failedCount":1,"failedDocuments":[{documentId,title,reason}]}
+  resultDetail?: string
   retryCount: number
   maxRetry: number
   startedAt?: string

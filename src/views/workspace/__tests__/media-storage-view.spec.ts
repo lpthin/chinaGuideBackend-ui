@@ -315,6 +315,23 @@ describe('MediaStorageView · 状态与搬迁', () => {
     expect(wrapper.text()).toContain('YAML / 环境变量')
   })
 
+  /**
+   * PLAT-01/Q8：对象存储这组能力默认关（落点是本地磁盘），页头要先说清
+   * 「未启用 + 开启方式」，不等人搬完一批才从别处知道全站走的是磁盘。
+   */
+  it('落点是本地磁盘时页头摆「对象存储未启用 + 开启方式」', async () => {
+    const wrapper = await mountView({ status: state({ activeStorage: 'local' }) })
+
+    expect(wrapper.text()).toContain('对象存储未启用')
+    expect(wrapper.text()).toContain('测试连接')
+  })
+
+  it('落点已经是 OSS 时不出「未启用」那句，不吓已经开着的人', async () => {
+    const wrapper = await mountView({ status: state({ activeStorage: 'oss' }) })
+
+    expect(wrapper.text()).not.toContain('对象存储未启用')
+  })
+
   it('租户号填了一半（非正整数）时不让跑：半截输入不能变成「搬全平台」', async () => {
     const wrapper = await mountView()
     await field(wrapper, '.js-tenant').setValue('abc')

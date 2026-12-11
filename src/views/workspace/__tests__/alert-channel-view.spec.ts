@@ -48,7 +48,8 @@ vi.mock('../../../api/workspace', () => ({
       get: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
-      delete: vi.fn()
+      delete: vi.fn(),
+      testSend: vi.fn()
     }
   }
 }))
@@ -419,5 +420,50 @@ describe('平台档（超管没选客户）', () => {
     expect(message.warning).toHaveBeenCalledWith('当前没有选定客户，新增渠道没有归属：请先在右上角选一家客户')
     expect(wrapper.findComponent({ name: 'AModal' }).props('open')).toBe(false)
     expect(alertApi.channels.create).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * PLAT-03：配了渠道还得能证明「真发得出去」，否则就是「配了告警没人收」。
+ * 测试发送走的是后端正式外发链路，界面只把后端那句人话原样展示，不自己编成功。
+ */
+describe('测试发送', () => {
+  const clickTestSend = async (wrapper: any, index: number) => {
+    const buttons = wrapper.findAll('button').filter((node: any) => node.text().trim().includes('测试发送'))
+    await buttons[index].trigger('click')
+    await flushPromises()
+  }
+
+  it('点成功时把后端那句结果原样念出来', async () => {
+    const wrapper = await mountView()
+    vi.mocked(alertApi.channels.testSend).mockResolvedValue({
+      channelType: 'webhook',
+      target: 'hook/11112222',
+      success: true,
+      message: '接收端已接受（HTTP 200），这个渠道可以外发'
+    } as any)
+
+    await clickTestSend(wrapper, 0)
+
+    expect(alertApi.channels.testSend).toHaveBeenCalledWith(1)
+    expect(message.success).toHaveBeenCalledWith('接收端已接受（HTTP 200），这个渠道可以外发')
+    // 测试只是发一条消息，不该顺手刷新列表
+    expect(alertApi.channels.list).toHaveBeenCalledTimes(1)
+  })
+
+  it('发送不出去时用错误提示念出后端那句原因', async () => {
+    const wrapper = await mountView()
+    vi.mocked(alertApi.channels.testSend).mockResolvedValue({
+      channelType: 'email',
+      target: 'ops@example.com',
+      success: false,
+      message: 'SMTP 拒收：请把这组参数改对再保存'
+    } as any)
+
+    await clickTestSend(wrapper, 1)
+
+    expect(alertApi.channels.testSend).toHaveBeenCalledWith(2)
+    expect(message.error).toHaveBeenCalledWith('SMTP 拒收：请把这组参数改对再保存')
+    expect(message.success).not.toHaveBeenCalled()
   })
 })

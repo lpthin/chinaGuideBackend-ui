@@ -118,6 +118,15 @@ describe('Workspace API Module', () => {
         { params: { tenantId: 15 } }
       )
     })
+
+    it('backfillCoverImage 发到 /workspace/articles/{id}/cover-image 并带租户号（GEN-09）', async () => {
+      await articleApi.backfillCoverImage(12, 15)
+      expect((await httpMock()).post).toHaveBeenCalledWith(
+        '/workspace/articles/12/cover-image',
+        {},
+        { params: { tenantId: 15 } }
+      )
+    })
   })
 
   describe('columnGapApi', () => {
@@ -131,7 +140,13 @@ describe('Workspace API Module', () => {
     it('approve should call the plural reviews path', async () => {
       await reviewApi.approve(1, 'Looks good', 15)
       expect((await httpMock()).post).toHaveBeenCalledWith(
-        '/workspace/reviews/1/approve', { comment: 'Looks good' }, { params: { tenantId: 15 } })
+        '/workspace/reviews/1/approve', { comment: 'Looks good', confirmRelevance: false }, { params: { tenantId: 15 } })
+    })
+
+    it('approve 在人工确认相关性时带上 confirmRelevance', async () => {
+      await reviewApi.approve(1, '', 15, true)
+      expect((await httpMock()).post).toHaveBeenCalledWith(
+        '/workspace/reviews/1/approve', { comment: '', confirmRelevance: true }, { params: { tenantId: 15 } })
     })
 
     it('reject should call the plural reviews path', async () => {
@@ -144,6 +159,14 @@ describe('Workspace API Module', () => {
       await reviewApi.preReview(61, 15)
       expect((await httpMock()).post).toHaveBeenCalledWith(
         '/workspace/articles/61/ai-prereview', null, { params: { tenantId: 15 }, timeout: 180000 })
+    })
+
+    it('reaudit 发到 /workspace/reviews/reaudit，默认 10 篇且非 dryRun', async () => {
+      await reviewApi.reaudit({ tenantId: 15 })
+      expect((await httpMock()).post).toHaveBeenCalledWith(
+        '/workspace/reviews/reaudit',
+        { siteId: null, limit: 10, dryRun: false },
+        { params: { tenantId: 15 }, timeout: 600000 })
     })
   })
 

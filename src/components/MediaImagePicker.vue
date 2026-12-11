@@ -15,17 +15,22 @@ const props = withDefaults(defineProps<{
   /** 不传则按当前登录态推断（超管取右上角选定的客户，租户取自己） */
   tenantId?: number | null
   size?: 'small' | 'middle'
+  /** 视频槽（横幅视频）：素材库只列视频，上传也只收 mp4/webm */
+  fileType?: 'image' | 'video'
 }>(), {
   modelValue: '',
   placeholder: '图片地址，可从素材库挑或就地上传',
   tenantId: null,
-  size: 'middle'
+  size: 'middle',
+  fileType: 'image'
 })
 
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 
 const visible = ref(false)
 const preview = computed(() => (props.modelValue || '').trim())
+const isVideo = computed(() => props.fileType === 'video')
+const mediaWord = computed(() => isVideo.value ? '视频' : '图片')
 
 function write(url: string) {
   emit('update:modelValue', url)
@@ -44,19 +49,24 @@ function clear() {
       </template>
     </a-input>
     <div v-if="preview" class="media-field__preview">
-      <img :src="preview" alt="" @error="(event:any) => (event.target.style.opacity = 0.25)">
+      <video v-if="isVideo" :src="preview" class="media-field__video" controls preload="metadata"></video>
+      <img v-else :src="preview" alt="" @error="(event:any) => (event.target.style.opacity = 0.25)">
       <div class="media-field__preview-meta">
         <span class="media-field__url">{{ preview }}</span>
         <a-button type="link" size="small" @click="clear">清空</a-button>
       </div>
     </div>
-    <p v-else class="media-field__empty">还没配图：没图的图位在访客那里就是一块空白。</p>
+    <p v-else class="media-field__empty">
+      还没配{{ mediaWord }}：空的{{ mediaWord }}位在访客那里就是一块空白。
+    </p>
 
     <!-- v-if：不打开就不挂载——挑图弹窗一挂载就会去列素材库 -->
     <MediaImageLibraryModal
       v-if="visible"
       v-model:open="visible"
       :tenant-id="tenantId"
+      :file-type="fileType"
+      :title="isVideo ? '从素材库挑一条视频' : '从素材库挑一张图'"
       @pick="write"
     />
   </div>
@@ -69,7 +79,8 @@ function clear() {
   gap: 10px;
   margin-top: 8px;
 }
-.media-field__preview img {
+.media-field__preview img,
+.media-field__video {
   width: 96px;
   height: 54px;
   object-fit: cover;

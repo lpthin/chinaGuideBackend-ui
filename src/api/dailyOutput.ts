@@ -48,6 +48,28 @@ export interface DailyOutputForm {
   publishMode?: string
 }
 
+/** 四道闸里现在会拦住今天这一轮的那一道；`message` 由后端按 DailyOutputSkipReason 同源发出 */
+export interface DailyOutputBlocker {
+  code: string
+  message: string
+}
+
+/** 到点前的就绪判读：与「开始那一轮」同一套判据，不排产、不写留痕 */
+export interface DailyOutputReadiness {
+  enabled: boolean
+  runTime: string | null
+  dailyCount: number
+  publishMode: string
+  delivered: boolean
+  siteId: number | null
+  columnPageCount: number
+  keywordAvailable: boolean
+  autoExpandOnEmpty: boolean
+  quotaEnough: boolean
+  ready: boolean
+  blockers: DailyOutputBlocker[]
+}
+
 export const dailyOutputApi = {
   /** 读这一家的配置（没配过时后端补一行「关着」的默认值，不会回 null） */
   config: (tenantId?: number) =>
@@ -59,5 +81,9 @@ export const dailyOutputApi = {
 
   /** 最近几天的留痕，默认 14 天 */
   runs: (tenantId?: number, limit = 14) =>
-    http.get<DailyOutputRun[]>('/workspace/daily-output/runs', { params: { tenantId, limit } })
+    http.get<DailyOutputRun[]>('/workspace/daily-output/runs', { params: { tenantId, limit } }),
+
+  /** 到点前的就绪判读：开着但四道闸没过时，配置卡上要提前说清是哪一道 */
+  readiness: (tenantId?: number) =>
+    http.get<DailyOutputReadiness>('/workspace/daily-output/readiness', { params: { tenantId } })
 }
