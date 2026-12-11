@@ -158,6 +158,9 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-portal-content': 'site-content',
   'workspace-portal-materials': 'site-content',
   'workspace-portal-jobs': 'site-content',
+  // 发布前体检（W-05）：回答的是「我站点上现在能不能发」，归站点内容——
+  // 租户要能看见自己家的阻塞项；两个一键修复按钮在视图里按 build 码守卫。
+  'workspace-portal-readiness': 'site-content',
   // 这一组回答的是「访客写进来的话在哪里处理」：录入方都是外面的人，租户这一侧只有队列与回复。
   'workspace-portal-guestbook': 'visitor-interaction',
   // P9-C（G-08）：文章底下的读者评论与点赞。以前靠注释解释「它和留言管理同组」，

@@ -617,8 +617,10 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // 租户段 37 → 32，总数 74 → 69。页面与地址一颗没删，`MENU_EXCLUDED` 里逐条留了理由。
     // 2026-12-10 批次 4 加的是「AI 日志」（GEN-18 的只读调用记录页）：platform 码 + 超管，进「AI 配置」组
     // ⇒ 平台段 37 → 38，总数 69 → 70；租户段还是 32。项名按 Q4-a 收在 6 个字以内（「AI 日志」）。
-    expect(grouped).toHaveLength(70)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(32)
+    // 2026-12-11 W-05 加的是「发布前体检」：portal:page:manage，租户可见，进「站点内容」组
+    // ⇒ 租户段 32 → 33，总数 70 → 71；平台段不变。
+    expect(grouped).toHaveLength(71)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(33)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(38)
   })
 
@@ -628,12 +630,13 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
    * 判据用「这一组里正好是哪几颗」而不是数量：数量相同但装错了桶（比如把站内信留在站点内容里）
    * 正是当初要拆组要治的病。
    */
-  it('站点内容收口成 3 项：内容工作台、站点资料、招聘管理（其余进了页内 tab）', () => {
+  it('站点内容收口成 3 项：内容工作台、站点资料、招聘管理（其余进了页内 tab）；W-05 新增发布前体检', () => {
     const labelsOf = (key: string) => itemsOf(key).map(leaf => leaf.label)
     // 组内上下顺序跟着路由表声明顺序（buildMenuSections 不另排序），这里念的是界面上真读到的顺序
     // 2026-12 方案 B：横幅是「内容工作台」内容概览的第一行（首页首屏），点去维护跳独立页；展示内容/门店/企业信息/法务并进
     // 「站点资料」的四个 tab；栏目页从工作台的内容位卡片进入。菜单只留三段入口。
-    expect(labelsOf('site-content')).toEqual(['内容工作台', '站点资料', '招聘管理'])
+    // W-05：发布前体检（租户能读自己家的阻塞项）追加在最后，组内顺序仍跟路由声明顺序。
+    expect(labelsOf('site-content')).toEqual(['内容工作台', '站点资料', '招聘管理', '发布前体检'])
     expect(labelsOf('visitor-interaction')).toEqual(['站内信', '留言管理', '读者互动'])
     expect(labelsOf('site-setup')).toEqual(['门户上线', '站点设置', '页面搭建'])
     // 拆组不许改域名归属：三组都还在租户段，租户视角才谈得上「看不到门户上线」这一说

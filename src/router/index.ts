@@ -95,6 +95,8 @@ const CandidateGalleryView = () => import('../views/portal/CandidateGalleryView.
 const SpecDocumentView = () => import('../views/portal/SpecDocumentView.vue')
 const PlatformPromptTemplatesView = () => import('../views/admin/PromptTemplatesView.vue')
 const PageBuilderView = () => import('../views/portal/PageBuilderView.vue')
+// 发布前体检（W-05）：站点级阻塞项一屏读完，修法只给两个幂等动作
+const PublishReadinessView = () => import('../views/portal/PublishReadinessView.vue')
 const RevisionTicketView = () => import('../views/portal/RevisionTicketView.vue')
 const ReferenceSiteView = () => import('../views/portal/ReferenceSiteView.vue')
 const ThemePresetView = () => import('../views/portal/ThemePresetView.vue')
@@ -938,6 +940,14 @@ export const routes: RouteRecordRaw[] = [
         name: 'workspace-portal-columns',
         component: PageBuilderView,
         meta: { title: '栏目页', icon: 'template', requiredPermission: 'portal:page:manage' }
+      },
+      {
+        // 发布前体检（W-05）：读口与页面搭建同码，租户能看到自己家的全部阻塞项；
+        // 「立即启用 / 一键补齐页面」两个写动作由视图按 portal:build:manage 守卫。
+        path: 'portal/publish-readiness',
+        name: 'workspace-portal-readiness',
+        component: PublishReadinessView,
+        meta: { title: '发布前体检', icon: 'safety', requiredPermission: 'portal:page:manage' }
       },
       {
         path: 'portal/tickets',
