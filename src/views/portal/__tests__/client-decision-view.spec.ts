@@ -406,6 +406,43 @@ describe('提交一次，然后锁死', () => {
     wrapper.unmount()
   })
 
+  it('回执说这一单此前已答过（PUB-06 幂等）：显示「已处理」，不冒充这一次刚交成功', async () => {
+    vi.mocked(http.post).mockResolvedValue({
+      alreadyDecided: true,
+      message: '这一单已经收到过你的答复，无需重复提交'
+    })
+    const wrapper = await mountView({ token: 'tok' })
+    radios()[0].click()
+    await wrapper.vm.$nextTick()
+    click(submitButton())
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('这一单已处理过')
+    expect(text).toContain('无需重复提交')
+    expect(text).not.toContain('并不能替你确认平台到底收到没有')
+    expect(radios().every(node => node.disabled)).toBe(true)
+    expect(textarea()!.disabled).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('后端明确拒绝（选项已失效 / 校验未过）：中文原因原样挂出来，不锁死、改完还能再发', async () => {
+    vi.mocked(http.post).mockRejectedValue(
+      new Error('选中的方案已经不在这一单的候选清单里（可能已下架或重做）。请刷新页面后重新选择')
+    )
+    const wrapper = await mountView({ token: 'tok' })
+    radios()[0].click()
+    await wrapper.vm.$nextTick()
+    click(submitButton())
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('选中的方案已经不在这一单的候选清单里')
+    expect(text).toContain('请刷新页面后重新选择')
+    expect(text).not.toContain('已经提交过了')
+    expect(text).not.toContain('这一单已处理过')
+    expect(submitButton().disabled).toBe(false)
+    wrapper.unmount()
+  })
+
   it('响应里的需求单状态已是 decided：这一页直接锁，不再收第二份答复', async () => {
     const wrapper = await mountView({ token: 'tok', data: briefView({ briefStatus: 'decided' }) })
     expect(wrapper.text()).toContain('这条链接上已经交过一次答复')

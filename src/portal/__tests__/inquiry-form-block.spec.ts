@@ -13,7 +13,8 @@ import { fetchInquiryBudgets, submitInquiry } from '../api/portalPublic'
  * 3. website 是蜜罐，访客看不到、也永远不带初值；
  * 4. 返回值对「真收/限流/蜜罐」完全同形，所以成功分支只有一句回执，不判 accepted；
  * 5. 后端那份 {@code previewAuthorized} 为真时这一套站还在预览阶段：表单不给提交，
- *    与后端「预览视图的留资一行都不落」是同一句实话的两半（方案 B，2026-09-27）。
+ *    与后端「预览视图的留资一行都不落」是同一句实话的两半（方案 B，2026-09-27）；
+ * 6. 隐私告知同意是必选：不勾选就不发请求（后端还会二次校验，未勾选的整条静默丢弃）。
  */
 
 /** 后端 InquiryBudgets 的那六档：这里按码写死，测的就是「界面念的是端点给的码，不是自己编的」 */
@@ -61,7 +62,7 @@ function mountBlock(blockProps: Record<string, unknown> = {}, shell: PortalSiteS
   return mount(InquiryFormBlock, { props: { blockProps, shell } })
 }
 
-async function fill(wrapper: ReturnType<typeof mountBlock>, values: Record<string, string>) {
+async function fill(wrapper: ReturnType<typeof mountBlock>, values: Record<string, string | boolean>) {
   for (const [name, value] of Object.entries(values)) {
     await wrapper.find(`[name="${name}"]`).setValue(value)
   }
@@ -86,7 +87,7 @@ describe('访客侧提交', () => {
   it('按后端 InquiryForm 的字段形状提交，并把来源页带上', async () => {
     const wrapper = mountBlock()
     await flushPromises()
-    await fill(wrapper, { name: ' 张三 ', phone: '13800000000', email: 'a@example.com', content: '想了解报价' })
+    await fill(wrapper, { name: ' 张三 ', phone: '13800000000', email: 'a@example.com', content: '想了解报价', consent: true })
     await submit(wrapper)
 
     expect(submitInquiry).toHaveBeenCalledTimes(1)
@@ -98,13 +99,15 @@ describe('访客侧提交', () => {
       email: 'a@example.com',
       content: '想了解报价',
       website: '',
-      page: window.location.pathname
+      page: window.location.pathname,
+      consent: true,
+      consentVersion: null
     })
   })
 
   it('成功只展示后端配的文案，表单随即收起', async () => {
     const wrapper = mountBlock({ successText: '线索已登记，运营会在工作日联系您' })
-    await fill(wrapper, { phone: '010-88886666', content: '预约看厂' })
+    await fill(wrapper, { phone: '010-88886666', content: '预约看厂', consent: true })
     await submit(wrapper)
 
     expect(wrapper.find('.pb-inquiry__receipt').text()).toContain('线索已登记')
@@ -113,7 +116,7 @@ describe('访客侧提交', () => {
 
   it('后端没写回执文案时也给一句不承诺结果的话', async () => {
     const wrapper = mountBlock()
-    await fill(wrapper, { email: 'a@example.com', content: '要一份方案' })
+    await fill(wrapper, { email: 'a@example.com', content: '要一份方案', consent: true })
     await submit(wrapper)
 
     expect(wrapper.find('.pb-inquiry__receipt').text()).toContain('已收到')
@@ -122,7 +125,7 @@ describe('访客侧提交', () => {
   it('请求真的没到后端才说失败，且表单还在', async () => {
     vi.mocked(submitInquiry).mockRejectedValueOnce(new Error('无法连接服务器，请确认后端已启动'))
     const wrapper = mountBlock()
-    await fill(wrapper, { name: '李四', content: '合作咨询' })
+    await fill(wrapper, { name: '李四', content: '合作咨询', consent: true })
     await submit(wrapper)
 
     expect(wrapper.find('.pb-inquiry__receipt').exists()).toBe(false)
@@ -192,7 +195,7 @@ describe('蜜罐与演示态', () => {
 
   it('蜜罐恒随表单原样提交，由后端决定丢弃', async () => {
     const wrapper = mountBlock()
-    await fill(wrapper, { name: '赵六', content: '要一份报价单' })
+    await fill(wrapper, { name: '赵六', content: '要一份报价单', consent: true })
     await submit(wrapper)
 
     expect(payloadOf(0).website).toBe('')
@@ -257,7 +260,7 @@ describe('预览视图：这套站还没交付，表单不收线索', () => {
   it('同一份壳没有 previewAuthorized 时照常收线索', async () => {
     const wrapper = mountBlock()
     await flushPromises()
-    await fill(wrapper, { name: '真实访客', phone: '13800000000', content: '想了解报价' })
+    await fill(wrapper, { name: '真实访客', phone: '13800000000', content: '想了解报价', consent: true })
     await submit(wrapper)
 
     expect(submitInquiry).toHaveBeenCalledTimes(1)
@@ -286,7 +289,8 @@ describe('公司与预算两格', () => {
       name: '张三',
       company: ' 上海纳欣精密机械 ',
       budget: 'from_10w_to_30w',
-      content: '想做企业门户'
+      content: '想做企业门户',
+      consent: true
     })
     await submit(wrapper)
 
@@ -302,7 +306,7 @@ describe('公司与预算两格', () => {
     expect(wrapper.findAll('[name="budget"] option')).toHaveLength(1)
     expect(wrapper.text()).toContain('档位暂时取不到')
 
-    await fill(wrapper, { name: '李四', content: '先留个电话' })
+    await fill(wrapper, { name: '李四', content: '先留个电话', consent: true })
     await submit(wrapper)
 
     expect(submitInquiry).toHaveBeenCalledTimes(1)

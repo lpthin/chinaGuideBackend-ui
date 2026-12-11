@@ -42,10 +42,11 @@ const links = computed(() =>
 </script>
 
 <style scoped lang="less">
+/* 容器宽度由 .pb-container 统一；只把文字列收窄，标题保持版心左边缘。
+   整块收窄会让本区标题比相邻区块向内缩进（2026-12 版心错位）。 */
 .pb-band {
-  max-width: 860px;
-
   &__text {
+    max-width: var(--portal-text-column);
     margin: 0 0 20px;
     font-size: calc(16px * var(--portal-font-scale));
     line-height: 1.9;
@@ -54,6 +55,7 @@ const links = computed(() =>
   }
 
   &__list {
+    max-width: var(--portal-text-column);
     margin: 0;
     padding-left: 20px;
     color: var(--portal-color-text);

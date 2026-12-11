@@ -28,7 +28,8 @@ vi.mock('../api/portalPublic', () => ({
  * 所以判据不是「详情页有 8 条」这种碰巧的数字，而是这两条：
  * ① 详情页渲染的条目数 == 壳里那一条数组的长度（截断、去重、重排都当场红）；
  * ② 同一份壳喂给区块页那个页头组件，两边得到的有序标题完全相同（跨页相等才是真正的不变量）。
- * 页脚同理：它没绑 footerLinks 槽位时退回的就是 shell.nav，所以第三例把「页脚 = 页头 = 全量」钉在一起。
+ * 页脚同理：它没绑 footerLinks 槽位时退回的就是 shell.nav，再固定追加两条法务入口，
+ * 所以第三例把「页脚 = 页头 + 两个常驻法务入口」钉在一起。
  *
  * 8 条这个样本量是照现场那一套站取的（候选站 611 的导航实测 8 条），大于旧代码那个 6 的截断位，
  * 截断一旦回来，第一个断言就会少一条。
@@ -43,6 +44,12 @@ const NAV = [
   { title: '文档中心', url: '/docs' },
   { title: '联系我们', url: '/contact' }
 ]
+
+/**
+ * 页脚在整站导航之外固定追加的两个法务入口（见 SiteFooterBlock 的 links 计算）：
+ * privacy/terms 两页已经发布，页脚就常驻这两条，它们不占用后端下发的导航条数。
+ */
+const LEGAL_TITLES = ['隐私政策', '服务条款']
 
 const SHELL = {
   siteId: 611,
@@ -143,16 +150,17 @@ describe('详情页壳的导航：不给截断留第二条路', () => {
 })
 
 describe('页脚退回的就是全量导航', () => {
-  it('没绑 footerLinks 槽位时，页脚那条 = 页脚组件那条 = 壳里的 nav', async () => {
+  it('没绑 footerLinks 槽位时，页脚那条 = 页脚组件那条 = 全量导航 + 两个常驻法务入口', async () => {
     const wrapper = await mountShell()
     expect(footerTitles(wrapper)).toEqual(footerTitles(mountBlock(SiteFooterBlock)))
-    expect(footerTitles(wrapper)).toEqual(headerTitles(wrapper))
+    expect(footerTitles(wrapper)).toEqual([...headerTitles(wrapper), ...LEGAL_TITLES])
   })
 
   it('壳里是几条就渲几条：给条数判据换个长度（截断若被挪到页脚这边也照样红）', async () => {
     const short = { ...SHELL, nav: SHELL.nav.slice(0, 3) }
+    // 页脚 = 壳里的那几条 + 两个法务入口：截断、去重若混进来，前三条就凑不齐
     const blockPage = mountBlock(SiteFooterBlock, {}, short)
-    expect(footerTitles(blockPage)).toEqual(['首页', '关于我们', '服务与方案'])
+    expect(footerTitles(blockPage)).toEqual(['首页', '关于我们', '服务与方案', ...LEGAL_TITLES])
 
     api.shell.mockResolvedValue(short)
     const detail = await mountShell()

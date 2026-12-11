@@ -425,7 +425,9 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
   }
 }
 
-@container portal-viewport (max-width: 900px) {
+/* 1080px：导航条目多的站（如宠物洗护站 7 条）在 1024 宽下会被挤到横向裁切、
+   搜索文字被压成竖排；提前收进汉堡菜单，别把「加入我们」切一半留在页头 */
+@container portal-viewport (max-width: 1080px) {
   .pb-header {
     &__nav {
       display: none;
@@ -438,6 +440,25 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
     &__mobile {
       display: block;
+    }
+  }
+}
+
+/* ≤420px：品牌名长度来自后台，不受控；放不下时先截断品牌名，
+   不许它把搜索和汉堡菜单顶出屏幕（否则整页会出现横向滚动） */
+@container portal-viewport (max-width: 420px) {
+  .pb-header__bar {
+    gap: 12px;
+  }
+
+  .pb-header__brand {
+    flex: 0 1 auto;
+    min-width: 0;
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
 }

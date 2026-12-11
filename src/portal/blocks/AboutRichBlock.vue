@@ -23,10 +23,13 @@ const body = computed(() => text(props.blockProps, 'text'))
 </script>
 
 <style scoped lang="less">
+/* 版心宽度只由 .pb-container 决定（主题 --portal-section-max-width）。
+   不要把 max-width 加在 .pb-about 上：那会把整个容器（含标题）缩窄并居中，
+   同一页其它区块还按原版心排，标题左边缘就会错位。
+   正文可读性只收窄段落本身，且仍贴版心左边缘。 */
 .pb-about {
-  max-width: 820px;
-
   &__p {
+    max-width: var(--portal-text-column);
     margin: 0 0 18px;
     font-size: calc(16px * var(--portal-font-scale));
     line-height: 1.9;

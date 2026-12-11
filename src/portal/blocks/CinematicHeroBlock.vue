@@ -25,25 +25,36 @@
 import { computed } from 'vue'
 import type { BlockContext } from './types'
 import { flag, text } from './types'
+import { bannerSlides } from './bannerSlides'
 import PortalBlockLink from './PortalBlockLink.vue'
 
 /**
  * 电影感首屏（Phase 2）：全屏底图 + 深色压字 + 缓慢推近。
  *
+ * <p>首屏的图与全部文案可以绑后台「首页横幅」（props.items ← 数据源 banners）：
+ * 绑定后访客看到的就是后台维护的那一份，版式里不再抄第二份。没绑 items 的存量页面
+ * 照旧读本块的静态槽位；绑了就以横幅为准，后台停用/清空横幅时首屏跟着收起，
+ * 不拿版式里的旧文案顶上——那是「后台改了网站不改」的老毛病。眉标、次级按钮与
+ * 底部说明也在横幅那一条上维护（V245），不再藏在页面 layout 里。</p>
+ *
  * <p>没有图也照常渲染文字（渐变底），但有图时才启动推近；动效只有 CSS，
  * `prefers-reduced-motion` 下整段关掉。图位由出图链路按 imageUrl 填，不编造假图。</p>
  */
 const props = defineProps<BlockContext>()
-const eyebrow = computed(() => text(props.blockProps, 'eyebrow'))
-const title = computed(() => text(props.blockProps, 'title'))
-const subtitle = computed(() => text(props.blockProps, 'subtitle'))
-const description = computed(() => text(props.blockProps, 'description'))
-const primaryText = computed(() => text(props.blockProps, 'primaryText'))
-const primaryLink = computed(() => text(props.blockProps, 'primaryLink'))
-const secondaryText = computed(() => text(props.blockProps, 'secondaryText'))
-const secondaryLink = computed(() => text(props.blockProps, 'secondaryLink'))
-const note = computed(() => text(props.blockProps, 'note'))
-const imageUrl = computed(() => text(props.blockProps, 'imageUrl'))
+/** 版式是否显式绑了 items：绑了就把首屏交给后台横幅，解决「网站 banner 与后台 banner 两份真相」 */
+const bannerBound = computed(() => Boolean(props.blockProps
+  && Object.prototype.hasOwnProperty.call(props.blockProps, 'items')))
+const banner = computed(() => bannerSlides(props.blockProps).find(item => item.mediaType === 'IMAGE'))
+const eyebrow = computed(() => (bannerBound.value ? banner.value?.eyebrow || '' : text(props.blockProps, 'eyebrow')))
+const title = computed(() => (bannerBound.value ? banner.value?.title || '' : text(props.blockProps, 'title')))
+const subtitle = computed(() => (bannerBound.value ? banner.value?.subtitle || '' : text(props.blockProps, 'subtitle')))
+const description = computed(() => (bannerBound.value ? banner.value?.description || '' : text(props.blockProps, 'description')))
+const primaryText = computed(() => (bannerBound.value ? banner.value?.ctaText || '' : text(props.blockProps, 'primaryText')))
+const primaryLink = computed(() => (bannerBound.value ? banner.value?.link || '' : text(props.blockProps, 'primaryLink')))
+const secondaryText = computed(() => (bannerBound.value ? banner.value?.secondaryCtaText || '' : text(props.blockProps, 'secondaryText')))
+const secondaryLink = computed(() => (bannerBound.value ? banner.value?.secondaryLink || '' : text(props.blockProps, 'secondaryLink')))
+const note = computed(() => (bannerBound.value ? banner.value?.note || '' : text(props.blockProps, 'note')))
+const imageUrl = computed(() => (bannerBound.value ? banner.value?.image || '' : text(props.blockProps, 'imageUrl')))
 const fullScreen = computed(() => flag(props.blockProps, 'fullScreen', true))
 const showSection = computed(() => Boolean(title.value || subtitle.value || description.value || imageUrl.value))
 </script>
@@ -58,8 +69,10 @@ const showSection = computed(() => Boolean(title.value || subtitle.value || desc
   color: #fff;
   background: #101614;
 
+  /* 全屏档必须把页头算进去：页头在文档流里占高，100svh 不含它，
+     照旧撑满会把首屏底部切在屏外（--pb-header-h 由 PortalViewportPreview 实测写入） */
   &--full {
-    min-height: 100svh;
+    min-height: calc(100svh - var(--pb-header-h, 68px));
   }
 
   &__media,
@@ -160,6 +173,90 @@ const showSection = computed(() => Boolean(title.value || subtitle.value || desc
       border: 1px solid rgba(255, 255, 255, 0.55);
       color: #fff;
     }
+  }
+}
+
+/* 窄窗口：上下留白与字号一起收，避免文案堆叠把首屏顶出屏幕 */
+@container portal-viewport (max-width: 720px) {
+  .pb-cinematic__content {
+    padding-top: calc(40px * var(--portal-spacing-scale));
+    padding-bottom: calc(36px * var(--portal-spacing-scale));
+  }
+
+  .pb-cinematic__eyebrow {
+    margin-bottom: 12px;
+  }
+
+  .pb-cinematic__title {
+    font-size: calc(clamp(30px, 8vw, 42px) * var(--portal-font-scale) * var(--portal-heading-scale));
+  }
+
+  .pb-cinematic__subtitle {
+    margin-top: 12px;
+    font-size: calc(15px * var(--portal-font-scale));
+  }
+
+  .pb-cinematic__text {
+    margin-top: 8px;
+    font-size: calc(13px * var(--portal-font-scale));
+    line-height: 1.7;
+  }
+
+  .pb-cinematic__actions {
+    margin-top: 16px;
+    gap: 10px;
+  }
+
+  .pb-cinematic__cta {
+    padding: 10px 18px;
+  }
+
+  .pb-cinematic__note {
+    margin-top: 10px;
+  }
+}
+
+/* 矮视口（横屏手机、缩放后的笔记本屏）：再压一档，一屏必须放得完 */
+@media (max-height: 640px) {
+  .pb-cinematic__content {
+    padding-top: 24px;
+    padding-bottom: 22px;
+  }
+
+  .pb-cinematic__eyebrow {
+    margin-bottom: 8px;
+    padding: 3px 10px;
+    font-size: calc(11px * var(--portal-font-scale));
+  }
+
+  .pb-cinematic__title {
+    font-size: calc(clamp(24px, 4vh, 34px) * var(--portal-font-scale) * var(--portal-heading-scale));
+  }
+
+  .pb-cinematic__subtitle {
+    margin-top: 8px;
+    font-size: calc(13px * var(--portal-font-scale));
+  }
+
+  .pb-cinematic__text {
+    margin-top: 6px;
+    font-size: calc(12px * var(--portal-font-scale));
+    line-height: 1.55;
+  }
+
+  .pb-cinematic__actions {
+    margin-top: 10px;
+    gap: 8px;
+  }
+
+  .pb-cinematic__cta {
+    padding: 8px 16px;
+    font-size: calc(12px * var(--portal-font-scale));
+  }
+
+  .pb-cinematic__note {
+    margin-top: 8px;
+    font-size: calc(11px * var(--portal-font-scale));
   }
 }
 

@@ -118,6 +118,20 @@ export interface PortalBlockMeta {
   shellBlock?: boolean | null
 }
 
+/** PUB-03：发布响应里的首包快照结果；failed 时页面已发出去，但快照没更新 */
+export type PublishSnapshotStatus = 'ok' | 'failed' | 'skipped'
+
+export interface PublishSnapshotFailure {
+  locale: string
+  reason: string
+}
+
+export interface PublishResult {
+  page: PortalPage
+  snapshotStatus: PublishSnapshotStatus
+  snapshotFailures: PublishSnapshotFailure[]
+}
+
 export const portalPagesApi = {
   /**
    * 页面状态词表：唯一真相在后端 PageStatuses.labels()。
@@ -169,8 +183,13 @@ export const portalPagesApi = {
 
   validate: (data: LayoutForm) => http.post<ValidateResult>('/portal/pages/validate', data),
 
-  publish: (id: number, options?: { confirmStaleTranslations?: boolean }) =>
-    http.post<PortalPage>(`/portal/pages/${id}/publish`, options ?? {}),
+  publish: (id: number, options?: {
+    confirmStaleTranslations?: boolean
+    /** 审核服务故障下的超管例外发布；后端只认「服务真不可用」且原因必填 */
+    overrideReviewServiceFailure?: boolean
+    overrideReason?: string
+  }) =>
+    http.post<PublishResult>(`/portal/pages/${id}/publish`, options ?? {}),
 
   /** 页面译文过期状态：发布前提示与页面编辑页共用 */
   translationFreshness: (id: number) =>

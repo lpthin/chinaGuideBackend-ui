@@ -639,6 +639,8 @@ const loadingDecisions = ref(false)
 const promoting = ref(false)
 const promoteReceipt = ref<PromoteReceipt | null>(null)
 const promoteError = ref('')
+/** BUILD-01：可选客户域名；留空就走平台临时域名 {code}.{root}（后端根域没配时会中文拒） */
+const promoteDomain = ref('')
 const regenerating = ref(false)
 const regenerateReceipt = ref<RegenerateReceipt | null>(null)
 const regenerateError = ref('')
@@ -686,8 +688,11 @@ async function runPromote() {
   promoting.value = true
   promoteError.value = ''
   try {
-    // 不带 siteId：后端默认取「本单最近一条客户选定了的答复」，替客户定是另一件事，这一页不替他定
-    promoteReceipt.value = await siteBriefDeliveryApi.promote(current.id)
+    // 不带 siteId：后端默认取「本单最近一条客户选定了的答复」，替客户定是另一件事，这一页不替他定。
+    // BUILD-01：客户域名可留空——后端会退回平台临时域名，或（根域也没配时）用中文拒绝。
+    promoteReceipt.value = await siteBriefDeliveryApi.promote(current.id, {
+      domain: promoteDomain.value.trim() || null
+    })
     message.success('已转正：选中的那套转正式站，其余候选归档并撤销预览令牌')
     await load()
     await loadDecisions()
@@ -1095,9 +1100,16 @@ onUnmounted(stopPolling)
 
         <a-space wrap class="brief-detail__actions">
           <!-- 判据是「留痕里真有一条选定了的」，不是状态看着像：客户只提意见时这里就该没有按钮 -->
+          <a-input
+            v-if="canPromote"
+            v-model:value="promoteDomain"
+            allow-clear
+            class="brief-detail__promote-domain"
+            placeholder="客户域名（可选）：留空则用平台临时域名 {站点编码}.{根域}"
+          />
           <a-popconfirm
             v-if="canPromote"
-            title="转正会把选中的那套转成正式站、其余候选转「已归档」并撤销全部预览令牌，客户手里的旧链接当场作废。确认？"
+            title="转正会把选中的那套转成正式站、其余候选转「已归档」并撤销全部预览令牌，客户手里的旧链接当场作废。不填客户域名时用平台临时域名；两者都拼不出时后端会拒。确认？"
             ok-text="转正交棒"
             cancel-text="先不"
             @confirm="runPromote"
@@ -1182,6 +1194,19 @@ onUnmounted(stopPolling)
             这条是站内相对路径：后端说管理后台根地址（app.portal.delivery.admin-base-url）没配。
             发给客户前请自己补上域名——这一页不猜域名，猜错一次就是把客户领到别人的后台。
           </p>
+          <!-- BUILD-01：客户能打开的公开地址。回执里没给这一格（老回执）就整行不摆，不演「地址已备好」 -->
+          <p v-if="promoteReceipt.publicUrl" class="brief-detail__line">
+            <b>客户访问地址：</b>
+            <a class="brief-detail__handover-url" :href="promoteReceipt.publicUrl" target="_blank" rel="noopener">
+              {{ promoteReceipt.publicUrl }}
+            </a>
+            <span v-if="promoteReceipt.publicUrlTemporary" class="brief-detail__locked">
+              （平台临时域名：客户域名还没绑；绑上之后以客户域名为准）
+            </span>
+          </p>
+          <p v-if="promoteReceipt.publicUrlNotice" class="brief-detail__muted">{{ promoteReceipt.publicUrlNotice }}</p>
+          <!-- PUB-07：哪些结构页被放行、哪些演示栏目页继续隐藏（后端那句原话） -->
+          <p v-if="promoteReceipt.demoPagesNotice" class="brief-detail__muted">{{ promoteReceipt.demoPagesNotice }}</p>
           <p class="brief-detail__muted">{{ promoteReceipt.archivedNotice }}</p>
           <p class="brief-detail__muted">
             归档的候选：{{ promoteReceipt.archivedSiteIds.length ? promoteReceipt.archivedSiteIds.join('、') : '没有' }}

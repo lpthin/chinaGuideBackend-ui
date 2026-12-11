@@ -8,13 +8,15 @@ import { slugOfPath } from '../portalPath'
  * 两边各写一份看起来重复，但正因为重复才能挡住「后端加区块、前端没组件」——
  * 那种页面在访客侧就是一串空白区块，而后端校验还会判它合法。
  *
- * 从 Spec-M §8 第 2 步起分两族：前 32 支来自代码声明（`PortalBlockCatalogue`），
+ * 从 Spec-M §8 第 2 步起分两族：前 39 支来自代码声明（`PortalBlockCatalogue`），
  * 最后那支 `genericCard` 是界面手工新增那一族唯一可用的渲染器（后端同名闸 `RendererKeys.java`）。
  * 也就是说这里多出「人工那一族」这一栏不是排版：它的成立条件是「后端不会把别的键发下来」，
  * 而那一头由 `RendererKeysTest` 钉住。
  */
 const CODE_RENDERER_KEYS = [
-  'siteHeader', 'utilityBar', 'breadcrumb', 'hero', 'cinematicHero', 'pageHero', 'bannerCarousel', 'serviceCards',
+  'siteHeader', 'utilityBar', 'breadcrumb', 'hero', 'cinematicHero', 'pageHero', 'bannerCarousel', 'bannerHero',
+  'bannerVideo', 'kineticTypeHero', 'galleryRailHero', 'splitRevealHero', 'ambientGlassHero', 'posterWallHero',
+  'serviceCards',
   'caseGrid', 'caseList', 'lookbookStrip', 'beforeAfter', 'storyScroll', 'stickyChapter', 'newsList', 'relatedContent', 'jobList',
   'aboutRich', 'textBand', 'teamGrid', 'statsBand', 'logoWall', 'logoMarquee', 'testimonialCards', 'milestoneTimeline',
   'awardGrid', 'faqAccordion', 'mapBlock', 'ctaBand', 'contactBlock', 'inquiryForm', 'siteFooter'
@@ -33,9 +35,9 @@ describe('区块渲染器注册表', () => {
     })
   })
 
-  it('代码那一族 32 支、人工那一族只有 genericCard 一支', () => {
+  it('代码那一族 39 支、人工那一族只有 genericCard 一支', () => {
     // 数字写死是有意的：想加第二支通用渲染器，就得同时改后端的 RendererKeys 与这里的分族
-    expect(CODE_RENDERER_KEYS).toHaveLength(32)
+    expect(CODE_RENDERER_KEYS).toHaveLength(39)
     expect(MANUAL_RENDERER_KEYS).toEqual(['genericCard'])
   })
 
@@ -74,6 +76,20 @@ describe('区块链接规则', () => {
       kind: 'route',
       target: { path: '/news', query: { category: '公司动态' } }
     })
+  })
+
+  it('带 site= 的站内路径换的是整套站，不能交给 router', () => {
+    // 门户只在启动时解析站点身份，router 只改地址栏不会重新加载目标站；
+    // 这一形必须整页打开，所以 resolveLink 要把它判成 page 而不是 route
+    expect(resolveLink('/?site=brief-1954-a1-c1')).toEqual({
+      kind: 'page',
+      target: '/?site=brief-1954-a1-c1'
+    })
+    expect(resolveLink('/news?site=acme#latest')).toEqual({
+      kind: 'page',
+      target: '/news?site=acme#latest'
+    })
+    expect(resolveLink('/?site=%20')).toEqual({ kind: 'route', target: { path: '/', query: { site: ' ' } } })
   })
 
   it('站内路径的 hash 原样留给 router（锚点深链)', () => {

@@ -7,6 +7,7 @@
     :loading="loading"
     :not-sent="notSentNotice"
     :read-failed="readFailed"
+    :embedded="embedded"
   >
     <template #actions>
       <a-space>
@@ -462,6 +463,9 @@ import {
 } from './companyInfoFields'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
+
+// 嵌在「站点资料」的 tab 里时由外层页画标题，这一页不再重复一条页头
+defineProps<{ embedded?: boolean }>()
 
 // 首访那一句与页头问号读的是 copy/robot.ts 里的同一张卡（SPEC-UI-11 R-9）
 const robot = useRobotNotices()

@@ -24,6 +24,8 @@ export interface CitationProbe {
   siteId: number
   /** 取值见 statusLabels()；只能由动作产生 */
   status: string
+  /** 探测轨道：live=正式站；candidate=候选站（演示内容，不进正式统计，BUILD-02） */
+  stage?: string | null
   /** 这一轮真用了哪些模型（JSON 字符串快照）。空串/null 表示还没定过 */
   modelIds: string | null
   modelCount: number | null
@@ -128,8 +130,12 @@ export interface CitationSummary {
   siteId: number
   siteName: string | null
   probeCount: number
+  /** 独立引用探测的外呼数（只认 live 轮次，与引用率分母同源） */
   callCount: number
   citedCallCount: number
+  /** GEO 战役的外呼数（probe_id 为空、由战役报表归组；单列，不进引用率） */
+  campaignCallCount: number
+  campaignCitedCallCount: number
   distinctModels: number
   citedTargets: number
   totalTargets: number

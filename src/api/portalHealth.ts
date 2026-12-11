@@ -47,9 +47,21 @@ export interface HealthType {
   hint: string
 }
 
+/**
+ * 定时巡检三项开关的现状（PLAT-01/Q8）。三项默认全关，但手动扫描与逐条 AI 出手不受影响；
+ * `enableHint` 是后端拼好的「哪几项关着 + 开启方式」，全开时为 null，页面只在非 null 时摆那张说明条。
+ */
+export interface HealthCapability {
+  scanEnabled: boolean
+  patrolEnabled: boolean
+  aiFixEnabled: boolean
+  enableHint: string | null
+}
+
 export interface HealthOptions {
   types: Record<string, HealthType>
   statuses: Record<string, string>
+  capability?: HealthCapability
 }
 
 export interface HealthScanResult {

@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Button } from 'ant-design-vue'
 import StoreManageView from '../StoreManageView.vue'
 import { portalStoreApi } from '../../../api/portalStores'
-import { MENU_GROUPS, MENU_GROUP_BY_ROUTE, menuIcon } from '../../../navigation/workspaceMenu'
+import { MENU_EXCLUDED, MENU_GROUPS, MENU_GROUP_BY_ROUTE, menuIcon } from '../../../navigation/workspaceMenu'
 import { routes } from '../../../router'
 
 /**
@@ -403,11 +403,14 @@ describe('StoreManageView 的写入：判据在后端，界面不另立一套', 
   })
 })
 
-describe('门店页的菜单归属（Spec-C §2.1 纪律）', () => {
-  it('路由挂「站点内容」组（tenant 域），绝不进建站组', () => {
+describe('门店页的入口归属（Spec-C §2.1 纪律）', () => {
+  it('门店不再单列菜单，并进「站点资料」的门店 tab（tenant 域），绝不进建站组', () => {
     const routeName = 'workspace-portal-stores'
-    expect(MENU_GROUP_BY_ROUTE[routeName]).toBe('site-content')
-    const group = MENU_GROUPS.find(entry => entry.key === MENU_GROUP_BY_ROUTE[routeName])
+    // 2026-12 方案 B：门店并进「站点资料」的第二个 tab（门店按公司归属，不按站点）
+    expect(MENU_GROUP_BY_ROUTE[routeName]).toBeUndefined()
+    expect(MENU_EXCLUDED[routeName], '摘掉菜单项必须留理由').toBeTruthy()
+    expect(MENU_GROUP_BY_ROUTE['workspace-portal-materials']).toBe('site-content')
+    const group = MENU_GROUPS.find(entry => entry.key === 'site-content')
     expect(group?.label).toBe('站点内容')
     expect(group?.domain).toBe('tenant')
     // Spec-H 把建站那组的键从 build-* 收成 `build`，原来的 `startsWith('build-')` 会漏掉它，判据跟着收紧

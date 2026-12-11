@@ -15,6 +15,9 @@ import { useAuthStore } from '../../stores/auth'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
+// 嵌在「站点资料」的 tab 里时由外层页画标题，这一页不再重复一条页头
+defineProps<{ embedded?: boolean }>()
+
 type LegalSlug = 'privacy' | 'terms'
 
 interface LegalFormState {
@@ -171,7 +174,7 @@ watch(requestedTenantId, load)
 
 <template>
   <div class="legal-page-view admin-page">
-    <PageTitle />
+    <PageTitle :embedded="embedded" />
 
     <a-alert
       v-if="notReadyNotice"

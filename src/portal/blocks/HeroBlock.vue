@@ -277,10 +277,88 @@ const hasContent = computed(() => Boolean(title.value || subtitle.value || descr
 }
 
 /* 全屏档：100vh 在移动浏览器上会把地址栏算进可视区（内容被顶出屏），
-   所以先给 100vh 兜旧浏览器、再用 100svh（最小视口高）覆盖新浏览器。 */
+   所以先给 100vh 兜旧浏览器、再用 100svh（最小视口高）覆盖新浏览器。
+   页头在文档流里占高，必须从视口高里减掉，否则首屏永远比屏幕多一截页头。 */
 .pb-hero--full {
-  min-height: 100vh;
-  min-height: 100svh;
+  min-height: calc(100vh - var(--pb-header-h, 68px));
+  min-height: calc(100svh - var(--pb-header-h, 68px));
+}
+
+/* 矮视口：眉标/标题/副题/描述/按钮五层内容加固定大留白会超过一屏，
+   留白与字号按视口高收紧（窄窗口的 640 断点仍由上面的容器查询兜底） */
+@media (max-height: 640px) and (min-width: 641px) {
+  .pb-hero {
+    padding-top: clamp(28px, 5vh, 56px);
+    padding-bottom: clamp(24px, 4.4vh, 48px);
+
+    &__eyebrow {
+      margin-bottom: 12px;
+      padding: 5px 13px 5px 10px;
+      font-size: calc(12px * var(--portal-font-scale));
+    }
+
+    &__title {
+      margin-bottom: 10px;
+      font-size: calc(clamp(28px, min(4.4vw, 5.6vh), 52px) * var(--portal-font-scale));
+    }
+
+    &__subtitle {
+      margin-bottom: 6px;
+      font-size: calc(clamp(14px, 1.3vw, 18px) * var(--portal-font-scale));
+      line-height: 1.5;
+    }
+
+    &__desc {
+      margin-bottom: 14px;
+      font-size: calc(12px * var(--portal-font-scale));
+      line-height: 1.6;
+    }
+
+    &__actions {
+      gap: 8px;
+    }
+
+    &__btn {
+      padding: 8px 18px;
+      font-size: calc(12px * var(--portal-font-scale));
+    }
+  }
+}
+
+@media (max-height: 480px) {
+  .pb-hero {
+    padding-top: 14px;
+    padding-bottom: 14px;
+
+    &__eyebrow {
+      margin-bottom: 6px;
+      padding: 3px 10px 3px 8px;
+      font-size: calc(10px * var(--portal-font-scale));
+      gap: 6px;
+    }
+
+    &__title {
+      margin-bottom: 6px;
+      font-size: calc(clamp(22px, 6vh, 30px) * var(--portal-font-scale));
+    }
+
+    &__subtitle {
+      margin-bottom: 4px;
+      font-size: calc(12px * var(--portal-font-scale));
+      line-height: 1.4;
+    }
+
+    &__desc {
+      margin-bottom: 8px;
+      font-size: calc(10px * var(--portal-font-scale));
+      line-height: 1.45;
+    }
+
+    &__btn {
+      padding: 6px 14px;
+      font-size: calc(11px * var(--portal-font-scale));
+    }
+  }
 }
 
 @keyframes pb-hero-rise {

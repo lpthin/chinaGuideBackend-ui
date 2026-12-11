@@ -13,7 +13,10 @@
  * 1. 区块标题不挂序号眉标（01/02…）——序号只留给有叙事含义的节点（如 .pb-story 的章节号）；
  * 2. 首屏与紧随的数字条不靠负 margin 叠压，两块之间至少留 64px 呼吸；
  * 3. 尾部 CTA 与页脚是相邻整幅色块，必须换色分层（RGB 距离 ≥ 30），页脚不画分隔线；
- * 4. 图位只用与主题相关的写实生图，禁止抽象航线/几何占位插画（措辞约束在配图提示词里）。
+ * 4. 图位只用与主题相关的写实生图，禁止抽象航线/几何占位插画（措辞约束在配图提示词里）；
+ * 5. 页首（.pb-hero / .pb-page-hero）与尾部 CTA 必须在每个挂载包里有同色系覆盖，
+ *    淡底（--muted）与页面底色同色系——否则会退回默认深色渐变/强调色底，
+ *    与奶油、浅底割裂（2026-12 花间事：深蓝首屏 + 冷蓝文字带）。
  */
 
 /* ============================================================
@@ -110,9 +113,55 @@
     letter-spacing: 0.12em;
   }
 
+  /* 内页标题条：奶白纸 + 上下两道细线，砖粉短线起头 */
+  .pb-page-hero {
+    background: #f5ece3;
+    border-top: 1px solid #e9dacd;
+    border-bottom: 1px solid #e9dacd;
+    color: #2e211d;
+
+    &__inner::before {
+      content: '';
+      width: 34px;
+      height: 2px;
+      background: #c69c8b;
+    }
+
+    &__title {
+      font-family: "Songti SC", "STSong", serif;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      color: #2e211d;
+    }
+
+    &__subtitle {
+      color: #8a6f62;
+    }
+  }
+
+  /* 尾部 CTA：深咖啡整幅，与奶油区块分层；按钮回到奶白 */
+  .pb-cta {
+    background: #3b2a24;
+
+    &__title {
+      color: #f7ede5;
+    }
+
+    &__text {
+      color: rgba(247, 237, 229, 0.72);
+    }
+
+    &__btn {
+      border-radius: 999px;
+      background: #f3e5da;
+      color: #3b2a24;
+      letter-spacing: 0.08em;
+    }
+  }
+
   /* 首屏：左文右图，图片做成拱形画框 */
   .pb-cinematic {
-    min-height: 88vh;
+    min-height: min(88vh, calc(100svh - var(--pb-header-h, 68px)));
     background: #f5ece3;
     color: #33241f;
 
@@ -200,7 +249,7 @@
 
 /* ============================================================
  * 2. clean-clinic · 清透临床（口腔 / 医疗）
- * 纯白 + 青绿细线 + 方格；首屏把图片压成一张「片头」，下方浮一张白卡。
+ * 纯白 + 青绿细线 + 方格；首屏照片铺满整屏，白卡浮在正中。
  * ============================================================ */
 .pbv__frame.pb-style-clean-clinic {
   background: #ffffff;
@@ -286,18 +335,165 @@
   .pb-primary-btn {
     border-radius: 4px;
     letter-spacing: 0.04em;
+    background: #0b6f6c;
+    color: #ffffff;
   }
 
-  /* 首屏：图片占上 72%，白卡压在下缘 */
+  /* 首屏：白底青绿方格纸，标题贴左；有图时右侧落一张白卡 */
+  .pb-hero {
+    min-height: min(620px, calc(100svh - var(--pb-header-h, 68px)));
+    padding: calc(112px * var(--portal-spacing-scale)) 0 calc(96px * var(--portal-spacing-scale));
+    border-bottom: 1px solid #dceceb;
+    background: #ffffff;
+    color: #0b3438;
+
+    &__bg {
+      background-image:
+        linear-gradient(rgba(14, 143, 139, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(14, 143, 139, 0.08) 1px, transparent 1px);
+      background-size: 44px 44px;
+
+      &::after {
+        width: 420px;
+        height: 420px;
+        right: -140px;
+        bottom: -220px;
+        background: radial-gradient(circle, rgba(14, 143, 139, 0.1), transparent 66%);
+      }
+    }
+
+    &__photo {
+      inset: 24px 24px 24px auto;
+      width: 42%;
+      border: 1px solid #d6eae8;
+      border-radius: 10px;
+      box-shadow: 0 26px 60px rgba(6, 71, 74, 0.16);
+      opacity: 1;
+    }
+
+    &__shape {
+      border-color: rgba(14, 143, 139, 0.14);
+
+      &--2 {
+        border-color: rgba(14, 143, 139, 0.08);
+      }
+    }
+
+    &__content {
+      max-width: 54%;
+      color: #073b3f;
+    }
+
+    &__eyebrow {
+      border: none;
+      border-radius: 3px;
+      background: #e6f5f3;
+      color: #0e7f7b;
+      letter-spacing: 0.12em;
+
+      &::before {
+        background: #0e8f8b;
+      }
+    }
+
+    &__title {
+      color: #073b3f;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      text-shadow: none;
+    }
+
+    &__subtitle {
+      color: #4d7275;
+      font-weight: 500;
+    }
+
+    &__desc {
+      color: #5e7c7f;
+    }
+
+    &__btn {
+      border-radius: 4px;
+
+      &--primary {
+        background: #0b6f6c;
+        color: #ffffff;
+
+        &:hover,
+        &:focus-visible {
+          background: #0a6461;
+          color: #ffffff;
+          box-shadow: 0 0 0 3px rgba(14, 143, 139, 0.24);
+        }
+      }
+
+      &--ghost {
+        border-color: #a8cecb;
+        color: #0e7f7b;
+
+        &:hover,
+        &:focus-visible {
+          border-color: #0e8f8b;
+          background: #f1faf9;
+        }
+      }
+    }
+  }
+
+  /* 内页标题条：最浅一档青绿纸，青绿短线起头 */
+  .pb-page-hero {
+    background: #f1faf9;
+    border-bottom: 1px solid #dceceb;
+    color: #073b3f;
+
+    &__inner::before {
+      content: '';
+      width: 34px;
+      height: 3px;
+      border-radius: 2px;
+      background: #0e8f8b;
+    }
+
+    &__title {
+      color: #073b3f;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    &__subtitle {
+      color: #5e7c7f;
+    }
+  }
+
+  /* 尾部 CTA：深青绿整幅，与页脚分层；按钮白底深字 */
+  .pb-cta {
+    background: #0b6f6c;
+
+    &__title {
+      color: #ffffff;
+    }
+
+    &__text {
+      color: rgba(255, 255, 255, 0.82);
+    }
+
+    &__btn {
+      border-radius: 4px;
+      background: #ffffff;
+      color: #073b3f;
+    }
+  }
+
+  /* 首屏：照片整屏铺底，白卡浮在正中；底部只留一道窄白纱接下一页 */
   .pb-cinematic {
-    min-height: 94vh;
-    display: block;
+    min-height: min(94vh, calc(100svh - var(--pb-header-h, 68px)));
+    display: flex;
+    align-items: center;
     padding: 0;
     background: #ffffff;
 
     &__media {
-      inset: 0 0 auto 0;
-      height: 72%;
+      inset: 0;
     }
 
     &__image {
@@ -305,19 +501,28 @@
     }
 
     &__scrim {
-      background: linear-gradient(180deg, rgba(4, 48, 51, 0.18) 0%, rgba(255, 255, 255, 0) 34%, rgba(255, 255, 255, 0.72) 72%, #ffffff 100%);
+      /* 早先整段渐变在 72% 就收成纯白，白卡下面拖出一大块白底；
+         现在照片铺满整屏，白纱只压在最后 18%，卡下仍是照片 */
+      background: linear-gradient(180deg, rgba(4, 48, 51, 0.16) 0%, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, 0.35) 82%, rgba(255, 255, 255, 0.92) 96%, #ffffff 100%);
     }
 
     &__content {
       position: relative;
       z-index: 1;
       max-width: 780px;
-      margin-top: calc(72vh - 150px);
+      /* 不再用 72vh 那把卡钉在下缘的偏移：上下居中后卡片两侧留白一致，
+         下半屏不再空出一大片白 */
       padding: 40px 44px 44px;
       background: #ffffff;
       border: 1px solid #d6eae8;
       border-radius: 10px;
       box-shadow: 0 30px 70px rgba(6, 71, 74, 0.14);
+      /* 卡面居中排：白卡本身已是版心居中，文案若仍贴左，右半张卡会空出一大块 */
+      text-align: center;
+    }
+
+    &__actions {
+      justify-content: center;
     }
 
     &__eyebrow {
@@ -346,11 +551,12 @@
 
     &__cta {
       border-radius: 4px;
-      background: #0e8f8b;
+      background: #0b6f6c;
       letter-spacing: 0.06em;
     }
 
     &__cta--ghost {
+      background: #ffffff;
       border: 1px solid #a8cecb;
       color: #0e7f7b;
     }
@@ -522,7 +728,7 @@
 
   /* 首屏：报头在上，文在左，图版在右 */
   .pb-cinematic {
-    min-height: 84vh;
+    min-height: min(84vh, calc(100svh - var(--pb-header-h, 68px)));
     display: block;
     padding: 34px 0 60px;
     background: #f4f0e6;
@@ -693,6 +899,10 @@
       }
     }
 
+    &__group-btn {
+      color: #b9bfc7;
+    }
+
     &__toggle {
       color: #f5f2ea;
     }
@@ -764,7 +974,7 @@
 
   /* 首屏：沥青路线图上的虚线报价卡 */
   .pb-cinematic {
-    min-height: 90vh;
+    min-height: min(90vh, calc(100svh - var(--pb-header-h, 68px)));
     background: #111418;
     color: #f5f2ea;
 
@@ -882,6 +1092,49 @@
     color: #ff5a1f;
     letter-spacing: 0.04em;
   }
+
+  /* 尾部 CTA：比页脚的沥青提亮一档（#2a3038），相邻整幅色块必须分层；
+     头、脚同为沥青 #111418，站点上下两端同色 */
+  .pb-cta {
+    background: #2a3038;
+
+    &__title {
+      color: #f5f2ea;
+    }
+
+    &__text {
+      color: #b9bfc7;
+    }
+
+    &__btn {
+      border-radius: 2px;
+      background: #ff5a1f;
+      color: #111418;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+
+      &:hover {
+        background: #ff8a5c;
+        color: #111418;
+      }
+    }
+  }
+
+  /* 页脚：与页头同一片沥青 #111418，首尾呼应；
+     链接用米纸，悬停回到信号橙；默认的冷灰蓝页脚是第三套色 */
+  .pb-footer {
+    background: #111418;
+    color: #a8adb5;
+
+    &__links a,
+    &__contact a {
+      color: #ece7db;
+
+      &:hover {
+        color: #ff8a5c;
+      }
+    }
+  }
 }
 
 /* ============================================================
@@ -984,7 +1237,7 @@
 
   /* 首屏：左说明右图纸 */
   .pb-cinematic {
-    min-height: 88vh;
+    min-height: min(88vh, calc(100svh - var(--pb-header-h, 68px)));
     background:
       linear-gradient(rgba(18, 58, 99, 0.06) 1px, transparent 1px),
       linear-gradient(90deg, rgba(18, 58, 99, 0.06) 1px, transparent 1px),
@@ -1138,7 +1391,7 @@
     background: #fff8e8;
 
     &--muted {
-      background: #eef6ff;
+      background: #fff0cf;
     }
   }
 
@@ -1172,14 +1425,184 @@
   .pb-primary-btn {
     border: 3px solid #274060;
     border-radius: 14px;
-    background: #ff7a6b;
-    box-shadow: 4px 4px 0 #274060;
+    background: #ffc93c;
+    color: #274060;
+    box-shadow: 4px 4px 0 #ff7a6b;
     font-weight: 800;
+  }
+
+  /* 首屏：奶油纸上的天空与草坡，太阳挂在右上；有图时才落一张歪贴的拍立得。
+     底色、文字、按钮全部回到绘本的奶油/墨蓝/珊瑚三色，不再落默认的深色渐变。 */
+  .pb-hero {
+    min-height: min(640px, calc(100svh - var(--pb-header-h, 68px)));
+    padding: calc(128px * var(--portal-spacing-scale)) 0 calc(112px * var(--portal-spacing-scale));
+    background:
+      radial-gradient(circle at 78% 18%, #ffc93c 0 72px, rgba(255, 201, 60, 0.22) 72px 94px, transparent 95px),
+      radial-gradient(120% 56% at 12% 106%, #c9e7b8 0 50%, transparent 50.5%),
+      radial-gradient(120% 52% at 92% 110%, #b9dfc4 0 46%, transparent 46.5%),
+      linear-gradient(180deg, #cfe9ff 0%, #e8f4ff 38%, #fff8e8 76%, #fff8e8 100%);
+    color: #274060;
+
+    &.pb-hero--full {
+      min-height: calc(100svh - var(--pb-header-h, 68px));
+    }
+
+    &__bg {
+      background-image: none;
+
+      &::after {
+        display: none;
+      }
+    }
+
+    &__photo {
+      inset: 128px 48px auto auto;
+      width: 38%;
+      height: 46%;
+      border: 4px solid #274060;
+      border-radius: 22px 22px 22px 5px;
+      box-shadow: 9px 9px 0 #ffc93c;
+      opacity: 1;
+      transform: rotate(1.5deg);
+    }
+
+    &__shape {
+      display: none;
+    }
+
+    &__content {
+      max-width: 58%;
+      color: #274060;
+    }
+
+    &__eyebrow {
+      margin-bottom: 18px;
+      padding: 6px 14px;
+      border: 3px solid #274060;
+      border-radius: 10px;
+      background: #ffc93c;
+      color: #274060;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      transform: rotate(-2deg);
+
+      &::before {
+        background: #ff7a6b;
+      }
+    }
+
+    &__title {
+      font-family: "Yuanti SC", "YouYuan", "PingFang SC", sans-serif;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      color: #274060;
+      text-shadow: none;
+      text-decoration: underline wavy #ffc93c;
+      text-decoration-thickness: 5px;
+      text-underline-offset: 9px;
+    }
+
+    &__subtitle {
+      color: #4a6688;
+      font-weight: 600;
+    }
+
+    &__desc {
+      color: #5a6b85;
+    }
+
+    &__btn {
+      border-radius: 14px;
+      font-weight: 800;
+
+      &--primary {
+        border: 3px solid #274060;
+        background: #ffc93c;
+        color: #274060;
+        box-shadow: 5px 5px 0 #274060;
+
+        &:hover,
+        &:focus-visible {
+          background: #ffd76a;
+          color: #274060;
+          box-shadow: 7px 7px 0 #ff7a6b;
+        }
+      }
+
+      &--ghost {
+        border: 3px solid #274060;
+        background: #fff8e8;
+        color: #274060;
+
+        &:hover,
+        &:focus-visible {
+          border-color: #274060;
+          background: #fff0cf;
+        }
+      }
+    }
+  }
+
+  /* 内页标题条：同一张奶油纸，底部压一条墨蓝装订线 */
+  .pb-page-hero {
+    background: #fff8e8;
+    border-bottom: 3px solid #274060;
+    color: #274060;
+
+    &__inner {
+      gap: 14px;
+    }
+
+    &__inner::before {
+      content: '';
+      width: 46px;
+      height: 8px;
+      border-radius: 4px;
+      background: #ff7a6b;
+      transform: rotate(-2deg);
+    }
+
+    &__title {
+      font-family: "Yuanti SC", "YouYuan", "PingFang SC", sans-serif;
+      font-weight: 800;
+      color: #274060;
+      text-decoration: underline wavy #ffc93c;
+      text-decoration-thickness: 5px;
+      text-underline-offset: 9px;
+    }
+
+    &__subtitle {
+      color: #5a6b85;
+    }
+  }
+
+  /* 尾部 CTA：一整块贴纸黄；墨蓝按钮奶油字，避免黄底白字的低对比 */
+  .pb-cta {
+    background: #ffc93c;
+    border-top: 3px solid #274060;
+    color: #274060;
+
+    &__title {
+      color: #274060;
+    }
+
+    &__text {
+      color: #5a4300;
+    }
+
+    &__btn {
+      border: 3px solid #274060;
+      border-radius: 14px;
+      background: #274060;
+      color: #fff8e8;
+      font-weight: 800;
+      box-shadow: 4px 4px 0 #ff7a6b;
+    }
   }
 
   /* 首屏：蓝天 + 大图，底部一张斜贴的绘本站台 */
   .pb-cinematic {
-    min-height: 92vh;
+    min-height: min(92vh, calc(100svh - var(--pb-header-h, 68px)));
     background: #bfe3ff;
 
     &__scrim {
@@ -1200,8 +1623,8 @@
     &__eyebrow {
       border: none;
       border-radius: 8px;
-      background: #ff7a6b;
-      color: #ffffff;
+      background: #ff9c86;
+      color: #274060;
       font-weight: 800;
       letter-spacing: 0.08em;
       transform: rotate(-2deg);
@@ -1226,8 +1649,8 @@
     &__cta {
       border: 3px solid #274060;
       border-radius: 14px;
-      background: #ff7a6b;
-      color: #ffffff;
+      background: #ff9c86;
+      color: #274060;
       box-shadow: 4px 4px 0 #274060;
       font-weight: 800;
     }
@@ -1409,9 +1832,34 @@
     letter-spacing: 0.04em;
   }
 
+  /* 内页标题条：与页头同色的深青横幅，底部一条金线 */
+  .pb-page-hero {
+    background: #123c3a;
+    border-bottom: 3px solid #d9a35a;
+    color: #f6efe2;
+
+    &__inner::before {
+      content: '';
+      width: 34px;
+      height: 3px;
+      border-radius: 2px;
+      background: #d9a35a;
+    }
+
+    &__title {
+      color: #f6efe2;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    &__subtitle {
+      color: rgba(246, 239, 226, 0.74);
+    }
+  }
+
   /* 首屏：米色左文，右侧一张「家门」竖图 */
   .pb-hero {
-    min-height: 760px;
+    min-height: min(760px, calc(100svh - var(--pb-header-h, 68px)));
     background: #f7f2e8;
     color: #23302c;
 
@@ -1464,6 +1912,13 @@
 
     &__desc {
       color: #64736c;
+      /* AI 生成的主视觉描述常见长段落：桌面左栏 10 行、手机 17 行，首屏被顶出屏。
+         统一压到 4 行，超出的文案不参与首屏版式（详情页正文另有位置）。 */
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 4;
+      line-clamp: 4;
+      overflow: hidden;
     }
 
     &__btn {
@@ -1713,7 +2168,7 @@
 
   /* 首屏：石墨车间 + 底部一圈警示斜纹 */
   .pb-hero {
-    min-height: 86vh;
+    min-height: min(86vh, calc(100svh - var(--pb-header-h, 68px)));
     background: #191b1d;
 
     &__bg {
@@ -2050,8 +2505,55 @@
 
   .pb-primary-btn {
     border-radius: 999px;
-    background: #ff7a5c;
+    background: #ff9c86;
+    color: #123a52;
     letter-spacing: 0.03em;
+  }
+
+  /* 内页标题条：浅天蓝一条，珊瑚圆点起头 */
+  .pb-page-hero {
+    background: #e2f4ff;
+    border-bottom: 3px solid #a9dcf1;
+    color: #123a52;
+
+    &__inner::before {
+      content: '';
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ff7a5c;
+    }
+
+    &__title {
+      color: #123a52;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    &__subtitle {
+      color: #4f7590;
+    }
+  }
+
+  /* 尾部 CTA：浅天蓝整幅；深海蓝按钮白字，不用珊瑚底白字 */
+  .pb-cta {
+    background: #bfe7fb;
+    color: #123a52;
+
+    &__title {
+      color: #123a52;
+    }
+
+    &__text {
+      color: #3f6076;
+    }
+
+    &__btn {
+      border-radius: 999px;
+      background: #123a52;
+      color: #ffffff;
+      font-weight: 700;
+    }
   }
 
   /* 首屏：左文右「圆窗」，白圈 + 浅蓝遮罩 */
@@ -2102,13 +2604,13 @@
 
     &__cta {
       border-radius: 999px;
-      background: #ff7a5c;
-      color: #ffffff;
+      background: #ff9c86;
+      color: #123a52;
       font-weight: 700;
 
       &:hover,
       &:focus-visible {
-        background: #f2643f;
+        background: #ff8a6a;
       }
     }
 
@@ -2364,7 +2866,9 @@
   /* ---- 电影感首屏：深海军蓝 + 航线网格 + 底部航线 ---- */
   .pb-cinematic {
     background: #0b1f3a;
-    min-height: max(720px, 100svh);
+    /* 原 max(720px, 100svh) 在矮屏必然溢出：720px 地板 + 页头永远放不进一屏，
+       全屏档统一按「视口高 - 页头高」算，桌面高度下仍然是整屏 */
+    min-height: calc(100svh - var(--pb-header-h, 68px));
     color: #ffffff;
 
     &::before {
@@ -2788,6 +3292,14 @@
       padding: 28px 22px 30px;
     }
 
+    .pb-hero__content {
+      max-width: 100%;
+    }
+
+    .pb-hero__photo {
+      display: none;
+    }
+
     .pb-timeline {
       padding-left: 16px;
     }
@@ -2834,7 +3346,7 @@
   /* 4 route-map：底图保留，文字收窄 */
   .pbv__frame.pb-style-route-map {
     .pb-cinematic {
-      min-height: 84svh;
+      min-height: min(84svh, calc(100svh - var(--pb-header-h, 68px)));
     }
 
     .pb-cinematic__content {
@@ -2893,6 +3405,18 @@
       padding: 26px 0 40px;
     }
 
+    .pb-hero {
+      padding: 104px 0 72px;
+    }
+
+    .pb-hero__content {
+      max-width: 100%;
+    }
+
+    .pb-hero__photo {
+      display: none;
+    }
+
     .pb-section-title {
       font-size: calc(28px * var(--portal-font-scale));
     }
@@ -2932,7 +3456,7 @@
   /* 8 workshop：警示带收窄 */
   .pbv__frame.pb-style-workshop {
     .pb-hero {
-      min-height: 78svh;
+      min-height: min(78svh, calc(100svh - var(--pb-header-h, 68px)));
     }
 
     .pb-hero::after {
@@ -2988,7 +3512,7 @@
   /* 10 flight-path：首屏保持整屏深底，统计卡不再压首屏 */
   .pbv__frame.pb-style-flight-path {
     .pb-cinematic {
-      min-height: 92svh;
+      min-height: min(92svh, calc(100svh - var(--pb-header-h, 68px)));
     }
 
     .pb-cinematic__content {
@@ -3048,5 +3572,246 @@
     .pb-cta {
       padding: 56px 0;
     }
+  }
+}
+
+/* ============================================================
+ * 矮视口兜底：设计包首屏的固定大留白按视口高收紧
+ *
+ * 九套包里的 `.pbv__frame.pb-style-x .pb-*`（0,3,0）权重高于区块 scoped
+ * 样式，组件内的紧凑规则压不过它们；这里用同档权重、放在文件最后，
+ * 才能在 640px 以下的矮屏（横屏手机、缩放后的笔记本屏）里让首屏完整落在一屏内。
+ * 正常高度不受影响，包原有的版式语法不变。
+ * ============================================================ */
+@media (max-height: 640px) {
+  .pbv__frame.pb-style-soft-album .pb-hero,
+  .pbv__frame.pb-style-clean-clinic .pb-hero,
+  .pbv__frame.pb-style-newsroom .pb-hero,
+  .pbv__frame.pb-style-route-map .pb-hero,
+  .pbv__frame.pb-style-tech-manual .pb-hero,
+  .pbv__frame.pb-style-storybook .pb-hero,
+  .pbv__frame.pb-style-care-calm .pb-hero,
+  .pbv__frame.pb-style-workshop .pb-hero,
+  .pbv__frame.pb-style-flight-path .pb-hero {
+    padding-top: clamp(20px, 5vh, 48px);
+    padding-bottom: clamp(18px, 4.2vh, 40px);
+  }
+
+  .pbv__frame.pb-style-soft-album .pb-cinematic__content,
+  .pbv__frame.pb-style-clean-clinic .pb-cinematic__content,
+  .pbv__frame.pb-style-newsroom .pb-cinematic__content,
+  .pbv__frame.pb-style-route-map .pb-cinematic__content,
+  .pbv__frame.pb-style-tech-manual .pb-cinematic__content,
+  .pbv__frame.pb-style-storybook .pb-cinematic__content,
+  .pbv__frame.pb-style-bright-pet .pb-cinematic__content,
+  .pbv__frame.pb-style-care-calm .pb-cinematic__content,
+  .pbv__frame.pb-style-workshop .pb-cinematic__content,
+  .pbv__frame.pb-style-flight-path .pb-cinematic__content {
+    margin-top: 0;
+    /* storybook 的卡片底部带 58px 贴纸投影，矮屏里变纯占位，一并归零 */
+    margin-bottom: 0;
+    padding-top: clamp(14px, 3.6vh, 36px);
+    padding-bottom: clamp(12px, 3.2vh, 32px);
+  }
+
+  .pbv__frame.pb-style-soft-album .pb-cinematic__title,
+  .pbv__frame.pb-style-clean-clinic .pb-cinematic__title,
+  .pbv__frame.pb-style-newsroom .pb-cinematic__title,
+  .pbv__frame.pb-style-route-map .pb-cinematic__title,
+  .pbv__frame.pb-style-tech-manual .pb-cinematic__title,
+  .pbv__frame.pb-style-storybook .pb-cinematic__title,
+  .pbv__frame.pb-style-bright-pet .pb-cinematic__title,
+  .pbv__frame.pb-style-care-calm .pb-cinematic__title,
+  .pbv__frame.pb-style-workshop .pb-cinematic__title,
+  .pbv__frame.pb-style-flight-path .pb-cinematic__title {
+    font-size: calc(clamp(24px, 4vh, 34px) * var(--portal-font-scale) * var(--portal-heading-scale));
+  }
+
+  /* 这两套的分区自身还带上下大留白（newsroom 34/60、bright-pet 顶 92），
+     矮屏里连同内容卡一起压掉，否则图带再矮也放不下 */
+  .pbv__frame.pb-style-newsroom .pb-cinematic,
+  .pbv__frame.pb-style-bright-pet .pb-cinematic {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  /* HeroBlock 自带 580px 地板、部分包还有 620/760px 地板；矮屏里这些地板
+     比可用高度还高，非全屏 hero 的首屏也会切底。统一压到「视口高减页头」，
+     全屏档本来就是这个值，非全屏档在矮屏也顺手收成一屏。 */
+  .pbv__frame.pb-style-soft-album .pb-hero,
+  .pbv__frame.pb-style-clean-clinic .pb-hero,
+  .pbv__frame.pb-style-newsroom .pb-hero,
+  .pbv__frame.pb-style-route-map .pb-hero,
+  .pbv__frame.pb-style-tech-manual .pb-hero,
+  .pbv__frame.pb-style-storybook .pb-hero,
+  .pbv__frame.pb-style-bright-pet .pb-hero,
+  .pbv__frame.pb-style-care-calm .pb-hero,
+  .pbv__frame.pb-style-workshop .pb-hero,
+  .pbv__frame.pb-style-flight-path .pb-hero {
+    min-height: calc(100svh - var(--pb-header-h, 68px));
+  }
+}
+
+/* 窄屏下设计包把首屏改成「图带 + 文案卡」上下堆叠，图带高度按宽度取（52–62vw）。
+   在横屏手机 / 矮窗口里，光图带就超过一屏，再叠文案必然切底；
+   按视口高给图带封顶，图缩成一条，文案完整保留。820×1180 等竖屏仍取原来的 vw 值。 */
+@media (max-height: 640px) and (max-width: 900px) {
+  .pbv__frame.pb-style-soft-album .pb-cinematic__media {
+    height: min(62vw, 40svh);
+  }
+
+  .pbv__frame.pb-style-clean-clinic .pb-cinematic__media {
+    height: min(52vw, 34svh);
+  }
+
+  .pbv__frame.pb-style-newsroom .pb-cinematic__media {
+    height: min(60vw, 34svh);
+  }
+
+  .pbv__frame.pb-style-tech-manual .pb-cinematic__media {
+    height: min(54vw, 38svh);
+  }
+
+  .pbv__frame.pb-style-storybook .pb-cinematic__media {
+    height: min(58vw, 35svh);
+  }
+
+  .pbv__frame.pb-style-bright-pet .pb-cinematic__media {
+    height: min(58vw, 35svh);
+  }
+
+  /* care-calm 窄屏把右栏竖图搬到正文上方，54vw 的图带在横屏手机上也超一屏 */
+  .pbv__frame.pb-style-care-calm .pb-hero__bg {
+    height: min(54vw, 34svh);
+    margin-bottom: 16px;
+  }
+}
+
+/* 横屏手机（≤480 高）：newsroom 的眉标/副题/按钮各带一段装饰留白（10+16+20px），
+   这一档把三段留白归零，文案卡才腾得出一屏 */
+@media (max-height: 480px) and (max-width: 900px) {
+  .pbv__frame.pb-style-newsroom .pb-cinematic__eyebrow {
+    padding-top: 0;
+  }
+
+  .pbv__frame.pb-style-newsroom .pb-cinematic__subtitle {
+    padding-bottom: 0;
+  }
+
+  .pbv__frame.pb-style-newsroom .pb-cinematic__actions {
+    padding-top: 0;
+  }
+
+  /* care-calm 横屏手机：图带按视口高再压一档（844×390 上 54vw 图带单独就 132px），
+     描述只留 2 行，上下留白一并收紧，图带 + 文案才放得进 390 高的一屏 */
+  .pbv__frame.pb-style-care-calm .pb-hero {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .pbv__frame.pb-style-care-calm .pb-hero__bg {
+    height: min(34vw, 18svh);
+    margin: 0 10px 10px;
+  }
+
+  .pbv__frame.pb-style-care-calm .pb-hero__desc {
+    margin-bottom: 8px;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+/* 手机竖屏（≤480 宽、高度正常）：newsroom 的报头留白（34/60）与 46px 起跳的大标题
+   在窄栏里折成两三行，375×667 也被顶出屏；这一档按手机收紧字号与留白。
+   限制在 641 高以上：矮窗口继续走上面的矮屏紧凑档，避免两档的留白互相打架。 */
+@media (max-width: 480px) and (min-height: 641px) {
+  .pbv__frame.pb-style-newsroom .pb-cinematic {
+    padding-top: 0;
+    padding-bottom: 18px;
+  }
+
+  .pbv__frame.pb-style-newsroom .pb-cinematic__content {
+    padding-top: 20px;
+    padding-bottom: 18px;
+  }
+
+  .pbv__frame.pb-style-newsroom .pb-cinematic__title {
+    font-size: calc(clamp(30px, 8vw, 40px) * var(--portal-font-scale));
+    line-height: 1.12;
+  }
+
+  .pbv__frame.pb-style-newsroom .pb-cinematic__eyebrow {
+    padding-top: 6px;
+    letter-spacing: 0.16em;
+  }
+
+  .pbv__frame.pb-style-newsroom .pb-cinematic__subtitle {
+    padding-bottom: 0;
+    font-size: calc(15px * var(--portal-font-scale));
+  }
+
+  .pbv__frame.pb-style-newsroom .pb-cinematic__actions {
+    padding-top: 0;
+  }
+
+  /* care-calm 手机竖屏：92/56 的上下大留白 + 54vw 图带 + 三层长文案，
+     375×667 上正文能顶出 240px。图带、字号、留白、按钮按手机档收紧，
+     保证「图带 + 眉标 + 标题 + 副题 + 4 行描述 + 按钮」完整落进一屏。 */
+  .pbv__frame.pb-style-care-calm .pb-hero {
+    padding-top: 32px;
+    padding-bottom: 20px;
+  }
+
+  .pbv__frame.pb-style-care-calm .pb-hero__bg {
+    height: min(38vw, 26svh);
+    margin: 0 12px 12px;
+  }
+
+  .pbv__frame.pb-style-care-calm .pb-hero__eyebrow {
+    margin-bottom: 12px;
+  }
+
+  .pbv__frame.pb-style-care-calm .pb-hero__title {
+    margin-bottom: 10px;
+    font-size: calc(clamp(26px, 7vw, 30px) * var(--portal-font-scale) * var(--portal-heading-scale));
+    line-height: 1.12;
+  }
+
+  .pbv__frame.pb-style-care-calm .pb-hero__subtitle {
+    margin-bottom: 8px;
+    font-size: calc(15px * var(--portal-font-scale));
+    line-height: 1.5;
+  }
+
+  .pbv__frame.pb-style-care-calm .pb-hero__desc {
+    margin-bottom: 16px;
+    font-size: calc(14px * var(--portal-font-scale));
+    line-height: 1.6;
+  }
+
+  .pbv__frame.pb-style-care-calm .pb-hero__actions {
+    gap: 10px;
+  }
+
+  .pbv__frame.pb-style-care-calm .pb-hero__btn {
+    padding: 10px 18px;
+    font-size: calc(14px * var(--portal-font-scale));
+  }
+}
+
+/* 矮桌面（高 ≤760，如 1280×720 笔记本）：care-calm 内页首屏的 112/96 大留白 +
+   56px 标题（再乘 1.1 字体倍率后 61.6px）放不进一屏——1280×720 实测 /about
+   顶部高 659.9（可用 650，超 10），/services 标题折三行、顶部高 728.9（超 79）。
+   这一档只收紧上下留白与标题字号，1366×768（高 768）与 1440×900 不命中，
+   所以既有桌面档的版式不回归；min-height 481 把横屏手机档（≤480 高）排除在外，
+   避免两档参数互相覆盖。 */
+@media (min-width: 641px) and (min-height: 481px) and (max-height: 760px) {
+  .pbv__frame.pb-style-care-calm .pb-hero {
+    padding-top: 64px;
+    padding-bottom: 48px;
+  }
+
+  .pbv__frame.pb-style-care-calm .pb-hero__title {
+    font-size: calc(clamp(30px, 4.4vw, 44px) * var(--portal-font-scale) * var(--portal-heading-scale));
   }
 }

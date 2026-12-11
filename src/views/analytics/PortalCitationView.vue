@@ -29,7 +29,13 @@
       style="margin-bottom: 16px"
     >
       <a-descriptions-item label="探测轮数">{{ summary.probeCount }}</a-descriptions-item>
-      <a-descriptions-item label="外呼 / 提到我们">{{ summary.callCount }} / {{ summary.citedCallCount }}</a-descriptions-item>
+      <a-descriptions-item label="外呼 / 提到我们（独立探测）">
+        {{ summary.callCount }} / {{ summary.citedCallCount }}
+      </a-descriptions-item>
+      <a-descriptions-item v-if="summary.campaignCallCount > 0" label="GEO 战役外呼（单列）">
+        {{ summary.campaignCallCount }} / {{ summary.campaignCitedCallCount }}
+        <span class="portal-citation-page__muted">来源：AEO 战役，不进引用率</span>
+      </a-descriptions-item>
       <a-descriptions-item label="问过几家模型">{{ summary.distinctModels }}</a-descriptions-item>
       <a-descriptions-item label="最近一轮">
         {{ summary.lastProbedAt ? formatDateTime(summary.lastProbedAt) : PH_NOT_RUN }}

@@ -6,6 +6,10 @@
  * 尺寸全部走 portal-tokens.less 的变量，fontScale / spacingScale 在这里统一生效。
  */
 
+/* 版心宽度只有一个来源：这一条。区块自己的 scoped 样式禁止改写这个容器的
+   max-width——改了就会把标题一起缩窄并居中，同一页各区块左边缘不再对齐
+   （2026-12 关于页「我为什么做这件事」比「工作室的人」窄 360px）。
+   要收窄可读性，只收窄块内文字（--portal-text-column），标题仍贴版心左边缘。 */
 .pb-container {
   width: 100%;
   max-width: var(--portal-section-max-width);

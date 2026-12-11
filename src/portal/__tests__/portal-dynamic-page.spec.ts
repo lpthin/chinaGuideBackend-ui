@@ -4,6 +4,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import type { ComponentPublicInstance } from 'vue'
 import type { Router } from 'vue-router'
 import PortalDynamicPage from '../PortalDynamicPage.vue'
+import { PortalApiError } from '../api/portalPublic'
 
 const api = vi.hoisted(() => ({
   page: vi.fn(),
@@ -15,16 +16,23 @@ const api = vi.hoisted(() => ({
 /**
  * 桩件里每一条回包都照真后端的形状写：PortalReviewPublicController.TokenContext 是
  * (scope, ticketWritable, label, expiresAt) 四条，多一个少一个都会让组件里的判断在测试里假绿。
+ *
+ * 只有取数口被替换，其余导出保留真身：组件要用真 PortalApiError 区分「壳服务 503」与「站点 404」，
+ * 把这个类也桩掉，测出来的就只是桩自己对桩自己。
  */
-vi.mock('../api/portalPublic', () => ({
-  PREVIEW_TOKEN_PARAM: 'reviewToken',
-  previewTokenOfUrl: vi.fn(() => ''),
-  fetchPublicPage: (...args: unknown[]) => api.page(...args),
-  fetchReviewPage: (...args: unknown[]) => api.reviewPage(...args),
-  fetchReviewContext: (...args: unknown[]) => api.context(...args),
-  fetchReviewIntentOptions: vi.fn().mockResolvedValue({}),
-  fetchSiteShell: () => api.shell(),
-}))
+vi.mock('../api/portalPublic', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../api/portalPublic')>()
+  return {
+    ...actual,
+    // 真身读地址栏；这一组用例的取数口全是桩，地址栏那一层不需要真跑
+    previewTokenOfUrl: vi.fn(() => ''),
+    fetchPublicPage: (...args: unknown[]) => api.page(...args),
+    fetchReviewPage: (...args: unknown[]) => api.reviewPage(...args),
+    fetchReviewContext: (...args: unknown[]) => api.context(...args),
+    fetchReviewIntentOptions: vi.fn().mockResolvedValue({}),
+    fetchSiteShell: () => api.shell(),
+  }
+})
 
 const SHELL = {
   siteId: 1,
@@ -143,10 +151,55 @@ describe('PortalDynamicPage 区块渲染', () => {
     expect(wrapper.text()).not.toContain('真实主标题')
   })
 
-  it('站点壳取不到不影响正文：区块照样渲染', async () => {
-    api.shell.mockRejectedValue(new Error('该域名未绑定站点'))
+  it('壳接口 404（域名没绑站）只是壳缺失：正文照常渲染，也不冒充服务故障', async () => {
+    api.shell.mockRejectedValue(new PortalApiError('该域名未绑定站点', 404, 'PORTAL_NOT_FOUND'))
     const wrapper = await mountPage('真实主标题')
     expect(wrapper.text()).not.toContain('该域名未绑定站点')
+    expect(wrapper.find('.portal-dynamic-page__unavailable').exists()).toBe(false)
+  })
+
+  /**
+   * PUB-08：壳 503 被静默吞掉时，页面上什么提示都没有，503 和「这一页没了」分不出来。
+   * 这一例钉住：正文照常渲染，但必须摆出「站点服务暂时不可用」，且往控制台报一条。
+   */
+  it('站点壳 503 时正文照常渲染，并明确说「站点服务暂时不可用」而不是页面不存在', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    api.shell.mockRejectedValue(new PortalApiError('服务暂时不可用', 503, 'ERROR'))
+    const wrapper = await mountPage('真实主标题')
+
+    expect(wrapper.find('.portal-dynamic-page__unavailable').exists()).toBe(true)
+    expect(wrapper.text()).toContain('站点服务暂时不可用，请稍后重试')
+    expect(wrapper.text()).not.toContain('不存在')
+    expect(wrapper.text()).not.toContain('页面加载失败')
+    // 上报：访客侧没有别的事件通道，控制台这条就是排障入口
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining('站点壳服务暂时不可用'), 503, expect.anything())
+    spy.mockRestore()
+  })
+
+  it('壳根本连不上（网络错误 status=0）同样按服务不可用处理', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    api.shell.mockRejectedValue(new PortalApiError('门户数据获取失败', 0, 'ERROR'))
+    const wrapper = await mountPage('真实主标题')
+
+    expect(wrapper.find('.portal-dynamic-page__unavailable').exists()).toBe(true)
+    expect(wrapper.text()).toContain('站点服务暂时不可用，请稍后重试')
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining('站点壳服务暂时不可用'), 0, expect.anything())
+    spy.mockRestore()
+  })
+
+  /**
+   * 两端同时不可用：正文取数也挂在同一场故障上时，页面文案必须是「稍后重试」，
+   * 不能把后端那条 503 或者前端兜底的「加载失败」念成「页面不存在」。
+   */
+  it('壳与正文同时不可用时，页面报的是服务不可用', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    api.shell.mockRejectedValue(new PortalApiError('服务暂时不可用', 503, 'ERROR'))
+    api.page.mockRejectedValue(new PortalApiError('服务暂时不可用', 503, 'ERROR'))
+    const wrapper = await mountPage('站点服务暂时不可用，请稍后重试')
+
+    expect(wrapper.text()).toContain('站点服务暂时不可用，请稍后重试')
+    expect(wrapper.text()).not.toContain('不存在')
+    spy.mockRestore()
   })
 
   it('换一个 slug 会重新取页面（同组件实例在栏目间复用）', async () => {

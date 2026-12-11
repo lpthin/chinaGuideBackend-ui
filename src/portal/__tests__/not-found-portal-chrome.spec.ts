@@ -33,6 +33,9 @@ const NAV = [
   { title: '联系我们', url: '/contact' }
 ]
 
+/** 页脚在整站导航之外固定追加的两个法务入口（见 SiteFooterBlock 的 links 计算） */
+const LEGAL = ['隐私政策', '服务条款']
+
 const SHELL = {
   siteId: 611,
   siteName: '蓝山旅程 候选方案 2',
@@ -90,13 +93,13 @@ beforeEach(() => {
 })
 
 describe('门户路径上的 404：带上真导航', () => {
-  it('输错了门户地址也看得到那一条导航（八条一条不少）', async () => {
+  it('输错了门户地址也看得到那一条导航（八条一条不少，页脚再加两个法务入口）', async () => {
     const wrapper = await mountAt('/news/no-such-article')
     expect(wrapper.find('.pb-header').exists()).toBe(true)
     expect(headerTitles(wrapper)).toEqual(NAV.map(item => item.title))
-    // 页脚同样是那一族组件本体，不是又写一份
+    // 页脚同样是那一族组件本体，不是又写一份；法务入口是常驻项，不占用后端下发的导航条数
     expect(wrapper.find('.pb-footer').exists()).toBe(true)
-    expect(wrapper.findAll('.pb-footer__links a')).toHaveLength(NAV.length)
+    expect(wrapper.findAll('.pb-footer__links a')).toHaveLength(NAV.length + LEGAL.length)
   })
 
   it('404 那句实话还在原位：挂壳是给导航，不是把话换成一句成功提示', async () => {

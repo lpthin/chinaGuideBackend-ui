@@ -15,11 +15,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
  */
 
 const calls: Array<{ method: string; args: unknown[] }> = []
+/** 写口模拟回来的那一份 body（PUB-06 起 decide 有回执可读，这里是它原样透传的判据） */
+let postResult: unknown
 
 vi.mock('../http', () => ({
   default: {
     get: (...args: unknown[]) => calls.push({ method: 'get', args }),
-    post: (...args: unknown[]) => calls.push({ method: 'post', args })
+    post: (...args: unknown[]) => {
+      calls.push({ method: 'post', args })
+      return Promise.resolve(postResult)
+    }
   }
 }))
 
@@ -40,6 +45,7 @@ function last(): { method: string; url: string; rest: unknown[] } {
 
 beforeEach(() => {
   calls.length = 0
+  postResult = undefined
 })
 
 describe('公开面：客户选择页一读一写', () => {
@@ -69,15 +75,21 @@ describe('公开面：客户选择页一读一写', () => {
     await clientBriefApi.decide('tok', { chosenSiteId: null, clientNote: '都不满意，想重出一轮' })
     expect((calls[0].args[1] as Record<string, unknown>).chosenSiteId).toBe(null)
   })
+
+  it('写口把后端回执原样交回（PUB-06：只多 alreadyDecided + 一句中文，不编 recorded）', async () => {
+    postResult = { alreadyDecided: true, message: '这一单已经收到过你的答复，无需重复提交' }
+    const ack = await clientBriefApi.decide('tok', { chosenSiteId: 31, clientNote: null })
+    expect(ack).toEqual({ alreadyDecided: true, message: '这一单已经收到过你的答复，无需重复提交' })
+  })
 })
 
 describe('超管面：转正 / 收口重跑 / 作废 / 留痕', () => {
   it('四口路径与动词逐字对齐 SiteBriefDeliveryController', async () => {
     await siteBriefDeliveryApi.promote(12)
-    expect(last()).toEqual({ method: 'post', url: '/admin/site-briefs/12/promote', rest: [{ decisionId: null, siteId: null }] })
+    expect(last()).toEqual({ method: 'post', url: '/admin/site-briefs/12/promote', rest: [{ decisionId: null, siteId: null, domain: null }] })
 
     await siteBriefDeliveryApi.promote(12, { siteId: 31 })
-    expect(last().rest).toEqual([{ decisionId: null, siteId: 31 }])
+    expect(last().rest).toEqual([{ decisionId: null, siteId: 31, domain: null }])
 
     await siteBriefDeliveryApi.regenerate(12)
     expect(last()).toEqual({ method: 'post', url: '/admin/site-briefs/12/regenerate', rest: [] })

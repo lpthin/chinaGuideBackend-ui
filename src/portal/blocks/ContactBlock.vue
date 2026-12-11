@@ -3,6 +3,8 @@
        比不放这一块更像故障（P0 资料未齐时联系页正是这个状态）。 -->
   <section v-if="entries.length || description" class="pb-section">
     <div class="pb-container pb-contact">
+      <!-- 标题贴版心左边缘，和相邻区块同一个起点；说明只按正文列收窄，卡片网格保持全宽居中。
+           不要把标题+说明再包进一个窄容器：那会让本区标题相对其它区块向内缩进（2026-12 版心错位）。 -->
       <div v-if="heading" class="pb-section-header">
         <h2 class="pb-section-title">{{ heading }}</h2>
       </div>
@@ -64,9 +66,12 @@ const entries = computed(() => {
 .pb-contact {
   text-align: center;
 
+  /* 说明限制在正文列并左对齐，与标题、相邻文字区块同一左边缘。
+     容器本身不收窄：宽度只由 .pb-container 决定。 */
   &__desc {
-    margin: 0 auto 28px;
-    max-width: 640px;
+    max-width: var(--portal-text-column);
+    margin: 0 0 28px;
+    text-align: left;
     font-size: calc(15px * var(--portal-font-scale));
     line-height: 1.8;
     color: var(--portal-color-muted);

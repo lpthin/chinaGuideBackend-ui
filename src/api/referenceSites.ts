@@ -523,7 +523,7 @@ export const portalReferenceApi = {
     http.post<ReferenceMapping>(`/portal/reference-sites/${id}/mappings/${mappingId}/verify`, data),
 
   /**
-   * 收口：把停在「需人工处理」的任务标记为完成（词表里合法的那条边，缺的就是这个动作）。
+   * 收口：把停在 needs_human 那一档的任务标记为完成（词表里合法的那条边，缺的就是这个动作）。
    *
    * <p>没有请求体，也不传状态字：能收口的判据（至少一行人工确认过的可用映射）由后端判，
    * 拒不拒都把中文理由写在 error.message 里，界面原样念。</p>

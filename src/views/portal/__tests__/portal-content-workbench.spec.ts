@@ -6,6 +6,7 @@ import { portalSectionsApi } from '../../../api/portalSections'
 import { portalPagesApi } from '../../../api/portalPages'
 import { companyInfoApi } from '../../../api'
 import { portalSitesApi } from '../../../api/portalSites'
+import { bannerApi } from '../../../api/portal'
 import { demoSiteApi, portalVisibilityApi } from '../../../api/onboarding'
 import {
   checklistNotMeasuredText,
@@ -56,8 +57,11 @@ const ROUTES_FIXTURE = [{
   ],
 }]
 
-// PageTitle 读 route.meta.title 拿屏名，桩件不给这一口就是 TypeError
-vi.mock('vue-router', () => ({
+// PageTitle 读 route.meta.title 拿屏名，桩件不给这一口就是 TypeError。
+// 工作台现在嵌入了横幅管理页，它的导入链会走到 src/router/index.ts（那里要 createRouter），
+// 所以只替换 useRouter/useRoute，其余导出保持真身
+vi.mock('vue-router', async importOriginal => ({
+  ...(await importOriginal<typeof import('vue-router')>()),
   useRouter: () => ({ push: pushSpy, options: { routes: ROUTES_FIXTURE } }),
   useRoute: () => ({ params: {}, query: {}, meta: { title: '内容工作台' } })
 }))
@@ -67,6 +71,10 @@ vi.mock('../../../api/portalSections', () => ({
 }))
 vi.mock('../../../api/portalPages', () => ({
   portalPagesApi: { statusLabels: vi.fn(), list: vi.fn() }
+}))
+// 首页横幅那一行的读数：它现在与栏目行同列，但不借栏目统计那张表
+vi.mock('../../../api/portal', () => ({
+  bannerApi: { list: vi.fn() }
 }))
 
 // 上线自检那一条带的三个口（Q7：租户在这一屏读「还差什么才能上线」，不再进门户上线那一屏）
@@ -168,6 +176,7 @@ async function mountView(states: ReturnType<typeof state>[], summaries: Record<s
         'a-alert': PASS_THROUGH('AAlert'),
         'a-empty': PASS_THROUGH('AEmpty'),
         'a-tag': PASS_THROUGH('ATag'),
+        // 2026-12 后续：横幅不再单占一个 tab，而是列表第一行；点去维护跳独立页，不在本页展开
         // 键写成模板里那个标签名，写 'RouterLink' 覆盖不到 setup.ts 里那条 `'router-link': true`
         'router-link': {
           name: 'RouterLink',
@@ -206,6 +215,13 @@ beforeEach(() => {
   } as any)
   vi.mocked(portalVisibilityApi.publishedArticles).mockResolvedValue({ total: 3 } as any)
   vi.mocked(portalVisibilityApi.publishedCases).mockResolvedValue({ total: 1 } as any)
+  // 首页横幅的默认读数：启用 2 条；未启用那一档由下面的用例改
+  vi.mocked(bannerApi.list).mockImplementation(async (query: any) => ({
+    records: [],
+    total: query?.status === 'ENABLED' ? 2 : 3,
+    page: query?.page ?? 1,
+    size: query?.size ?? 1
+  }) as any)
   vi.mocked(demoSiteApi.status).mockResolvedValue({
     tenantId: 15, siteCount: 1, siteId: 611, siteCode: 'acme-dental', siteName: '安米口腔', domain: 'acme.example',
     demo: { columns: 12, articles: 60, cases: 18, banners: 3, jobs: 3 }, published: { articles: 3, cases: 1 }
@@ -480,7 +496,8 @@ describe('租户在这一页没有任何写口', () => {
 
   it('去维护跳到这一内容入口对应的模块，跳的不是栏目 key', async () => {
     const wrapper = await mountView([state('jobs', '招聘栏', 'job')])
-    const link = [...document.querySelectorAll('a')].find(node => (node.textContent || '').includes('去维护'))
+    const link = [...wrapper.element.querySelectorAll('.portal-workbench__row a')]
+      .find(node => (node.textContent || '').includes('去维护'))
     expect(link).toBeTruthy()
     link!.click()
     await flushPromises()
@@ -495,7 +512,8 @@ describe('租户在这一页没有任何写口', () => {
 
   it('访客页那条链到的是后端给的对外地址', async () => {
     const wrapper = await mountView([state('news', '资讯栏', 'article')])
-    const link = [...document.querySelectorAll('a')].find(node => (node.textContent || '').trim() === '打开访客页')
+    const link = [...wrapper.element.querySelectorAll('.portal-workbench__row a')]
+      .find(node => (node.textContent || '').trim() === '打开访客页')
     expect(link).toBeTruthy()
     expect(link!.getAttribute('href')).toBe('https://acme.example/news')
     expect(link!.getAttribute('target')).toBe('_blank')
@@ -664,5 +682,58 @@ describe('上线自检那条带（Q7 并进内容工作台）', () => {
     const alerts = wrapper.findAllComponents({ name: 'AAlert' }).map(node => String(node.props('message')))
     expect(alerts.join(' ')).toContain('栏目接口挂了')
     expect(band(wrapper).find('[data-launch-progress]').text()).toBe('5 步里齐了 4 步')
+  })
+})
+
+/**
+ * 首页横幅的归置（2026-12 方案 B 的后续）：用户说「单独放出来感觉好尴尬」，
+ * 所以它不再单占一个 tab，而是内容概览列表的第一行，和服务、客户案例同列、同一个「去维护」；
+ * 维护仍是跳去独立的横幅管理页（菜单隐藏、地址仍在），不做页内展开/收起。
+ * 但它仍是版位不是内容类型：读数读横幅自己的启用条数，不借栏目统计那套 contentCount。
+ */
+describe('首页横幅成为内容概览的第一行', () => {
+  it('横幅与服务、客户案例在同一张列表里，排第一行', async () => {
+    const wrapper = await mountView([state('services', '服务栏', 'article'), state('cases', '客户案例', 'case')])
+    const banner = wrapper.find('[data-banner-row]')
+    expect(banner.exists()).toBe(true)
+    expect(banner.text()).toContain('首页横幅')
+    expect(banner.text()).toContain('门户首页第一屏')
+    expect(banner.text()).toContain('展示中')
+    // 同一张列表：横幅是第一行，第二行起才是服务与客户案例
+    const children = [...wrapper.find('.portal-workbench__rows').element.children]
+    expect(children[0].hasAttribute('data-banner-row')).toBe(true)
+    expect(children[1].className).toContain('portal-workbench__row')
+    // 独立的「首页横幅」段已经不存在
+    expect(wrapper.find('.portal-workbench__tabs').exists()).toBe(false)
+  })
+
+  it('点「去维护」跳去独立的横幅管理页，不在本页展开', async () => {
+    const wrapper = await mountView([state('news', '资讯栏', 'article')])
+    await wrapper.find('[data-banner-row] .portal-workbench__maintain').trigger('click')
+    // 带上当前站点：落地页的口径与这一行报的条数一致，而不到「全站横幅」
+    expect(pushSpy).toHaveBeenCalledWith({
+      name: 'workspace-portal-banners',
+      query: { site: '611' }
+    })
+    // 「收起/打开」那套页内编辑器不再存在
+    expect(wrapper.find('[data-banner-editor]').exists()).toBe(false)
+  })
+
+  it('一条都没启用时不说「展示中」，说清首页会退回企业信息首屏', async () => {
+    vi.mocked(bannerApi.list).mockImplementation(async (query: any) => ({
+      records: [], total: query?.status === 'ENABLED' ? 0 : 2
+    }) as any)
+    const wrapper = await mountView([state('news', '资讯栏', 'article')])
+    const banner = wrapper.find('[data-banner-row]')
+    expect(banner.text()).toContain('未启用')
+    expect(banner.text()).not.toContain('展示中')
+    expect(banner.text()).toContain('还没有启用中的横幅')
+    expect(banner.text()).toContain('企业信息里的首屏介绍')
+  })
+
+  it('横幅读数按上线自检读到的站点去读，不跨站点报数', async () => {
+    await mountView([state('news', '资讯栏', 'article')])
+    expect(bannerApi.list).toHaveBeenCalledWith(expect.objectContaining({ siteId: 611, status: 'ENABLED' }))
+    expect(bannerApi.list).toHaveBeenCalledWith(expect.objectContaining({ siteId: 611 }))
   })
 })

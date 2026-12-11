@@ -1,6 +1,6 @@
 <template>
   <section v-if="entries.length" class="pb-section">
-    <div class="pb-container pb-faq__wrap">
+    <div class="pb-container">
       <div v-if="heading" class="pb-section-header">
         <h2 class="pb-section-title">{{ heading }}</h2>
       </div>
@@ -67,11 +67,11 @@ function toggle(index: number) {
 </script>
 
 <style scoped lang="less">
-.pb-faq__wrap {
-  max-width: 780px;
-}
-
+/* 容器宽度由 .pb-container 统一（主题 --portal-section-max-width），
+   问答列表只收到正文列；标题仍贴版心左边缘，与相邻区块对齐。 */
 .pb-faq {
+  max-width: var(--portal-text-column);
+
   &__item {
     border-bottom: 1px solid var(--portal-color-border);
 

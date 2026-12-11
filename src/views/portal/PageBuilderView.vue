@@ -226,7 +226,7 @@
       <a-space>
         <a-button :disabled="!pageId || !canBuild" @click="check">检查结构</a-button>
         <a-button :disabled="saving || !pageId || !canBuild" :loading="saving" type="primary" @click="save">保存</a-button>
-        <a-button :disabled="!pageId" @click="publish">发布</a-button>
+        <a-button :disabled="!pageId" @click="openPublishReview">发布</a-button>
         <a-button :disabled="!pageId" @click="offline">下线</a-button>
         <a-button :disabled="!pageId || translating" :loading="translating" @click="translateCurrentPage">
           翻译此页
@@ -246,6 +246,197 @@
       :description="validateErrors.join('；')"
       style="margin-top: 12px"
     />
+
+    <!-- 发布前审核（P0）：点发布先审这一份草稿，真实缺陷没有人工放行口 -->
+    <a-drawer v-model:open="reviewOpen" title="发布前审核" width="560" @close="closeReview">
+      <div class="review-panel">
+        <div class="review-service">
+          <div class="review-service-head">
+            <a-tag :color="reviewServiceColor(reviewServiceState)">
+              {{ reviewServiceLabel(reviewServiceState) }}
+            </a-tag>
+            <span class="review-service-meta">{{ reviewServiceMeta }}</span>
+            <a-button size="small" :loading="reviewServiceStatusLoading" @click="recheckReviewService">
+              重新检测
+            </a-button>
+          </div>
+          <div v-if="reviewServiceStatus?.checkedAt" class="review-service-time">
+            检测时间：{{ formatDateTime(reviewServiceStatus.checkedAt) }}
+          </div>
+          <a-alert
+            v-if="reviewServiceBannerInfo"
+            :type="reviewServiceBannerInfo.type"
+            show-icon
+            :message="reviewServiceBannerInfo.message"
+            :description="reviewServiceBannerInfo.description"
+          />
+        </div>
+        <a-spin v-if="reviewLoading" tip="正在启动审核…" />
+        <template v-else-if="review">
+          <a-alert
+            v-if="!reviewMatchesCurrent"
+            type="warning"
+            show-icon
+            message="这份审核结论已失效"
+            description="审核之后页面又保存过，当前草稿和当时审的那份不一样。请重新审核后再发布。"
+          />
+          <a-alert
+            v-else-if="review.status === 'running'"
+            type="info"
+            show-icon
+            message="正在用真实浏览器检查"
+            description="审核服务正在打开这份草稿的签名预览，检查联系区块对齐、页脚分层、溢出/重叠、图片加载与文字对比度。通常十几秒，请稍等。"
+          />
+          <a-alert
+            v-else-if="review.status === 'error'"
+            type="error"
+            show-icon
+            message="审核没能完成，本次发布被拦下"
+            :description="review.failureReason || '审核服务不可达，请检查审核服务后重新审核。'"
+          />
+          <a-alert
+            v-else-if="review.decision === 'block'"
+            type="error"
+            show-icon
+            :message="`审核未通过：${review.blockingCount} 个必须修的问题`"
+            description="真实缺陷没有人工放行。请按下面的证据逐项修好，再点「重新审核」。"
+          />
+          <a-alert
+            v-else
+            type="success"
+            show-icon
+            message="审核通过"
+            description="结构项与渲染项都通过，可以确认发布。"
+          />
+
+          <div class="review-section-title">检查项</div>
+          <div class="review-checks">
+            <div v-for="check in reviewChecks" :key="check.code" class="review-check">
+              <div class="review-check-main">
+                <div class="review-check-label">
+                  <span class="review-check-code">{{ check.code }}</span>{{ check.label }}
+                </div>
+                <div class="review-check-detail">{{ check.detail }}</div>
+              </div>
+              <a-tag :color="checkTagColor(check.status)">{{ checkStatusText[check.status] || check.status }}</a-tag>
+            </div>
+          </div>
+
+          <a-alert
+            v-if="review.status === 'completed' && review.decision === 'pass' && reviewShadowIssues.length"
+            type="info"
+            show-icon
+            :message="`${reviewShadowIssues.length} 条影子规则提醒，不拦发布`"
+            description="页脚分层、溢出/重叠、图片加载、对比度这四条 P1 规则当前只记录不拦截。可以现在修，也可以直接发布。"
+          />
+
+          <div v-if="canOverrideReview" class="review-override">
+            <a-alert
+              type="warning"
+              show-icon
+              message="审核服务故障下的超管例外发布"
+              description="只有审核服务本身不可用（不是页面有真实缺陷）才允许例外发布。原因必填，会写进审核留痕，事后可追溯。"
+            />
+            <a-textarea
+              v-model:value="overrideReason"
+              :rows="3"
+              :maxlength="200"
+              show-count
+              placeholder="必填：说明为什么必须在审核服务不可用时发布（例如「审核服务停机，客户交付窗口今天截止」）"
+            />
+            <a-button
+              type="primary"
+              danger
+              :loading="publishing"
+              :disabled="!overrideReason.trim()"
+              @click="overridePublish"
+            >
+              填写原因并例外发布
+            </a-button>
+          </div>
+
+          <template v-if="review.issues.length">
+            <div class="review-section-title">问题与证据</div>
+            <a-space direction="vertical" size="small" style="width: 100%">
+              <a-card v-for="(issue, index) in review.issues" :key="`${issue.ruleId}-${index}`" size="small">
+                <template #title>
+                  <a-tag :color="issue.severity === 'blocking' ? 'red' : 'orange'">
+                    {{ issue.severity === 'blocking' ? '必须修' : issue.source === 'render' ? '影子规则·仅提醒' : '提醒' }}
+                  </a-tag>
+                  <span class="review-issue-title">{{ issue.title }}</span>
+                </template>
+                <p class="review-issue-detail">{{ issue.detail }}</p>
+                <div
+                  v-if="issue.evidence?.bandLeft != null && issue.evidence?.contactLeft != null"
+                  class="review-metrics"
+                >
+                  文字段落标题 {{ issue.evidence.bandLeft }}px · 联系标题 {{ issue.evidence.contactLeft }}px
+                  · 相差 {{ issue.evidence.diff }}px（容差 {{ issue.evidence.tolerance }}px）
+                </div>
+                <img
+                  v-if="issue.evidence?.screenshot"
+                  :src="issue.evidence.screenshot"
+                  class="review-shot"
+                  alt="审核截图证据"
+                />
+              </a-card>
+            </a-space>
+          </template>
+
+          <div class="review-actions">
+            <a-button size="small" @click="openReviewPreview">查看草稿预览</a-button>
+            <a-button
+              size="small"
+              :loading="reviewBusy"
+              :disabled="review.status === 'running' || reviewServiceBlocks"
+              @click="rerunReview"
+            >
+              重新审核
+            </a-button>
+            <a-button type="primary" :loading="publishing" :disabled="!canPublish" @click="confirmPublish">
+              {{ waitingReview ? '等待审核完成（' + publishWaitSeconds + 's）' : '确认发布' }}
+            </a-button>
+          </div>
+        </template>
+        <template v-else>
+          <a-alert
+            type="warning"
+            show-icon
+            message="审核还没有开始"
+            description="发布前必须让审核服务看一遍这一份草稿。若刚遇到服务错误，请点下方开始审核。"
+          />
+          <div class="review-actions">
+            <a-button type="primary" :loading="reviewBusy" :disabled="reviewServiceBlocks" @click="rerunReview">
+              开始审核
+            </a-button>
+          </div>
+          <div v-if="canOverrideReview" class="review-override">
+            <a-alert
+              type="warning"
+              show-icon
+              message="审核服务不可用时的超管例外发布"
+              description="只有审核服务本身不可用（不是页面有真实缺陷）才允许例外发布。原因必填，会写进审核留痕，事后可追溯。"
+            />
+            <a-textarea
+              v-model:value="overrideReason"
+              :rows="3"
+              :maxlength="200"
+              show-count
+              placeholder="必填：说明为什么必须在审核服务不可用时发布（例如「审核服务停机，客户交付窗口今天截止」）"
+            />
+            <a-button
+              type="primary"
+              danger
+              :loading="publishing"
+              :disabled="!overrideReason.trim()"
+              @click="overridePublish"
+            >
+              填写原因并例外发布
+            </a-button>
+          </div>
+        </template>
+      </div>
+    </a-drawer>
 
     <a-modal v-model:open="createOpen" title="新建页面" @ok="createPage">
       <a-form layout="vertical">
@@ -336,7 +527,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useRoute } from 'vue-router'
 import {
@@ -354,6 +545,16 @@ import { describeHttpError } from '../../api/http'
 import { themePresetsApi, type ThemeTokenField } from '../../api/themePresets'
 import { useAuthStore } from '../../stores/auth'
 import { confirmStalePageBeforePublish } from '../../composables/confirmStalePublish'
+import { portalPageReviewApi, type ReviewServiceStatus, type ReviewSummary } from '../../api/portalPageReview'
+import { isReviewRunningError, waitForPublishReview } from '../../utils/publishReviewWait'
+import { snapshotFailureNotice } from '../../utils/publishSnapshotNotice'
+import {
+  reviewServiceBanner,
+  reviewServiceBlocksAudit,
+  reviewServiceColor,
+  reviewServiceLabel,
+  type ReviewServiceState
+} from './reviewServiceStatus'
 import { formatDateTime } from '../../utils/format'
 import ThemeTokenForm from './builder/ThemeTokenForm.vue'
 import SiteThemePanel from './builder/SiteThemePanel.vue'
@@ -461,6 +662,23 @@ const staleHint = computed(() => {
   return `页面译文已过期：${labels}`
 })
 
+/**
+ * 发布前审核抽屉（P0）。点「发布」先开这里，不再直接调发布接口：
+ * 审核服务看的是后端落库的草稿，所以有未保存修改时必须先保存，否则审的是一份旧内容。
+ */
+const reviewOpen = ref(false)
+const reviewLoading = ref(false)
+const reviewBusy = ref(false)
+const publishing = ref(false)
+/** PUB-02：第一次点发布撞上审核 RUNNING 时进入等待态，按钮上显示已等秒数 */
+const waitingReview = ref(false)
+const publishWaitSeconds = ref(0)
+const review = ref<ReviewSummary | null>(null)
+const reviewMatchesCurrent = ref(false)
+const reviewServiceStatus = ref<ReviewServiceStatus | null>(null)
+const reviewServiceStatusLoading = ref(false)
+let reviewPollTimer: ReturnType<typeof setTimeout> | null = null
+
 const pageId = ref<number | null>(null)
 const baseVersion = ref<number | null>(null)
 const layoutBlocks = ref<LayoutBlock[]>([])
@@ -527,6 +745,126 @@ const activeBlock = computed(() => (activeIndex.value >= 0 ? layoutBlocks.value[
 const previewPath = computed(() => preview.value?.path || null)
 
 const maxInstancesReached = computed(() => layoutBlocks.value.length >= 30)
+
+/** 审核检查项的统一状态词与颜色：结构项来自后端，渲染项由问题清单推导 */
+const checkStatusText: Record<string, string> = {
+  pass: '通过',
+  warn: '提醒',
+  block: '未通过',
+  skip: '跳过',
+  running: '检查中',
+  error: '失败'
+}
+
+function checkTagColor(status: string): string {
+  if (status === 'pass') return 'green'
+  if (status === 'warn') return 'orange'
+  if (status === 'block' || status === 'error') return 'red'
+  if (status === 'running') return 'blue'
+  return 'default'
+}
+
+/** PR-R01 不在结构项里：只有真浏览器能给出结论，状态从审核结果/issues 推 */
+const renderCheck = computed(() => {
+  const current = review.value
+  if (!current) return null
+  if (current.status === 'running') {
+    return {
+      code: 'PR-R01',
+      label: '渲染对齐',
+      status: 'running',
+      detail: '真实浏览器正在检查联系区块与文字段落是否同列'
+    }
+  }
+  if (current.status === 'error') {
+    return {
+      code: 'PR-R01',
+      label: '渲染对齐',
+      status: 'error',
+      detail: current.failureReason || '渲染审核没有完成'
+    }
+  }
+  const blocking = current.issues.some(issue => issue.ruleId === 'PR-R01')
+  return {
+    code: 'PR-R01',
+    label: '渲染对齐',
+    status: blocking ? 'block' : 'pass',
+    detail: blocking
+      ? '联系区块标题没有和正文列对齐，证据见下方'
+      : '联系区块标题与正文列对齐（页面没有对应区块时按不适用）'
+  }
+})
+
+const reviewShadowIssues = computed(() =>
+  (review.value?.issues || []).filter(issue => issue.source === 'render' && issue.severity !== 'blocking')
+)
+
+/** P1 四条影子规则：只提醒不拦发布，状态从渲染审核结果/issues 推 */
+const shadowRuleCheck = computed(() => {
+  const current = review.value
+  if (!current) return null
+  if (current.status === 'running') {
+    return {
+      code: 'PR-R02~05',
+      label: '影子规则',
+      status: 'running',
+      detail: '正在检查页脚分层、溢出/重叠、图片加载与文字对比度（只提醒，不拦发布）'
+    }
+  }
+  if (current.status === 'error') {
+    return {
+      code: 'PR-R02~05',
+      label: '影子规则',
+      status: 'error',
+      detail: '影子规则随渲染审核一起中断'
+    }
+  }
+  const warnings = reviewShadowIssues.value
+  return {
+    code: 'PR-R02~05',
+    label: '影子规则',
+    status: warnings.length ? 'warn' : 'pass',
+    detail: warnings.length
+      ? `${warnings.length} 条影子提醒，不拦发布；证据见下方`
+      : '页脚分层、溢出/重叠、图片加载、文字对比度未发现提醒项'
+  }
+})
+
+const reviewChecks = computed(() => {
+  const rows = (review.value?.checks || []).map(check => ({
+    code: check.code,
+    label: check.label,
+    status: check.status as string,
+    detail: check.detail
+  }))
+  if (renderCheck.value) rows.push(renderCheck.value)
+  if (shadowRuleCheck.value) rows.push(shadowRuleCheck.value)
+  return rows
+})
+
+const reviewServiceState = computed<ReviewServiceState | null>(
+  () => reviewServiceStatus.value?.status ?? null
+)
+const reviewServiceBlocks = computed(() => reviewServiceBlocksAudit(reviewServiceState.value))
+const reviewServiceBannerInfo = computed(() => reviewServiceBanner(reviewServiceState.value))
+
+/** 超管例外发布（PUB-01）：原因必填，后端还会实时探活确认「服务真不可用」才放行并写留痕 */
+const overrideReason = ref('')
+const canOverrideReview = computed(() =>
+  auth.isSuperAdmin && (reviewServiceBlocks.value || review.value?.status === 'error')
+)
+const reviewServiceMeta = computed(() => {
+  const status = reviewServiceStatus.value
+  if (!status) return '正在检测审核服务状态…'
+  return [status.baseUrlHost, status.detail].filter(Boolean).join(' · ')
+})
+
+const canPublish = computed(() =>
+  !!review.value
+  && review.value.status === 'completed'
+  && review.value.decision === 'pass'
+  && reviewMatchesCurrent.value
+)
 
 const versionColumns = [
   { title: '版本', dataIndex: 'versionNo', key: 'versionNo', width: 64 },
@@ -764,18 +1102,258 @@ async function translateCurrentPage() {
   }
 }
 
-async function publish() {
-  if (!pageId.value) return
-  // 页面改过、另一语言还没重译时不静默发布旧译文：先问，确认后才带 confirmStaleTranslations 发出去
-  if (!(await confirmStalePageBeforePublish(pageId.value))) return
-  try {
-    await portalPagesApi.publish(pageId.value, { confirmStaleTranslations: true })
-    message.success('已发布')
-    loadPages()
-  } catch (error) {
-    message.error((error as Error).message || '发布失败')
+function stopReviewPoll() {
+  if (reviewPollTimer) {
+    clearTimeout(reviewPollTimer)
+    reviewPollTimer = null
   }
 }
+
+function scheduleReviewPoll() {
+  stopReviewPoll()
+  reviewPollTimer = setTimeout(() => {
+    reviewPollTimer = null
+    void refreshReviewStatus()
+  }, 2000)
+}
+
+/** 读最近一轮审核 + 它是否还对得上当前草稿；running 时继续轮询 */
+async function refreshReviewStatus() {
+  if (!pageId.value) return
+  try {
+    const display = await portalPageReviewApi.latest(pageId.value)
+    review.value = display.review
+    reviewMatchesCurrent.value = display.matchesCurrentRevision
+    if (display.review?.status === 'running') scheduleReviewPoll()
+  } catch (error) {
+    message.error(`审核状态读取失败：${describeHttpError(error)}`)
+  }
+}
+
+/** 状态接口本身失败时按 unknown 处理：不拦审核，真实结果仍以 /audit 为准 */
+async function loadReviewServiceStatus(refresh: boolean): Promise<ReviewServiceStatus> {
+  reviewServiceStatusLoading.value = true
+  try {
+    const status = await portalPageReviewApi.serviceStatus(refresh)
+    reviewServiceStatus.value = status
+    return status
+  } catch (error) {
+    const fallback: ReviewServiceStatus = {
+      enabled: true,
+      status: 'unknown',
+      baseUrlHost: '',
+      httpStatus: null,
+      latencyMs: 0,
+      tokenConfigured: false,
+      tokenRequired: false,
+      ruleCount: 0,
+      checkedAt: '',
+      detail: `状态检测失败：${describeHttpError(error)}`
+    }
+    reviewServiceStatus.value = fallback
+    return fallback
+  } finally {
+    reviewServiceStatusLoading.value = false
+  }
+}
+
+async function recheckReviewService() {
+  await loadReviewServiceStatus(true)
+}
+
+async function openPublishReview() {
+  if (!pageId.value) return
+  // 审核看的是后端落库的草稿：前端还有未保存的修改时先保存，否则审的是一份旧内容
+  if (dirty.value) {
+    message.warning('页面有未保存的修改，请先保存再发布')
+    return
+  }
+  // 页面改过、另一语言还没重译时不静默发布旧译文：先问，确认后才继续
+  if (!(await confirmStalePageBeforePublish(pageId.value))) return
+  reviewOpen.value = true
+  reviewLoading.value = true
+  reviewBusy.value = false
+  review.value = null
+  overrideReason.value = ''
+  reviewMatchesCurrent.value = false
+  // 先看服务状态：非 ok 就不发起这次必然失败的审核，只留「重新检测」
+  const serviceStatus = await loadReviewServiceStatus(true)
+  if (reviewServiceBlocksAudit(serviceStatus.status)) {
+    reviewLoading.value = false
+    return
+  }
+  try {
+    await portalPageReviewApi.start(pageId.value, false)
+    await refreshReviewStatus()
+  } catch (error) {
+    message.error(`审核发起失败：${describeHttpError(error)}`)
+  } finally {
+    reviewLoading.value = false
+  }
+}
+
+/** 重新审核：同一份修订也要新开一轮（用于服务故障恢复后、或修复后复核） */
+async function rerunReview() {
+  if (!pageId.value || reviewBusy.value) return
+  if (reviewServiceBlocks.value) {
+    message.warning('审核服务状态不正常，请先点「重新检测」')
+    return
+  }
+  reviewBusy.value = true
+  stopReviewPoll()
+  try {
+    await portalPageReviewApi.start(pageId.value, true)
+    await refreshReviewStatus()
+  } catch (error) {
+    message.error(`审核发起失败：${describeHttpError(error)}`)
+  } finally {
+    reviewBusy.value = false
+    reviewLoading.value = false
+  }
+}
+
+async function openReviewPreview() {
+  if (!pageId.value) return
+  try {
+    const link = await portalPageReviewApi.previewLink(pageId.value)
+    window.open(link.url, '_blank', 'noopener')
+  } catch (error) {
+    message.error(`草稿预览打开失败：${describeHttpError(error)}`)
+  }
+}
+
+/** 真正调发布接口的那一发：确认发布与「审核通过后自动续发」共用 */
+async function publishNow() {
+  if (!pageId.value) return
+  const result = await portalPagesApi.publish(pageId.value, { confirmStaleTranslations: true })
+  // PUB-03：页面已经发出去了，快照失败不影响发布结果；但必须当场说明「线上首包还是旧的」
+  const snapshotNotice = snapshotFailureNotice(result)
+  if (snapshotNotice) {
+    message.warning({ content: snapshotNotice, duration: 8 })
+  } else {
+    message.success('已发布')
+  }
+  reviewOpen.value = false
+  closeReview()
+  loadPages()
+}
+
+/**
+ * PUB-02：第一次点发布时审核刚开始，发布闸回 PAGE_REVIEW_RUNNING。
+ * 不把它当失败弹窗——在抽屉里显示等待进度，审核通过且仍对得上当前草稿时自动再发一次。
+ * 只有 blocked / 审核出错 / 超过 60 秒没结论才把原因摆到界面上。
+ */
+async function waitReviewThenPublish() {
+  const page = pageId.value
+  if (!page) return
+  stopReviewPoll()
+  waitingReview.value = true
+  publishWaitSeconds.value = 0
+  message.info('发布前审核还在进行，正在等结果；审核通过后会自动继续发布，无需再点一次')
+  try {
+    const result = await waitForPublishReview({
+      read: async () => {
+        const display = await portalPageReviewApi.latest(page)
+        review.value = display.review
+        reviewMatchesCurrent.value = display.matchesCurrentRevision
+        return {
+          status: display.review?.status,
+          decision: display.review?.decision,
+          matchesCurrentRevision: display.matchesCurrentRevision,
+          failureReason: display.review?.failureReason
+        }
+      },
+      onProgress: (seconds) => {
+        publishWaitSeconds.value = seconds
+      }
+    })
+    if (result.outcome === 'pass') {
+      try {
+        await publishNow()
+      } catch (error) {
+        // 极少数情况：等的这一轮通过后，发布闸又对上新修订发起了一轮
+        message.error(
+          isReviewRunningError(error)
+            ? '发布前审核又发起了新一轮，请等这轮完成后重试一次'
+            : (error as Error).message || '发布失败'
+        )
+        await refreshReviewStatus()
+      }
+      return
+    }
+    if (result.outcome === 'block') {
+      message.error('发布前审核未通过，请按审核详情逐项修复后重新审核')
+    } else if (result.outcome === 'error') {
+      message.error(`发布前审核没能完成：${result.reason}`)
+    } else {
+      message.warning('发布前审核超过 60 秒仍没有结论，请稍后在审核抽屉里查看结果再发布')
+    }
+    await refreshReviewStatus()
+  } finally {
+    waitingReview.value = false
+    publishWaitSeconds.value = 0
+  }
+}
+
+async function confirmPublish() {
+  if (!pageId.value || !canPublish.value) return
+  publishing.value = true
+  try {
+    await publishNow()
+  } catch (error) {
+    if (isReviewRunningError(error)) {
+      await waitReviewThenPublish()
+      return
+    }
+    message.error((error as Error).message || '发布失败')
+    // 发布闸可能刚好又发起了一轮审核：把最新状态拉回来，别让抽屉停在旧结论上
+    await refreshReviewStatus()
+  } finally {
+    publishing.value = false
+  }
+}
+
+function closeReview() {
+  stopReviewPoll()
+  review.value = null
+  reviewMatchesCurrent.value = false
+  reviewServiceStatus.value = null
+  overrideReason.value = ''
+}
+
+/**
+ * 超管例外发布（PUB-01 / Q1）：只在审核服务本身不可用时可用，真实缺陷永远没有放行口。
+ * 原因必填——后端会把它连同操作人写回审核行，事后在审核留痕里查得到。
+ */
+async function overridePublish() {
+  if (!pageId.value || !overrideReason.value.trim()) return
+  publishing.value = true
+  try {
+    await portalPagesApi.publish(pageId.value, {
+      confirmStaleTranslations: true,
+      overrideReviewServiceFailure: true,
+      overrideReason: overrideReason.value.trim()
+    })
+    message.success('已例外发布，原因已写入审核留痕')
+    reviewOpen.value = false
+    closeReview()
+    loadPages()
+  } catch (error) {
+    message.error(describeHttpError(error) || '例外发布失败')
+    await refreshReviewStatus()
+  } finally {
+    publishing.value = false
+  }
+}
+
+watch(pageId, () => {
+  if (reviewOpen.value) {
+    reviewOpen.value = false
+  }
+  closeReview()
+})
+
+onBeforeUnmount(stopReviewPoll)
 
 async function offline() {
   if (!pageId.value) return
@@ -1103,5 +1681,138 @@ onMounted(async () => {
     cursor: pointer;
     padding: 8px;
   }
+}
+
+/* 发布前审核抽屉：所有行左对齐、状态靠右，和页面其它列表的排法一致 */
+.review-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-3, 12px);
+}
+
+.review-service {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-2, 8px);
+  padding-bottom: var(--admin-space-3, 12px);
+  border-bottom: 1px solid var(--admin-border-soft, #e5e6eb);
+}
+
+.review-service-head {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-2, 8px);
+}
+
+.review-service-meta {
+  flex: 1;
+  min-width: 0;
+  color: var(--admin-text-muted, #86909c);
+  font-size: var(--admin-font-size-caption, 12px);
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.review-service-time {
+  color: var(--admin-text-muted, #86909c);
+  font-size: var(--admin-font-size-caption, 12px);
+}
+
+.review-section-title {
+  margin-top: var(--admin-space-1, 4px);
+  font-weight: 600;
+  color: var(--admin-text, #1f2329);
+}
+
+.review-checks {
+  border: 1px solid var(--admin-border-soft, #e5e6eb);
+  border-radius: var(--admin-radius-md, 8px);
+  overflow: hidden;
+}
+
+.review-check {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--admin-space-3, 12px);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--admin-border-soft, #e5e6eb);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.review-check-main {
+  min-width: 0;
+}
+
+.review-check-label {
+  font-weight: 500;
+  color: var(--admin-text, #1f2329);
+}
+
+.review-check-code {
+  margin-right: 6px;
+  color: var(--admin-text-muted, #86909c);
+  font-size: var(--admin-font-size-caption, 12px);
+}
+
+.review-check-detail {
+  margin-top: 2px;
+  color: var(--admin-text-muted, #86909c);
+  font-size: var(--admin-font-size-caption, 12px);
+  line-height: 1.5;
+}
+
+.review-issue-title {
+  font-weight: 500;
+}
+
+.review-issue-detail {
+  margin: 0 0 8px;
+  color: var(--admin-text-muted, #86909c);
+  line-height: 1.6;
+}
+
+.review-metrics {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--admin-surface-subtle, #f7f8fa);
+  color: var(--admin-text, #1f2329);
+  font-size: var(--admin-font-size-caption, 12px);
+  line-height: 1.6;
+}
+
+.review-shot {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--admin-border-soft, #e5e6eb);
+  border-radius: 6px;
+}
+
+.review-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--admin-space-2, 8px);
+  margin-top: var(--admin-space-1, 4px);
+  padding-top: var(--admin-space-3, 12px);
+  border-top: 1px solid var(--admin-border-soft, #e5e6eb);
+}
+
+.review-override {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-2, 8px);
+  margin-top: var(--admin-space-3, 12px);
+  padding: var(--admin-space-3, 12px);
+  border: 1px dashed #ff7d00;
+  border-radius: 6px;
+  background: #fff7e8;
+}
+
+.review-override > .ant-btn {
+  align-self: flex-end;
 }
 </style>

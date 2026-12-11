@@ -3,6 +3,11 @@
     <p v-if="loading" class="portal-dynamic-page__state">{{ copy.pageLoading }}</p>
     <p v-else-if="error" class="portal-dynamic-page__state">{{ english ? copy.pageLoadFailed : error }}</p>
     <template v-else-if="page">
+      <!-- PUB-08：壳服务 503/连不上与「这一页不存在」是两件事。正文能取到就照常渲染，
+           但缺了页头导航与页脚联系方式这件事必须说清楚——静默吞掉只会让 503 看起来像内容被删。 -->
+      <p v-if="shellUnavailable" class="portal-dynamic-page__unavailable" role="status">
+        {{ copy.siteUnavailable }}
+      </p>
       <!-- Q-P7-1(a)：令牌排在 `?site=` 前面是有意的设计（候选站不绑域名；SPA 会把 `?site=` 缓在
            sessionStorage，让缓存赢就是「内容对了、壳错了」），这条不改。改的是可见性：
            这里报的是**这次真的渲染出来的那一站**（壳数据也走同一条令牌，所以名字跟着内容一起变），
@@ -46,6 +51,7 @@ import {
   fetchPublicPage,
   fetchReviewPage,
   fetchSiteShell,
+  PortalApiError,
   type PortalSiteShell,
   type RenderedPage
 } from './api/portalPublic'
@@ -90,6 +96,14 @@ const copy = computed(() => portalCopy(shell.value?.locale))
 const english = computed(() => isEnglishLocale(shell.value?.locale))
 const loading = ref(true)
 const error = ref('')
+/**
+ * 站点壳这一口是不是「服务暂时不可用」（503 或根本连不上）。
+ *
+ * <p>与「域名没绑站 / 站点不可见」的 404 严格分开：前者是整条服务在故障，正文可能还取得到，
+ * 只是页头导航与页脚那份全站信息缺了一块；后者是这一站/这一页本来就不存在。
+ * 两种都说成「页面不存在」，排障的人会被引到内容上去，访客也会以为内容被删了。</p>
+ */
+const shellUnavailable = ref(false)
 
 const reviewToken = computed(() => reviewTokenOf(route.query))
 const reviewActive = computed(() => reviewEnabled.value && !!page.value)
@@ -165,6 +179,7 @@ useHead({
 async function load() {
   loading.value = true
   error.value = ''
+  shellUnavailable.value = false
   const token = reviewToken.value
   try {
     // 作用域问明白了再取数：拿「有没有令牌」当作用域，逐页令牌会被派去走公开取数口，
@@ -173,7 +188,17 @@ async function load() {
     const siteScoped = context?.scope === 'site'
     const [rendered, siteShell] = await Promise.all([
       token && !siteScoped ? fetchReviewPage(token) : fetchPublicPage(props.slug),
-      fetchSiteShell().catch(() => null)
+      // 壳失败不再一律吞成 null（PUB-08）：503/连不上是服务故障，404 才是「这一站/这一页不存在」。
+      // 前者要摆一句「站点服务暂时不可用」，并往控制台报一条（访客侧唯一能被采集到的通道）——
+      // 只写 console.error，不往埋点口塞：那条口只收 pageview/duration，塞进去会被后端整条拒掉。
+      fetchSiteShell().catch((err: unknown) => {
+        const status = err instanceof PortalApiError ? err.status : 0
+        if (status === 503 || status === 0) {
+          shellUnavailable.value = true
+          console.error('[portal] 站点壳服务暂时不可用', status, err)
+        }
+        return null
+      })
     ])
     page.value = rendered
     shell.value = siteShell
@@ -184,9 +209,13 @@ async function load() {
     }
   } catch (err) {
     page.value = null
-    // 后端给的是中文消息（如「页面不存在或未发布」「预览链接无效或已过期」「该域名未绑定站点」），
-    // 原样展示，不编一条"加载失败"盖掉线索
-    error.value = err instanceof Error && err.message ? err.message : '页面加载失败'
+    // 服务整体不可用（壳那一口 503/连不上）时，正文这条错只是同一场故障的第二张脸：
+    // 该说「稍后重试」，不该把访客和排障的人往「页面没了」那条路上引
+    error.value = shellUnavailable.value
+      ? copy.value.siteUnavailable
+      // 后端给的是中文消息（如「页面不存在或未发布」「预览链接无效或已过期」「该域名未绑定站点」），
+      // 原样展示，不编一条"加载失败"盖掉线索
+      : err instanceof Error && err.message ? err.message : '页面加载失败'
   } finally {
     loading.value = false
   }
@@ -214,6 +243,18 @@ watch([() => props.slug, reviewToken], load, { immediate: true })
     padding: 120px 24px;
     text-align: center;
     color: var(--portal-color-muted);
+  }
+
+  // PUB-08：服务暂时不可用的横幅。用提醒色而不是错误红：正文还好好的，
+  // 这里要避免的正是「内容没了」那种误报。
+  &__unavailable {
+    margin: 0;
+    padding: 10px 24px;
+    background: #fff7e6;
+    border-bottom: 1px solid #ffd591;
+    color: #ad6800;
+    font-size: 13px;
+    text-align: center;
   }
 
   // 预览身份那一行：贴在正文最上面，滚动时也留在视口顶部——客户翻到第三屏才发现「看错了套」就没意义了

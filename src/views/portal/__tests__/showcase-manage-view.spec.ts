@@ -4,7 +4,7 @@ import { Button } from 'ant-design-vue'
 import ShowcaseManageView from '../ShowcaseManageView.vue'
 import { portalShowcaseApi, resolveMediaIdByUrl, fetchMediaUrl } from '../../../api/portalShowcase'
 import { portalSitesApi } from '../../../api/portalSites'
-import { MENU_GROUPS, MENU_GROUP_BY_ROUTE } from '../../../navigation/workspaceMenu'
+import { MENU_EXCLUDED, MENU_GROUPS, MENU_GROUP_BY_ROUTE } from '../../../navigation/workspaceMenu'
 import { routes } from '../../../router'
 
 /**
@@ -344,10 +344,13 @@ describe('ShowcaseManageView 的表单与后端报错', () => {
   })
 })
 
-describe('展示内容页的菜单归属（Spec-C §2.1 纪律）', () => {
-  it('路由挂「站点内容」组（tenant 域），绝不进建站组（Spec-H 后组名收短、键名去掉连字符，判据同步收紧）', () => {
-    expect(MENU_GROUP_BY_ROUTE['workspace-portal-showcase']).toBe('site-content')
-    const group = MENU_GROUPS.find(entry => entry.key === MENU_GROUP_BY_ROUTE['workspace-portal-showcase'])
+describe('展示内容页的入口归属（Spec-C §2.1 纪律）', () => {
+  it('展示内容不再单列菜单，并进「站点资料」的展示内容 tab；路由保留、守卫码不变', () => {
+    // 2026-12 方案 B：展示内容并进「站点资料」的第一个 tab，归 site-content 组
+    expect(MENU_GROUP_BY_ROUTE['workspace-portal-showcase']).toBeUndefined()
+    expect(MENU_EXCLUDED['workspace-portal-showcase'], '摘掉菜单项必须留理由').toBeTruthy()
+    expect(MENU_GROUP_BY_ROUTE['workspace-portal-materials']).toBe('site-content')
+    const group = MENU_GROUPS.find(entry => entry.key === 'site-content')
     expect(group?.label).toBe('站点内容')
     expect(group?.domain).toBe('tenant')
     // 以前的判据是 `!key.startsWith('build-')`；Spec-H 把建站那组改名成键 `build`，

@@ -130,7 +130,9 @@ const frameStyle = computed<Record<string, string>>(() => {
  */
 const REVEAL_SKIP = new Set([
   'siteHeader', 'utilityBar', 'breadcrumb', 'siteFooter',
-  'hero', 'pageHero', 'cinematicHero', 'bannerCarousel', 'storyScroll', 'stickyChapter'
+  'hero', 'pageHero', 'cinematicHero', 'bannerCarousel',
+  'kineticTypeHero', 'galleryRailHero', 'splitRevealHero', 'ambientGlassHero', 'posterWallHero',
+  'storyScroll', 'stickyChapter'
 ])
 
 const revealActive = computed(() => !props.review && props.device === null)
@@ -211,15 +213,72 @@ async function startReveal() {
   shells.forEach(el => revealObserver?.observe(el))
 }
 
+/**
+ * 「一屏」要把页头算进去：页头在文档流里占掉一截，而 100svh 不含它；
+ * 首屏若照旧撑满 100svh，底部的标签、横条就正好被切在屏幕外。
+ * 量出页头的静态高度写进 --pb-header-h，首屏组件用 calc(100svh - var(--pb-header-h)) 撑满剩下的一屏。
+ */
+let headerObserver: ResizeObserver | null = null
+
+function syncHeaderHeight() {
+  const frame = frameEl.value
+  if (!frame) {
+    return
+  }
+  const header = frame.querySelector<HTMLElement>('.pb-header')
+  if (!header) {
+    frame.style.removeProperty('--pb-header-h')
+    return
+  }
+  // 滚动后页头会收成 56px；首屏要的是常态高度，所以量之前先把滚动态摘掉
+  const scrolled = header.classList.contains('pb-header--scrolled')
+  if (scrolled) {
+    header.classList.remove('pb-header--scrolled')
+  }
+  const height = Math.round(header.getBoundingClientRect().height)
+  if (scrolled) {
+    header.classList.add('pb-header--scrolled')
+  }
+  if (height > 0) {
+    frame.style.setProperty('--pb-header-h', `${height}px`)
+  }
+}
+
+function watchHeaderHeight() {
+  syncHeaderHeight()
+  if (typeof ResizeObserver === 'undefined' || !frameEl.value) {
+    return
+  }
+  headerObserver?.disconnect()
+  // 区块渲染器是异步组件，页头要晚一拍才长出内容：盯住框的高度，等它稳定后再量一次
+  // 测试环境把 ResizeObserver 桩成不可 new 的 mock，构造失败就退回「挂载时量一次」
+  try {
+    headerObserver = new ResizeObserver(syncHeaderHeight)
+    headerObserver.observe(frameEl.value)
+  } catch {
+    headerObserver = null
+  }
+}
+
 onMounted(() => {
-  nextTick(startReveal)
+  nextTick(() => {
+    startReveal()
+    watchHeaderHeight()
+  })
 })
 
 watch([() => props.blocks, revealActive], () => {
-  nextTick(startReveal)
+  nextTick(() => {
+    startReveal()
+    syncHeaderHeight()
+  })
 })
 
-onBeforeUnmount(stopReveal)
+onBeforeUnmount(() => {
+  stopReveal()
+  headerObserver?.disconnect()
+  headerObserver = null
+})
 </script>
 
 <style scoped lang="less">

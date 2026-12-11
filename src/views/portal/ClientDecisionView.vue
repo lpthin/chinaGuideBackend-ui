@@ -140,6 +140,10 @@ const submitting = ref(false)
 const submitError = ref('')
 /** 本地锁：这一页只交一次。它不代表「平台已收到」——那件事前端无从知道 */
 const submitted = ref(false)
+/** PUB-06 幂等回执：true = 后端说这一单此前已答过（本次没落库），界面显示「已处理」 */
+const serverAlreadyDecided = ref(false)
+/** 后端 200 回执里带的那句中文；本地不编第二份，取不到时用后端定稿同义的一句 */
+const receiptMessage = ref('')
 
 const noteTooLong = computed(() => clientNote.value.trim().length > NOTE_MAX)
 const nothingToSend = computed(
@@ -149,6 +153,13 @@ const nothingToSend = computed(
 /** 已经交过一次答复的两种证据：本地刚交过，或这份响应里的需求单状态已是「客户已答复」 */
 const alreadyDecided = computed(() => view.value?.briefStatus === 'decided')
 const formLocked = computed(() => submitted.value || alreadyDecided.value)
+
+/** 锁定后那块回执的抬头：三种证据三句话，重复决策那一档要让人一眼看到「已处理」 */
+const receiptTitle = computed(() => {
+  if (serverAlreadyDecided.value) return '这一单已处理过：无需重复提交'
+  if (submitted.value) return '已经提交过了：这一页不再接受第二次答复'
+  return '这条链接上已经交过一次答复'
+})
 
 const canSubmit = computed(
   () => state.value === 'ready' && !formLocked.value && !submitting.value && !nothingToSend.value && !noteTooLong.value
@@ -168,14 +179,19 @@ async function submit() {
   submitting.value = true
   submitError.value = ''
   try {
-    await clientBriefApi.decide(token.value, {
+    const receipt = await clientBriefApi.decide(token.value, {
       chosenSiteId: chosenSiteId.value === 0 ? null : chosenSiteId.value,
       clientNote: clientNote.value.trim() ? clientNote.value.trim() : null,
       website: honeypot.value || undefined
     })
+    // PUB-06：唯一的可断言信号是「此前答过」。alreadyDecided=false 仍可能是收下了或按静默姿态丢了，
+    // 所以这一页不拿它演「平台已确认」；只有重复决策那一档改成「已处理」的口径
+    serverAlreadyDecided.value = receipt?.alreadyDecided === true
+    receiptMessage.value = (receipt?.message || '').trim()
     submitted.value = true
   } catch (error) {
-    // 这一发真的没走通（网络/服务）：不锁死、不演成功，错误原文挂着并允许再试
+    // 网络不通，或后端明确拒绝（选项已失效 409 / 校验未过 400）：不锁死、不演成功，
+    // 错误原文挂着并允许再试——客户要么刷新重选，要么改一句再发
     submitError.value = `这一句没发出去：${errText(error)}`
   } finally {
     submitting.value = false
@@ -312,8 +328,12 @@ async function submit() {
 
         <!-- 交付后的三件事，只按响应/回执真说过的写 -->
         <div v-if="formLocked" class="client-decision__receipt">
-          <h3>{{ submitted ? '已经提交过了：这一页不再接受第二次答复' : '这条链接上已经交过一次答复' }}</h3>
-          <p v-if="submitted" class="client-decision__muted">
+          <h3>{{ receiptTitle }}</h3>
+          <p v-if="serverAlreadyDecided" class="client-decision__muted">
+            {{ receiptMessage || '这一单已经收到过你的答复，无需重复提交' }}（这次没有再记一遍）。
+            要改主意请找平台对接人，这一页没有自助修改的入口。
+          </p>
+          <p v-else-if="submitted" class="client-decision__muted">
             这一句说的只是「我们不会再替你改」：提交之后回的那句话，对所有情况都长成同一个成功，
             这一页并不能替你确认平台到底收到没有——要确认，请找平台对接人，别把这一句当成平台的确认。
           </p>

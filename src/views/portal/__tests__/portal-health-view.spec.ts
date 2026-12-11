@@ -566,6 +566,42 @@ it('只有 page:manage 时页面下拉照发，站点口与写入按钮都不出
   })
 })
 
+/**
+ * PLAT-01/Q8：三项定时开关默认全关，页头要摆出「未启用 + 开启方式」；
+ * 三项全开时不出说明条。文案只认后端 capability.enableHint，界面不抄第二份。
+ */
+describe('能力现状：定时巡检默认关着', () => {
+  const HINT = '定时巡检未启用：定时扫描（PORTAL_HEALTH_ENABLED=false）、'
+    + '定时闭环（PORTAL_HEALTH_PATROL_ENABLED=false）、AI 出草稿（PORTAL_HEALTH_AI_FIX_ENABLED=false）。'
+    + '开启方式：在部署环境把对应变量设为 true 后重启服务；本页「立即巡检」与逐条「让 AI 出手」不受这些定时开关影响。'
+
+  it('关着时页头摆出后端那句开启方式，页面照常可用', async () => {
+    vi.mocked(portalHealthApi.options).mockResolvedValue({
+      ...OPTIONS,
+      capability: { scanEnabled: false, patrolEnabled: false, aiFixEnabled: false, enableHint: HINT }
+    } as any)
+    const wrapper = await mountView(['portal:build:health'])
+
+    const alerts = wrapper.findAllComponents({ name: 'AAlert' })
+    expect(alerts.some(alert => String(alert.props('message')).includes('PORTAL_HEALTH_ENABLED'))).toBe(true)
+    // 说明条不是故障：行照常渲染，手动入口都还在
+    expect(byText('忽略').length).toBe(3)
+    wrapper.unmount()
+  })
+
+  it('三项全开时不出说明条', async () => {
+    vi.mocked(portalHealthApi.options).mockResolvedValue({
+      ...OPTIONS,
+      capability: { scanEnabled: true, patrolEnabled: true, aiFixEnabled: true, enableHint: null }
+    } as any)
+    const wrapper = await mountView(['portal:build:health'])
+
+    const alerts = wrapper.findAllComponents({ name: 'AAlert' })
+    expect(alerts.some(alert => String(alert.props('message')).includes('定时巡检未启用'))).toBe(false)
+    wrapper.unmount()
+  })
+})
+
 /** 这个环境里 rAF 不会跑（应用内标签页被隐藏），所以用微任务队列等渲染 */
 function nextTickish() {
   return new Promise(resolve => setTimeout(resolve, 0))

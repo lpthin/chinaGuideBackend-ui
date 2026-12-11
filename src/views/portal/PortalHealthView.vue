@@ -1,6 +1,15 @@
 <template>
   <div class="portal-health-page">
     <PageTitle />
+    <!-- PLAT-01/Q8：定时巡检三项开关默认关闭；未全开时把「哪几项关着 + 开启方式」写在明处，
+         手动扫描与逐条 AI 出手照常可用，不许让人以为这一屏整体坏了 -->
+    <a-alert
+      v-if="options?.capability?.enableHint"
+      class="portal-health-page__capability"
+      type="info"
+      show-icon
+      :message="options.capability.enableHint"
+    />
     <filter-bar>
       <span class="portal-health-page__filter-label">状态</span>
       <a-select

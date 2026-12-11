@@ -75,6 +75,7 @@
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'status'">
           <status-tag domain="run" :status="record.status" :label="statusLabel(record.status)" />
+          <div v-if="record.stage === 'candidate'" class="citation-page__muted">候选站预览 · 不进正式统计</div>
           <div v-if="record.errorMessage" class="citation-page__muted">{{ record.errorMessage }}</div>
         </template>
         <template v-else-if="column.key === 'scope'">
@@ -177,6 +178,7 @@
           <a-descriptions :column="3" size="small" bordered>
             <a-descriptions-item label="状态">
               <status-tag domain="run" :status="detail.probe.status" :label="statusLabel(detail.probe.status)" />
+              <span v-if="detail.probe.stage === 'candidate'" class="citation-page__muted">候选站预览 · 不进正式统计</span>
             </a-descriptions-item>
             <a-descriptions-item label="模型">{{ detail.probe.modelCount ?? PH_DASH }}</a-descriptions-item>
             <a-descriptions-item label="题目数">{{ detail.probe.questionCount ?? PH_DASH }}</a-descriptions-item>
@@ -626,8 +628,12 @@ async function toggleQuestion(question: CitationQuestion, enabled: boolean): Pro
 onMounted(async () => {
   await loadVocabulary()
   try {
-    const list = await siteApi.list({ scope: 'content' })
-    sites.value = (list || []).map((site: any) => ({ id: site.id, name: site.name }))
+    // 不带 scope：这个页面也要能选中候选站（BUILD-02 候选阶段出预览报告），content 档只列已上线站
+    const list = await siteApi.list()
+    sites.value = (list || []).map((site: any) => ({
+      id: site.id,
+      name: site.status === 'candidate' ? `${site.name}（候选）` : site.name,
+    }))
     siteId.value = sites.value[0]?.id ?? null
   } catch {
     // 站点列表拿不到时整页只有一句话可说：没有站点就没有探测对象，不假装能加载

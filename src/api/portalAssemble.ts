@@ -160,9 +160,21 @@ export function assembleTokensUsed(job: AssembleTokenTally): number | null {
  */
 export const ASSEMBLE_RUN_TIMEOUT = Math.max(AI_REQUEST_TIMEOUT, 600000)
 
+/**
+ * 组装能力现状（PLAT-01/Q8）：`enabled=false` 时页面要能先说清「未启用 + 开启方式」，
+ * 而不是等人勾完确认、点完组装才从报错里读到。`enableHint` 是后端原话，启用后为 null。
+ */
+export interface AssembleCapability {
+  enabled: boolean
+  enableHint: string | null
+}
+
 export const portalAssembleApi = {
   /** 状态词表：中文说法只有这一个来源，界面不许再抄一份 */
   statusLabels: () => http.get<Record<string, string>>('/admin/portal/assemble-jobs/statuses'),
+
+  /** 能力现状：不选任务也先知道这一页现在会不会真花模型钱 */
+  capability: () => http.get<AssembleCapability>('/admin/portal/assemble-jobs/capability'),
 
   /** 一个站点的组装历史（倒序）：要回答的是「上次跑到哪一步了、这次和上次差在哪」 */
   list: (siteId: number) =>

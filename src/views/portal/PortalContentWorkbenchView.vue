@@ -17,6 +17,11 @@
       </template>
     </PageTitle>
 
+    <!--
+      2026-12 导航收口（方案 B 的后续）：横幅不再单占一条菜单，也不再单占一个 tab——
+      它就是下面内容概览列表的第一行，与「服务」「客户案例」同一张列表、同一个「去维护」；
+      点「去维护」在这一页展开编辑器，不另切一段。
+    -->
     <a-alert v-if="loadError" type="error" show-icon class="portal-workbench__error" :message="loadError" />
 
     <!--
@@ -36,7 +41,7 @@
           size="small"
           :loading="launchLoading" :disabled="launchLoading"
           data-launch-refresh
-          @click="reloadLaunch"
+          @click="refreshLaunch"
         >重新读取</a-button>
       </p>
       <ul class="portal-workbench__launch-steps">
@@ -99,7 +104,61 @@
         </div>
       </div>
 
+      <!--
+        入口卡只剩两张：横幅已经下楼变成列表第一行，不再摆一张点开自己页内另一段的卡。
+        栏目页与站点资料跳各自的页，动作词与列表里的「去维护」同一口径。
+      -->
+      <div class="portal-workbench__places" data-content-places>
+        <div v-if="canManageColumns" class="portal-workbench__place">
+          <div class="portal-workbench__place-head">
+            <span class="portal-workbench__place-name">栏目页</span>
+            <span class="portal-workbench__place-note">访客点进来的栏目页：标题与上下线</span>
+          </div>
+          <a-button size="small" @click="router.push({ name: 'workspace-portal-columns' })">管理栏目页</a-button>
+        </div>
+        <div class="portal-workbench__place">
+          <div class="portal-workbench__place-head">
+            <span class="portal-workbench__place-name">站点资料</span>
+            <span class="portal-workbench__place-note">展示内容、门店、企业信息与法务文本</span>
+          </div>
+          <a-button size="small" @click="router.push({ name: 'workspace-portal-materials' })">管理站点资料</a-button>
+        </div>
+      </div>
+
       <div class="portal-workbench__rows">
+        <!--
+          首页首屏与「服务」「客户案例」是同一件事（访客最先看到的展示面），所以排在同一张列表的第一行。
+          横幅是版位不是内容类型：这里不编造 contentCount，只报「启用了几条」；
+          点「去维护」跳去独立的横幅管理页（菜单隐藏，地址仍在），不在本页展开。
+        -->
+        <div class="portal-workbench__banner-row" data-banner-row :style="{ '--row-color': bannerRowColor }">
+          <div class="portal-workbench__main">
+            <p class="portal-workbench__head">
+              <span class="portal-workbench__badge"><PictureOutlined /></span>
+              <span class="portal-workbench__name">首页横幅</span>
+              <a-tag v-if="bannerStatusKnown" :color="bannerEnabledCount && bannerEnabledCount > 0 ? 'green' : 'default'">
+                {{ bannerEnabledCount && bannerEnabledCount > 0 ? '展示中' : '未启用' }}
+              </a-tag>
+            </p>
+            <p class="portal-workbench__meta">
+              <span>门户首页第一屏</span>
+              <span class="portal-workbench__dot">·</span>
+              <span>访客打开站点的第一眼</span>
+            </p>
+            <p class="portal-workbench__hint">{{ bannerHint }}</p>
+          </div>
+
+          <div class="portal-workbench__count">
+            <b>{{ bannerCountText }}</b>
+            <i v-if="bannerStatusKnown">条</i>
+          </div>
+
+          <div class="portal-workbench__acts">
+            <a class="portal-workbench__maintain" @click="openBannerManage">去维护</a>
+            <a :href="homePreviewHref" target="_blank" rel="noopener" class="portal-workbench__open">打开访客页</a>
+          </div>
+        </div>
+
         <div
           v-for="(row, index) in rows"
           :key="row.state.key"
@@ -168,6 +227,7 @@ import {
 } from '@ant-design/icons-vue'
 import { portalSectionsApi, type SectionState, type SectionSummary } from '../../api/portalSections'
 import { portalPagesApi } from '../../api/portalPages'
+import { bannerApi } from '../../api/portal'
 import { useAuthStore } from '../../stores/auth'
 import { collectMenuLeaves, findLeaf } from '../../navigation/workspaceMenu'
 import PageTitle from '../../components/PageTitle.vue'
@@ -223,8 +283,80 @@ const siteNotReady = ref(false)
 const {
   loading: launchLoading,
   steps: launchSteps,
-  reload: reloadLaunch
+  reload: reloadLaunch,
+  site: launchSite
 } = useLaunchReadings('点这一条右边的「重新读取」')
+
+/** 栏目页那一页的读码；没有它的人不摆这张卡，免得点进去 403 */
+const canManageColumns = computed(() => authStore.hasPermission(STATUS_LABELS_PERMISSION))
+
+/**
+ * 首页横幅这一行的读数。
+ *
+ * 它和服务、客户案例同属「访客第一眼看到的展示面」，所以排在同一张列表里；
+ * 但它不是内容类型，读的是 `/portal/banners` 的启用条数，不借栏目统计那套 contentCount。
+ */
+const bannerStatus = ref<{ total: number; enabled: number } | null>(null)
+const bannerStatusLoading = ref(false)
+const bannerStatusFailed = ref(false)
+
+const bannerEnabledCount = computed<number | null>(() => bannerStatus.value?.enabled ?? null)
+const bannerStatusKnown = computed(() =>
+  !bannerStatusLoading.value && !bannerStatusFailed.value && bannerEnabledCount.value !== null)
+const bannerCountText = computed(() => bannerStatusKnown.value ? String(bannerEnabledCount.value) : '—')
+const homePreviewHref = computed(() => `${window.location.origin}/`)
+
+const bannerRowColor = computed(() => {
+  if (!bannerStatusKnown.value) return '#cbd5e1'
+  return (bannerEnabledCount.value ?? 0) > 0 ? '#10b981' : '#f59e0b'
+})
+
+const bannerHint = computed(() => {
+  if (bannerStatusLoading.value) return '正在读取首页横幅的展示状态'
+  if (bannerStatusFailed.value) return '横幅状态没读到，点「去维护」可以进去查看和调整'
+  if ((bannerEnabledCount.value ?? 0) === 0) {
+    return '还没有启用中的横幅，首页会先显示企业信息里的首屏介绍'
+  }
+  return `门户首页正在展示 ${bannerEnabledCount.value} 条，按排序轮播；改完保存回首页刷新可见`
+})
+
+async function loadBannerStatus() {
+  bannerStatusLoading.value = true
+  bannerStatusFailed.value = false
+  try {
+    const siteId = launchSite.value?.id
+    const [all, enabled] = await Promise.all([
+      bannerApi.list({ page: 1, size: 1, siteId }),
+      bannerApi.list({ page: 1, size: 1, status: 'ENABLED', siteId })
+    ])
+    bannerStatus.value = { total: all.total || 0, enabled: enabled.total || 0 }
+  } catch {
+    // 横幅读数读不到只影响这一行，不许把已经读好的栏目与服务/案例行一起说成失败
+    bannerStatus.value = null
+    bannerStatusFailed.value = true
+  } finally {
+    bannerStatusLoading.value = false
+  }
+}
+
+function openBannerManage() {
+  // 横幅走独立页：列表那行的「去维护」只负责跳过去，不在这里展开编辑器。
+  // 带上上线自检读到的站点，落地页的横幅口径与这一行报的条数一致。
+  const siteId = launchSite.value?.id
+  router.push({
+    name: 'workspace-portal-banners',
+    query: siteId ? { site: String(siteId) } : {}
+  })
+}
+
+/**
+ * 页头那条「重新读取」同时照顾两组读数：先把站点读回来，再按读到的站点读横幅。
+ * 只刷上线自检的话，换站点或刚建站后横幅那一行会停在旧站点的条数上。
+ */
+async function refreshLaunch() {
+  await reloadLaunch()
+  await loadBannerStatus()
+}
 
 const launchProgress = computed(() => checklistProgress(launchSteps.value))
 const launchProgressText = computed(() => checklistProgressText(launchProgress.value))
@@ -240,7 +372,8 @@ const MAINTAIN_ROUTES: Record<string, string> = {
   article: 'workspace-articles',
   case: 'workspace-case-list',
   job: 'workspace-portal-jobs',
-  company: 'workspace-portal-company'
+  // 企业信息已并进「站点资料」的企业信息 tab（2026-12 收口），不再指向单列的旧页
+  company: 'workspace-portal-materials'
 }
 
 /** 「去维护」旁边那句去向，读的是左侧菜单自己那份名字（同一字符串，不再抄第二份） */
@@ -446,7 +579,10 @@ function maintainLabel(row: Row): string {
 
 function goMaintain(row: Row) {
   const name = maintainRoute(row)
-  if (name) {
+  if (!name) return
+  if (name === 'workspace-portal-materials') {
+    router.push({ name, query: { tab: 'company' } })
+  } else {
     router.push({ name })
   }
 }
@@ -464,8 +600,8 @@ onMounted(() => {
     { ready: true }
   )
   load()
-  // 两组读数各读各的口：上线自检那几发挂了不影响栏目行，栏目读失败也不影响这一条带
-  reloadLaunch()
+  // 三条读数各读各的口：上线自检那几发挂了不影响栏目行，栏目读失败也不影响这一条带与横幅行
+  refreshLaunch()
 })
 </script>
 
@@ -665,10 +801,90 @@ onMounted(() => {
     color: var(--admin-text-muted);
   }
 
+  /**
+   * 入口卡只剩栏目页与站点资料两张。横幅已经变成下面列表的第一行，
+   * 不再摆一张点开自己页内另一段的卡。每张只留一句「这里管什么」和一颗动作按钮。
+   */
+  &__places {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--admin-space-2, 16px);
+    margin-bottom: var(--admin-space-2, 16px);
+  }
+
+  &__place {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--wb-radius);
+    padding: var(--admin-space-2, 16px) 20px;
+    box-shadow: var(--admin-shadow-soft);
+  }
+
+  &__place-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__place-name {
+    font-size: var(--admin-font-size-body);
+    font-weight: 600;
+    color: var(--admin-text-primary);
+  }
+
+  &__place-note {
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
+  }
+
   &__rows {
     display: flex;
     flex-direction: column;
     gap: var(--admin-space-1, 8px);
+  }
+
+  /**
+   * 首页横幅行：与服务/案例同一张列表，但它是首屏版位不是内容类型，
+   * 所以给一条淡靛蓝底衬 + 首屏色条，读数和动作排布与栏目行一致。
+   */
+  &__banner-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 20px;
+    background: linear-gradient(90deg, rgba(99, 102, 241, .06), var(--admin-surface) 32%);
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--wb-radius);
+    padding: 14px 20px 14px 24px;
+    overflow: hidden;
+    box-shadow: var(--admin-shadow-soft);
+    animation: wbIn .45s ease both;
+    transition: box-shadow .2s ease, transform .2s ease, border-color .2s ease;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 4px;
+      background: var(--row-color, var(--admin-primary));
+      transition: width .2s ease;
+    }
+
+    &:hover {
+      transform: translateY(-2px);
+      border-color: var(--row-color, var(--admin-border-soft));
+      box-shadow: var(--admin-shadow-hover);
+
+      &::before {
+        width: 6px;
+      }
+    }
   }
 
   &__row {
@@ -859,7 +1075,8 @@ onMounted(() => {
 }
 
 @media (max-width: 1200px) {
-  .portal-workbench__row {
+  .portal-workbench__row,
+  .portal-workbench__banner-row {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
@@ -877,11 +1094,13 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
-  .portal-workbench__band {
+  .portal-workbench__band,
+  .portal-workbench__places {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .portal-workbench__row {
+  .portal-workbench__row,
+  .portal-workbench__banner-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
@@ -897,11 +1116,13 @@ onMounted(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .portal-workbench__row,
+  .portal-workbench__banner-row,
   .portal-workbench__skeleton {
     animation: none;
   }
 
-  .portal-workbench__row {
+  .portal-workbench__row,
+  .portal-workbench__banner-row {
     transition: none;
 
     &:hover {

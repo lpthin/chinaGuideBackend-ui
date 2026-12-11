@@ -72,6 +72,8 @@ export interface PortalCopy {
   /* 动态页加载与失败（后端报错原文是中文，英文站只念这句本地化文案） */
   pageLoading: string
   pageLoadFailed: string
+  /** PUB-08：站点壳服务 503/连不上时说的话——与「这一页不存在」是两件事，不能混用 */
+  siteUnavailable: string
   /* 留资表单（inquiry-form 区块）：英文站不再显示中文标签 */
   inquiryWebsite: string
   inquiryName: string
@@ -156,6 +158,7 @@ const ZH: PortalCopy = {
   commentSubmitFailed: '提交失败，请稍后重试',
   pageLoading: '页面加载中…',
   pageLoadFailed: '页面加载失败',
+  siteUnavailable: '站点服务暂时不可用，请稍后重试',
   inquiryWebsite: '网站',
   inquiryName: '姓名',
   inquiryPhone: '电话',
@@ -237,6 +240,7 @@ const EN: PortalCopy = {
   commentSubmitFailed: 'Submission failed, please try again later',
   pageLoading: 'Loading page…',
   pageLoadFailed: 'This page is not available right now. Please try again later.',
+  siteUnavailable: 'The site service is temporarily unavailable. Please try again later.',
   inquiryWebsite: 'Website',
   inquiryName: 'Name',
   inquiryPhone: 'Phone',

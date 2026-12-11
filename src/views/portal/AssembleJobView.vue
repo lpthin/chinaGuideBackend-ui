@@ -2,6 +2,15 @@
   <div class="assemble-job-page">
     <!-- 标题只认路由 meta.title 那一份（Spec-M UIB-3）：这一页从前一进来只有三块编号卡，没有人知道自己站在哪 -->
     <PageTitle />
+    <!-- PLAT-01/Q8：组装开关默认关。未启用时先把「能建任务/看预估、但确认也不调模型 + 怎么开」摆在页头，
+         不等到人勾完确认点下去才从报错里读到 -->
+    <a-alert
+      v-if="capability?.enableHint"
+      class="assemble-job-page__capability"
+      type="info"
+      show-icon
+      :message="capability.enableHint"
+    />
     <!-- 「整站组装跑两步模型、没有一键上线」的口径已搬进引导机器人（SPEC-UI-11 R-6）：
          首访说一句，全文留在页头问号里。 -->
 
@@ -262,6 +271,7 @@ import {
   assembleTokensUsed,
   draftRowState,
   portalAssembleApi,
+  type AssembleCapability,
   type AssembleDraftRow,
   type AssembleDraftState,
   type AssembleEstimate,
@@ -348,6 +358,8 @@ const preselectedSiteNotice = ref('')
 const skeletons = ref<SkeletonView[]>([])
 const references = ref<ReferenceSite[]>([])
 const statusLabels = ref<Record<string, string>>({})
+/** 能力现状：读不到就 null（不猜「未启用」，也不拦页面），读到了才按 enableHint 摆说明 */
+const capability = ref<AssembleCapability | null>(null)
 const jobs = ref<PortalAssembleJob[]>([])
 
 const siteId = ref<number | null>(null)
@@ -721,6 +733,12 @@ onMounted(async () => {
     { key: 'portal.assemble.intro', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
     { ready: true }
   )
+  try {
+    capability.value = await portalAssembleApi.capability()
+  } catch {
+    // 能力状态读不到不猜：宁可少一条说明，也不摆一句可能过期的「未启用」
+    capability.value = null
+  }
   try {
     statusLabels.value = await portalAssembleApi.statusLabels()
   } catch (error) {

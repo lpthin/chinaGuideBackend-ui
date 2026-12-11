@@ -4,6 +4,7 @@ import { Button, Checkbox, Select, message } from 'ant-design-vue'
 import AssembleJobView from '../AssembleJobView.vue'
 import {
   portalAssembleApi,
+  type AssembleCapability,
   type AssembleDraftRow,
   type AssembleEstimate,
   type PortalAssembleJob
@@ -57,7 +58,8 @@ vi.mock('../../../api/portalAssemble', async () => {
       run: vi.fn(),
       detail: vi.fn(),
       applyPage: vi.fn(),
-      rollbackAll: vi.fn()
+      rollbackAll: vi.fn(),
+      capability: vi.fn()
     }
   }
 })
@@ -180,6 +182,8 @@ interface Options {
   drafts?: AssembleDraftRow[]
   statusLabels?: Record<string, string>
   estimateValue?: AssembleEstimate
+  capabilityValue?: AssembleCapability
+  capabilityError?: string
   listError?: string
   detailError?: string
   baseError?: string
@@ -194,12 +198,19 @@ async function mountView(options: Options = {}) {
     drafts = [],
     statusLabels = FAKE_LABELS,
     estimateValue = estimate(),
+    capabilityValue = { enabled: true, enableHint: null },
+    capabilityError = '',
     listError = '',
     detailError = '',
     baseError = ''
   } = options
 
   vi.mocked(portalAssembleApi.statusLabels).mockResolvedValue(statusLabels as any)
+  if (capabilityError) {
+    vi.mocked(portalAssembleApi.capability).mockRejectedValue(new Error(capabilityError))
+  } else {
+    vi.mocked(portalAssembleApi.capability).mockResolvedValue(capabilityValue as any)
+  }
   vi.mocked(portalAssembleApi.detail).mockResolvedValue({ job: detailJob, drafts } as any)
   vi.mocked(portalAssembleApi.estimate).mockResolvedValue(estimateValue as any)
   vi.mocked(portalAssembleApi.run).mockResolvedValue(detailJob as any)
@@ -677,6 +688,38 @@ describe('建任务：这一步不花钱，所以没有 confirm 这个东西', (
 
     const options = wrapper.findAllComponents(Select)[1].props('options') as Array<{ value: string }>
     expect(options.map(item => item.value)).toEqual(['some-set'])
+  })
+})
+
+/**
+ * PLAT-01/Q8：组装开关默认关，能力现状要在页头先说清「未启用 + 开启方式」，
+ * 而不是等人勾完确认、点完组装才从报错里读到。
+ */
+describe('能力现状：开关关着时页头先说清', () => {
+  const HINT = 'AI 整站组装未启用（app.portal.assembly.enabled=false）：可以建任务、看预估，但点「确认组装」也不会调用模型。'
+    + '开启方式：在部署环境设 PORTAL_ASSEMBLY_ENABLED=true 后重启服务，再跑任务。'
+
+  it('关着时页头摆出后端那句开启方式', async () => {
+    const wrapper = await mountView({ capabilityValue: { enabled: false, enableHint: HINT } })
+
+    expect(wrapper.text()).toContain('AI 整站组装未启用')
+    expect(wrapper.text()).toContain('PORTAL_ASSEMBLY_ENABLED=true')
+    wrapper.unmount()
+  })
+
+  it('开着时页头不出这句说明', async () => {
+    const wrapper = await mountView({ capabilityValue: { enabled: true, enableHint: null } })
+
+    expect(wrapper.text()).not.toContain('AI 整站组装未启用')
+    wrapper.unmount()
+  })
+
+  it('能力接口读不到时不猜：不出说明条，页面照常能用', async () => {
+    const wrapper = await mountView({ capabilityError: '接口挂了' })
+
+    expect(wrapper.text()).not.toContain('AI 整站组装未启用')
+    expect(wrapper.text()).not.toContain('接口挂了')
+    wrapper.unmount()
   })
 })
 

@@ -107,9 +107,10 @@ describe('hero 全屏槽（blockProps.fullScreen）', () => {
     expect(mountHero({ ...copy, fullScreen: 'true' }).find('section').classes()).not.toContain('pb-hero--full')
   })
 
-  it('整屏高度用 100svh（100vh 兜旧浏览器），入场动画有 reduced-motion 整段关闭', () => {
-    // 移动端地址栏会把 100vh 算错，svh 是按最小视口的诚实高度
-    expect(heroSource).toMatch(/min-height:\s*100vh;\s*\n\s*min-height:\s*100svh;/)
+  it('整屏高度用视口高减页头（100vh 兜旧浏览器、100svh 覆盖新浏览器），入场动画有 reduced-motion 整段关闭', () => {
+    // 移动端地址栏会把 100vh 算错，svh 是按最小视口的诚实高度；
+    // 页头在文档流里占高，不减掉它首屏底部永远多出一截
+    expect(heroSource).toMatch(/min-height:\s*calc\(100vh - var\(--pb-header-h, 68px\)\);\s*\n\s*min-height:\s*calc\(100svh - var\(--pb-header-h, 68px\)\);/)
     expect(heroSource).toMatch(/@keyframes pb-hero-rise/)
     expect(heroSource).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*animation:\s*none;/)
   })

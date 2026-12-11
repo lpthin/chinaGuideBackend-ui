@@ -10,7 +10,8 @@ import http from './http';
  *
  * 路径/动词逐字对齐后端源码，**猜的部分集中在本文件末尾的 `GUESSED_SHAPES` 一份清单里**，
  * 视图不许自己补字段。后端的静默失败口径（§9-7）也要在这里看得懂：
- * `decide` 恒回 200，成没成只进日志，所以本文件**不**替它编一个 `recorded` 字段。
+ * 解不出上下文的 `decide` 仍是 200 且与真成功同形，所以本文件**不**替它编一个 `recorded` 字段；
+ * PUB-06 只多了后端公开的那一格 `alreadyDecided`（这一单此前已答过，本次没落库）。
  */
 
 // ------------------------------------------------------------------
@@ -72,6 +73,19 @@ export interface ClientDecisionPayload {
   chosenSiteId: number | null;
   clientNote: string | null;
   website?: string;
+}
+
+/**
+ * `PortalBriefPublicController.DecisionAck`（PUB-06）：服务端回执。
+ *
+ * <p>只有两格，**没有** `recorded`：解不出上下文的请求（令牌/站点/需求单对不上、限流、蜜罐）
+ * 与真成功仍逐字同形，多一位就是探测面（§9-7）。`alreadyDecided` 是唯一新增信号：
+ * true = 这一单此前已经收到过答复，本次没有落库，界面显示「已处理」；
+ * false = 仍然是「收下了，或按静默姿态丢了」这两种不可区分的场合。</p>
+ */
+export interface DecisionAck {
+  alreadyDecided: boolean;
+  message: string | null;
 }
 
 /** 需求单在客户面上的两态（`ClientDecisionService.CLIENT_FACING_STATUSES`）：其余态一律当「这条链接现在没东西」 */
@@ -186,12 +200,15 @@ export const clientBriefApi = {
     http.get<ClientBriefView>(`/portal/public/brief/${encodeURIComponent(token)}`),
 
   /**
-   * `POST /api/portal/public/brief/{token}/decide`：恒回 200。
-   * 返回值今天没有任何可据以判断「收没收到」的信息（静默失败是刻意的），所以这里声明成 void，
-   * 视图**不许**把它当「平台已看到」的证据——那句文案写的是本地锁。
+   * `POST /api/portal/public/brief/{token}/decide`。
+   *
+   * <p>PUB-06 起回执带 `alreadyDecided` + 后端那句中文：真收下与静默丢弃仍是同形 200
+   * （`alreadyDecided=false`），视图**不许**把它当「平台已看到」的证据；
+   * 只有 `alreadyDecided=true` 才是可断言的事实（此前答过，本次没落库），界面显示「已处理」。
+   * 选项已失效 / 校验未过由后端回 409 / 400，`http` 拦截器翻成带中文原因的 Error——视图照挂。</p>
    */
   decide: (token: string, payload: ClientDecisionPayload) =>
-    http.post<void>(`/portal/public/brief/${encodeURIComponent(token)}/decide`, payload)
+    http.post<DecisionAck>(`/portal/public/brief/${encodeURIComponent(token)}/decide`, payload)
 };
 
 // ------------------------------------------------------------------
@@ -225,10 +242,25 @@ export interface PromoteReceipt {
   maintenanceUrl: string;
   /** true = `admin-base-url` 没配，这条是相对路径：界面上必须原话说出来，别让人以为是完整地址 */
   maintenanceUrlRelative: boolean;
+  /**
+   * BUILD-01：客户能打开的站点地址（客户域名，或平台临时域名 `{code}.{root}`）。
+   * 只有幂等回执遇到「旧站既没绑域名、后端也没配根域」时才是 null，原因在 `publicUrlNotice`。
+   */
+  publicUrl: string | null;
+  /** true = 平台临时域名（客户域名还没绑）；false = 客户域名 */
+  publicUrlTemporary: boolean;
+  /** 这条地址是怎么来的、要不要换成客户域名（后端中文原话，界面原样显示） */
+  publicUrlNotice: string | null;
   archivedSiteIds: number[];
   revokedTokenCount: number;
   /** N-3 那句原话：另外几套归档、需要对比找平台 */
   archivedNotice: string;
+  /** PUB-07：本次转正放行的结构页数（演示标记摘掉、进入公开站点） */
+  releasedDemoPages: number;
+  /** PUB-07：继续隐藏的演示栏目页数（不进公开导航与 sitemap） */
+  hiddenDemoPages: number;
+  /** PUB-07：演示内容处置的中文说明（后端原话） */
+  demoPagesNotice: string | null;
   /** D5-3 那句原话：这三处是示意内容，请替换（逐条地址在 `handoverItems`） */
   handoverNotice: string | null;
   /** D5-3 的三条落地页：链接只用后端给的 `url`，这一头不拼第二份 */
@@ -269,11 +301,13 @@ export const siteBriefDeliveryApi = {
    * `POST /api/admin/site-briefs/{id}/promote`。
    * 不带 body 时后端取「本单最近一条客户选定了的答复」——界面默认走的就是这一条路，
    * 只有超管要替客户定（客户打电话答复）时才传 `siteId`，两个都给会被后端中文拒。
+   * BUILD-01：`domain` 是可选客户域名；不给时后端用平台临时域名 `{code}.{root}`，根域也没配时中文拒。
    */
-  promote: (id: number, form: { decisionId?: number | null; siteId?: number | null } = {}) =>
+  promote: (id: number, form: { decisionId?: number | null; siteId?: number | null; domain?: string | null } = {}) =>
     http.post<PromoteReceipt>(`/admin/site-briefs/${id}/promote`, {
       decisionId: form.decisionId ?? null,
-      siteId: form.siteId ?? null
+      siteId: form.siteId ?? null,
+      domain: form.domain ?? null
     }),
 
   /** `POST /api/admin/site-briefs/{id}/regenerate`：只收口（归档 + 撤令牌 + 回到 ready），不调模型、不花钱 */
@@ -306,8 +340,9 @@ export const GUESSED_SHAPES = [
   '公开两口的前端地址形态 —— 后端只定义了 API 路径；选择页自身的路由（/brief/:token，令牌在路径里）是本前端定的。',
   'previewUrl 的相对路径退化 —— 按「未配 app.portal.candidate.preview-base-url 时由前端按当前 origin 拼」的注释实现；'
     + '若门户与管理前端不同源，必须后端配那一项，前端拼不出来也不该拼。',
-  'decide 的回执语义 —— 后端恒 200、recorded 不进响应体，所以前端无法知道「平台收没收到」。'
-    + '提交后的文案因此只承诺本地锁（不再接受第二次答复），不承诺已入库。',
+  'decide 的回执语义 —— PUB-06 起只认后端公开的那一格 alreadyDecided（true = 此前答过、本次没落库）。'
+    + 'alreadyDecided=false 仍可能是「收下了」或「按静默姿态丢了」，两种不可区分；提交后的文案因此不承诺已入库，'
+    + '只有重复提交那一档显示「已处理」。',
   'promote 响应体里今天的形状 —— 按 SiteBriefDeliveryService.PromoteReceipt 的字段名逐字对齐（含 maintenanceUrlRelative，'
     + '另有 handoverNotice/handoverItems 两格，每条链接的 url 也只认后端那一份）。'
     + '它随 P4 一起在建，字段若变这里先红，不会把错字段演成空值。',

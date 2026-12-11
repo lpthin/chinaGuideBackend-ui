@@ -372,6 +372,13 @@ async function mountView(options: MountOptions = {}) {
           emits: ['update:value'],
           template: '<textarea :value="value" @input="$emit(\'update:value\', $event.target.value)"></textarea>'
         }),
+        // BUILD-01 客户域名：真 a-input 没接进来时 v-model 走不通，这里按 textarea 的同一套挂一颗真 input
+        'a-input': defineComponent({
+          name: 'AInput',
+          props: { value: { type: String, default: '' } },
+          emits: ['update:value'],
+          template: '<input class="promote-domain" :value="value" @input="$emit(\'update:value\', $event.target.value)" />'
+        }),
         // FoldedText 那一句人话 + 展开：桩要真把插槽与栏标题渲出来，测试才读得到「原文一个字都没丢」
         'a-collapse': PASS_THROUGH('ACollapse'),
         'a-collapse-panel': PASS_THROUGH('ACollapsePanel')
@@ -777,6 +784,11 @@ describe('④ 转正交棒：回执里的交棒清单原样上屏（D5-3）', ()
     briefId: 12, siteId: 31, siteName: '纳欣广告官网', briefStatus: 'promoted', briefStatusLabel: '已交付',
     tenantName: '甲租户',
     maintenanceUrl: '/workspace/portal/content?siteId=31', maintenanceUrlRelative: true,
+    // BUILD-01：客户能打开的公开地址 + PUB-07：演示页处置（后端中文原话）
+    publicUrl: 'https://shop.example.com', publicUrlTemporary: false,
+    publicUrlNotice: '客户域名 shop.example.com：交付后以这个地址对外，请确认 DNS 已解析到本站、证书已覆盖该域名。',
+    releasedDemoPages: 3, hiddenDemoPages: 2,
+    demoPagesNotice: '已放行 3 个结构页进入公开站点；另有 2 个演示栏目页继续保持隐藏，不会出现在公开导航与 sitemap。',
     archivedSiteIds: [32, 33], revokedTokenCount: 2,
     archivedNotice: '另外 2 套候选已转为「已归档」，租户后台不会列出它们。',
     handoverNotice: '这三处是示意内容，请替换：展示内容 / 案例 / 公司信息。'
@@ -797,9 +809,16 @@ describe('④ 转正交棒：回执里的交棒清单原样上屏（D5-3）', ()
     wrapper.findAllComponents({ name: 'APopconfirm' })[0].vm.$emit('confirm')
     await flushPromises()
     const text = wrapper.text()
-    expect(siteBriefDeliveryApi.promote).toHaveBeenCalledWith(12)
+    expect(siteBriefDeliveryApi.promote).toHaveBeenCalledWith(12, { domain: null })
     // 原话一个字不改地挂出来
     expect(text).toContain('这三处是示意内容，请替换：展示内容 / 案例 / 公司信息。')
+    // BUILD-01：公开地址只摆后端回执里那条，href 逐字对得上
+    expect(text).toContain('客户访问地址：')
+    expect(text).toContain('https://shop.example.com')
+    expect(text).toContain('客户域名 shop.example.com：交付后以这个地址对外')
+    // PUB-07：放行/隐藏的页数说明原样上屏
+    expect(text).toContain('已放行 3 个结构页进入公开站点')
+    expect(text).toContain('另有 2 个演示栏目页继续保持隐藏')
     expect(text).toContain('团队、里程碑、客户标志、数据、评价、资质、常见问题这七类里的示意条目')
     // 链接只用后端给的那三条 url：href 逐字对得上，这一头一个字都没拼
     // （ACard 的 PASS_THROUGH 桩会把默认槽渲两遍，所以断言 scope 在第一条清单里）
@@ -815,6 +834,15 @@ describe('④ 转正交棒：回执里的交棒清单原样上屏（D5-3）', ()
     expect(items[0].text()).toContain('这是相对路径')
     expect(items[1].text()).not.toContain('这是相对路径')
     expect(items[2].text()).toContain('这是相对路径')
+    wrapper.unmount()
+  })
+
+  it('填了客户域名就跟着转正请求走；留空传 null，让后端退回平台临时域名', async () => {
+    const wrapper = await mountView({ status: 'decided', decisions: CHOSEN, promoteData: RECEIPT })
+    await wrapper.find('.promote-domain').setValue('shop.example.com')
+    wrapper.findAllComponents({ name: 'APopconfirm' })[0].vm.$emit('confirm')
+    await flushPromises()
+    expect(siteBriefDeliveryApi.promote).toHaveBeenCalledWith(12, { domain: 'shop.example.com' })
     wrapper.unmount()
   })
 

@@ -9,6 +9,7 @@
       :retry="loadRows"
       :count-line="countLine"
       :own-line="ownLine"
+      :section="embedded"
       can-create
       create-label="新增条目"
       @create="openCreate"
@@ -194,6 +195,9 @@ import {
 } from '../../api/portalShowcase'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
+
+// 嵌在「站点资料」的 tab 里时由外层页画标题，这一页不再重复一条页头
+defineProps<{ embedded?: boolean }>()
 
 // 首访那一句与页头问号读的是 copy/robot.ts 里的同一张卡（SPEC-UI-11 R-6）
 const robot = useRobotNotices()

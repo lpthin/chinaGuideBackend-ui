@@ -5,10 +5,19 @@ import type { EmptyCauseFields } from './emptyResult'
 export interface Banner {
   id: number
   tenantId: number
-  siteId: number
+  /** 历史空值（null）表示全租户共用：查询会一并带回来，不清洗 */
+  siteId: number | null
   title: string
   subtitle?: string
+  /** 首屏版式眉标（可选，其他横幅版式不渲染） */
+  eyebrow?: string
   imageUrl: string
+  /** IMAGE / VIDEO：VIDEO 时门户用 videoUrl 铺背景，imageUrl/posterUrl 只当封面兜底 */
+  mediaType?: 'IMAGE' | 'VIDEO'
+  /** 视频地址：素材库 /files 或外链 mp4/webm */
+  videoUrl?: string
+  /** 视频封面：弱网、减少动态效果、加载失败时显示 */
+  posterUrl?: string
   linkUrl?: string
   /** 跳转方式，后端新建时默认 NONE */
   linkType?: string
@@ -20,7 +29,15 @@ export interface Banner {
   publishEnd?: string
   targetType?: string
   targetId?: number
+  /** 显示在横幅上的描述文案（不是后台备注） */
   description?: string
+  /** 横幅按钮文案；留空不显示按钮 */
+  ctaText?: string
+  /** 首屏版式次级按钮文案与链接（可选） */
+  secondaryCtaText?: string
+  secondaryLinkUrl?: string
+  /** 首屏版式底部说明（可选） */
+  note?: string
   /** 演示内容包生成的行 */
   isDemo?: boolean
   createdAt: string
@@ -265,13 +282,28 @@ export interface GuestbookQuery {
 // 创建/更新表单：写接口收的是后端实体，排序字段名是 sortOrder（读取时 DTO 给的是 sort）
 export interface BannerForm {
   id?: number
+  /** 新建写当前站点；编辑历史空值行时原样带回 null，不清洗 */
+  siteId?: number | null
   title: string
   subtitle?: string
+  eyebrow?: string
   imageUrl: string
+  /** IMAGE / VIDEO，默认 IMAGE */
+  mediaType?: 'IMAGE' | 'VIDEO'
+  videoUrl?: string
+  posterUrl?: string
   linkUrl?: string
   linkType?: string
   sortOrder?: number
+  /** 显示在横幅上的描述文案 */
   description?: string
+  /** 横幅按钮文案 */
+  ctaText?: string
+  /** 首屏版式次级按钮文案与链接 */
+  secondaryCtaText?: string
+  secondaryLinkUrl?: string
+  /** 首屏版式底部说明 */
+  note?: string
   publishStart?: string
   publishEnd?: string
 }

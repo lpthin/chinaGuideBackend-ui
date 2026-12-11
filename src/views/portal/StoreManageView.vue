@@ -2,6 +2,7 @@
   <div class="store-manage-page">
     <record-list-page
       description="门户「联系我们」页地图上那些点位从这里录"
+      :section="embedded"
       :loading="loading"
       :rows="rows"
       :columns="columns"
@@ -160,6 +161,9 @@ import { formatDateTime } from '../../utils/format'
 import RecordListPage from '../../components/RecordListPage.vue'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
+
+// 嵌在「站点资料」的 tab 里时由外层页画标题，这一页不再重复一条页头
+defineProps<{ embedded?: boolean }>()
 
 // 首访那一句与页头问号读的是 copy/robot.ts 里的同一张卡（SPEC-UI-11 R-6）
 const robot = useRobotNotices()
