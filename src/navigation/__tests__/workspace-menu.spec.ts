@@ -404,7 +404,9 @@ describe('平台段与租户段分家', () => {
       .find(section => section.domain === 'platform')
       ?.groups.map(group => group.def.key) ?? []
     expect(platformGroups.slice(0, 2), '「站点与客户」没排在「建站」前面').toEqual(['build-assets', 'build'])
-    expect(renderOrder('build-assets'), '组内应当是 客户 → 站点 → 栏目').toEqual(['客户开通', '站点清单', '栏目开通'])
+    // W-12：合同台账与站点/客户同组，按路由声明顺序排在最后
+    expect(renderOrder('build-assets'), '组内应当是 客户 → 站点 → 栏目 → 合同台账')
+      .toEqual(['客户开通', '站点清单', '栏目开通', '合同台账'])
     // 路由定义顺序给的是反的那一份 ⇒ 这一条能钉住「顺序是写出来的，不是碰出来的」
     expect(renderOrder('build')[0], '「新建站点」被挤出建站组第一项').toBe('新建站点')
   })
@@ -616,9 +618,11 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // ⇒ 平台段 37 → 38，总数 69 → 70；租户段还是 32。项名按 Q4-a 收在 6 个字以内（「AI 日志」）。
     // 2026-12-11 W-05 加的是「发布前体检」：portal:page:manage，租户可见，进「站点内容」组
     // ⇒ 租户段 32 → 33，总数 70 → 71；平台段不变。
-    expect(grouped).toHaveLength(71)
+    // 同日 W-12 加的是「合同台账」：requiresSuperAdmin，进「站点与客户」组
+    // ⇒ 平台段 38 → 39，总数 71 → 72；租户段不变。
+    expect(grouped).toHaveLength(72)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(33)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(38)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(39)
   })
 
   /**

@@ -219,6 +219,8 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-sites': 'build-assets',
   'workspace-tenant': 'build-assets',
   'workspace-portal-sections': 'build-assets',
+  // W-12 To B 台账：回答「谁快到期、谁欠续费、谁还没交付」，与站点/客户同组
+  'workspace-contracts': 'build-assets',
   // 平台质量（原样保留；**「整站组装」不挪回建站**——Spec-C N-2 已定它服务的是已上线站改版，
   // 挪回去等于推翻拍板）
   'workspace-portal-health': 'build-quality',

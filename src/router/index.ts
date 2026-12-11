@@ -156,6 +156,7 @@ const SystemSettingsView = () => import('../views/workspace/SystemSettingsView.v
 const AuditLogView = () => import('../views/workspace/AuditLogView.vue')
 const AccountSecurityView = () => import('../views/workspace/AccountSecurityView.vue')
 const MediaStorageView = () => import('../views/workspace/MediaStorageView.vue')
+const ContractLedgerView = () => import('../views/workspace/ContractLedgerView.vue')
 const SitesView = () => import('../views/workspace/SitesView.vue')
 const TenantPanel = () => import('../views/workspace/TenantPanel.vue')
 const AlertRuleManageView = () => import('../views/workspace/AlertRuleManageView.vue')
@@ -1196,6 +1197,13 @@ export const routes: RouteRecordRaw[] = [
         // 建站那条链里「站点/网站」指的是 AI 建出来的那一站，这一页管的是平台侧的站点行，
         // 两个词以前撞在同一屏上（现在向导叫「新建网站」）。页面内部的标题跟着一起改。
         meta: { title: '站点清单', icon: 'global', requiresSuperAdmin: true }
+      },
+      {
+        // W-12 To B 运营台账：合同/交付/到期/续费状态，只给超管；不含支付
+        path: 'contracts',
+        name: 'workspace-contracts',
+        component: ContractLedgerView,
+        meta: { title: '合同台账', icon: 'account-book', requiresSuperAdmin: true }
       },
       {
         path: 'tenant',
