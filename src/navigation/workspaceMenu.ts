@@ -82,6 +82,11 @@ export interface MenuGroupDef {
    * 租户管理员从菜单上整个不见——不是把组挪进平台段（租户段的组序、段名都是按使用频率排的），
    * 而是组上挂这面闸，`buildMenuSections` 对非超管整组滤掉。
    * 组内各项自己的叶子闸（权限码 / contentEntry）照旧生效，敲地址进不进得去仍由路由守卫说了算。
+   *
+   * <p>2026-12-11 W-10 修正：超管切进客户档（viewingAsTenant）时这面**组闸**不再整组退场，
+   * 否则「页面搭建」在客户档点不到，六屏验收只能靠直达地址（SYS-J13 的 N-04）。
+   * 组内各项仍按叶子闸判：`requiresSuperAdmin` 的项（如门户上线）照旧退场，
+   * 只有站点设置、页面搭建这类租户也持码的项留下来。非超管仍然整组不见。</p>
    */
   superAdminOnly?: boolean
 }
@@ -110,6 +115,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   { key: 'visitor-interaction', label: '访客互动', domain: 'tenant', icon: 'message', hint: '访客写进来的话：留言与线索、文章底下的评论点赞、站内信' },
   // 2026-11-11 拍板：这一组收的是建站参数与上线闸口，整组只给超级管理员看；
   // 企业信息（租户自己的内容底稿）已挪去「站点内容」，租户要填的东西不该锁在超管专属的组里。
+  // 2026-12-11 W-10：超管切客户档时这一组仍摆出来（页面搭建必须点得到），组内超管专属项照旧退场。
   { key: 'site-setup', label: '搭建与设置', domain: 'tenant', superAdminOnly: true, icon: 'template', hint: '门户上线、站点设置、页面搭建：站点怎么搭起来、参数定在哪里（仅超级管理员可见）' },
   { key: 'site-effect', label: '效果与经营', domain: 'tenant', icon: 'chart', hint: '流量、引用、GEO 体检与客户经营' },
   // ===== 平台管理（6 组 37 项）=====
@@ -561,9 +567,9 @@ const DOMAINS: Array<{ domain: MenuDomain; label: string; hint: string }> = [
 export function buildMenuSections(leaves: MenuLeaf[], view: MenuVisibility): MenuSection[] {
   return DOMAINS.flatMap(entry => {
     const groups = MENU_GROUPS
-      // 整组超管专属的（搭建与设置）先滤一道；超管切进租户视角时同样整组退场，
-      // 组内各项再按叶子闸逐项判
-      .filter(def => def.domain === entry.domain && !(def.superAdminOnly && (!view.isSuperAdmin || view.viewingAsTenant === true)))
+      // 整组超管专属的（搭建与设置）整组只滤非超管；超管切进客户档时仍保留这一组，
+      // 组内「页面搭建/站点设置」要能点到（W-10），requiresSuperAdmin 的叶子（门户上线）由 leafVisible 退场
+      .filter(def => def.domain === entry.domain && !(def.superAdminOnly && !view.isSuperAdmin))
       .map(def => ({ def, items: sortGroupItems(def, leaves.filter(leaf => leaf.group === def.key && leafVisible(leaf, view))) }))
       .filter(group => group.items.length > 0)
     if (!groups.length) return []

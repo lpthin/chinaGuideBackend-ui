@@ -88,12 +88,11 @@ const TENANT_SCREENS: Screen[] = [
     path: '/workspace/portal/pages',
     分组: '搭建与设置',
     入口: '页面搭建',
-    直达: true,
     要有: ['新建页面', '区块序列'],
     不许有: ['区块元数据加载失败', '页面列表加载失败'],
-    说明: '「搭建与设置」是 domain=tenant 且 superAdminOnly 的组（workspaceMenu.ts:113）；'
-      + '但超管选了客户后 viewingAsTenant=true 会整组退场，平台档又只摆 platform 组 ⇒ 菜单里两档都点不到。'
-      + '这一屏按路由地址直达重放内容与报错面，菜单缺口单记一条 N-04 事实，不静默当成「点得到」。',
+    说明: '「搭建与设置」是 domain=tenant 的组；2026-12-11 W-10 修正后，超管在客户档'
+      + '（viewingAsTenant）也看得到这一组（组内仅 requiresSuperAdmin 的项退场），'
+      + '所以这一屏走真实菜单点击，不再用直达地址重放。',
   },
 ];
 
