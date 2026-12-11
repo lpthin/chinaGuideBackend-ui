@@ -1,7 +1,7 @@
 // 应用入口 - 挂载到 #app
 import { createApp, h } from 'vue'
 import { createPinia } from 'pinia'
-import { createHead } from '@vueuse/head'
+import { createHead } from '@unhead/vue/client'
 import Antd, { ConfigProvider } from 'ant-design-vue'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import 'ant-design-vue/dist/reset.css'

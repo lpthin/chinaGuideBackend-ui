@@ -87,7 +87,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useHead } from '@vueuse/head'
+import { useHead } from '@unhead/vue'
 import PortalPageShell from './PortalPageShell.vue'
 import { fetchArticle, fetchArticles, PortalApiError, type PortalArticleDetail, type PortalArticleItem } from './api/portalPublic'
 import { isPreviewContext } from './blocks/types'

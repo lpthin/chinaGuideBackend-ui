@@ -2,7 +2,7 @@ import { config } from '@vue/test-utils'
 import { vi } from 'vitest'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { createPinia, setActivePinia } from 'pinia'
-import { createHead } from '@vueuse/head'
+import { createHead } from '@unhead/vue/client'
 
 /**
  * Node 26 在 globalThis 上预留了一个未启用的 localStorage（没带 --localstorage-file 时读到 undefined），

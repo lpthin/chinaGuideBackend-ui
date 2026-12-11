@@ -23,7 +23,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useHead } from '@vueuse/head'
+import { useHead } from '@unhead/vue'
 import SiteHeaderBlock from './blocks/SiteHeaderBlock.vue'
 import SiteFooterBlock from './blocks/SiteFooterBlock.vue'
 import BackToTopRing from './BackToTopRing.vue'

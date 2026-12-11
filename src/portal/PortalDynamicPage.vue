@@ -46,7 +46,7 @@
 import '@/styles/portal-preview.less'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useHead } from '@vueuse/head'
+import { useHead } from '@unhead/vue'
 import {
   fetchPublicPage,
   fetchReviewPage,

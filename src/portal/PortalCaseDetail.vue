@@ -37,7 +37,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useHead } from '@vueuse/head'
+import { useHead } from '@unhead/vue'
 import PortalPageShell from './PortalPageShell.vue'
 import { fetchCase, PortalApiError, type PortalCaseDetail } from './api/portalPublic'
 import { renderMarkdown } from './portalMarkdown'
