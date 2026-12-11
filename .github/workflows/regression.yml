@@ -82,3 +82,48 @@ jobs:
           name: retry-matrix-report
           path: e2e-out/retry-matrix.json
           if-no-files-found: ignore
+
+  # W-09 systemtest 夜间跑：六条主线 + W-07 补屏 + 结果聚合/趋势。
+  # 需要一台 self-hosted Windows runner，且 8080 / 5190 / 7071 三套服务已预置启动
+  # （本脚本不替测试起服务，见 nightly.ps1 头注释）。仓库变量 E2E_SELF_HOSTED 没设成 1 时这一支跳过，
+  # 避免没配 runner 的仓库一直排队。独立测试库用 systemtest/scripts/prepare-test-db.ps1 造副本，
+  # 把后端指到副本后再把变量 E2E_DB_SCHEMA=geocms_e2e 传进来。
+  systemtest-nightly:
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.E2E_SELF_HOSTED == '1'
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preflight services
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $targets = @(
+            @{ name = 'backend'; url = 'http://127.0.0.1:8080/api/health' },
+            @{ name = 'ui'; url = 'http://localhost:5190/' },
+            @{ name = 'sidecar'; url = 'http://127.0.0.1:7071/health' }
+          )
+          foreach ($t in $targets) {
+            try { $resp = Invoke-WebRequest -Uri $t.url -UseBasicParsing -TimeoutSec 10 }
+            catch { throw "$($t.name) 没起来：$($t.url)。nightly 需要预置服务，不由测试脚本启动。" }
+            if ($resp.StatusCode -ge 500) { throw "$($t.name) 返回 $($resp.StatusCode)" }
+          }
+
+      - name: Nightly
+        shell: pwsh
+        env:
+          E2E_ADMIN_PASSWORD: ${{ secrets.E2E_ADMIN_PASSWORD }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          $runId = Get-Date -Format 'yyyyMMdd-HHmm'
+          $schema = if ("${{ vars.E2E_DB_SCHEMA }}") { "${{ vars.E2E_DB_SCHEMA }}" } else { 'geocms' }
+          ./systemtest/scripts/nightly.ps1 -RunId $runId -DbSchema $schema -IncludeRealDomain:${{ vars.E2E_REAL_DOMAIN == '1' }}
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: systemtest-${{ github.run_id }}
+          path: systemtest/out
+          if-no-files-found: ignore

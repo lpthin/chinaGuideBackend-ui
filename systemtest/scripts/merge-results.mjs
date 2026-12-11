@@ -3,7 +3,7 @@
 //
 // 用法：node systemtest/scripts/merge-results.mjs out/results-a.json out/results-b.json [...]
 // 输出：out/results.json（suites 拼接、stats 求和、startTime 取最早、endTime 取最晚）
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const files = process.argv.slice(2);
 if (files.length === 0) {
@@ -50,5 +50,13 @@ const summary = {
 };
 
 writeFileSync('systemtest/out/results.json', JSON.stringify(merged, null, 2));
+// W-09 flaky 趋势：每跑一轮追加一行，不覆盖。看「最近 N 轮里 flaky 是否在涨」直接读这份 jsonl，
+// 不必再翻每轮的 results-*.json。
+mkdirSync('systemtest/out', { recursive: true });
+appendFileSync('systemtest/out/nightly-trend.jsonl', JSON.stringify({
+  at: new Date().toISOString(),
+  ...summary,
+  files: files.map(file => file.split(/[\\/]/).pop()),
+}) + '\n');
 console.log(JSON.stringify(summary, null, 2));
 if (!summary.ok) process.exit(1);

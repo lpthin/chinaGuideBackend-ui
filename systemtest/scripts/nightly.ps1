@@ -16,7 +16,11 @@ param(
   [string]$UiBase = 'http://localhost:5190',
   [string]$AdminPassword = 'admin123',
   [string]$DbPassword = 'root',
-  [switch]$IncludeRealDomain
+  # W-09 独立测试库：先用 prepare-test-db.ps1 造 geocms_e2e，再把后端指到副本、这里传 -DbSchema geocms_e2e
+  [string]$DbSchema = 'geocms',
+  [switch]$IncludeRealDomain,
+  # W-07 两条新补屏（候选预览 / AI 补封面）；补封面会真调一次出图，夜间默认不跑
+  [switch]$IncludeW07New
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,6 +29,7 @@ $env:E2E_UI_BASE = $UiBase
 $env:E2E_RUN_ID = $RunId
 $env:E2E_ADMIN_PASSWORD = $AdminPassword
 $env:DB_PASSWORD = $DbPassword
+$env:E2E_DB_SCHEMA = $DbSchema
 $env:E2E_EVIDENCE_DIR = "systemtest/out/$RunId"
 New-Item -ItemType Directory -Path $env:E2E_EVIDENCE_DIR -Force | Out-Null
 
@@ -51,6 +56,10 @@ Invoke-Spec 'screen-j13-screens.spec.ts' 'browser' "results-$RunId-j13.json"
 Invoke-Spec 'screen-j15-three-tier-permissions.spec.ts' 'browser' "results-$RunId-j15.json"
 Invoke-Spec 'screen-j16-knowledge-qa.spec.ts' 'browser' "results-$RunId-j16.json"
 Invoke-Spec 'screen-j07-w07-screens.spec.ts' 'browser' "results-$RunId-j07.json"
+if ($IncludeW07New) {
+  Invoke-Spec 'screen-w07-candidate-preview.spec.ts' 'browser' "results-$RunId-w07a.json"
+  Invoke-Spec 'screen-w07-cover-backfill.spec.ts' 'browser' "results-$RunId-w07c.json"
+}
 if ($IncludeRealDomain) {
   Invoke-Spec 'screen-j06-real-domain.spec.ts' 'browser' "results-$RunId-j06.json"
 }
