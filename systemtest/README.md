@@ -7,18 +7,22 @@
 （原先写的是「vitest 只吃 `src/**/*.spec.ts`，所以互不污染」—— 实测是假的：vitest 默认 include 会把
 `systemtest/specs/journey-*.spec.ts` 捡走，2 档因缺 `E2E_RUN_ID` 直接收集失败。加了 exclude 之后 `npx vitest run` = 110 档 1440 例全绿。）
 
-## 跑法（现网 dev 后端 + 专用探针租户）
+## 跑法（dev 后端 + 专用探针租户）
+
+先按 `systemtest/.env.example` 建一份 `.env`（不进仓库），把这一轮的变量填进去；PowerShell 里逐条 `$env:...=...`，
+bash 里 `export ...`。最少要这五个：`E2E_RUN_ID` / `E2E_EVIDENCE_DIR` / `E2E_ADMIN_PASSWORD` / `DB_PASSWORD` /
+`E2E_UI_BASE`（vite 只监听 `::1`，所以写 `http://localhost:5190`，不是 127.0.0.1）。
 
 ```sh
-export JAVA_HOME="D:/tools/jdk-21.0.12.1+1"          # 后端要起着（scratch/start-backend-p5g1.sh）
-export PATH="/d/tools/nodejs:$PATH"
-export PLAYWRIGHT_BROWSERS_PATH="D:\\tools\\playwright-browsers"   # 浏览器二进制在 D 盘，不进 C 盘
+npx playwright install chromium                        # 或 npm run test:e2e:prepare；二进制缺失时六屏会 0s 红
 export E2E_RUN_ID="$(date +%m%d-%H%M%S)"             # 数据前缀 E2E-<runId>，一轮一个，不跟上一轮撞唯一索引
-export E2E_EVIDENCE_DIR="E:/qoder/docs/evidence/system-2026-10-03/p0"
-export DB_PASSWORD='<开发库口令>' E2E_ADMIN_PASSWORD='<超管口令>'   # 缺任何一个 env 直接停，仓库里不留口令
+export E2E_EVIDENCE_DIR="E:/qoder/docs/evidence/system-2026-12-11/b5"
 cd /e/qoder/chinaGuideBackend-ui/systemtest
-npx playwright test specs/journey-j01-provision.spec.ts   # 或一把跑：npx playwright test
+npx playwright test specs/journey-j02-content-loop.spec.ts   # 或一把跑：npx playwright test
 ```
+
+E2E 必须跑「当前代码」：后端代码改动后要用新进程（可另起 `--server.port=8081`，E2E_API_BASE 指过去），
+不要拿一个几天前启动的 dev 实例当被测对象——本轮 J02 就吃过一次「源码修了、8080 还是旧构建」的亏。
 
 ## 目录
 

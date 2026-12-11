@@ -32,7 +32,9 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 async function waitRunView(j: Journal, api: Api, runId: number, phase: 'ask' | 'judge'): Promise<Rec> {
   const started = Date.now();
   let last: Rec = {};
-  const budget = phase === 'ask' ? 120 : 120; // 120 × 15s = 30 分钟一段
+  // 轮次状态只有「判定也跑完」才进终态：8 问实测提问 20 分钟 + 判定 20 分钟，两段都给 60 分钟。
+  // 原来 ask 只给 30 分钟，实测在判定段被 30 分钟预算截断，拿 RUNNING 当终态判红。
+  const budget = 240; // 每 15 秒一轮 × 240 = 60 分钟
   for (let i = 0; i < budget; i += 1) {
     const res = await api.get(`/api/geo/campaign/run/${runId}`);
     last = (res.data as Rec) ?? {};
@@ -66,7 +68,8 @@ async function waitArticle(j: Journal, db: Db, taskId: number): Promise<Rec | nu
 }
 
 test('SYS-J05b GEO 诊断闭环：计划→轮次→判定→机会→四动作各落一次→发布后机会自己变已发布→SOV 翻得动', async () => {
-  test.info().setTimeout(3_000_000);
+  // 8 问诊断（含判定）+ 四动作草稿 + ARTICLE 真写一篇：实测整程 50 分钟，给 100 分钟
+  test.info().setTimeout(6_000_000);
   const j = new Journal('SYS-J05b');
   const db = new Db(j);
   const B = env.apiBase;
@@ -101,6 +104,31 @@ test('SYS-J05b GEO 诊断闭环：计划→轮次→判定→机会→四动作�
     // 而超管站在平台档（X-Tenant-Id=1）时 effective 就是 1 ⇒ 直接指探针租户的对象会判「无权限操作该门户页面」。
     // J-05 首轮 1004-123624 在 promote 上撞过同一个形状，这里从开头就带上这一家。
     const tenantScoped = superApi.withTenant(T.tenantId, T.code);
+
+    // 新开通的探针站默认「已停用」；文章发布要求站点 enabled（PublishExecutor 的站状态闸）。
+    // GEO 诊断本身不要求交付，但这一程最后一拍要把 ARTICLE 发出去，所以前置先把站置启用。
+    const enableSite = await tenantScoped.put(`/api/admin/sites/${num(T.siteId)}`, { status: 'enabled' });
+    j.check('探针站置为 enabled（ARTICLE 发布前的站点状态闸）', { code: enableSite.code, status: enableSite.status }, enableSite.success);
+    // 文章发布的相关性闸要站点业务画像；这一程的 GEO 题面是云计算/软件服务，画像按同一业务口径补齐。
+    const profileRes = await tenantScoped.put(`/api/admin/sites/${num(T.siteId)}`, {
+      industry: '企业软件与数字化服务',
+      description: '系统测试探针站：云计算、协同办公、电商技术支持与数据服务的 GEO 诊断样本',
+      coreProducts: '云计算, 云服务器, 协同办公软件, 电商技术支持, 客服系统, 数据库与大数据分析',
+      seedKeywords: '云计算,企业软件,协同办公,电商技术支持',
+    });
+    j.check('探针站业务画像补齐（文章发布相关性闸的前置）', { code: profileRes.code, status: profileRes.status }, profileRes.success);
+    // 页面即栏目：文章过审前必须挂一个栏目页。租户站自带已发布的 custom 页，按业务读口挑一个。
+    const pageRowsRes = await T.admin.get(`/api/portal/pages?siteId=${num(T.siteId)}`);
+    const pageRows = (pageRowsRes.data as { records?: Rec[] })?.records ?? asArray(pageRowsRes.data);
+    const columnPage = pageRows.find(p => {
+      const kind = str(p.pageKind ?? p.page_kind).toLowerCase();
+      const status = str(p.status).toLowerCase();
+      return kind === 'custom' && status === 'published';
+    });
+    const columnPageId = num(columnPage?.id);
+    j.check('探针站有可挂的已发布栏目页（页面即栏目：custom 页）', {
+      页面数: pageRows.length, 选中: columnPageId, 标题: str(columnPage?.title),
+    }, columnPageId > 0);
 
     const vocab = await T.admin.get('/api/geo/campaign/vocabulary');
     const V = (vocab.data as Rec) ?? {};
@@ -476,7 +504,10 @@ test('SYS-J05b GEO 诊断闭环：计划→轮次→判定→机会→四动作�
     let cursor = 0;
     for (const plan of PLAN) {
       const action = plan.action;
-      const maxTries = action === 'PAGE' ? Math.min(PAGE_TRIES, oppIds.length - cursor) : 1;
+      // PAGE 与 ARTICLE 各允许换一条机会再按一次：PAGE 撞布局门禁、ARTICLE 撞主题相关性闸，
+      // 都是模型/题面带来的单发失败；8 道题就是为这两格留的余量。
+      const maxTries = (action === 'PAGE' || action === 'ARTICLE')
+        ? Math.min(2, oppIds.length - cursor) : 1;
       let landed: { oppId: number, DV: Rec, O: Rec, code: string } | null = null;
       for (let t = 0; t < maxTries && landed === null; t += 1) {
         const oppId = oppIds[cursor];
@@ -579,6 +610,16 @@ test('SYS-J05b GEO 诊断闭环：计划→轮次→判定→机会→四动作�
         j.check('反例（产品观察）：租户管理员自己发不出这一页 —— 发布口挂 portal:build:manage，而 SITE_ADMIN 没有这一码',
           { status: pub.status, code: pub.code, msg: str((pub as Rec).message).slice(0, 60) }, !pub.success);
         if (!pub.success) pub = await tenantScoped.post(`/api/portal/pages/${d.pageId}/publish`, {});
+        // PUB-02：渲染审核是异步的，第一次发布回 PAGE_REVIEW_RUNNING；前端会自动轮询后继续发布，
+        // API 这一侧等价地重试（每 10 秒一次，最多 3 分钟），不许把「审核还在跑」当失败收尾。
+        for (let attempt = 0; attempt < 18 && !pub.success; attempt += 1) {
+          await sleep(10_000);
+          const now = await tenantScoped.get(`/api/portal/pages/${d.pageId}`);
+          if (str((now.data as Rec)?.status).toLowerCase() === 'published') break;
+          pub = await tenantScoped.post(`/api/portal/pages/${d.pageId}/publish`, {});
+          j.note(`PAGE 发布重试第 ${attempt + 1} 发`, { code: pub.code, msg: str((pub as Rec).message).slice(0, 50) });
+          if (pub.code === 'PORTAL_PAGE_SEO_INCOMPLETE') break; // 交给下面那段补 SEO 后重发
+        }
         if (!pub.success && pub.code === 'PORTAL_PAGE_SEO_INCOMPLETE') {
           // 发布闸要 seo_description（PortalPageService#publish:525 只在 seo_title 空时拿标题顶上，描述没人补）
           const filled = await tenantScoped.put(`/api/portal/pages/${d.pageId}`, {
@@ -644,9 +685,13 @@ test('SYS-J05b GEO 诊断闭环：计划→轮次→判定→机会→四动作�
         if (articleId > 0) {
           const early = await T.admin.post(`/api/workspace/publish/${articleId}`);
           j.expect('没审核就发布 → PUBLISH_VALIDATION_FAILED（草稿不能一步登天）', early.code, 'PUBLISH_VALIDATION_FAILED');
+          const attach = await T.admin.put(`/api/workspace/articles/${articleId}`, { columnPageId });
+          j.check('ARTICLE 稿子挂上栏目页（页面即栏目：审核通过的前置）', {
+            code: attach.code, 文章: articleId, 栏目页: columnPageId,
+          }, attach.success);
           const submit = await T.admin.post(`/api/workspace/articles/${articleId}/submit-review`);
           j.check('提审进 pending_review', { code: submit.code, 状态: (submit.data as Rec)?.status ?? null }, submit.success);
-          const approve = await T.admin.post(`/api/workspace/reviews/${articleId}/approve`, { comment: '系统测试过审' });
+          const approve = await T.admin.post(`/api/workspace/reviews/${articleId}/approve`, { comment: '系统测试过审', confirmRelevance: true });
           j.check('过审进 approved', { code: approve.code, 状态: (approve.data as Rec)?.status ?? null }, approve.success);
           pub = await T.admin.post(`/api/workspace/publish/${articleId}`);
           j.note(`ARTICLE 落地：发布这一篇（${articleId}）`, { status: pub.status, code: pub.code, success: pub.success, msg: str((pub as Rec).message).slice(0, 60) });

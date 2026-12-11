@@ -7,7 +7,8 @@ function required(name: string): string {
 
 export const env = {
   apiBase: process.env.E2E_API_BASE ?? 'http://127.0.0.1:8080',
-  uiBase: process.env.E2E_UI_BASE ?? 'http://127.0.0.1:5190',
+  // vite 的 `dev` 脚本是 `vite --host ::1`（只监听 IPv6 回环），所以默认用 localhost，不用 127.0.0.1
+  uiBase: process.env.E2E_UI_BASE ?? 'http://localhost:5190',
   runId: required('E2E_RUN_ID'),
   evidenceDir: required('E2E_EVIDENCE_DIR'),
   superAdmin: {
@@ -15,7 +16,7 @@ export const env = {
     password: required('E2E_ADMIN_PASSWORD'),
   },
   db: {
-    host: process.env.E2E_DB_HOST ?? '192.168.31.82',
+    host: process.env.E2E_DB_HOST ?? '127.0.0.1',
     port: Number(process.env.E2E_DB_PORT ?? 3306),
     user: process.env.E2E_DB_USER ?? 'root',
     password: required('DB_PASSWORD'),

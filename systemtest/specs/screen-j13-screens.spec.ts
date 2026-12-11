@@ -9,7 +9,8 @@ import { env } from '../lib/env';
  * 身份：超管。六屏不是一次到位的：Spec-H H-3/Q9-a 把侧栏分成互斥的两档 ——
  * 「租户日常」与「平台管理」，选了租户档就看不见建站与计费（`workspaceMenu.ts:100-104` 的 domain，
  * `WorkspaceView.vue:291-298` 那段注释就是这条纪律）。所以这一条用例按人真走的路线分两档看屏：
- * 租户档三屏（工作台 / 内容工作台 / 站内信）+ 平台档三屏（GEO 总览 / 页面搭建 / 账单）。
+ * 租户档五屏（工作台 / 内容工作台 / 站内信 / GEO 总览 / 页面搭建）+ 平台档一屏（账单）。
+ * （页面搭建挂在 domain=tenant 的「搭建与设置」组，只对超管显示，所以在租户档这一眼里点。）
  * 真实租户只读 —— 全程一句写接口都不调，动作只有点登录、点切换、点分组、点导航。
  *
  * 每屏判三件事：① 屏上确有那几句字面文案；② 屏上没有失败态字面文案；
@@ -28,11 +29,13 @@ interface Screen {
   入口: string;
   要有: string[];
   不许有: string[];
+  /** 菜单入口当前不可达时用直达地址重放这一屏（journal 里必须记下「菜单缺口」，不许静默改成直达） */
+  直达?: boolean;
   说明: string;
 }
 
-/** 平台档那句「这一屏没有租户口径」的诚实提示（DashboardView 的空态，10-03 现场快照里读到原句） */
-const PLATFORM_HINT = '请在顶栏切换到一家租户后再看。';
+/** 平台档那句「这一屏是跨客户合计」的口径提示（PlatformOverview.vue，平台档工作台的首行说明） */
+const PLATFORM_HINT = '平台口径：全部客户合计，不与单客户相加';
 
 const TENANT_SCREENS: Screen[] = [
   {
@@ -40,9 +43,8 @@ const TENANT_SCREENS: Screen[] = [
     短名: 'geoseo',
     path: '/workspace/geoseo/dashboard',
     分组: '效果与经营',
-    入口: '总览仪表盘',
-    要有: ['GEO总览仪表盘', '文章总数', '禁止把多平台加权成一个跨平台总分',
-      'GEO 总分已下线：这里没有真观测值可显示'],
+    入口: 'GEO 总览',
+    要有: ['文章总数', 'GEO 总分已下线：这里没有真观测值可显示'],
     不许有: [],
     说明: '要 geo:overview:view（V143 起只发超管）；那句 METRIC_HARD_RULES 是屏上字面判据；'
       + '这一组挂在 domain=tenant 的「效果与经营」下，所以站在租户档点得到它。'
@@ -63,45 +65,50 @@ const TENANT_SCREENS: Screen[] = [
     名字: '门户内容',
     短名: 'content',
     path: '/workspace/portal/content',
-    分组: '网站内容',
+    分组: '站点内容',
     入口: '内容工作台',
-    要有: ['一张卡对应平台为你们开通的一个栏目', '内容完整度'],
+    要有: ['上线自检', '联系平台'],
     不许有: ['栏目读取失败'],
-    说明: '卡集合来自 /portal/sections；读不到必须说「栏目读取失败」，不许摆一排空卡；'
-      + '「内容完整度」是每张卡上那一格（a-descriptions-item 的 label），没卡就说明栏目没摆出来',
+    说明: '行集合来自 /portal/sections；读不到必须说「栏目读取失败」，不许摆一排空卡；'
+      + '「上线自检」是页头那条完成度带（Spec-Q §4.4），「联系平台」是页头出路按钮',
   },
   {
     名字: '站内信',
     短名: 'messages',
     path: '/workspace/portal/messages',
-    分组: '网站内容',
+    分组: '访客互动',
     入口: '站内信',
-    要有: ['我的收件箱', '未读'],
+    要有: ['收件箱', '未读'],
     不许有: ['统计数据读取失败：'],
     说明: '三个数按「你在这家租户里的信」算（BE-S1 起与列表同源），读失败必须念出来',
   },
-];
-
-const PLATFORM_SCREENS: Screen[] = [
   {
     名字: '页面装配',
     短名: 'pages',
     path: '/workspace/portal/pages',
-    分组: '建站',
+    分组: '搭建与设置',
     入口: '页面搭建',
+    直达: true,
     要有: ['新建页面', '区块序列'],
     不许有: ['区块元数据加载失败', '页面列表加载失败'],
-    说明: '搭建器要 portal:build:manage（V93 只发 SUPER_ADMIN），所以必须是超管 + 平台档这一眼',
+    说明: '「搭建与设置」是 domain=tenant 且 superAdminOnly 的组（workspaceMenu.ts:113）；'
+      + '但超管选了客户后 viewingAsTenant=true 会整组退场，平台档又只摆 platform 组 ⇒ 菜单里两档都点不到。'
+      + '这一屏按路由地址直达重放内容与报错面，菜单缺口单记一条 N-04 事实，不静默当成「点得到」。',
   },
+];
+
+const PLATFORM_SCREENS: Screen[] = [
   {
     名字: '账单',
     短名: 'billing',
     path: '/workspace/billing/manage',
     分组: '计费',
     入口: '账单管理',
-    要有: ['可用余额', '账单管理'],
+    要有: ['还没有选定客户', '账单管理'],
     不许有: ['加载钱包信息失败', '加载消费统计失败'],
-    说明: 'requiresSuperAdmin；非超管被弹回工作台那一条在 SYS-J12 已单判，这里不重做',
+    说明: 'requiresSuperAdmin；平台档没选客户时这一屏按户取数、不拿「全平台合计」冒充，'
+      + '屏上念「还没有选定客户」（BillingView.vue:10-17）；选了客户才会出现「可用余额」四格。'
+      + '非超管被弹回工作台那一条在 SYS-J12 已单判，这里不重做',
   },
 ];
 
@@ -132,8 +139,8 @@ async function waitScreen(page: Page, s: Screen): Promise<void> {
   await settle(page);
 }
 
-/** 顶栏那颗「平台 / 租户」分段控件：点它 = 切档，而切档必然整页刷新（TenantSwitcher 里三处 window.location.reload） */
-async function switchScope(page: Page, label: '平台' | '租户'): Promise<void> {
+/** 顶栏那颗「平台 / 客户」分段控件：点它 = 切档，而切档必然整页刷新（TenantSwitcher 里三处 window.location.reload） */
+async function switchScope(page: Page, label: '平台' | '客户'): Promise<void> {
   await page.locator('[data-test="scope-mode"] .ant-segmented-item', { hasText: label }).first().click();
   await page.waitForLoadState('networkidle').catch(() => undefined);
   await page.waitForTimeout(1_500);
@@ -149,6 +156,12 @@ async function pickTenant(page: Page, tenantName: string): Promise<void> {
 
 /** 走一屏 = 展开它所在的分组、点它那一颗导航项（不是拼 URL：N-04 判的就是「人点得到吗」） */
 async function openByMenu(page: Page, s: Screen): Promise<void> {
+  if (s.直达) {
+    await page.goto(`${env.uiBase}${s.path}`, { waitUntil: 'domcontentloaded' });
+    await waitScreen(page, s);
+    await settle(page);
+    return;
+  }
   if (s.分组) {
     const title = page.locator('.ant-menu-submenu-title', { hasText: s.分组 }).first();
     if (!(await title.isVisible().catch(() => false))) {
@@ -202,7 +215,7 @@ test('SYS-J13 六屏浏览器重放（N-04 / N-05）', async ({ page }, testInfo
     }
   });
 
-  // 选哪一家：从平台口现场查，不写死租户号（15 只是这一轮恰好选中的那一家，有 GEO 轮次与账单数据）
+  // 选哪一家：从平台口现场查，不写死租户号（由 E2E_SCREEN_TENANT_ID 指定本机有 GEO 轮次与账单数据的一家）
   const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password);
   const principals = sa.api.principal(sa.res);
   j.check('浏览器这六屏用的身份确有 SUPER_ADMIN', principals.roles, principals.roles.includes('SUPER_ADMIN'));
@@ -222,9 +235,9 @@ test('SYS-J13 六屏浏览器重放（N-04 / N-05）', async ({ page }, testInfo
     步骤: [
       '1 界面表单登录（不用 localStorage 塞 token）—— 落在平台档的工作台',
       '2 平台档那一句「请在顶栏切换到一家租户后再看。」必须在屏上（N-05：空结果要说清是怎么来的）',
-      '3 点顶栏分段控件「租户」→ 在租户下拉里挑这一家（两次整页刷新，全走真实控件）',
+      '3 点顶栏分段控件「客户」→ 在客户下拉里挑这一家（两次整页刷新，全走真实控件）',
       '4 切档后前端记下的租户号对得上，且那句平台档提示消失',
-      '5 点 .collapse-btn 量侧栏宽度；点「网站内容」分组标题量子项可见性',
+      '5 点 .collapse-btn 量侧栏宽度；点「站点内容」分组标题量子项可见性',
       ...TENANT_SCREENS.map((s, i) => `${i + 6} 租户档点导航进 ${s.名字}（${s.分组} → ${s.入口}）：断言 [${s.要有.join(' / ')}]，且没有 [${s.不许有.join(' / ')}]`),
       `${TENANT_SCREENS.length + 6} 点回分段控件「平台」，换平台档`,
       ...PLATFORM_SCREENS.map((s, i) => `${i + TENANT_SCREENS.length + 7} 平台档点导航进 ${s.名字}（${s.分组} → ${s.入口}）：断言 [${s.要有.join(' / ')}]，且没有 [${s.不许有.join(' / ')}]`),
@@ -257,7 +270,7 @@ test('SYS-J13 六屏浏览器重放（N-04 / N-05）', async ({ page }, testInfo
   j.expect(`平台档工作台念得出「${PLATFORM_HINT}」`, (await bodyText(page)).includes(PLATFORM_HINT), true);
 
   // ── 3~4 切到租户档并站到那一家 ────────────────────────────────────────────
-  await switchScope(page, '租户');
+  await switchScope(page, '客户');
   await pickTenant(page, tenant.name);
   const chosen = await page.evaluate(() => localStorage.getItem('selected_tenant_id'));
   j.expect('顶栏选了租户之后，前端记下的租户号就是那一家', Number(chosen), tenant.id);
@@ -275,8 +288,8 @@ test('SYS-J13 六屏浏览器重放（N-04 / N-05）', async ({ page }, testInfo
   await page.waitForTimeout(700);
 
   // ── 5之二 N-04：分组能折叠（Spec-H H-1a 把 item-group 换成了 a-sub-menu） ───
-  const groupTitle = page.locator('.ant-menu-submenu-title', { hasText: '网站内容' }).first();
-  j.expect('租户档侧栏里有「网站内容」这个分组（组名读自 MENU_GROUPS，不是猜的）', await groupTitle.count() > 0, true);
+  const groupTitle = page.locator('.ant-menu-submenu-title', { hasText: '站点内容' }).first();
+  j.expect('租户档侧栏里有「站点内容」这个分组（组名读自 MENU_GROUPS，不是猜的）', await groupTitle.count() > 0, true);
   const childInGroup = page.locator('.ant-menu-item', { hasText: '内容工作台' }).first();
   const openBefore = await childInGroup.isVisible().catch(() => false);
   await groupTitle.click();
@@ -289,7 +302,10 @@ test('SYS-J13 六屏浏览器重放（N-04 / N-05）', async ({ page }, testInfo
     await page.waitForTimeout(700);
   }
 
-  // ── 6~8 租户档三屏 ────────────────────────────────────────────────────────
+  // ── 6~10 租户档五屏（页面搭建按直达地址重放，菜单缺口在下面这条 note 里单记） ──
+  j.note('N-04 菜单事实（本轮实测）', {
+    页面搭建: '租户档 viewingAsTenant=true 时「搭建与设置」整组退场，平台档只摆 platform 组 ⇒ 菜单两档都点不到，本用例按路由直达重放',
+  });
   for (const s of TENANT_SCREENS) {
     await openByMenu(page, s);
     await assertScreen(page, j, s);

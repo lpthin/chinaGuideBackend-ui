@@ -82,12 +82,14 @@ test('SYS-J02 内容生产闭环：关键词→AI 候选→人改→审核→门
         '10 反例：B 家 token 改 A 家这篇文章 → 租户拦截器让它读不到（报「文章不存在」），标题没变',
         '11 提审 → 通过 → 发布（三次状态转移各查一次库）',
         '12 公开口读：列表里认得到这条 slug，详情里读得到改过的那个标题',
+        '13 sitemap.xml 收录这一篇的 /news/{slug}；门户 /news/{slug}?site= 路由 200（壳能接住）',
       ],
       期望: [
         '步骤 6 任务终态就是 COMPLETED，且有 articleId 与 modelName（G-03 的「AI 写」必须真发生）',
         '步骤 7 draft 状态下正文已经完整（content_md 长度 > 200），人工没有写任何一个字',
         '步骤 11 状态按 draft→pending_review→approved→published 逐级转移，越级被拦',
         '步骤 12 匿名（无 token）公开口读得到这一篇，标题就是人改过的那一个',
+        '步骤 13 发布一次即成功（PUB-02 一次点击验收：POST /publish 回 success，无需第二次），且 sitemap 与门户路由都能按 slug 寻址',
       ],
       反例: ['越级发布被拦：PUBLISH_VALIDATION_FAILED', '跨租户改稿被拦：这一家读不到那篇（租户条件在数据层就拼上了）',
         'preview=true 不许写库（这一步反过来证明「预览」这两个字是真的）'],
@@ -101,6 +103,49 @@ test('SYS-J02 内容生产闭环：关键词→AI 候选→人改→审核→门
     const admin = A.admin;
     j.note('两家探针租户（A 跑全程，B 只做跨租户反例）',
       { A: { id: A.tenantId, siteCode: A.siteCode }, B: { id: B.tenantId, siteCode: B.siteCode } });
+
+    // 新开通的租户站默认是「已停用」（TenantService 的交付前口径），门户公开口只认 enabled。
+    // 这一条 journey 验的是内容链路，所以在开跑前由超管把探针站置成启用（真实交付里这一步由转正交棒做）。
+    const enableSite = await sa.api.withTenant(A.tenantId, A.code).put(`/api/admin/sites/${A.siteId}`, { status: 'enabled' });
+    j.expect('超管把探针站置为 enabled（否则公开口读不到任何东西）', enableSite.code, 'OK');
+    // 发布口的相关性闸要站点业务画像（行业 + 简介 + 核心产品/种子关键词至少一项），
+    // 新开通的探针站没有画像，先按这一轮选题补齐（真实交付由客户在站点设置里填）。
+    const profile = await sa.api.withTenant(A.tenantId, A.code).put(`/api/admin/sites/${A.siteId}`, {
+      industry: '儿童健康与视力保健',
+      description: '面向家长与学校的儿童近视防控知识站，提供防控方法与就诊流程的科普内容',
+      coreProducts: '儿童近视防控门诊、视力检查、角膜塑形镜咨询',
+      seedKeywords: '儿童近视防控,青少年视力保护',
+    });
+    j.expect('探针站业务画像补齐（发布相关性闸的前置）', profile.code, 'OK');
+    // sitemap / llms 只收录「资讯栏目开着」的站点：新开通的站一条 site_section 都没有，
+    // 这里按业务口把资讯栏目打开（真实交付里由转正交棒/建站步骤做）。
+    const sectionsRes = await sa.api.withTenant(A.tenantId, A.code).get(`/api/admin/sites/${A.siteId}/sections`);
+    const sectionStates = (sectionsRes.data as Array<Record<string, unknown>>) ?? [];
+    const newsSection = sectionStates.find(s => String(s.pageKind ?? '') === 'news');
+    const newsKey = String(newsSection?.key ?? '');
+    j.check('站点栏目表里能读到资讯栏目（sitemap 收录文章的前置）', {
+      条数: sectionStates.length, key: newsKey, 开: newsSection?.enabled ?? null,
+    }, newsKey.length > 0);
+    if (newsKey) {
+      const openNews = await sa.api.withTenant(A.tenantId, A.code)
+        .put(`/api/admin/sites/${A.siteId}/sections/${newsKey}`, { enabled: true, navVisible: true });
+      j.expect('资讯栏目已开启（sitemap 才会收录 /news/{slug}）', openNews.code, 'OK');
+    }
+
+    // 页面即栏目：审核通过要求文章已挂栏目页。租户站自带已发布的 custom 页（隐私政策/服务条款），
+    // 这里按真实入口读页面清单，挑一个已发布的 custom 页作为这篇稿子的栏目归属（不手改库）。
+    const pagesRes = await admin.get(`/api/portal/pages?siteId=${A.siteId}`);
+    const pageRows = (pagesRes.data as { records?: Array<Record<string, unknown>> })?.records
+      ?? (pagesRes.data as Array<Record<string, unknown>>) ?? [];
+    const columnPage = pageRows.find(p => {
+      const kind = String(p.pageKind ?? p.page_kind ?? '').toLowerCase();
+      const status = String(p.status ?? '').toLowerCase();
+      return kind === 'custom' && status === 'published';
+    });
+    const columnPageId = Number(columnPage?.id ?? 0);
+    j.check('探针站有可挂的已发布栏目页（页面即栏目：custom 页）', {
+      页面数: pageRows.length, 选中: columnPageId, 标题: String(columnPage?.title ?? ''),
+    }, columnPageId > 0);
 
     // ── 2 关键词导入：AI 的输入口 ───────────────────────────────────────────
     const words = ['儿童近视防控有哪些方法', '青少年近视防控门诊流程', '近视防控年度报告怎么读'];
@@ -153,7 +198,7 @@ test('SYS-J02 内容生产闭环：关键词→AI 候选→人改→审核→门
     j.expect('选题的 status 字面就是 candidate', [...new Set(sugList.map(s => s.status))], ['candidate']);
 
     // ── 6 生成一篇中文候选（真花钱的那一跳） ────────────────────────────────
-    const gen = await admin.post('/api/workspace/articles/generate-async', { keyword: words[0] });
+    const gen = await admin.post('/api/workspace/articles/generate-async', { keyword: words[0], columnPageId });
     j.expect('提交生成回 OK', gen.code, 'OK');
     const taskId = Number((gen.data as Record<string, unknown>)?.taskId ?? 0);
     j.check('拿到 taskId', taskId, taskId > 0);
@@ -168,11 +213,12 @@ test('SYS-J02 内容生产闭环：关键词→AI 候选→人改→审核→门
     j.check('模型名落进任务行了（借平台模型也要留痕）', done.modelName, typeof done.modelName === 'string' && done.modelName.length > 0);
 
     // ── 7 库里对账：AI 交出来的是一篇完整草稿，不是一个空壳 ─────────────────
-    const art = await db.rows<{ status: string; source_locale: string; del_flag: string; site_id: number }>(
-      'SELECT status, source_locale, del_flag, site_id FROM article WHERE id = ?', [articleId]);
+    const art = await db.rows<{ status: string; source_locale: string; del_flag: string; site_id: number; column_page_id: number | null }>(
+      'SELECT status, source_locale, del_flag, site_id, column_page_id FROM article WHERE id = ?', [articleId]);
     j.expect('文章一行', art.length, 1);
     j.expect('AI 交出来的初始状态 = draft（不是 pending_review，更不是 published）', art[0]?.status, 'draft');
     j.expect('中文稿的 source_locale = zh-CN', art[0]?.source_locale, 'zh-CN');
+    j.expect('生成时带的 columnPageId 真的落库（页面即栏目）', Number(art[0]?.column_page_id ?? 0), columnPageId);
     const versions = await db.rows<{ n: number; body: string | null; title: string | null }>(
       `SELECT COUNT(*) AS n, MAX(CHAR_LENGTH(v.content_md)) AS body, MAX(v.title) AS title
        FROM article_version v WHERE v.article_id = ? AND v.del_flag = '0'`, [articleId]);
@@ -216,7 +262,8 @@ test('SYS-J02 内容生产闭环：关键词→AI 候选→人改→审核→门
     j.expect('提审回 OK', submit.code, 'OK');
     j.expect('提审后状态 = pending_review', submit.data && (submit.data as Record<string, unknown>).status, 'pending_review');
 
-    const approve = await admin.post(`/api/workspace/reviews/${articleId}/approve`, { comment: '人工过目，可以发' });
+    // GEN: AI 预审没给「相关」结论时，人要点「我已确认与本站业务相关」才能过审（confirmRelevance）。
+    const approve = await admin.post(`/api/workspace/reviews/${articleId}/approve`, { comment: '人工过目，可以发', confirmRelevance: true });
     j.expect('审核通过回 OK', approve.code, 'OK');
     const approved = await db.rows<{ status: string; reviewer: string | null; reviewed_at: string | null }>(
       'SELECT status, reviewer, reviewed_at FROM article WHERE id = ?', [articleId]);
@@ -251,6 +298,29 @@ test('SYS-J02 内容生产闭环：关键词→AI 候选→人改→审核→门
     j.expect('详情标题与列表一致', (detail.data as Record<string, unknown>)?.title, editedTitle);
     const detailBody = String((detail.data as Record<string, unknown>)?.contentMd ?? '');
     j.check('详情正文非空且就是 AI 写的那一篇（长度 > 200）', detailBody.length, detailBody.length > 200);
+
+    // ── 12 续：sitemap 收录 + 门户详情页地址 200（TEST-E2E-02 判据） ─────────
+    const slugRow = await db.rows<{ slug: string | null }>('SELECT slug FROM article WHERE id = ?', [articleId]);
+    const slugText = String(slugRow[0]?.slug ?? '').trim();
+    j.check('文章 slug 落库（sitemap 与 /news/{slug} 都用它寻址）', slugText.length, slugText.length > 0);
+
+    const sitemapRes = await fetch(`${env.apiBase}/sitemap.xml?site=${A.siteCode}`);
+    const sitemapText = await sitemapRes.text();
+    // 中文 slug 进 sitemap 时必须转义（PortalUrls.escapePathSegment），所以按「原文或转义后」两种形态判
+    const encodedSlug = encodeURIComponent(slugText);
+    const inSitemap = sitemapText.includes(`/news/${slugText}`) || sitemapText.includes(`/news/${encodedSlug}`);
+    j.check('sitemap.xml 200 且收录了这一篇（/news/{slug}，中文 slug 按转义形态判）', {
+      状态: sitemapRes.status,
+      原文命中: sitemapText.includes(`/news/${slugText}`),
+      转义命中: sitemapText.includes(`/news/${encodedSlug}`),
+    }, sitemapRes.status === 200 && inSitemap);
+
+    const portalPage = await fetch(`${env.uiBase}/news/${slugText}?site=${A.siteCode}`);
+    const portalHtml = await portalPage.text();
+    j.check('/news/{slug}?site= 门户详情路由 200（SPA 壳能把它接住）', {
+      状态: portalPage.status,
+      有挂载点: portalHtml.includes('id="app"'),
+    }, portalPage.status === 200 && portalHtml.includes('id="app"'));
 
     // 反例③：别人家的公开口读不到这一篇（站码是租户身份的唯一来源）
     const crossRead = await pub.get(`/api/portal/public/articles?site=${B.siteCode}&page=1&size=20`);
