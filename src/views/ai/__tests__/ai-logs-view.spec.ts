@@ -22,6 +22,17 @@ vi.mock('../../../api/workspace', () => ({
   }
 }))
 
+// W-11：质量度量与调用日志一起读；这一条用例只判调用日志三格，质量三格给一份固定回值
+vi.mock('../../../api/qualityMetrics', () => ({
+  qualityMetricsApi: {
+    stats: vi.fn().mockResolvedValue({
+      candidates: { total: 0, succeeded: 0, failed: 0, running: 0, successRate: null },
+      briefs: { total: 0, byStatus: {}, deliveryRate: null },
+      publishReview: { total: 0, pass: 0, block: 0, error: 0, blockRate: null, rules: [] }
+    })
+  }
+}))
+
 const TABLE_STUB = {
   name: 'ATable',
   props: {

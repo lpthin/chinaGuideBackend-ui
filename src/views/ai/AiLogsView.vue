@@ -29,6 +29,34 @@
       上面三格这一发读失败：{{ statsReadFailed }}，不摆成 0。
     </p>
 
+    <!-- W-11 质量与交付：候选一次成功率 / 交付率 / 审核拦截率 + 命中最多的规则；读失败摆「—」 -->
+    <a-row :gutter="16" class="stat-row">
+      <a-col :xs="8">
+        <div class="stat-card">
+          <a-statistic title="候选一次成功率" :value="quality ? (quality.candidates.successRate ?? '未出过候选') : '—'" />
+        </div>
+      </a-col>
+      <a-col :xs="8">
+        <div class="stat-card">
+          <a-statistic title="候选交付率" :value="quality ? (quality.briefs.deliveryRate ?? '还没有可交付的需求') : '—'" />
+        </div>
+      </a-col>
+      <a-col :xs="8">
+        <div class="stat-card">
+          <a-statistic title="发布审核拦截率" :value="quality ? (quality.publishReview.blockRate ?? '未审过页面') : '—'" />
+        </div>
+      </a-col>
+    </a-row>
+    <p v-if="qualityReadFailed" class="stats-hint">
+      质量度量这一发读失败：{{ qualityReadFailed }}，上面三格不摆成 0。
+    </p>
+    <p v-else-if="quality && quality.publishReview.rules.length" class="quality-rules">
+      <b>审核命中最多：</b>
+      <span v-for="rule in quality.publishReview.rules.slice(0, 3)" :key="rule.ruleId" class="quality-rule">
+        {{ rule.ruleId }} ×{{ rule.hits }}<template v-if="rule.blockingHits">（拦截 {{ rule.blockingHits }}）</template>
+      </span>
+    </p>
+
     <FilterBar>
       <a-range-picker
         v-model:value="filterForm.dateRange"
@@ -99,6 +127,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { SearchOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import type { TablePaginationConfig } from 'ant-design-vue'
 import { adminApi, type AiCallLogQuery, type AiCallLogStats } from '../../api/workspace'
+import { qualityMetricsApi, type QualityStats } from '../../api/qualityMetrics'
 import { describeHttpError } from '../../api/http'
 import { formatDateTime } from '../../utils/format'
 import { aiCallPurposeLabel } from '../../utils/aiCallPurpose'
@@ -203,7 +232,21 @@ const fetchStats = async () => {
   }
 }
 
-const fetchAll = () => Promise.all([fetchLogs(), fetchStats()])
+/** W-11：质量度量是全量流水，不跟下面的筛选走；读失败只影响这三格 */
+const quality = ref<QualityStats | null>(null)
+const qualityReadFailed = ref('')
+
+const fetchQuality = async () => {
+  qualityReadFailed.value = ''
+  try {
+    quality.value = await qualityMetricsApi.stats()
+  } catch (error: any) {
+    qualityReadFailed.value = describeHttpError(error)
+    quality.value = null
+  }
+}
+
+const fetchAll = () => Promise.all([fetchLogs(), fetchStats(), fetchQuality()])
 
 const handleSearch = () => {
   pagination.current = 1
@@ -243,6 +286,16 @@ onMounted(fetchAll)
   margin: 0 0 16px;
   color: var(--admin-text-secondary, #8c8c8c);
   font-size: var(--admin-font-size-caption, 12px);
+}
+
+.quality-rules {
+  margin: 0 0 16px;
+  color: var(--admin-text-secondary, #8c8c8c);
+  font-size: var(--admin-font-size-caption, 12px);
+}
+
+.quality-rule {
+  margin-right: 12px;
 }
 
 .ellipsis-cell {
