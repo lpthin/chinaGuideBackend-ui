@@ -18,6 +18,17 @@ export default defineConfig({
       '@': '/src'
     }
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // 打包产物启动即抛 `es is not a function`（2026-12-11 W-02 验收现场）：
+        // auth chunk 与 index chunk 互相 import，auth 里 createWebHistory() 在 index chunk
+        // 的模块体执行前就被调用，vue-router 的 normalizeBase 依赖的 es（去尾斜杠）还是 undefined。
+        // 显式要求按 ESM 语义严格求值，由打包器把循环依赖里的模块包成延迟初始化。
+        strictExecutionOrder: true
+      }
+    }
+  },
   server: {
     port: 5190,
     strictPort: true,
