@@ -4,6 +4,26 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import { createPinia, setActivePinia } from 'pinia'
 import { createHead } from '@vueuse/head'
 
+/**
+ * Node 26 在 globalThis 上预留了一个未启用的 localStorage（没带 --localstorage-file 时读到 undefined），
+ * happy-dom 的同名实现因此盖不上去，auth/http/导航折叠这些模块一取就炸。这里补一档内存实现，
+ * 只为测试环境兜底，不改变浏览器里的行为。
+ */
+if (!(globalThis as any).localStorage) {
+  const fallbackStore = new Map<string, string>()
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => (fallbackStore.has(key) ? fallbackStore.get(key)! : null),
+      setItem: (key: string, value: string) => { fallbackStore.set(key, String(value)) },
+      removeItem: (key: string) => { fallbackStore.delete(key) },
+      clear: () => { fallbackStore.clear() },
+      key: (index: number) => Array.from(fallbackStore.keys())[index] ?? null,
+      get length() { return fallbackStore.size },
+    },
+  })
+}
+
 setActivePinia(createPinia())
 
 const router = createRouter({

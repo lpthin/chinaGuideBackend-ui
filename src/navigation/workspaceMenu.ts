@@ -98,7 +98,7 @@ export interface MenuGroupDef {
  * 每一次摘都在**这里**留一行理由、并在 `MENU_EXCLUDED` 留一条——地址不断，菜单不再重复。
  */
 export const MENU_GROUPS: MenuGroupDef[] = [
-  // ===== 客户日常（7 组 39 项）=====
+  // ===== 客户日常（7 组 32 项）=====
   { key: 'content', label: 'AI 写稿', domain: 'tenant', icon: 'funnel', hint: '从热词到发布的一条流水线' },
   { key: 'article', label: '文章与案例', domain: 'tenant', icon: 'file-text', hint: '文章、模板、素材库与案例' },
   { key: 'knowledge', label: '知识库', domain: 'tenant', icon: 'book', hint: 'AI 写作与答疑的资料来源' },
@@ -106,13 +106,13 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // 与「我站点上摆出去的东西」与「把站点搭起来改设置」三件事共用一个名字，翻到第三屏才找到招聘。
   // 组名按 Spec-H §4.2 规则 1 不许超 5 个字（`workspace-menu.spec.ts:497` 钉着），
   // 所以 §4.3 表里那句「站点搭建与设置」在这里是「搭建与设置」。
-  { key: 'site-content', label: '站点内容', domain: 'tenant', icon: 'global', hint: '你站点上访客看得见的东西：横幅、展示内容、门店、招聘，以及企业信息（关于我们/联系我们的底稿）' },
+  { key: 'site-content', label: '站点内容', domain: 'tenant', icon: 'global', hint: '你站点上访客看得见的东西：内容工作台（首页横幅与栏目页入口）、站点资料（展示内容、门店、企业信息、法务）与招聘管理' },
   { key: 'visitor-interaction', label: '访客互动', domain: 'tenant', icon: 'message', hint: '访客写进来的话：留言与线索、文章底下的评论点赞、站内信' },
   // 2026-11-11 拍板：这一组收的是建站参数与上线闸口，整组只给超级管理员看；
   // 企业信息（租户自己的内容底稿）已挪去「站点内容」，租户要填的东西不该锁在超管专属的组里。
   { key: 'site-setup', label: '搭建与设置', domain: 'tenant', superAdminOnly: true, icon: 'template', hint: '门户上线、站点设置、页面搭建：站点怎么搭起来、参数定在哪里（仅超级管理员可见）' },
   { key: 'site-effect', label: '效果与经营', domain: 'tenant', icon: 'chart', hint: '流量、引用、GEO 体检与客户经营' },
-  // ===== 平台管理（6 组 32 项）=====
+  // ===== 平台管理（6 组 37 项）=====
   // 「站点与客户」排在「建站」前面是**真实依赖**：建站点之前必须先有客户（后端
   // TenantGuard.requireTenantId 没有租户就直接拒），栏目又是挂在站点上的。
   // 以前这两组的上下顺序是反的，用户先进「建站」再回头找客户从哪来。
@@ -151,15 +151,12 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-knowledge-graph': 'knowledge',
   'workspace-knowledge-search': 'knowledge',
   // ===== 站点内容组拆成三组（Spec-Q Q1 拆 3 组 + Q8 归组，§4.3）=====
+  // 2026-12 导航收口（方案 B）：站点内容从 8 项收成 3 项。
+  // 横幅作为「内容工作台」内容概览的第一行（首页首屏），点去维护跳独立的横幅管理页；展示内容/门店/企业信息/法务并进「站点资料」的四个 tab；
+  // 栏目页从内容工作台的内容位卡片进入。六条旧路由全部保留（见 `MENU_EXCLUDED`），地址、深链与守卫不变。
   // 这一组回答的是「我站点上摆出去的东西」：租户自己填、访客在门户上读。
   'workspace-portal-content': 'site-content',
-  'workspace-portal-banners': 'site-content',
-  // Spec-D D2：展示内容（团队/历程/标志/指标/评价/资质/FAQ）是租户填的，进内容维护组，
-  // 绝不进任何 build-* 组（Spec-C §2.1 记过建站项与租户内容混排的老病）。
-  'workspace-portal-showcase': 'site-content',
-  // 门店是「联系我们」那张地图的数据源，和展示内容同一条命：有渲染口就得有录入页，
-  // 而且它归租户——平台侧不需要一家家替客户录实体网点。
-  'workspace-portal-stores': 'site-content',
+  'workspace-portal-materials': 'site-content',
   'workspace-portal-jobs': 'site-content',
   // 这一组回答的是「访客写进来的话在哪里处理」：录入方都是外面的人，租户这一侧只有队列与回复。
   'workspace-portal-guestbook': 'visitor-interaction',
@@ -171,16 +168,6 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   // 「门户上线」在这里而不是在平台段：视图两条分支都在（超管灌演示包、租户看还差什么），
   // 但按 Q7 那一屏的写口是超管专用（后端 checkSuperAdmin），租户侧的「还差什么」走内容工作台的完成度带。
   'workspace-portal-launch': 'site-setup',
-  // 企业信息（2026-11-11 拍板挪组）：它是「关于我们 / 联系我们」的内容底稿，租户自己填——
-  // 跟横幅、展示内容、门店同一条命。原先所在的「搭建与设置」整组改成仅超管可见后，
-  // 留在原组等于把租户每天要维护的一页藏起来。
-  'workspace-portal-company': 'site-content',
-  // 法务页（隐私政策 / 服务条款）跟着企业信息同组：同一家企业的对外文本，租户自己维护；
-  // 系统默认生成只是起点，改文案与改公司名、电话、地址在同一个工作面上完成。
-  'workspace-portal-legal': 'site-content',
-  // 2026-11-16「页面即栏目」：租户侧的「栏目页」入口。它维护的是访客在站点上读到的栏目，
-  // 归「站点内容」而不是超管专属的「搭建与设置」——租户要自己改栏目名、发栏目页、挂文章。
-  'workspace-portal-columns': 'site-content',
   'workspace-portal-site-info': 'site-setup',
   // Q-P7-3：页面搭建对 SITE_ADMIN 是「读自己的页、改页面信息、发布/下线」，建站那半
   // （新建页、区块装配、检查结构、回滚）在视图里按 `portal:build:manage` 守卫。
@@ -249,6 +236,8 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-ai-models': 'ai',
   'workspace-ai-embedding': 'ai',
   'workspace-ai-usage': 'ai',
+  // AI 调用日志（GEN-18）：与「用量监控」同族，都是 AI 配置中心里的只读页
+  'workspace-ai-logs': 'ai',
   'workspace-ai-article-templates': 'ai',
   // 系统与告警（原「系统管理」7 + 原「报警与待办」4）
   // Spec-H P3 / H-5：报警三件收成一颗「报警中心」（页内三 tab），10 → 8
@@ -289,6 +278,14 @@ export const MENU_EXCLUDED: Record<string, string> = {
   'workspace-portal-support-queue':
     '超管的「平台工单队列」：与上面那颗是同一个视图的另一个 mode，同一颗位置按角色取其一，不再单列一组',
   'workspace-user-profile': '从右上角头像进，不占侧边栏',
+  // 2026-12 导航收口（方案 B）：站点内容 8 项 → 3 项。下面六条路由全部保留，地址与守卫不变；
+  // 只是入口收进「内容工作台」/「站点资料」的页内 tab，菜单不再单列。
+  'workspace-portal-banners': '横幅是「内容工作台」内容概览的第一行（首页首屏），点去维护跳独立页，不单独占一段菜单',
+  'workspace-portal-showcase': '展示内容并进「站点资料」的「展示内容」tab，仍在租户自己维护',
+  'workspace-portal-stores': '门店并进「站点资料」的「门店」tab；门店按公司归属，不按站点',
+  'workspace-portal-company': '企业信息并进「站点资料」的「企业信息」tab，与展示内容同一工作面',
+  'workspace-portal-legal': '法务页面并进「站点资料」的「法务文本」tab，与企业信息是同一家企业的对外文本',
+  'workspace-portal-columns': '栏目页从内容工作台的内容位卡片进入（持 portal:page:manage 可见），菜单不再单列',
   // geoseo/competitors 与 geoseo/keywords 那两条不再需要排除理由——路由与视图整体删除了
   // （Spec-F Q6/Q7-A：排名与竞品数字全是人工抄录，`/keywords/{id}/check` 现在返回 501）。
   // 排除表里留一条指向不存在路由的记录，本身就是第二份假真相（与上面 geoseo/company 同一判据）。

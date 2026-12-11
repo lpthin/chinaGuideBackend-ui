@@ -169,10 +169,13 @@ describe('菜单从路由单源生成', () => {
     expect(siteInfo?.group).toBe('site-setup')
     expect(siteInfo?.permission).toBe('portal:siteinfo:manage')
     expect(leafVisible(siteInfo!, TENANT)).toBe(true)
-    // 「企业信息」这一个词在菜单里只指 portal/company 一处，geoseo 那份重名异物已经没了
-    const companyLeaves = grouped.filter(leaf => leaf.label === '企业信息')
-    expect(companyLeaves.length).toBe(1)
-    expect(companyLeaves[0].routeName).toBe('workspace-portal-company')
+    // 2026-12 导航收口：企业信息不再单列菜单，并进「站点资料」的企业信息 tab；
+    // 路由与地址保留（老收藏夹还能翻开），摘菜单要留理由
+    expect(grouped.filter(leaf => leaf.label === '企业信息')).toEqual([])
+    expect(MENU_EXCLUDED['workspace-portal-company'], '企业信息摘掉菜单项必须留理由').toBeTruthy()
+    const materials = grouped.find(leaf => leaf.routeName === 'workspace-portal-materials')
+    expect(materials?.label).toBe('站点资料')
+    expect(materials?.group).toBe('site-content')
     // geoseo 那两条「假数据」页已从路由表绝迹（Spec-F Q6/Q7-A）：菜单不用摘，因为地址本身没了。
     // 排除表里也不留记录——留一条指向不存在路由的理由，本身就是第二份假真相。
     expect(childNames).not.toContain('workspace-geoseo-competitors')
@@ -206,8 +209,12 @@ describe('平台段与租户段分家', () => {
     expect(buildPages?.permission).toBe('portal:page:manage')
     expect(leafVisible(buildPages!, TENANT)).toBe(true)
     expect(visibleNames).not.toContain('页面搭建')
-    // 租户侧的「栏目页」入口在：它归「站点内容」，只持 portal:page:manage 就能进
-    expect(visibleNames).toContain('栏目页')
+    // 2026-12 导航收口：栏目页不再单列菜单，从内容工作台的「栏目页」卡片进入（持 portal:page:manage 可见）；
+    // 路由与权限码照旧，摘菜单要留理由
+    expect(visibleNames).not.toContain('栏目页')
+    const columns = leaves.find(leaf => leaf.routeName === 'workspace-portal-columns')
+    expect(columns?.permission).toBe('portal:page:manage')
+    expect(MENU_EXCLUDED['workspace-portal-columns'], '栏目页摘掉菜单项必须留理由').toBeTruthy()
     expect(visibleNames).not.toContain('站点设置')
     const buildLeaves = grouped.filter(leaf => leaf.permission?.startsWith('portal:build:'))
     expect(buildLeaves.length).toBeGreaterThan(0)
@@ -311,7 +318,7 @@ describe('平台段与租户段分家', () => {
    * 判据用 buildMenuSections 而不是 leafVisible：后者是叶子闸（权限码层面租户仍持码），
    * 这一面闸在组上——对租户整组消失，连组标题都不留；对超管原样渲染、一颗不少。
    */
-  it('「搭建与设置」整组租户不见、超管照旧：企业信息已先挪去「站点内容」', () => {
+  it('「搭建与设置」整组租户不见、超管照旧：企业信息并进「站点资料」后不再单列', () => {
     const tenantGroups = buildMenuSections(leaves, TENANT).flatMap(section => section.groups.map(group => group.def.label))
     expect(tenantGroups).not.toContain('搭建与设置')
     const superGroups = buildMenuSections(leaves, SUPER).flatMap(section => section.groups.map(group => group.def.label))
@@ -319,7 +326,7 @@ describe('平台段与租户段分家', () => {
     // 组在租户段（domain 不因显隐换段）：这是给超管看的租户侧建站参数，不是平台段的东西
     expect(MENU_GROUPS.find(g => g.key === 'site-setup')?.superAdminOnly).toBe(true)
     expect(MENU_GROUPS.find(g => g.key === 'site-setup')?.domain).toBe('tenant')
-    // 超管视角组里正是那三颗：门户上线、站点设置、页面搭建（企业信息不在，它去了站点内容）
+    // 超管视角组里正是那三颗：门户上线、站点设置、页面搭建（企业信息并进「站点资料」，不在这里）
     const setupItems = buildMenuSections(leaves, SUPER)
       .flatMap(section => section.groups)
       .filter(group => group.def.key === 'site-setup')
@@ -363,11 +370,11 @@ describe('平台段与租户段分家', () => {
     expect(bottomMenuLeaf(leaves, { ...SUPER, viewingAsTenant: true })).toEqual(bottomMenuLeaf(leaves, SUPER))
   })
 
-  it('租户视角仍看得见自己该做的事：内容、企业信息与联系平台', () => {
+  it('租户视角仍看得见自己该做的事：内容、站点资料与联系平台', () => {
     const visible = buildMenuSections(leaves, TENANT)
       .flatMap(section => section.groups.flatMap(group => group.items.map(item => item.label)))
     expect(visible).toContain('文章列表')
-    expect(visible).toContain('企业信息')
+    expect(visible).toContain('站点资料')
     expect(visible).toContain('内容工作台')
     // 「联系平台」不在分组里：它是视图按 `bottomMenuLeaf` 固定在菜单最下方那一项（所以单独判）
     const support = bottomMenuLeaf(leaves, TENANT)
@@ -423,11 +430,9 @@ describe('平台段与租户段分家', () => {
 
 describe('栏目开通态只影响显隐，不影响权限', () => {
   const jobs = grouped.find(leaf => leaf.routeName === 'workspace-portal-jobs')
-  const company = grouped.find(leaf => leaf.routeName === 'workspace-portal-company')
 
-  it('招聘/企业信息的门控值来自后端词表的 contentEntry，不是前端常量', () => {
+  it('招聘管理的门控值来自后端词表的 contentEntry，不是前端常量', () => {
     expect(jobs?.contentEntry).toBe('job')
-    expect(company?.contentEntry).toBe('company')
   })
 
   it('取到了就按词表隐藏没开的', () => {
@@ -435,17 +440,15 @@ describe('栏目开通态只影响显隐，不影响权限', () => {
     const labels = buildMenuSections(leaves, open)
       .flatMap(section => section.groups.flatMap(group => group.items.map(item => item.label)))
     expect(labels).not.toContain('招聘管理')
-    expect(labels).not.toContain('企业信息')
-    expect(labels).toContain('横幅')
+    expect(labels).toContain('站点资料')
   })
 
   it('取不到开通态（null）时宁可少摆：声明了 contentEntry 的一律不摆，其余照旧（D4）', () => {
     const labels = buildMenuSections(leaves, { ...SUPER, openContentEntries: null })
       .flatMap(section => section.groups.flatMap(group => group.items.map(item => item.label)))
     expect(labels).not.toContain('招聘管理')
-    expect(labels).not.toContain('企业信息')
     // 没声明 contentEntry 的项不受这次读取影响：它们的可见性只由码决定，不该被连坐
-    expect(labels).toContain('横幅')
+    expect(labels).toContain('站点资料')
     expect(labels).toContain('内容工作台')
   })
 })
@@ -572,7 +575,7 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     expect(domains.slice(7).every(d => d === 'platform')).toBe(true)
   })
 
-  it('项数账：导航收口后 73 项（租户 37 + 平台 36）', () => {
+  it('项数账：导航收口后 70 项（租户 32 + 平台 38）', () => {
     // 16 组时是 39 + 34 = 73 项（再加固定两项 = 75）。P0 归组一个页面都没动；
     // P3 往下每摘一颗都要在这里减一个数，并且 `MENU_EXCLUDED` 里要多一行理由——
     // 以后谁借着「合并栏目」把页面从菜单里摘掉却不留地址、不留理由，这条会直接问他要。
@@ -609,9 +612,14 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // ⇒ 平台段 35 → 36，总数 72 → 73；租户段还是 37。
     // 同日再加「模型评测台」（SPEC-T b5）：也是配方码 + 超管、也归「平台质量」
     // ⇒ 平台段 36 → 37，总数 73 → 74；租户段不变。
-    expect(grouped).toHaveLength(74)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(37)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(37)
+    // 2026-12 站点内容收口（方案 B）：横幅并进「内容工作台」tab、展示内容/门店/企业信息/法务并进
+    // 新页「站点资料」、栏目页改为工作台卡片进入 ⇒ 摘掉 6 颗菜单项、加回 1 颗「站点资料」，
+    // 租户段 37 → 32，总数 74 → 69。页面与地址一颗没删，`MENU_EXCLUDED` 里逐条留了理由。
+    // 2026-12-10 批次 4 加的是「AI 日志」（GEN-18 的只读调用记录页）：platform 码 + 超管，进「AI 配置」组
+    // ⇒ 平台段 37 → 38，总数 69 → 70；租户段还是 32。项名按 Q4-a 收在 6 个字以内（「AI 日志」）。
+    expect(grouped).toHaveLength(70)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(32)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(38)
   })
 
   /**
@@ -620,12 +628,12 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
    * 判据用「这一组里正好是哪几颗」而不是数量：数量相同但装错了桶（比如把站内信留在站点内容里）
    * 正是当初要拆组要治的病。
    */
-  it('站点内容那 12 项拆成 5 / 3 / 4：摆出去的、进来的、搭起来改参数的各一组', () => {
+  it('站点内容收口成 3 项：内容工作台、站点资料、招聘管理（其余进了页内 tab）', () => {
     const labelsOf = (key: string) => itemsOf(key).map(leaf => leaf.label)
     // 组内上下顺序跟着路由表声明顺序（buildMenuSections 不另排序），这里念的是界面上真读到的顺序
-    // 2026-11-11 拍板：企业信息从「搭建与设置」挪进来（它是租户要填的内容底稿，详见组表注释）
-    // 2026-11-24：法务页面跟在企业信息之后——默认文案就按这一家的主体信息生成，同一张工作面改
-    expect(labelsOf('site-content')).toEqual(['内容工作台', '横幅', '展示内容', '门店', '招聘管理', '企业信息', '法务页面', '栏目页'])
+    // 2026-12 方案 B：横幅是「内容工作台」内容概览的第一行（首页首屏），点去维护跳独立页；展示内容/门店/企业信息/法务并进
+    // 「站点资料」的四个 tab；栏目页从工作台的内容位卡片进入。菜单只留三段入口。
+    expect(labelsOf('site-content')).toEqual(['内容工作台', '站点资料', '招聘管理'])
     expect(labelsOf('visitor-interaction')).toEqual(['站内信', '留言管理', '读者互动'])
     expect(labelsOf('site-setup')).toEqual(['门户上线', '站点设置', '页面搭建'])
     // 拆组不许改域名归属：三组都还在租户段，租户视角才谈得上「看不到门户上线」这一说
@@ -671,7 +679,7 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     })
     // 名字被砍短的那些项，砍掉的信息必须还在（否则界面就开始说谎：看得见的名词认不出是哪个页面）
     // H-4 把品牌档案/诊断向导/诊断工作台三颗收成一颗「诊断工作台」，所以只保留 workspace-geo-diagnostic
-    const renamed = ['workspace-content-studio', 'workspace-portal-banners', 'workspace-portal-site-info',
+    const renamed = ['workspace-content-studio', 'workspace-portal-site-info',
       'workspace-system-prompt', 'workspace-geo-diagnostic',
       'workspace-knowledge-dashboard', 'workspace-case-list', 'workspace-operation-cases']
     renamed.forEach(routeName => {
@@ -932,5 +940,34 @@ describe('M-P103：菜单上的名字不许用定稿词表的左列', () => {
     expect(new Set(overviewLabels).size, `总览名字有重复：${overviewLabels.join('/')}`).toBe(overviewLabels.length)
     // 「工作台」那一类（干活的屏）不在这次改名范围内，这里只保证「总览」不是一句光秃秃的「总览」
     overviewLabels.forEach(label => expect(label.length, `${label} 只写了「总览」两字，看不出是哪一域`).toBeGreaterThan(2))
+  })
+})
+
+/**
+ * SEC-01 / TEST-FE-04：普通成员看不到「用户管理」。
+ * 路由 meta 与菜单显隐读同一个码（user:manage），这里三件一起钉：
+ * 路由确实挂着码、缺码的人看不见、持码的人（超管 / 租户管理员模板）看得见。
+ */
+describe('用户管理入口只发给持 user:manage 的账号', () => {
+  const usersLeaf = leaves.find(leaf => leaf.routeName === 'workspace-users')
+
+  it('路由 meta 挂的是 user:manage（不是「已登录就行」）', () => {
+    expect(usersLeaf?.permission).toBe('user:manage')
+    expect(usersLeaf?.superAdminOnly).toBe(false)
+  })
+
+  it('租户普通成员（缺 user:manage）在菜单里看不到这一项', () => {
+    expect(usersLeaf).toBeTruthy()
+    expect(leafVisible(usersLeaf!, TENANT)).toBe(false)
+  })
+
+  it('超管（与租户管理员模板）看得见这一项', () => {
+    expect(leafVisible(usersLeaf!, SUPER)).toBe(true)
+    const tenantAdmin = {
+      isSuperAdmin: false,
+      hasPermission: (code: string) => code === 'user:manage',
+      openContentEntries: ALL_OPEN
+    }
+    expect(leafVisible(usersLeaf!, tenantAdmin)).toBe(true)
   })
 })

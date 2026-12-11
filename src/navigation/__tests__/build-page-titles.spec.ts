@@ -36,12 +36,13 @@ function componentFileOf(routeName: string): string {
 }
 
 describe('建站组的每一页都有一行标题，且标题就是菜单上那几个字', () => {
-  it('组表里 build 那七项都真的对着一个视图文件（加页面就得进这一条用例）', () => {
+  it('组表里 build 那八项都真的对着一个视图文件（加页面就得进这一条用例）', () => {
     expect(buildLeaves.map(leaf => leaf.routeName).sort()).toEqual([
       'workspace-portal-blocks',
       'workspace-portal-presets',
       'workspace-portal-prompts',
       'workspace-portal-proposal-overview',
+      'workspace-portal-recipes',
       'workspace-portal-reference-sites',
       'workspace-portal-skeletons',
       'workspace-portal-wizard'
@@ -52,9 +53,13 @@ describe('建站组的每一页都有一行标题，且标题就是菜单上那�
     const offenders = buildLeaves.filter(leaf => {
       const source = readFileSync(componentFileOf(leaf.routeName), 'utf8')
       const viaComponent = source.includes('<PageTitle')
+      // PageShell 也是同一套外壳：标题只在开标签上写一份，且必须与菜单名逐字相同
+      const shellTag = /<PageShell[\s\S]*?>/.exec(source)?.[0] ?? ''
+      const viaShell = shellTag.length > 0 &&
+        new RegExp(`title=(["'])${leaf.label}\\1`).test(shellTag)
       const literalHeading = new RegExp(`<h3[^>]*>\\s*${leaf.label}\\s*</h3>`).test(source) ||
         new RegExp(`#title>\\s*${leaf.label}\\s*</template>`).test(source)
-      return !viaComponent && !literalHeading
+      return !viaComponent && !viaShell && !literalHeading
     })
     expect(offenders.map(leaf => `${leaf.label}（${leaf.routeName}）`)).toEqual([])
   })

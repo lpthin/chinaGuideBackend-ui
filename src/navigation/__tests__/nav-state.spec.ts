@@ -196,12 +196,12 @@ describe('navState 菜单搜索', () => {
     expect(indexes).toEqual([...indexes].sort((left, right) => left - right))
   })
 
-  it('被砍进 tooltip 的那半句还能搜到（Q5-a：说明换了地方，没从检索路径上消失）', () => {
-    // 「热词库（搜索联想）」在 Q5-a 之后项名只剩「热词库」，括号那半句进了 meta.desc。
-    // 搜索只认项名的话，「搜索联想」这个词就等于再也没人能找到这一项。
-    const hits = searchMenuHits(realEntries(), '搜索联想')
-    expect(hits.map(hit => hit.label)).toEqual(['热词库'])
-    expect(hits[0].tip).toContain('搜索联想')
+  it('被收进页内 tab 的旧入口，用页内说法也能找到合并后的入口（Q5-a 说明参与命中）', () => {
+    // 2026-11-25 导航收口：热词库 / 聚类选题 / AI生成 / 每日产出 四颗菜单收进「写稿工作台」页内 tab。
+    // 菜单里已经没有「热词库」这一项，但检索面仍要能靠说明里的业务词找到合并后的入口。
+    const hits = searchMenuHits(realEntries(), '自动写稿')
+    expect(hits.map(hit => hit.label)).toEqual(['写稿工作台'])
+    expect(hits[0].tip).toContain('自动写稿')
   })
 
   it('空输入与只有空格 = 没在搜；对大小写与首尾空格不敏感', () => {

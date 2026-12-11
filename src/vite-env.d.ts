@@ -10,10 +10,17 @@ declare module '*.css'
  * 应用运行时代码一个都不许用这三个——浏览器里没有它们。
  */
 declare module 'node:fs' {
+  export interface Dirent {
+    name: string
+    isFile(): boolean
+  }
   export function readFileSync(file: string, encoding?: string): string
+  export function readdirSync(file: string): string[]
+  export function readdirSync(file: string, options: { withFileTypes: true; encoding?: string }): Dirent[]
 }
 declare module 'node:path' {
   export function join(...parts: string[]): string
+  export function resolve(...parts: string[]): string
 }
 declare const process: { cwd(): string }
 

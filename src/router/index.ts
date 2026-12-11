@@ -77,6 +77,8 @@ const CompanyInfoView = () => import('../views/portal/CompanyInfoView.vue')
 const LegalPageView = () => import('../views/portal/LegalPageView.vue')
 const PortalSiteInfoView = () => import('../views/portal/PortalSiteInfoView.vue')
 const PortalContentWorkbenchView = () => import('../views/portal/PortalContentWorkbenchView.vue')
+// 站点资料（2026-12 导航收口）：展示内容 / 门店 / 企业信息 / 法务文本四条菜单收进这一页四个 tab
+const PortalMaterialsView = () => import('../views/portal/PortalMaterialsView.vue')
 const SectionManageView = () => import('../views/portal/SectionManageView.vue')
 const BlockShowcaseView = () => import('../views/portal/BlockShowcaseView.vue')
 const SkeletonLibraryView = () => import('../views/portal/SkeletonLibraryView.vue')
@@ -123,6 +125,7 @@ const GeoReportPublicView = () => import('../views/geocampaign/GeoReportPublicVi
 const ModelConfigView = () => import('../views/ai/ModelConfigView.vue')
 const EmbeddingConfigView = () => import('../views/ai/EmbeddingConfigView.vue')
 const ModelUsageView = () => import('../views/ai/ModelUsageView.vue')
+const AiLogsView = () => import('../views/ai/AiLogsView.vue')
 const ArticleTemplateView = () => import('../views/ai/ArticleTemplateView.vue')
 // b5 模型评测台：内部选型记录（10 单 × 3 模型 × 6 维），读口沿用配方库
 const ModelEvalView = () => import('../views/ai/ModelEvalView.vue')
@@ -324,6 +327,15 @@ export const routes: RouteRecordRaw[] = [
     component: PortalDynamicPage,
     props: route => ({ slug: String(route.params.slug ?? '') }),
     meta: { title: '页面', requiresAuth: false }
+  },
+  // 候选站 demo 页的直链兼容：候选站页面 slug 形如 demo-1/demo-2，正式地址是 /p/demo-1，
+  // 但生成结果/人工拷贝里常把它写成 /demo-1。这里只对 demo-<数字> 做定向重定向并保留查询串
+  // （预览令牌/站点参数都在 query 上），其余未知路径仍走 404，不把 404 一并吞成 200。
+  {
+    path: '/:slug(demo-\\d+)',
+    name: 'portal-demo-alias',
+    redirect: to => ({ path: `/p/${String(to.params.slug ?? '')}`, query: to.query, hash: to.hash }),
+    meta: { requiresAuth: false }
   },
   // 详情页：路径与后端 PortalUrls（sitemap / llms.txt / 门户列表返回的 link）完全一致，
   // 少了这两条路由，爬虫按 sitemap 抓过来全是 404，访客点新闻列表也是 404。
@@ -569,6 +581,18 @@ export const routes: RouteRecordRaw[] = [
         }
       },
       {
+        path: 'portal/materials',
+        name: 'workspace-portal-materials',
+        component: PortalMaterialsView,
+        // 2026-12 导航收口（方案 B）：展示内容 / 门店 / 企业信息 / 法务文本四条菜单收进这一页的四个 tab。
+        // 四条旧地址全部保留（见 `workspaceMenu.ts` 的 `MENU_EXCLUDED`），深链与守卫不变。
+        meta: {
+          title: '站点资料',
+          icon: 'database',
+          requiredPermission: 'portal:siteinfo:manage'
+        }
+      },
+      {
         path: 'portal/sections',
         name: 'workspace-portal-sections',
         component: SectionManageView,
@@ -733,7 +757,7 @@ export const routes: RouteRecordRaw[] = [
         component: RecipeLibraryView,
         meta: {
           title: '模板配方库',
-          desc: '行业配方：设计系统、页面蓝图、变量契约与素材许可；引用骨架与皮肤，不复制渲染版式',
+          desc: '行业配方：设计系统、页面蓝图、变量契约与素材许可；复用骨架与皮肤，不复制渲染版式',
           icon: 'template',
           requiredPermission: 'portal:recipe:read',
           requiresSuperAdmin: true
@@ -1089,6 +1113,14 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '用量监控', icon: 'chart', requiresSuperAdmin: true }
       },
       {
+        // AI 调用日志（GEN-18 / Q7）：轻量只读页——列表 + 时间/模型/状态筛选 + 顶部汇总，不做任何写操作。
+        // 与上面的「用量监控」不是一回事：那屏看的是模型/成本走势，这屏查的是某一发的调用记录。
+        path: 'ai/logs',
+        name: 'workspace-ai-logs',
+        component: AiLogsView,
+        meta: { title: 'AI 日志', icon: 'audit', requiresSuperAdmin: true }
+      },
+      {
         path: 'ai/article-templates',
         name: 'workspace-ai-article-templates',
         component: ArticleTemplateView,
@@ -1185,7 +1217,9 @@ export const routes: RouteRecordRaw[] = [
         path: 'users',
         name: 'workspace-users',
         component: UsersPanel,
-        meta: { title: '用户管理', icon: 'user', requiresSuperAdmin: true }
+        // SEC-06 / Q10：这一屏从前是超管专属，但后端 SEC-01 起就允许租户管理员管本租户普通成员。
+        // 菜单、守卫、后端读同一个码：有 user:manage 的（超管与租户管理员）进得来，普通成员进不来。
+        meta: { title: '用户管理', icon: 'user', requiredPermission: 'user:manage' }
       },
       {
         // Spec FR-P4-1：平台账号管理。与 users 分屏——那边管客户账号（必须挂一家客户），
