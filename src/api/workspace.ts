@@ -22,7 +22,6 @@ import type {
   AccountSecurityQuery,
   LoginLog,
   TenantSwitchLog,
-  SystemSettings,
   AlertRule,
   AlertRuleQuery,
   AlertRecord,
@@ -654,16 +653,6 @@ export const adminApi = {
       http.get<PageResult<LoginLog>>('/admin/account-security/login-logs', { params }),
     tenantSwitchLogs: (params: AccountSecurityQuery) =>
       http.get<PageResult<TenantSwitchLog>>('/admin/account-security/tenant-switch-logs', { params }),
-  },
-
-  // 系统设置
-  settings: {
-    get: (tenantId?: number) =>
-      http.get<SystemSettings>('/admin/settings', tenantId ? { params: { tenantId } } : {}),
-    update: (data: Partial<SystemSettings>, tenantId?: number) =>
-      http.put<SystemSettings>('/admin/settings', data, tenantId ? { params: { tenantId } } : {}),
-    testAiConnection: (data: any, tenantId?: number) =>
-      http.post<{ success: boolean; message: string; model?: string }>('/admin/settings/ai/test', data, tenantId ? { params: { tenantId } } : {}),
   },
 
   // 管理后台仪表盘

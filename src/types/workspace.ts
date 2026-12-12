@@ -346,47 +346,6 @@ export interface TenantSwitchLog {
   toTenantLabel?: string | null
 }
 
-// 系统设置
-export interface SystemSettings {
-  site: SiteSettings
-  ai: AiSettings
-  workflow: WorkflowSettings
-  system: Record<string, any>
-  tenantId: number
-}
-
-export interface SiteSettings {
-  name?: string
-  description?: string
-  logo?: string
-  contactEmail?: string
-  contactPhone?: string
-  copyright?: string
-}
-
-export interface AiSettings {
-  defaultModel?: string
-  apiKey?: string
-  apiBaseUrl?: string
-  temperature?: number
-  maxTokens?: number
-  streamEnabled?: boolean
-  systemPrompt?: string
-}
-
-export interface WorkflowSettings {
-  keywordCrawlInterval?: string
-  keywordCrawlLimit?: number
-  autoCrawlEnabled?: boolean
-  clusterThreshold?: number
-  minClusterSize?: number
-  autoGenerateEnabled?: boolean
-  dailyGenerateLimit?: number
-  autoReviewEnabled?: boolean
-  autoPublishEnabled?: boolean
-  publishTime?: string
-}
-
 // 报警规则
 // 与后端 AlertRule 实体一致：channels/receivers 为逗号分隔字符串，triggerCondition 为 JSON 字符串，isActive 为 0/1
 export interface AlertRule {

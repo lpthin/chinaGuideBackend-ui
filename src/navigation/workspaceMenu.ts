@@ -127,7 +127,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   { key: 'build-quality', label: '平台质量', domain: 'platform', icon: 'safety', hint: '页面巡检、引用探测、整站组装、改版工单、配方质量与模型评测' },
   { key: 'billing', label: '计费', domain: 'platform', icon: 'account-book', hint: '账单、订单、钱包与发票' },
   { key: 'ai', label: 'AI 配置', domain: 'platform', icon: 'robot', hint: '模型、向量化、用量与生成模板' },
-  { key: 'system', label: '系统与告警', domain: 'platform', icon: 'setting', hint: '账号权限、系统设置、报警与待办' }
+  { key: 'system', label: '系统与告警', domain: 'platform', icon: 'setting', hint: '账号权限、审计留痕、报警与待办' }
 ]
 
 /**
@@ -258,7 +258,7 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-users': 'system',
   // Spec FR-P4-1：平台账号管理——平台自己的人（不挂客户），与 users（客户账号）同一组两颗
   'workspace-platform-accounts': 'system',
-  'workspace-settings': 'system',
+  // 2026-12-12：系统设置（写 system_settings 死配置、无消费方）整体下线，路由与后端 Controller 一并移除
   'workspace-audit-log': 'system',
   'workspace-account-security': 'system',
   'workspace-media-storage': 'system',

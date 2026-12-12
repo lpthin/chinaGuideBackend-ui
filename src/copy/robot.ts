@@ -107,7 +107,7 @@ export const ROBOT_MODULE_CARDS: Record<string, RobotModuleCard> = {
   },
   system: {
     title: '系统与告警',
-    text: '账号权限、系统设置、报警与待办',
+    text: '账号权限、审计留痕、报警与待办',
     detail:
       '这里改的是全平台生效的规则：角色权限、告警阈值、待办派发。' +
       '给账号加权限前先确认它属于哪家客户，权限码改动立即生效。'

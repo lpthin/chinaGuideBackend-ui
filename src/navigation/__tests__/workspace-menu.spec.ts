@@ -574,7 +574,7 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     expect(domains.slice(7).every(d => d === 'platform')).toBe(true)
   })
 
-  it('项数账：导航收口后 70 项（租户 32 + 平台 38）', () => {
+  it('项数账：导航收口后 71 项（租户 33 + 平台 38）', () => {
     // 16 组时是 39 + 34 = 73 项（再加固定两项 = 75）。P0 归组一个页面都没动；
     // P3 往下每摘一颗都要在这里减一个数，并且 `MENU_EXCLUDED` 里要多一行理由——
     // 以后谁借着「合并栏目」把页面从菜单里摘掉却不留地址、不留理由，这条会直接问他要。
@@ -620,9 +620,11 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // ⇒ 租户段 32 → 33，总数 70 → 71；平台段不变。
     // 同日 W-12 加的是「合同台账」：requiresSuperAdmin，进「站点与客户」组
     // ⇒ 平台段 38 → 39，总数 71 → 72；租户段不变。
-    expect(grouped).toHaveLength(72)
+    // 2026-12-12 摘掉「系统设置」：该页写的 system_settings 0 行、无任何消费方（早期 V2 脚手架遗留的死页），
+    // 路由、视图、接口与后端 Controller 一并下线 ⇒ 平台段 39 → 38，总数 72 → 71；租户段不变。
+    expect(grouped).toHaveLength(71)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(33)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(39)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(38)
   })
 
   /**
@@ -802,12 +804,13 @@ describe('Spec-H P3 / H-5：报警三件收成一颗「报警中心」', () => {
     expect(childNames).toContain('workspace-alert-center')
   })
 
-  it('系统与告警组：H-5 收到 9，M-P110 加「账号安全」到 10，FR-P4-1 加「平台账号」到 11', () => {
+  it('系统与告警组：H-5 收到 9，M-P110 加「账号安全」到 10，FR-P4-1 加「平台账号」到 11，系统设置下线回 10', () => {
     const systemItems = grouped.filter(leaf => leaf.group === 'system')
     // H-5 那一步是 11 → 9（报警三件收一颗）；M-P110 拍板 Q-1 在这组里新加一颗「账号安全」⇒ 10。
     // 这一颗是一个菜单项带页内两个标签（照上面「报警中心」一口三项的先例），不新开第二颗。
     // FR-P4-1（2026-11-12）再加一颗「平台账号」⇒ 11：平台自己的人单独一屏，不挤进用户管理。
-    expect(systemItems).toHaveLength(11)
+    // 2026-12-12 摘掉「系统设置」（写 system_settings 死配置、无消费方）⇒ 11 → 10。
+    expect(systemItems).toHaveLength(10)
     const labels = systemItems.map(leaf => leaf.label)
     expect(labels).toContain('报警中心')
     expect(labels).toContain('账号安全')

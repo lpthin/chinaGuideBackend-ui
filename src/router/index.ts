@@ -152,7 +152,6 @@ const PermissionsPanel = () => import('../views/workspace/PermissionsPanel.vue')
 const UsersPanel = () => import('../views/workspace/UsersPanel.vue')
 // 平台账号管理（Spec FR-P4-1）：平台自己的人，与 users（客户账号）分屏
 const PlatformAccountsPanel = () => import('../views/workspace/PlatformAccountsPanel.vue')
-const SystemSettingsView = () => import('../views/workspace/SystemSettingsView.vue')
 const AuditLogView = () => import('../views/workspace/AuditLogView.vue')
 const AccountSecurityView = () => import('../views/workspace/AccountSecurityView.vue')
 const MediaStorageView = () => import('../views/workspace/MediaStorageView.vue')
@@ -1246,12 +1245,6 @@ export const routes: RouteRecordRaw[] = [
         name: 'workspace-platform-accounts',
         component: PlatformAccountsPanel,
         meta: { title: '平台账号', icon: 'team', requiresSuperAdmin: true }
-      },
-      {
-        path: 'settings',
-        name: 'workspace-settings',
-        component: SystemSettingsView,
-        meta: { title: '系统设置', icon: 'setting', requiresSuperAdmin: true }
       },
       {
         path: 'audit-log',
