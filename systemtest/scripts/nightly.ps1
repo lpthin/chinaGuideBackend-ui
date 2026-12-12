@@ -56,6 +56,7 @@ Invoke-Spec 'screen-j13-screens.spec.ts' 'browser' "results-$RunId-j13.json"
 Invoke-Spec 'journey-j15-three-tier-permissions.spec.ts' 'api' "results-$RunId-j15.json"
 Invoke-Spec 'screen-j16-knowledge-qa.spec.ts' 'browser' "results-$RunId-j16.json"
 Invoke-Spec 'screen-j07-w07-screens.spec.ts' 'browser' "results-$RunId-j07.json"
+Invoke-Spec 'screen-w09c-ops-pages.spec.ts' 'browser' "results-$RunId-w09c.json"
 if ($IncludeW07New) {
   Invoke-Spec 'screen-w07-candidate-preview.spec.ts' 'browser' "results-$RunId-w07a.json"
   Invoke-Spec 'screen-w07-cover-backfill.spec.ts' 'browser' "results-$RunId-w07c.json"

@@ -1,9 +1,12 @@
 import { expect, test } from '@playwright/test';
-import mysql, { type Connection } from 'mysql2/promise';
+import type { Connection } from 'mysql2/promise';
 import { Api } from '../lib/api';
 import { Db } from '../lib/db';
 import { Journal } from '../lib/journal';
 import { env } from '../lib/env';
+import {
+  cleanupPage, createDraftPage, createSnapshotBlockTrigger, dropSnapshotBlockTrigger, rawConnection, sidecarUp,
+} from '../lib/portalFaults';
 
 /**
  * W-07 补屏（二）：发布链的两条故障路径（接口级真跑，不 mock）。
@@ -18,75 +21,7 @@ import { env } from '../lib/env';
  * 故障注入只在 dev/E2E 库、且必须 E2E_ALLOW_DB_FAULT=1 才执行；finally 无条件 DROP TRIGGER。
  */
 
-async function sidecarUp(): Promise<boolean> {
-  try {
-    const resp = await fetch('http://127.0.0.1:7071/health', { signal: AbortSignal.timeout(3_000) });
-    return resp.ok;
-  } catch {
-    return false;
-  }
-}
 
-async function rawConnection() {
-  return mysql.createConnection({
-    host: env.db.host, port: env.db.port, user: env.db.user, password: env.db.password,
-    database: env.db.schema, charset: 'utf8mb4',
-  });
-}
-
-async function createDraftPage(api: Api, siteId: number, tag: string): Promise<number> {
-  const created = await api.post(`/api/portal/pages?siteId=${siteId}`, {
-    title: `E2E ${env.runId} ${tag}`,
-    slug: `e2e-${env.runId.replace(/[^A-Za-z0-9]/g, '').toLowerCase()}-${tag}-${Date.now() % 100000}`,
-    pageKind: 'custom',
-  });
-  expect(created.success, `建页失败：${created.code} ${created.message}`).toBe(true);
-  const page = created.data as Record<string, unknown>;
-  const pageId = Number(page.id);
-  const layout = await api.put(`/api/portal/pages/${pageId}/layout`, {
-    baseVersion: Number(page.version ?? 1),
-    layoutJson: JSON.stringify({
-      blocks: [{ instanceId: 'band-1', blockKey: 'text-band', props: { heading: `E2E ${tag}`, text: '系统测试正文区块，用于让发布闸有内容可判。' } }],
-    }),
-    themeJson: null,
-  });
-  expect(layout.success, `写版式失败：${layout.code} ${layout.message}`).toBe(true);
-  const meta = await api.put(`/api/portal/pages/${pageId}`, {
-    seoTitle: `E2E ${env.runId} ${tag}`,
-    seoDescription: '系统测试页面：验证发布链故障路径，不用于真实内容。',
-  });
-  expect(meta.success, `写 SEO 失败：${meta.code} ${meta.message}`).toBe(true);
-  // 站点 1146 启用 zh-CN + en：缺 en 译文会被 PAGE_TRANSLATIONS_MISSING 拦下
-  const translated = await api.put(`/api/portal/pages/${pageId}/translations/en`, {
-    title: `E2E ${env.runId} ${tag} EN`,
-    navTitle: `E2E ${env.runId} ${tag} EN`,
-    seoTitle: `E2E ${env.runId} ${tag} EN`,
-    seoDescription: 'System test page for publish fault paths.',
-  });
-  expect(translated.success, `写 en 译文失败：${translated.code} ${translated.message}`).toBe(true);
-  return pageId;
-}
-
-/**
- * 页面下线/删除都过 TenantGuard 归属比对：平台档的 Api 直接打会 FORBIDDEN，
- * 之前这里传的是 sa.api，导致 3 张 E2E 页发布后没删掉。现在按站点现场取租户头。
- */
-async function cleanupPage(db: Db, sa: Api, siteId: number, pageId: number): Promise<void> {
-  const rows = await db.rows<{ tenant_id: number; code: string }>(
-    'SELECT tenant_id, code FROM site WHERE id = ?', [siteId]);
-  const api = rows.length > 0 ? sa.withTenant(rows[0].tenant_id, rows[0].code) : sa;
-  const offline = await api.post(`/api/portal/pages/${pageId}/offline`, {});
-  if (!offline.success) {
-    // 已经下线/已删除都算收尾成功；其它原因留给 Journal 记一笔
-    if (!['PAGE_STATUS_INVALID', 'PAGE_NOT_FOUND'].includes(offline.code)) {
-      throw new Error(`下线页面 ${pageId} 失败：${offline.code} ${offline.message}`);
-    }
-  }
-  const removed = await api.del(`/api/portal/pages/${pageId}`);
-  if (!removed.success && removed.code !== 'PAGE_NOT_FOUND') {
-    throw new Error(`删除页面 ${pageId} 失败：${removed.code} ${removed.message}`);
-  }
-}
 
 test('W-07B1 快照写入失败：发布成功但响应带 failed 语言与原因，告警入库', async () => {
   test.setTimeout(300_000);
@@ -125,14 +60,7 @@ test('W-07B1 快照写入失败：发布成功但响应带 failed 语言与原�
 
     const before = await db.count("SELECT COUNT(*) AS n FROM alert_record WHERE trigger_type = 'snapshot_error'");
     conn = await rawConnection();
-    await conn.query(`DROP TRIGGER IF EXISTS ${trigger}`);
-    await conn.query(
-      `CREATE TRIGGER ${trigger} BEFORE INSERT ON portal_render_snapshot FOR EACH ROW
-       BEGIN
-         IF NEW.site_id = ${siteId} AND NEW.path LIKE '/p/e2e-%' THEN
-           SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'E2E 注入：首包快照写入被拒绝';
-         END IF;
-       END`);
+    await createSnapshotBlockTrigger(conn, siteId, trigger);
 
     const published = await tenantApi.post(`/api/portal/pages/${pageId}/publish`, { confirmStaleTranslations: true });
     expect(published.success, `发布失败：${published.code} ${published.message}`).toBe(true);
@@ -149,7 +77,7 @@ test('W-07B1 快照写入失败：发布成功但响应带 failed 语言与原�
     j.assertClean();
   } finally {
     if (conn) {
-      await conn.query(`DROP TRIGGER IF EXISTS ${trigger}`).catch(() => undefined);
+      await dropSnapshotBlockTrigger(conn, trigger).catch(() => undefined);
       await conn.end().catch(() => undefined);
     }
     if (pageId !== null && siteIdForCleanup !== null) {
