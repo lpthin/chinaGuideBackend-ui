@@ -3,14 +3,12 @@ import http, { AI_REQUEST_TIMEOUT } from './http'
 import type {
   AIModel,
   ModelConfig,
-  VectorDatabaseConfig,
   EmbeddingConfig,
   ImageProbeResult,
   ModelConnectionTestResult,
   ModelHealthCheckSummary,
   ModelQueryParams,
   ModelConfigForm,
-  VectorDatabaseForm,
   EmbeddingConfigForm,
   ArticleTemplate,
   ArticleTemplateForm,
@@ -114,45 +112,6 @@ export const modelConfigApi = {
    */
   purposeScopeOptions: () =>
     http.get<PurposeScopeOption[]>('/ai/model-configs/purpose-scope-options'),
-}
-
-// 向量数据库配置 API
-export const vectorDbApi = {
-  // 获取配置列表：同样是平台一份，不再按客户各存一套（M-P102）
-  list: () =>
-    http.get<VectorDatabaseConfig[]>('/ai/vector-dbs'),
-
-  // 获取配置详情
-  get: (id: number) =>
-    http.get<VectorDatabaseConfig>(`/ai/vector-dbs/${id}`),
-
-  // 创建配置：新行只能落在平台那一家
-  create: (data: VectorDatabaseForm) =>
-    http.post<VectorDatabaseConfig>('/ai/vector-dbs', { ...data }),
-
-  // 更新配置
-  update: (id: number, data: Partial<VectorDatabaseForm>) =>
-    http.put<VectorDatabaseConfig>(`/ai/vector-dbs/${id}`, data),
-
-  // 删除配置
-  delete: (id: number) =>
-    http.delete(`/ai/vector-dbs/${id}`),
-
-  // 设置为默认配置
-  setDefault: (id: number) =>
-    http.post<VectorDatabaseConfig>(`/ai/vector-dbs/${id}/set-default`),
-
-  // 切换启用状态
-  toggleStatus: (id: number) =>
-    http.post<VectorDatabaseConfig>(`/ai/vector-dbs/${id}/toggle-status`),
-
-  // 测试连接（TCP 可达性探测）
-  test: (id: number) =>
-    http.post<{ success: boolean; message: string; driverReady?: boolean }>(`/ai/vector-dbs/${id}/test`),
-
-  // 测试新配置
-  testNew: (data: VectorDatabaseForm) =>
-    http.post<{ success: boolean; message: string; driverReady?: boolean }>('/ai/vector-dbs/test', data),
 }
 
 // 向量化配置 API（向量参数唯一事实来源，全平台一份）
@@ -291,7 +250,6 @@ export const aiGenerateApi = {
 export default {
   model: modelApi,
   config: modelConfigApi,
-  vectorDb: vectorDbApi,
   embedding: embeddingConfigApi,
   aiModel: aiModelApi,
   articleTemplate: articleTemplateApi,

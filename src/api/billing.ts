@@ -4,15 +4,10 @@ import type {
   Invoice,
   InvoiceCreatePayload,
   InvoiceStatistics,
-  Payment,
-  Transaction,
   AccountBalance,
   ConsumptionStats,
   RechargePackage,
-  InvoiceInfo,
   InvoiceQuery,
-  PaymentQuery,
-  TransactionQuery,
   PageResult,
 } from '../types/billing'
 import type { EmptyCauseFields } from '../types/emptyResult'
@@ -47,47 +42,6 @@ export const invoiceApi = {
   // 导出发票列表
   export: (params: { tenantId: number; status?: string; paymentStatus?: string; startDate?: string; endDate?: string; keyword?: string }) =>
     http.get('/billing/invoices/export', {
-      params,
-      responseType: 'blob',
-    }),
-}
-
-// 支付 API
-export const paymentApi = {
-  // 获取支付记录列表
-  list: (params: PaymentQuery) =>
-    http.get<PageResult<Payment>>('/billing/payments', { params }),
-
-  // 获取支付详情
-  get: (id: number) =>
-    http.get<Payment>(`/billing/payments/${id}`),
-
-  // 创建支付
-  create: (data: Partial<Payment>) =>
-    http.post<Payment>('/billing/payments', data),
-
-  // 退款
-  refund: (id: number, amount: number, reason?: string) =>
-    http.post(`/billing/payments/${id}/refund`, { amount, reason }),
-
-  // 取消支付
-  cancel: (id: number) =>
-    http.post(`/billing/payments/${id}/cancel`),
-}
-
-// 交易记录 API
-export const transactionApi = {
-  // 获取交易记录列表
-  list: (params: TransactionQuery) =>
-    http.get<PageResult<Transaction>>('/billing/transactions', { params }),
-
-  // 获取交易详情
-  get: (id: number) =>
-    http.get<Transaction>(`/billing/transactions/${id}`),
-
-  // 导出交易记录
-  export: (params: TransactionQuery) =>
-    http.get('/billing/transactions/export', {
       params,
       responseType: 'blob',
     }),
@@ -188,54 +142,6 @@ export const packageApi = {
   // 购买套餐
   purchase: (tenantId: number, packageId: number) =>
     http.post<AccountBalance>(`/billing/packages/${packageId}/purchase`, { tenantId }),
-}
-
-// 发票信息 API
-export const invoiceInfoApi = {
-  // 获取发票信息列表
-  list: (tenantId: number) =>
-    http.get<InvoiceInfo[]>('/billing/invoice-info', { params: { tenantId } }),
-
-  // 获取发票信息详情
-  get: (id: number) =>
-    http.get<InvoiceInfo>(`/billing/invoice-info/${id}`),
-
-  // 创建发票信息
-  create: (data: Partial<InvoiceInfo>) =>
-    http.post<InvoiceInfo>('/billing/invoice-info', data),
-
-  // 更新发票信息
-  update: (id: number, data: Partial<InvoiceInfo>) =>
-    http.put<InvoiceInfo>(`/billing/invoice-info/${id}`, data),
-
-  // 删除发票信息
-  delete: (id: number) =>
-    http.delete(`/billing/invoice-info/${id}`),
-
-  // 设置默认
-  setDefault: (id: number) =>
-    http.post(`/billing/invoice-info/${id}/default`),
-}
-
-// 支付方式 API
-export const paymentMethodApi = {
-  // 获取可用支付方式（后端 BillingPaymentMethodController 回的是 code/name/icon/enabled，
-  // 以前这里声明成 type，照着它写的消费者会拿到 undefined）
-  list: () =>
-    http.get<{ code: string; name: string; icon: string; enabled: boolean }[]>('/billing/payment-methods'),
-
-  // 创建支付订单
-  createOrder: (tenantId: number, amount: number, method: string, returnUrl?: string) =>
-    http.post<{ orderId: string; paymentUrl: string; qrCode?: string }>('/billing/payment-methods/order', {
-      tenantId,
-      amount,
-      method,
-      returnUrl,
-    }),
-
-  // 查询支付状态
-  queryStatus: (orderId: string) =>
-    http.get<{ status: string; paidAt?: string; transactionId?: string }>(`/billing/payment-methods/status/${orderId}`),
 }
 
 // 订单 API

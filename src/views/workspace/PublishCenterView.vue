@@ -337,10 +337,7 @@
           </DataTable>
         </a-tab-pane>
 
-        <!-- 发布设置：原独立菜单「发布配置」收进这里（导航收口 7→3，旧路由已删除） -->
-        <a-tab-pane key="config" tab="发布设置">
-          <PublishConfigView embedded />
-        </a-tab-pane>
+        <!-- 发布设置已下线：它写的 publish_config 没有任何消费方，真实发布走队列定时与自动写稿配置 -->
       </a-tabs>
     </a-card>
 
@@ -419,7 +416,6 @@ import { formatDateTime } from '../../utils/format'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import { useAuthStore } from '../../stores/auth'
 import PageTitle from '../../components/PageTitle.vue'
-import PublishConfigView from './PublishConfigView.vue'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
@@ -433,7 +429,7 @@ const requestedTenantId = computed(() => (authStore.isSuperAdmin ? authStore.sel
 /** 平台档 = 超管没选客户：候选 / 队列 / 记录都按客户存，这一档不发请求、写口全灰 */
 const isPlatformMode = computed(() => requestedTenantId.value === null)
 
-const activeTab = ref<'candidates' | 'queue' | 'records' | 'config'>('candidates')
+const activeTab = ref<'candidates' | 'queue' | 'records'>('candidates')
 const submitting = ref(false)
 /** 发布 / 立即发布 / 删队列记录是同一类不可逆写入（SPEC-UI-9 B3）：在途一律只发一次 */
 const publishGuard = createSubmitGuard()
@@ -996,8 +992,6 @@ function filterRecords(status: string) {
 
 function handleTabChange(key: string | number) {
   selectedArticleIds.value = []
-  // 发布设置是内嵌的独立一页：它自己按客户加载，这里不再替它触发候选 / 队列 / 记录
-  if (key === 'config') return
   if (key === 'candidates') loadCandidates()
   else if (key === 'queue') loadQueue()
   else loadRecords()
@@ -1014,7 +1008,6 @@ function refreshAll() {
   if (activeTab.value === 'candidates') loadCandidates()
   else if (activeTab.value === 'queue') loadQueue()
   else if (activeTab.value === 'records') loadRecords()
-  // config 由内嵌的发布设置页自己 watch 客户切换
 }
 
 onMounted(() => {

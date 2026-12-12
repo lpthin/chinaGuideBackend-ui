@@ -8,7 +8,6 @@ import {
   columnGapApi,
   publishApi,
   publishQueueApi,
-  publishConfigApi,
   adminApi,
 } from '../workspace'
 
@@ -192,13 +191,6 @@ describe('Workspace API Module', () => {
     it('cancel should use PUT on the queue path', async () => {
       await publishQueueApi.cancel(3)
       expect((await httpMock()).put).toHaveBeenCalledWith('/publish-queue/3/cancel', null, { params: { tenantId: undefined } })
-    })
-  })
-
-  describe('publishConfigApi', () => {
-    it('platforms should live under publish-config, not workspace', async () => {
-      await publishConfigApi.listPlatforms({ tenantId: 15 })
-      expect((await httpMock()).get).toHaveBeenCalledWith('/publish-config/platforms', { params: { tenantId: 15 } })
     })
   })
 

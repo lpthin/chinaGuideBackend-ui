@@ -415,41 +415,6 @@ export const publishApi = {
     }>('/publish-records/stats', { params }),
 }
 
-// ==================== 发布配置 API ====================
-export const publishConfigApi = {
-  // 获取发布配置
-  get: (tenantId?: number) =>
-    http.get<any>('/publish-config', { params: { tenantId } }),
-
-  // 保存发布配置
-  update: (data: any, tenantId?: number) =>
-    http.put<any>('/publish-config', data, { params: { tenantId } }),
-
-  // 可选发布模式
-  modes: () =>
-    http.get<{ value: string; label: string }[]>('/publish-config/modes'),
-
-  // 获取平台配置列表
-  listPlatforms: (params?: { siteId?: number; tenantId?: number }) =>
-    http.get<any[]>('/publish-config/platforms', { params }),
-
-  // 创建平台配置
-  createPlatform: (data: any, tenantId?: number) =>
-    http.post<any>('/publish-config/platforms', data, { params: { tenantId } }),
-
-  // 更新平台配置
-  updatePlatform: (id: number, data: any, tenantId?: number) =>
-    http.put<any>(`/publish-config/platforms/${id}`, data, { params: { tenantId } }),
-
-  // 删除平台配置
-  deletePlatform: (id: number, tenantId?: number) =>
-    http.delete<void>(`/publish-config/platforms/${id}`, { params: { tenantId } }),
-
-  // 测试平台连接（网络可达性探测，未接入发布驱动）
-  testPlatform: (id: number, tenantId?: number) =>
-    http.post<{ success: boolean; message: string }>(`/publish-config/platforms/${id}/test`, null, { params: { tenantId } }),
-}
-
 // ==================== 发布队列 API ====================
 export const publishQueueApi = {
   // 获取队列列表
@@ -728,7 +693,6 @@ export default {
   article: articleApi,
   review: reviewApi,
   publish: publishApi,
-  publishConfig: publishConfigApi,
   publishQueue: publishQueueApi,
   tenant: tenantApi,
   admin: adminApi,

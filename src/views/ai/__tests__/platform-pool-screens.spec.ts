@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Button } from 'ant-design-vue'
 import ModelConfigView from '../ModelConfigView.vue'
 import EmbeddingConfigView from '../EmbeddingConfigView.vue'
-import { embeddingConfigApi, modelConfigApi, vectorDbApi } from '../../../api/ai-model'
+import { embeddingConfigApi, modelConfigApi } from '../../../api/ai-model'
 import { useAuthStore } from '../../../stores/auth'
 import { ROBOT_PAGE_CARDS } from '../../../copy/robot'
 import type { ModelConfig } from '../../../types/ai-model'
@@ -50,17 +50,6 @@ vi.mock('../../../api/ai-model', () => ({
     get: vi.fn(),
     update: vi.fn(),
     stats: vi.fn(),
-  },
-  vectorDbApi: {
-    list: vi.fn(),
-    get: vi.fn(),
-    create: vi.fn(),
-    update: vi.fn(),
-    delete: vi.fn(),
-    setDefault: vi.fn(),
-    toggleStatus: vi.fn(),
-    test: vi.fn(),
-    testNew: vi.fn(),
   },
   aiGenerateApi: {
     chunkPreview: vi.fn(),
@@ -122,8 +111,6 @@ function setApiSuccess() {
   vi.mocked(embeddingConfigApi.get).mockResolvedValue({ chunkSize: 512, chunkOverlap: 50 } as any)
   vi.mocked(embeddingConfigApi.stats).mockResolvedValue({ processedDocs: 1234, vectorChunks: 5678 } as any)
   vi.mocked(embeddingConfigApi.update).mockResolvedValue({} as any)
-  vi.mocked(vectorDbApi.list).mockResolvedValue([] as any)
-  vi.mocked(vectorDbApi.create).mockResolvedValue({} as any)
 }
 
 function mountOptions() {
@@ -200,12 +187,10 @@ describe('向量化配置屏 · 平台一份，两个数字是全部客户合计
     await flushPromises()
 
     expect(embeddingConfigApi.get).toHaveBeenCalledTimes(1)
-    expect(vectorDbApi.list).toHaveBeenCalledTimes(1)
     expect(modelConfigApi.list).toHaveBeenCalledTimes(1)
-    // 无参那三支：调用参数就得是空的
+    // 无参那两支：调用参数就得是空的
     expect(vi.mocked(embeddingConfigApi.get).mock.calls[0]).toEqual([])
     expect(vi.mocked(embeddingConfigApi.stats).mock.calls[0]).toEqual([])
-    expect(vi.mocked(vectorDbApi.list).mock.calls[0]).toEqual([])
     vi.mocked(modelConfigApi.list).mock.calls[0].forEach(part => {
       expect(JSON.stringify(part)).not.toContain('tenantId')
     })
@@ -217,7 +202,6 @@ describe('向量化配置屏 · 平台一份，两个数字是全部客户合计
     await flushPromises()
     expect(embeddingConfigApi.get).toHaveBeenCalledTimes(1)
     expect(embeddingConfigApi.stats).toHaveBeenCalledTimes(1)
-    expect(vectorDbApi.list).toHaveBeenCalledTimes(1)
     expect(modelConfigApi.list).toHaveBeenCalledTimes(1)
 
     document.body.innerHTML = ''

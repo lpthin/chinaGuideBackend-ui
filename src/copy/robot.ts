@@ -310,7 +310,7 @@ export const ROBOT_PAGE_CARDS: Record<string, { text: string; detail: string }> 
     text: '平台共用一套向量化配置，切客户没用',
     detail:
       '这一页管的是平台自己那一套向量化配置，右上角切客户对这一页没有作用。' +
-      '这里改分块参数、Embedding 模型或向量库连接，所有客户知识库的切分与检索都会跟着变；' +
+      '这里改分块参数与 Embedding 模型，所有客户知识库的切分与检索都会跟着变；' +
       '下面那两个数字是全部客户的合计。'
   },
   'ai.models.pool': {

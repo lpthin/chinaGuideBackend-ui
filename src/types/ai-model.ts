@@ -108,13 +108,6 @@ export const enum ModelPurpose {
   OCR = 'ocr',                                 // OCR 识别
 }
 
-// 相似度算法枚举
-export const enum SimilarityAlgorithm {
-  COSINE = 'cosine',             // 余弦相似度
-  EUCLIDEAN = 'euclidean',        // 欧氏距离
-  DOT_PRODUCT = 'dot_product',    // 点积
-}
-
 // 分块策略枚举
 export const enum ChunkStrategy {
   FIXED = 'fixed',               // 固定大小
@@ -215,29 +208,6 @@ export interface ModelPurposeMapping {
   updatedAt: string
 }
 
-// 向量数据库连接配置（纯连接登记表；维度/相似度/索引等参数由 EmbeddingConfig 统一管理）
-export interface VectorDatabaseConfig {
-  id: number
-  tenantId: number
-  dbType: string
-  name: string
-  host?: string
-  port?: number
-  endpoint?: string
-  username?: string
-  password?: string
-  databaseName?: string
-  schemaName?: string
-  paramsJson?: string
-  apiKey?: string
-  collectionName?: string
-  isActive: boolean
-  isDefault?: boolean
-  remark?: string
-  createdAt: string
-  updatedAt: string
-}
-
 // 向量化配置（每租户一条，向量参数的唯一事实来源）
 export interface EmbeddingConfig {
   id: number
@@ -249,14 +219,7 @@ export interface EmbeddingConfig {
   enableSemanticChunk?: boolean
   embeddingModelId?: number
   embeddingModel?: string
-  vectorDbId?: number
-  vectorDbType?: string
   dimension?: number
-  similarityMetric: SimilarityAlgorithm | string
-  topK: number
-  minScore?: number
-  collectionName?: string
-  indexType?: string
   createdAt: string
   updatedAt: string
 }
@@ -340,23 +303,6 @@ export interface ModelConfigForm {
   retryDelay?: number
 }
 
-// 向量数据库连接表单
-export interface VectorDatabaseForm {
-  name: string
-  dbType: string
-  host?: string
-  port?: number
-  endpoint?: string
-  username?: string
-  password?: string
-  databaseName?: string
-  schemaName?: string
-  apiKey?: string
-  collectionName?: string
-  remark?: string
-  isActive: boolean
-}
-
 // 向量化配置表单
 export interface EmbeddingConfigForm {
   chunkStrategy: ChunkStrategy | string
@@ -365,13 +311,7 @@ export interface EmbeddingConfigForm {
   separator: string
   enableSemanticChunk: boolean
   embeddingModelId?: number
-  vectorDbId?: number
   dimension: number
-  similarityMetric: SimilarityAlgorithm | string
-  topK: number
-  minScore: number
-  collectionName: string
-  indexType: string
 }
 
 // 提供商信息
