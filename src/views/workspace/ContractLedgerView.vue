@@ -84,6 +84,10 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
+// 模板里用了 FilterBar / DataTable，之前漏了这两行 import：Vue 把未注册组件当未知元素，
+// 筛选按钮与整张表格在浏览器里都不渲染（接口有数据、页面只剩三格汇总）。W-09C 浏览器补屏抓到的。
+import FilterBar from '../../components/FilterBar.vue'
+import DataTable from '../../components/DataTable.vue'
 import { contractApi, RENEWAL_LABELS, type ContractQuery, type TenantContractRow } from '../../api/contracts'
 import { tenantApi } from '../../api/workspace'
 import type { Tenant } from '../../types/workspace'
