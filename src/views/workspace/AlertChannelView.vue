@@ -3,10 +3,10 @@
     <div class="admin-card">
       <div class="admin-sec">通知渠道配置</div>
 
-      <!-- 平台档：读没问题，但新建没有落脚的归属；一行灰字说清（SPEC-UI-11 B 类） -->
+      <!-- 报警中心只服务平台：没选客户时新增渠道挂平台名下，不再要求先选客户 -->
       <p v-if="isPlatformMode" class="scope-hint">
-        当前没有选定客户，这一页是所有客户的渠道混在一起。新增渠道要先在右上角选一家客户；
-        编辑、设为默认、删除按表里那一行自己的归属执行，不受影响。
+        报警中心是平台级配置：不选客户时新增渠道挂在平台名下，对所有报警生效；
+        编辑、设为默认、删除按表里那一行自己的归属执行。
       </p>
 
       <!-- 「新增渠道」原来孤零零靠左、右边空着；动作改走 FilterBar 的 #actions 槽贴右 -->
@@ -458,11 +458,7 @@ const handleChannelTypeChange = () => {
 }
 
 const handleAdd = () => {
-  // 没选客户时后端会拒（新建没有落脚的归属），界面先在这儿说清楚，不让人白填一遍
-  if (isPlatformMode.value) {
-    message.warning('当前没有选定客户，新增渠道没有归属：请先在右上角选一家客户')
-    return
-  }
+  // 报警中心只服务平台：没选客户时后端把渠道落到平台锚点，不再要求先选一家
   isEdit.value = false
   Object.assign(formData, {
     name: '',

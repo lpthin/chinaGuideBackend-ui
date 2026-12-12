@@ -3,10 +3,10 @@
     <div class="admin-card">
       <div class="admin-sec">报警规则管理</div>
 
-      <!-- 平台档：读没问题，但新建没有落脚的归属；一行灰字说清（SPEC-UI-11 B 类） -->
+      <!-- 报警中心只服务平台：没选客户时新增规则挂平台名下，不再要求先选客户 -->
       <p v-if="isPlatformMode" class="scope-hint">
-        当前没有选定客户，这一页是所有客户的规则混在一起。新增规则要先在右上角选一家客户；
-        编辑、删除、启停按表里那一行自己的归属执行，不受影响。
+        报警中心是平台级配置：不选客户时新增规则挂在平台名下，对所有报警生效；
+        编辑、删除、启停按表里那一行自己的归属执行。
       </p>
 
       <!-- 统计卡片 -->
@@ -531,11 +531,7 @@ const handleTableChange = (pag: TablePaginationConfig) => {
 }
 
 const handleAdd = () => {
-  // 没选客户时后端会拒（新建没有落脚的归属），界面先在这儿说清楚，不让人白填一遍
-  if (isPlatformMode.value) {
-    message.warning('当前没有选定客户，新增规则没有归属：请先在右上角选一家客户')
-    return
-  }
+  // 报警中心只服务平台：没选客户时后端把规则落到平台锚点，不再要求先选一家
   isEdit.value = false
   Object.assign(formData, {
     id: undefined,

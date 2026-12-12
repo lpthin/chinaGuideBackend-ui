@@ -402,23 +402,23 @@ describe('平台档（超管没选客户）', () => {
     tenantLabel: '演示客户甲'
   } as unknown as AlertChannelConfig
 
-  it('这一页照读，摆出常驻说明与每一行的归属', async () => {
+  it('这一页照读，摆出平台级说明与每一行的归属', async () => {
     const wrapper = await mountView([rowWithLabel], null)
 
-    expect(wrapper.text()).toContain('当前没有选定客户')
+    expect(wrapper.text()).toContain('报警中心是平台级配置')
     const table = wrapper.findComponent({ name: 'ATable' })
     expect(table.props('columns')).toContainEqual(
       expect.objectContaining({ title: '归属', dataIndex: 'tenantLabel' })
     )
   })
 
-  it('新增先拦住：不弹窗、不发请求，并说清去哪儿选客户', async () => {
+  it('新增直接弹窗：不再要求先选客户，也不发拦截提示', async () => {
     const wrapper = await mountView([rowWithLabel], null)
 
     await openAdd(wrapper)
 
-    expect(message.warning).toHaveBeenCalledWith('当前没有选定客户，新增渠道没有归属：请先在右上角选一家客户')
-    expect(wrapper.findComponent({ name: 'AModal' }).props('open')).toBe(false)
+    expect(message.warning).not.toHaveBeenCalled()
+    expect(wrapper.findComponent({ name: 'AModal' }).props('open')).toBe(true)
     expect(alertApi.channels.create).not.toHaveBeenCalled()
   })
 })

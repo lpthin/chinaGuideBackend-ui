@@ -206,17 +206,16 @@ describe('平台档（超管没选客户）', () => {
     vi.clearAllMocks()
   })
 
-  it('这一页照读，摆出常驻说明与每一行的归属', async () => {
+  it('这一页照读，摆出平台级说明与每一行的归属', async () => {
     const wrapper = await mountView(PLATFORM_ROWS, 2)
 
-    expect(wrapper.text()).toContain('当前没有选定客户')
-    expect(wrapper.text()).toContain('新增规则要先在右上角选一家客户')
+    expect(wrapper.text()).toContain('报警中心是平台级配置')
     expect(wrapper.findComponent({ name: 'ATable' }).props('columns')).toContainEqual(
       expect.objectContaining({ title: '归属', dataIndex: 'tenantLabel' })
     )
   })
 
-  it('点新增先拦住：不弹窗、不发请求，并说清去哪儿选客户', async () => {
+  it('点新增直接弹窗：不再要求先选客户，也不发拦截提示', async () => {
     const wrapper = await mountView(PLATFORM_ROWS, 2)
 
     const addButton = wrapper
@@ -226,8 +225,8 @@ describe('平台档（超管没选客户）', () => {
     await addButton!.trigger('click')
     await flushPromises()
 
-    expect(message.warning).toHaveBeenCalledWith('当前没有选定客户，新增规则没有归属：请先在右上角选一家客户')
-    expect(wrapper.find('.amodal-stub').attributes('data-open')).toBe('false')
+    expect(message.warning).not.toHaveBeenCalled()
+    expect(wrapper.find('.amodal-stub').attributes('data-open')).toBe('true')
     expect(alertApi.rules.create).not.toHaveBeenCalled()
   })
 })

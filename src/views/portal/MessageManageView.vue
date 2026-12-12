@@ -101,9 +101,6 @@
               <a-space>
                 <!-- 跨租户群发是平台职能：后端 /api/admin/tenants 每个方法第一行 checkSuperAdmin()，
                      租户档点开弹窗只会看到一个空的下拉框。入口不摆出来，比摆出来让人撞墙诚实。 -->
-                <a-button v-if="canReadAlerts" @click="goAlertRecords">
-                  报警记录
-                </a-button>
                 <a-button v-if="auth.isSuperAdmin" type="primary" @click="showSendModal = true">
                   <template #icon><SendOutlined /></template>
                   发送消息
@@ -228,7 +225,6 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
   MailOutlined,
@@ -251,12 +247,6 @@ import { createSubmitGuard } from '../../utils/submitGuard'
 import PageTitle from '../../components/PageTitle.vue'
 
 const auth = useAuthStore()
-const router = useRouter()
-/** 报警记录读口对租户管理员开放（analytics:view）；内容编辑看不到这颗入口 */
-const canReadAlerts = computed(() => auth.isSuperAdmin || auth.hasPermission('analytics:view'))
-function goAlertRecords() {
-  router.push('/workspace/alert-records')
-}
 const loading = ref(false)
 const sending = ref(false)
 const showSendModal = ref(false)
