@@ -67,9 +67,25 @@ async function createDraftPage(api: Api, siteId: number, tag: string): Promise<n
   return pageId;
 }
 
-async function cleanupPage(db: Db, api: Api, pageId: number): Promise<void> {
-  await api.post(`/api/portal/pages/${pageId}/offline`, {}).catch(() => undefined);
-  await api.del(`/api/portal/pages/${pageId}`).catch(() => undefined);
+/**
+ * 页面下线/删除都过 TenantGuard 归属比对：平台档的 Api 直接打会 FORBIDDEN，
+ * 之前这里传的是 sa.api，导致 3 张 E2E 页发布后没删掉。现在按站点现场取租户头。
+ */
+async function cleanupPage(db: Db, sa: Api, siteId: number, pageId: number): Promise<void> {
+  const rows = await db.rows<{ tenant_id: number; code: string }>(
+    'SELECT tenant_id, code FROM site WHERE id = ?', [siteId]);
+  const api = rows.length > 0 ? sa.withTenant(rows[0].tenant_id, rows[0].code) : sa;
+  const offline = await api.post(`/api/portal/pages/${pageId}/offline`, {});
+  if (!offline.success) {
+    // 已经下线/已删除都算收尾成功；其它原因留给 Journal 记一笔
+    if (!['PAGE_STATUS_INVALID', 'PAGE_NOT_FOUND'].includes(offline.code)) {
+      throw new Error(`下线页面 ${pageId} 失败：${offline.code} ${offline.message}`);
+    }
+  }
+  const removed = await api.del(`/api/portal/pages/${pageId}`);
+  if (!removed.success && removed.code !== 'PAGE_NOT_FOUND') {
+    throw new Error(`删除页面 ${pageId} 失败：${removed.code} ${removed.message}`);
+  }
 }
 
 test('W-07B1 快照写入失败：发布成功但响应带 failed 语言与原因，告警入库', async () => {
@@ -77,6 +93,7 @@ test('W-07B1 快照写入失败：发布成功但响应带 failed 语言与原�
   const j = new Journal('SYS-W07B1');
   const db = new Db(j);
   let pageId: number | null = null;
+  let siteIdForCleanup: number | null = null;
   let conn: Connection | null = null;
   const trigger = 'e2e_w07_snapshot_block';
 
@@ -84,6 +101,7 @@ test('W-07B1 快照写入失败：发布成功但响应带 failed 语言与原�
     test.skip(!(await sidecarUp()), 'sidecar 未启动：发布闸过不了，B1 需要审核服务在线');
     test.skip(process.env.E2E_ALLOW_DB_FAULT !== '1', '未开 E2E_ALLOW_DB_FAULT=1：不向共享库注入故障');
     const siteId = Number(process.env.E2E_SNAPSHOT_SITE_ID ?? 1146);
+    siteIdForCleanup = siteId;
 
     const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password);
     const siteRows = await db.rows<{ tenant_id: number; code: string }>(
@@ -134,9 +152,9 @@ test('W-07B1 快照写入失败：发布成功但响应带 failed 语言与原�
       await conn.query(`DROP TRIGGER IF EXISTS ${trigger}`).catch(() => undefined);
       await conn.end().catch(() => undefined);
     }
-    if (pageId !== null) {
+    if (pageId !== null && siteIdForCleanup !== null) {
       const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password).catch(() => null);
-      if (sa) await cleanupPage(db, sa.api, pageId);
+      if (sa) await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
     }
     await db.close();
   }
@@ -147,10 +165,12 @@ test('W-07B2 超管例外发布：sidecar 停机 + 必填原因，原因写进�
   const j = new Journal('SYS-W07B2');
   const db = new Db(j);
   let pageId: number | null = null;
+  let siteIdForCleanup: number | null = null;
 
   try {
     test.skip(await sidecarUp(), 'sidecar 还在线：普通审核闸会放行，例外发布链路不会被触发');
     const siteId = Number(process.env.E2E_SNAPSHOT_SITE_ID ?? 1146);
+    siteIdForCleanup = siteId;
     const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password);
     const siteRows = await db.rows<{ tenant_id: number; code: string }>(
       'SELECT tenant_id, code FROM site WHERE id = ?', [siteId]);
@@ -173,9 +193,9 @@ test('W-07B2 超管例外发布：sidecar 停机 + 必填原因，原因写进�
       String(rows[0]?.failure_reason ?? '').includes(reason) && String(rows[0]?.failure_reason ?? '').includes('超管'));
     j.assertClean();
   } finally {
-    if (pageId !== null) {
+    if (pageId !== null && siteIdForCleanup !== null) {
       const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password).catch(() => null);
-      if (sa) await cleanupPage(db, sa.api, pageId);
+      if (sa) await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
     }
     await db.close();
   }

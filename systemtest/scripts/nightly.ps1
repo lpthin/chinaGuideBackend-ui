@@ -48,12 +48,12 @@ function Invoke-Spec([string]$spec, [string]$project, [string]$resultsFile) {
   if ($LASTEXITCODE -ne 0) { Write-Host "!! $spec 未通过（继续跑后面的，最后看聚合结果）" }
 }
 
-# 六条主journey：J-02/J-05R/J-05b 是 API 旅程；J-13/J-15/J-16 是浏览器旅程
+# 六条主journey：J-02/J-05R/J-05b/J-15 是 API 旅程；J-13/J-16 是浏览器旅程
 Invoke-Spec 'journey-j02-content-loop.spec.ts' 'api' "results-$RunId-j02.json"
 Invoke-Spec 'journey-j05-resume.spec.ts' 'api' "results-$RunId-j05r.json"
 Invoke-Spec 'journey-j05b-geo-loop.spec.ts' 'api' "results-$RunId-j05b.json"
 Invoke-Spec 'screen-j13-screens.spec.ts' 'browser' "results-$RunId-j13.json"
-Invoke-Spec 'screen-j15-three-tier-permissions.spec.ts' 'browser' "results-$RunId-j15.json"
+Invoke-Spec 'journey-j15-three-tier-permissions.spec.ts' 'api' "results-$RunId-j15.json"
 Invoke-Spec 'screen-j16-knowledge-qa.spec.ts' 'browser' "results-$RunId-j16.json"
 Invoke-Spec 'screen-j07-w07-screens.spec.ts' 'browser' "results-$RunId-j07.json"
 if ($IncludeW07New) {
