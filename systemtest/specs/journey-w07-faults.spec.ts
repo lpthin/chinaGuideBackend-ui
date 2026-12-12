@@ -88,7 +88,7 @@ test('W-07B1 快照写入失败：发布成功但响应带 failed 语言与原�
       const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password).catch(() => null);
       if (sa) {
         await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
-        await resolveSnapshotAlertsCreatedAfter(db, sa.api, beforeAlertId).catch(() => undefined);
+        await resolveSnapshotAlertsCreatedAfter(db, sa.api, beforeAlertId, siteIdForCleanup).catch(() => undefined);
       }
     }
     await db.close();
@@ -133,7 +133,7 @@ test('W-07B2 超管例外发布：sidecar 停机 + 必填原因，原因写进�
       const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password).catch(() => null);
       if (sa) {
         await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
-        await resolveSnapshotAlertsCreatedAfter(db, sa.api, beforeAlertId).catch(() => undefined);
+        await resolveSnapshotAlertsCreatedAfter(db, sa.api, beforeAlertId, siteIdForCleanup).catch(() => undefined);
       }
     }
     await db.close();

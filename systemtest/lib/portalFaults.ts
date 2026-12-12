@@ -98,13 +98,24 @@ export async function dropSnapshotBlockTrigger(conn: Connection, trigger: string
  * 和真实故障混在一起。现在测试自己按「本次注入起点之后新增的 snapshot_error」逐条点名，
  * 走业务批量接口标记已解决（不直改库，接口的归属闸与状态词表照常生效）。</p>
  */
-export async function resolveSnapshotAlertsCreatedAfter(db: Db, sa: Api, afterId: number): Promise<number> {
-  if (!afterId) return 0;
+export async function resolveSnapshotAlertsCreatedAfter(
+  db: Db, sa: Api, afterId: number, siteId: number,
+): Promise<number> {
+  if (!afterId || !siteId) return 0;
+  const siteRows = await db.rows<{ tenant_id: number }>('SELECT tenant_id FROM site WHERE id = ?', [siteId]);
+  const tenantId = siteRows[0]?.tenant_id;
+  if (!tenantId) return 0;
   const rows = await db.rows<{ id: number }>(
-    "SELECT id FROM alert_record WHERE trigger_type = 'snapshot_error' AND id > ?", [afterId]);
+    "SELECT id FROM alert_record WHERE trigger_type = 'snapshot_error' AND id > ? AND tenant_id = ?",
+    [afterId, tenantId]);
   if (rows.length === 0) return 0;
   const ids = rows.map(r => Number(r.id));
-  const resp = await sa.put(`/api/admin/alert/records/batch-status?ids=${ids.join(',')}&status=resolved`);
+  // 超管的登录回体自带 X-Tenant-Id=0（平台档），直接发批量口会被归属闸判成别家；
+  // 收尾时按这条告警真正所属的租户站进去，批量口才都能改。
+  const api = sa.withTenant(tenantId);
+  const resp = await api.put(`/api/admin/alert/records/batch-status?ids=${ids.join(',')}&status=resolved`);
   expect(resp.success, `收尾清理 snapshot 告警失败：${resp.code} ${resp.message}`).toBe(true);
+  const updated = Number((resp.data as Record<string, unknown> | null)?.updated ?? 0);
+  expect(updated, `收尾清理 snapshot 告警只改了 ${updated}/${ids.length} 条：归属闸没放行`).toBe(ids.length);
   return ids.length;
 }

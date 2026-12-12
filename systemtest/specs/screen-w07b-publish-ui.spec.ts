@@ -125,7 +125,7 @@ test('W-07B-UI 快照写失败：浏览器 toast 念出「已发布但快照失�
       const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password).catch(() => null);
       if (sa) {
         await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
-        await resolveSnapshotAlertsCreatedAfter(db, sa.api, beforeAlertId).catch(() => undefined);
+        await resolveSnapshotAlertsCreatedAfter(db, sa.api, beforeAlertId, siteIdForCleanup).catch(() => undefined);
       }
     }
     await db.close();
@@ -171,7 +171,7 @@ test('W-07B-UI 例外发布：sidecar 停机时超管填原因，toast 与留痕
       const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password).catch(() => null);
       if (sa) {
         await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
-        await resolveSnapshotAlertsCreatedAfter(db, sa.api, beforeAlertId).catch(() => undefined);
+        await resolveSnapshotAlertsCreatedAfter(db, sa.api, beforeAlertId, siteIdForCleanup).catch(() => undefined);
       }
     }
     await db.close();
