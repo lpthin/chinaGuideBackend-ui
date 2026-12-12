@@ -5,7 +5,8 @@ import { Db } from '../lib/db';
 import { Journal } from '../lib/journal';
 import { env } from '../lib/env';
 import {
-  cleanupPage, createDraftPage, createSnapshotBlockTrigger, dropSnapshotBlockTrigger, rawConnection, sidecarUp,
+  cleanupPage, createDraftPage, createSnapshotBlockTrigger, dropSnapshotBlockTrigger, rawConnection,
+  resolveSnapshotAlertsCreatedAfter, sidecarUp,
 } from '../lib/portalFaults';
 
 /**
@@ -30,6 +31,7 @@ test('W-07B1 快照写入失败：发布成功但响应带 failed 语言与原�
   let pageId: number | null = null;
   let siteIdForCleanup: number | null = null;
   let conn: Connection | null = null;
+  let beforeAlertId = 0;
   const trigger = 'e2e_w07_snapshot_block';
 
   try {
@@ -59,6 +61,8 @@ test('W-07B1 快照写入失败：发布成功但响应带 failed 语言与原�
     expect(String(review?.decision ?? ''), `审核未通过：${JSON.stringify(review)}`).toBe('pass');
 
     const before = await db.count("SELECT COUNT(*) AS n FROM alert_record WHERE trigger_type = 'snapshot_error'");
+    beforeAlertId = await db.count(
+      "SELECT COALESCE(MAX(id), 0) AS n FROM alert_record WHERE trigger_type = 'snapshot_error'");
     conn = await rawConnection();
     await createSnapshotBlockTrigger(conn, siteId, trigger);
 
@@ -82,7 +86,10 @@ test('W-07B1 快照写入失败：发布成功但响应带 failed 语言与原�
     }
     if (pageId !== null && siteIdForCleanup !== null) {
       const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password).catch(() => null);
-      if (sa) await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
+      if (sa) {
+        await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
+        await resolveSnapshotAlertsCreatedAfter(db, sa.api, beforeAlertId).catch(() => undefined);
+      }
     }
     await db.close();
   }
@@ -94,6 +101,7 @@ test('W-07B2 超管例外发布：sidecar 停机 + 必填原因，原因写进�
   const db = new Db(j);
   let pageId: number | null = null;
   let siteIdForCleanup: number | null = null;
+  let beforeAlertId = 0;
 
   try {
     test.skip(await sidecarUp(), 'sidecar 还在线：普通审核闸会放行，例外发布链路不会被触发');
@@ -123,7 +131,10 @@ test('W-07B2 超管例外发布：sidecar 停机 + 必填原因，原因写进�
   } finally {
     if (pageId !== null && siteIdForCleanup !== null) {
       const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password).catch(() => null);
-      if (sa) await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
+      if (sa) {
+        await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
+        await resolveSnapshotAlertsCreatedAfter(db, sa.api, beforeAlertId).catch(() => undefined);
+      }
     }
     await db.close();
   }

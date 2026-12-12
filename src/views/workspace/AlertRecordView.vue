@@ -120,6 +120,23 @@
         </template>
       </FilterBar>
 
+      <!-- 批量处理：报警中心积压 145 条时逐条点不现实；租户管理员同样可用，后端按归属闸逐条收口 -->
+      <div class="alert-record__batch-bar" style="margin-bottom: 12px">
+        <a-space>
+          <a-button
+            type="primary"
+            :disabled="!selectedRowKeys.length || batchLoading"
+            :loading="batchLoading"
+            @click="handleBatchResolve"
+          >
+            批量标记已解决
+          </a-button>
+          <span v-if="selectedRowKeys.length" class="alert-record__batch-hint">
+            已选 {{ selectedRowKeys.length }} 条
+          </span>
+        </a-space>
+      </div>
+
       <!-- 表格 -->
       <DataTable
         :scroll="{ x: 'max-content' }"
@@ -128,6 +145,7 @@
         :pagination="pagination"
         :loading="loading"
         row-key="id"
+        :row-selection="rowSelection"
         @change="handleTableChange"
       >
         <!--
@@ -263,7 +281,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, watch } from 'vue'
+import { computed, ref, reactive, onMounted, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import {
   SearchOutlined,
@@ -289,9 +307,15 @@ const authStore = useAuthStore()
 
 const loading = ref(false)
 const statusUpdateLoading = ref(false)
+const batchLoading = ref(false)
+const selectedRowKeys = ref<number[]>([])
 const detailDrawerVisible = ref(false)
 const currentRecord = ref<AlertRecord | null>(null)
 const recordList = ref<AlertRecord[]>([])
+const rowSelection = computed(() => ({
+  selectedRowKeys: selectedRowKeys.value,
+  onChange: (keys: (string | number)[]) => { selectedRowKeys.value = keys.map(Number) }
+}))
 const updateStatusValue = ref<string>('')
 /** 空态那句成因：只存后端回的那一格，界面不拼第二份 */
 const emptyLine = ref('')
@@ -419,6 +443,7 @@ const fetchRecords = async () => {
 
     const result = await alertApi.records.list(params) as any
     recordList.value = result.records || []
+    selectedRowKeys.value = []
     pagination.total = result.total || 0
     emptyLine.value = result.emptyLine || ''
     emptyReason.value = asEmptyReason(result.emptyReason)
@@ -500,6 +525,31 @@ const handleStatusUpdate = async () => {
     message.error(`状态更新失败：${describeHttpError(error)}`)
   } finally {
     statusUpdateLoading.value = false
+  }
+}
+
+/**
+ * 批量标记已解决：逐条由后端做归属闸；返回里 skipped 是「不存在或无权限」的 id，
+ * 不能吞掉——一页里混进一条别家的记录时，其余照常处理，但被跳过几条要当场说清。
+ */
+const handleBatchResolve = async () => {
+  if (!selectedRowKeys.value.length) {
+    message.warning('请先勾选要处理的报警记录')
+    return
+  }
+  batchLoading.value = true
+  try {
+    const result = await alertApi.records.batchUpdateStatus(selectedRowKeys.value, 'resolved')
+    const skipped = result?.skipped?.length ?? 0
+    message.success(`已处理 ${result?.updated ?? 0} 条报警`
+      + (skipped > 0 ? `，${skipped} 条无权处理或不存在，已跳过` : ''))
+    selectedRowKeys.value = []
+    fetchRecords()
+    fetchStats()
+  } catch (error) {
+    message.error(`批量处理失败：${describeHttpError(error)}`)
+  } finally {
+    batchLoading.value = false
   }
 }
 

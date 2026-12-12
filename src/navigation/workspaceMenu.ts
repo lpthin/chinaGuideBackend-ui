@@ -300,6 +300,8 @@ export const MENU_EXCLUDED: Record<string, string> = {
   // geoseo/competitors 与 geoseo/keywords 那两条不再需要排除理由——路由与视图整体删除了
   // （Spec-F Q6/Q7-A：排名与竞品数字全是人工抄录，`/keywords/{id}/check` 现在返回 501）。
   // 排除表里留一条指向不存在路由的记录，本身就是第二份假真相（与上面 geoseo/company 同一判据）。
+  // P0 报警闭环：租户侧报警记录从「站内信」页的入口进入，不占菜单（平台报警中心仍只给超管）。
+  'workspace-tenant-alert-records': '租户侧报警记录从「站内信」页进入，不占侧边栏；平台治理面的报警中心仍只给超管',
 }
 
 /** 菜单上下两端各固定一项：路由名写死在这里，视图只认这两个名字，不再手抄标签 */

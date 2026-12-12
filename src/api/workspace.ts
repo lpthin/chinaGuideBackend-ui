@@ -690,7 +690,13 @@ export const adminApi = {
       get: (id: number) =>
         http.get<AlertRecord>(`/admin/alert/records/${id}`),
       updateStatus: (id: number, status: string) =>
-        http.put<AlertRecord>(`/admin/alert/records/${id}/status`, { status }),
+        // 后端这条口读的是查询串（审计拦截器只记查询串、不记请求体），原先前端发 body
+        // 每次都是 400「缺少 status」——报警中心历史上 0 条被处理，一半原因在这里。
+        http.put<AlertRecord>(`/admin/alert/records/${id}/status`, undefined, { params: { status } }),
+      batchUpdateStatus: (ids: number[], status: string) =>
+        http.put<{ requested: number; updated: number; status: string; skipped: number[] }>(
+          '/admin/alert/records/batch-status', undefined,
+          { params: { ids: ids.join(','), status } }),
       getStats: (tenantId?: number) =>
         http.get<AlertRecordStats>('/admin/alert/records/stats', tenantId ? { params: { tenantId } } : {}),
     },

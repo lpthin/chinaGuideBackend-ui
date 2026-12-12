@@ -4,7 +4,8 @@ import { Db } from '../lib/db';
 import { Journal } from '../lib/journal';
 import { env } from '../lib/env';
 import {
-  cleanupPage, createDraftPage, createSnapshotBlockTrigger, dropSnapshotBlockTrigger, rawConnection, sidecarUp,
+  cleanupPage, createDraftPage, createSnapshotBlockTrigger, dropSnapshotBlockTrigger, rawConnection,
+  resolveSnapshotAlertsCreatedAfter, sidecarUp,
 } from '../lib/portalFaults';
 
 /**
@@ -68,6 +69,7 @@ test('W-07B-UI 快照写失败：浏览器 toast 念出「已发布但快照失�
   const db = new Db(j);
   let pageId: number | null = null;
   let siteIdForCleanup: number | null = null;
+  let beforeAlertId = 0;
   let conn: Awaited<ReturnType<typeof rawConnection>> | null = null;
   const trigger = 'e2e_w07_ui_snapshot_block';
 
@@ -96,6 +98,8 @@ test('W-07B-UI 快照写失败：浏览器 toast 念出「已发布但快照失�
     expect(String(review?.decision ?? ''), `审核未通过：${JSON.stringify(review)}`).toBe('pass');
 
     conn = await rawConnection();
+    beforeAlertId = await db.count(
+      "SELECT COALESCE(MAX(id), 0) AS n FROM alert_record WHERE trigger_type = 'snapshot_error'");
     await createSnapshotBlockTrigger(conn, siteId, trigger);
 
     await loginAndEnterTenant(page);
@@ -119,7 +123,10 @@ test('W-07B-UI 快照写失败：浏览器 toast 念出「已发布但快照失�
     }
     if (pageId !== null && siteIdForCleanup !== null) {
       const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password).catch(() => null);
-      if (sa) await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
+      if (sa) {
+        await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
+        await resolveSnapshotAlertsCreatedAfter(db, sa.api, beforeAlertId).catch(() => undefined);
+      }
     }
     await db.close();
   }
@@ -131,6 +138,7 @@ test('W-07B-UI 例外发布：sidecar 停机时超管填原因，toast 与留痕
   const db = new Db(j);
   let pageId: number | null = null;
   let siteIdForCleanup: number | null = null;
+  let beforeAlertId = 0;
 
   try {
     test.skip(await sidecarUp(), 'sidecar 还在线：例外发布入口不会打开');
@@ -161,7 +169,10 @@ test('W-07B-UI 例外发布：sidecar 停机时超管填原因，toast 与留痕
   } finally {
     if (pageId !== null && siteIdForCleanup !== null) {
       const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password).catch(() => null);
-      if (sa) await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
+      if (sa) {
+        await cleanupPage(db, sa.api, siteIdForCleanup, pageId).catch(() => undefined);
+        await resolveSnapshotAlertsCreatedAfter(db, sa.api, beforeAlertId).catch(() => undefined);
+      }
     }
     await db.close();
   }

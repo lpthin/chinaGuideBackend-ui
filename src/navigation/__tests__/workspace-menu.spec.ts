@@ -770,6 +770,7 @@ describe('Spec-H P3 / H-6：工单两颗收成一颗，按角色显示不同标�
  * 判据：
  * - 老三个路由名不在分组里（它们是无名 redirect，collectMenuLeaves 跳过）；
  * - 新的 `workspace-alert-center` 在「系统与告警」组里，requiresSuperAdmin；
+ * - 租户侧记录读口已在后端开放（站内信用 daily_output_partial 规则通知），租户导航本轮不新增入口；
  * - 老三个地址在路由表里还在（redirect 也是路由定义），但没名字 ⇒ 不进菜单。
  */
 describe('Spec-H P3 / H-5：报警三件收成一颗「报警中心」', () => {

@@ -1311,6 +1311,19 @@ export const routes: RouteRecordRaw[] = [
           requiresSuperAdmin: true
         }
       },
+      // 租户侧报警记录（P0 报警闭环）：从「站内信」页的入口进入，不占菜单（见 MENU_EXCLUDED）；
+      // 后端 list/get/updateStatus 对租户管理员开放，服务层由 TenantGuard 收口到本租户。
+      {
+        path: 'alert-records',
+        name: 'workspace-tenant-alert-records',
+        component: AlertRecordView,
+        meta: {
+          title: '报警记录',
+          icon: 'alert',
+          desc: '只看本家的报警记录，可由企业管理员标记处理',
+          requiredPermission: 'analytics:view'
+        }
+      },
       {
         // 列表三态契约的活例子（SPEC-UI-8 G3）：不进菜单（hidden），避免治理页变成业务入口
         path: 'dev/list-states',

@@ -26,40 +26,48 @@ import PageTitle from '../../components/PageTitle.vue'
 import { alertApi } from '../../api/workspace'
 import { useAuthStore } from '../../stores/auth'
 
+const route = useRoute()
+const router = useRouter()
+const authStore = useAuthStore()
+
 const VALID_TABS = ['rules', 'records', 'channels'] as const
 type AlertTab = typeof VALID_TABS[number]
 
-const route = useRoute()
-const router = useRouter()
+const TABS = [
+  { key: 'rules', label: '规则', icon: AlertOutlined, component: AlertRuleManageView },
+  { key: 'records', label: '记录', icon: HistoryOutlined, component: AlertRecordView },
+  { key: 'channels', label: '渠道', icon: SettingOutlined, component: AlertChannelView }
+] as const
+
+// 租户管理员只看本租户的「记录」；规则与渠道是平台治理面，仍只给超管。
+const visibleTabs = computed(() => authStore.isSuperAdmin
+  ? TABS
+  : TABS.filter(tab => tab.key === 'records'))
 
 const activeTab = computed<AlertTab>(() => {
   const raw = route.query.tab
-  if (typeof raw === 'string' && VALID_TABS.includes(raw as AlertTab)) return raw as AlertTab
-  return 'rules'
+  if (typeof raw === 'string' && VALID_TABS.includes(raw as AlertTab)
+    && visibleTabs.value.some(tab => tab.key === raw)) return raw as AlertTab
+  return authStore.isSuperAdmin ? 'rules' : 'records'
 })
 
 function onTabChange(key: string | number) {
   router.replace({ query: { ...route.query, tab: String(key) } })
 }
 
-const TABS = [
-  { key: 'rules', label: '规则', icon: AlertOutlined, component: AlertRuleManageView },
-  { key: 'records', label: '记录', icon: HistoryOutlined, component: AlertRecordView },
-  { key: 'channels', label: '渠道', icon: SettingOutlined, component: AlertChannelView }
-]
-
 /**
  * PLAT-03：通道状态挂在整个报警中心的顶上，不是只挂在「渠道」tab。
  * 「报警进来了却没人收到」这件事，人在看规则和记录时就该知道，等切到渠道tab才说已经晚了。
  * 后端回的是「未配置 / 配了没启用 + 开启方式」的原话；读不到就 null，不替它猜。
  */
-const authStore = useAuthStore()
 const channelNotice = ref<string | null>(null)
 
 async function loadChannelNotice() {
-  const tenantId = authStore.isSuperAdmin
-    ? authStore.selectedTenantId ?? undefined
-    : authStore.tenantId ?? undefined
+  if (!authStore.isSuperAdmin) {
+    channelNotice.value = null
+    return
+  }
+  const tenantId = authStore.selectedTenantId ?? undefined
   try {
     const status = await alertApi.channels.status(tenantId)
     channelNotice.value = status?.notice ?? null
@@ -84,7 +92,7 @@ watch(() => authStore.selectedTenantId, loadChannelNotice)
       :message="channelNotice"
     />
     <a-tabs :active-key="activeTab" @change="onTabChange" class="alert-center__tabs">
-      <a-tab-pane v-for="tab in TABS" :key="tab.key">
+      <a-tab-pane v-for="tab in visibleTabs" :key="tab.key">
         <template #tab>
           <span class="alert-center__tab-label">
             <component :is="tab.icon" class="alert-center__tab-icon" />
