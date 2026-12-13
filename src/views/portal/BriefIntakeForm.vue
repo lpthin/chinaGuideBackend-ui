@@ -1216,7 +1216,7 @@ onMounted(async () => {
                     <a-button size="small" :disabled="pageBlockIndex === page.blocks.length - 1" @click="movePageBlock(q, pageIndex, pageBlockIndex, 1)">下移</a-button>
                     <a-button size="small" @click="removePageBlock(q, pageIndex, pageBlockIndex)">删除</a-button>
                   </div>
-                  <a-space wrap>
+                  <a-space wrap class="brief-intake__action-row">
                     <a-select
                       :value="blockDraft[q.key + '|' + pageIndex] || undefined"
                       :options="blockOptions(page.blocks)"
@@ -1225,7 +1225,7 @@ onMounted(async () => {
                       style="width: 280px"
                       @update:value="(value: unknown) => (blockDraft[q.key + '|' + pageIndex] = String(value ?? ''))"
                     />
-                    <a-button size="small" :disabled="!blockDraft[q.key + '|' + pageIndex]" @click="addPageBlock(q, pageIndex)">添加区块</a-button>
+                    <a-button :disabled="!blockDraft[q.key + '|' + pageIndex]" @click="addPageBlock(q, pageIndex)">添加区块</a-button>
                   </a-space>
                 </div>
                 <div class="brief-intake__page-priority">
@@ -1242,7 +1242,7 @@ onMounted(async () => {
                   <span v-if="!page.priority" class="brief-intake__muted">没排先后</span>
                 </div>
               </div>
-              <a-space wrap>
+              <a-space wrap class="brief-intake__action-row">
                 <a-button size="small" :disabled="pageRows(q).length >= PAGE_PLAN_MAX" @click="addPage(q)">添加一页</a-button>
                 <a-button size="small" @click="addPresetPage(q, 'home')">加一页：首页（home）</a-button>
                 <a-button size="small" @click="addPresetPage(q, 'contact')">加一页：联系页（contact）</a-button>
@@ -1265,7 +1265,7 @@ onMounted(async () => {
                 <a-button size="small" :disabled="layoutIndex === listOf(q.key).length - 1" @click="moveLayoutBlock(q, layoutIndex, 1)">下移</a-button>
                 <a-button size="small" @click="removeLayoutBlock(q, layoutIndex)">删除</a-button>
               </div>
-              <a-space wrap>
+              <a-space wrap class="brief-intake__action-row">
                 <a-select
                   :value="blockDraft[q.key] || undefined"
                   :options="blockOptions(listOf(q.key))"
@@ -1274,7 +1274,7 @@ onMounted(async () => {
                   style="width: 280px"
                   @update:value="(value: unknown) => (blockDraft[q.key] = String(value ?? ''))"
                 />
-                <a-button size="small" :disabled="!blockDraft[q.key]" @click="addLayoutBlock(q)">添加区块</a-button>
+                <a-button :disabled="!blockDraft[q.key]" @click="addLayoutBlock(q)">添加区块</a-button>
               </a-space>
               <p class="brief-intake__muted">
                 已排 {{ listOf(q.key).length }} 个；后端上限 {{ HOME_LAYOUT_MAX }} 个——超了保存会被逐条中文拒，这里不冒充那道闸。
@@ -1804,6 +1804,13 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
   margin-bottom: 6px;
+}
+/* 选择行与它下面的说明段之间必须留出间距：
+   antd 的 a-space 在 wrap 时把 margin-bottom:-8px 写进内联样式，
+   类规则压不住内联值，所以这里必须 !important；否则下一段提示会被 32px 高的选择框压掉上半截
+   （2026-12-13 现场：『已排 0 个』被选择器白底盖住）。 */
+.brief-intake__action-row {
+  margin-bottom: 8px !important;
 }
 .brief-intake__page-priority .is-active {
   border-color: var(--admin-primary);
