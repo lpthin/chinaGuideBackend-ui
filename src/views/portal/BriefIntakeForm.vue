@@ -1834,6 +1834,13 @@ onMounted(async () => {
   flex-direction: column;
   gap: 4px;
 }
+/* antd 的 .ant-checkbox-group 自带 align-self:center（类名前缀撞车），
+   在纵向 flex 里会缩成内容宽并水平居中；显式拉满，选项才会从左边起排。 */
+.brief-intake__merged-field :deep(.ant-checkbox-group),
+.brief-intake__merged-field :deep(.ant-radio-group) {
+  align-self: stretch;
+  width: 100%;
+}
 .brief-intake__merged-field + .brief-intake__merged-field {
   padding-top: 16px;
   border-top: 1px dashed var(--admin-border-soft);
