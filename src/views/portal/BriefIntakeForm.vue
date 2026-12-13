@@ -1038,7 +1038,6 @@ onMounted(async () => {
         size="small"
         class="brief-intake__rail-chip"
         :class="{ 'is-current': !atReview && index === activeIndex, 'is-blank': isStepUnanswered(step) }"
-        :type="!atReview && index === activeIndex ? 'primary' : 'default'"
         :title="`${index + 1}. ${step.label} · ${railMark(step)}`"
         @click="goToIndex(index)"
       >
@@ -1110,9 +1109,9 @@ onMounted(async () => {
               :value="textOf(q.key)"
               @update:value="(value: unknown) => onPickSingle(q.key, value)"
             >
-              <a-space wrap>
+              <div class="brief-intake__options">
                 <a-radio v-for="opt in q.options" :key="opt.code" :value="opt.code">{{ opt.label }}</a-radio>
-              </a-space>
+              </div>
             </a-radio-group>
 
             <a-checkbox-group
@@ -1120,9 +1119,9 @@ onMounted(async () => {
               :value="listOf(q.key)"
               @update:value="(value: unknown) => onPickList(q.key, value)"
             >
-              <a-space wrap>
+              <div class="brief-intake__options">
                 <a-checkbox v-for="opt in q.options" :key="opt.code" :value="opt.code">{{ opt.label }}</a-checkbox>
-              </a-space>
+              </div>
             </a-checkbox-group>
 
             <a-cascader
@@ -1545,6 +1544,17 @@ onMounted(async () => {
 .brief-intake__rail-chip.is-blank .brief-intake__rail-mark {
   color: var(--admin-burn-text);
 }
+/* 当前题：不再借 antd 的 primary（它和「未答」的橙底/深字互相压，出现蓝底深字）。
+   选中态用一个自有 class 压住 is-blank，白字、主色底。 */
+.brief-intake__rail-chip.is-current {
+  border-color: var(--admin-primary);
+  background: var(--admin-primary);
+  color: #fff;
+  font-weight: 600;
+}
+.brief-intake__rail-chip.is-current .brief-intake__rail-mark {
+  color: rgba(255, 255, 255, 0.9);
+}
 .brief-intake__rail-mark {
   margin-left: 4px;
   color: var(--admin-text-muted);
@@ -1727,6 +1737,21 @@ onMounted(async () => {
   color: var(--admin-text-muted);
   font-size: var(--admin-font-size-caption);
   margin-bottom: 8px;
+}
+/* 选项一律竖排：横排时五六个长标签会挤成一条、换行后读不出「有哪几项」。
+   width:100% + 每个 wrapper 占满一行是兜底：短标签也不会两两并排。 */
+.brief-intake__options {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+.brief-intake__options :deep(.ant-checkbox-wrapper),
+.brief-intake__options :deep(.ant-radio-wrapper) {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
 }
 /* 「客户未提供」：可跳过题的显式空态；必填还空着的那一句用红色，两样都不许看着像填好了 */
 .brief-intake__skip {
