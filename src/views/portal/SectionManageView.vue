@@ -114,20 +114,12 @@
 
           <div class="section-card__preview">
             <a-button size="small" :disabled="!record.landingPageId" :loading="previewLoading === record.key"
-                      @click="togglePreview(record)">
-              {{ isOpen(record.key) ? '收起示例页' : '看示例页' }}
+                      @click="openPreview(record)">
+              看示例页
             </a-button>
             <span v-if="!record.landingPageId" class="section-card__preview-hint">
-              这一栏还没有落地页：示例缩略要有真页面才渲得出来，这里不拿别的页凑一张。
+              这一栏还没有落地页：示例要有真页面才渲得出来，这里不拿别的页凑一张。
             </span>
-            <p v-else-if="previewErrors[record.key]" class="section-card__preview-hint">
-              示例页没读到（后端原话：{{ previewErrors[record.key] }}）。
-            </p>
-            <!-- 渲染框就是访客端/搭建器共用的那一个，所以这里看到的结构和客户将来看到的同一种东西；
-                 宽度靠 CSS 收成缩略，不放设备切换按钮：那三颗在这里点了也不会真换断点（假控件） -->
-            <PortalViewportPreview v-if="isOpen(record.key) && previews[record.key]"
-                                   :blocks="previews[record.key]?.blocks ?? null"
-                                   :theme="previews[record.key]?.theme ?? null" />
           </div>
         </a-card>
       </div>
@@ -141,6 +133,21 @@
     <p v-else-if="adviceBriefId === null" class="section-admin-page__muted section-admin-page__advice-hint">
       这一页没有挂建议卡：栏目建议是按需求单出的，从需求单详情点进来（地址上带 briefId）才会看到那一张。
     </p>
+
+    <!-- 示例页弹窗：这一屏真正要回答的是「访客看到的那一页长什么样」，
+         所以取景尽量给满——96vw 宽 + 视口高度内滚动，不再压成卡片里那块 420×320 的缩略。 -->
+    <a-modal v-model:open="previewModalOpen" :title="previewModalTitle" :footer="null" width="96vw"
+             :body-style="{ padding: '0 16px 16px' }" style="top: 16px" :mask-closable="true"
+             class="section-preview-modal" @cancel="closePreview">
+      <a-spin :spinning="previewModalLoading">
+        <p v-if="previewModalError" class="section-preview-modal__error">
+          示例页没读到（后端原话：{{ previewModalError }}）。
+        </p>
+        <div v-else-if="activePreview" class="section-preview-modal__body">
+          <PortalViewportPreview :blocks="activePreview.blocks ?? null" :theme="activePreview.theme ?? null" />
+        </div>
+      </a-spin>
+    </a-modal>
   </div>
 </template>
 
@@ -361,9 +368,9 @@ function applyStates(states: SectionState[]) {
       delete drafts[key]
     }
   })
-  // 落地页可能已经换过：缩略那份缓存不作数了，下次点开重取
+  // 落地页可能已经换过：示例页缓存不作数了，下次点开重取
   Object.keys(previews).forEach(key => delete previews[key])
-  Object.keys(open).forEach(key => delete open[key])
+  previewModalOpen.value = false
 }
 
 async function load() {
@@ -446,33 +453,46 @@ function applyAdvice(items: SectionAdviceItem[]) {
   }
 }
 
-/* ---------------- 示例页缩略：点开那张卡才取那一页，六张卡不该在进页面时发六发请求 ---------------- */
+/* ---------------- 示例页弹窗：点开那张卡才取那一页，六张卡不该在进页面时发六发请求 ---------------- */
 
 const previews = reactive<Record<string, PreviewPage | null>>({})
-const open = reactive<Record<string, boolean>>({})
 const previewErrors = reactive<Record<string, string>>({})
 const previewLoading = ref('')
+const previewModalOpen = ref(false)
+const activePreviewKey = ref('')
+const previewModalTitle = ref('示例页')
 
-function isOpen(key: string): boolean {
-  return !!open[key]
-}
+const activePreview = computed<PreviewPage | null>(() =>
+  activePreviewKey.value ? previews[activePreviewKey.value] ?? null : null
+)
 
-async function togglePreview(record: SectionState) {
-  const key = record.key
-  open[key] = !open[key]
-  if (!open[key] || previews[key] || !record.landingPageId) {
+const previewModalLoading = computed(() => previewLoading.value === activePreviewKey.value)
+
+const previewModalError = computed(() =>
+  activePreviewKey.value ? previewErrors[activePreviewKey.value] || '' : ''
+)
+
+async function openPreview(record: SectionState) {
+  activePreviewKey.value = record.key
+  previewModalTitle.value = `${draft(record.key)?.displayName || record.displayName} · 示例页`
+  previewModalOpen.value = true
+  // 这一页读过一次就缓存：同一栏反复开关不该反复打后端
+  if (previews[record.key] || !record.landingPageId) {
     return
   }
-  previewLoading.value = key
-  previewErrors[key] = ''
+  previewLoading.value = record.key
+  previewErrors[record.key] = ''
   try {
-    previews[key] = await portalPagesApi.preview(record.landingPageId)
+    previews[record.key] = await portalPagesApi.preview(record.landingPageId)
   } catch (error: any) {
-    previewErrors[key] = error?.message || '示例页读取失败'
-    open[key] = false
+    previewErrors[record.key] = error?.message || '示例页读取失败'
   } finally {
     previewLoading.value = ''
   }
+}
+
+function closePreview() {
+  previewModalOpen.value = false
 }
 
 /**
@@ -659,14 +679,24 @@ onMounted(() => {
     color: var(--admin-text-muted);
     font-size: var(--admin-font-size-caption);
   }
+}
 
-  // 缩略靠这里收成访客端手机那一档的宽度：渲染框本身是访客端共用的，只有取景宽度是这一页定的
-  .pbv {
-    margin-top: 8px;
-    max-width: 420px;
-    max-height: 320px;
-    overflow: auto;
-    border: 1px solid var(--admin-border-soft);
-  }
+/* 示例页弹窗：取景尽量给满，页面本身在弹窗内滚动 */
+.section-preview-modal__error {
+  margin: 8px 0;
+  color: #cf1322;
+  font-size: var(--admin-font-size-caption);
+}
+
+.section-preview-modal__body {
+  height: calc(100vh - 130px);
+  overflow: auto;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 8px;
+}
+
+.section-preview-modal__body :deep(.pbv) {
+  max-width: none;
+  max-height: none;
 }
 </style>

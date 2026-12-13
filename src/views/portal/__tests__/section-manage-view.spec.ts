@@ -83,6 +83,14 @@ const PREVIEW_STUB = {
   template: '<div class="pbv-stub">{{ (blocks || []).length }}</div>'
 }
 
+/** 示例页弹窗的取景：桩只保留「开着才渲染」这一条，宽度/标题仍从真 props 上读 */
+const MODAL_STUB = {
+  name: 'a-modal',
+  props: ['open', 'title', 'width', 'footer', 'bodyStyle', 'maskClosable'],
+  emits: ['cancel', 'update:open'],
+  template: '<div v-if="open" class="preview-modal-stub"><div class="preview-modal-title">{{ title }}</div><slot /></div>'
+}
+
 const ADVICE_STUB = {
   name: 'SectionAdviceCard',
   props: ['briefId', 'siteId', 'mode', 'localEditsPending'],
@@ -138,6 +146,7 @@ const STUBS = {
   'a-button': Button,
   'a-input': Input,
   'a-switch': Switch,
+  'a-modal': MODAL_STUB,
   PortalViewportPreview: PREVIEW_STUB,
   SectionAdviceCard: ADVICE_STUB
 }
@@ -487,8 +496,8 @@ describe('示例页缩略沿用访客端那个渲染框', () => {
     expect(document.querySelectorAll('.pbv-stub')).toHaveLength(0)
   })
 
-  it('有落地页的栏目：点开才发那一发 preview，缩略交给 PortalViewportPreview 渲', async () => {
-    await mountView([state('news', '资讯', { navSort: 1, landingPageId: 77 })])
+  it('有落地页的栏目：点开才发那一发 preview，示例页在 96vw 弹窗里交给 PortalViewportPreview 渲', async () => {
+    const wrapper = await mountView([state('news', '资讯', { navSort: 1, landingPageId: 77 })])
     expect(vi.mocked(portalPagesApi.preview)).not.toHaveBeenCalled()
     vi.mocked(portalPagesApi.preview).mockResolvedValueOnce({
       id: 77,
@@ -497,14 +506,19 @@ describe('示例页缩略沿用访客端那个渲染框', () => {
     } as any)
     await click(previewButton(0))
     expect(portalPagesApi.preview).toHaveBeenCalledWith(77)
-    expect(document.querySelector('.pbv-stub')!.textContent).toContain('1')
+    const modal = document.querySelector('.preview-modal-stub')
+    expect(modal, '示例页应改为弹窗呈现').toBeTruthy()
+    expect(modal!.querySelector('.preview-modal-title')!.textContent).toContain('资讯 · 示例页')
+    expect(modal!.querySelector('.pbv-stub')!.textContent).toContain('1')
+    expect(wrapper.findComponent({ name: 'a-modal' }).props('width')).toBe('96vw')
   })
 
-  it('示例页读不到时把中文原因写在卡里，不演成「这一栏没内容」', async () => {
+  it('示例页读不到时，弹窗里写中文原话，不演成「这一栏没内容」', async () => {
     await mountView([state('news', '资讯', { navSort: 1, landingPageId: 77 })])
     vi.mocked(portalPagesApi.preview).mockRejectedValueOnce(new Error('页面已被删除'))
     await click(previewButton(0))
-    expect(cards()[0].textContent).toContain('示例页没读到（后端原话：页面已被删除）')
+    expect(document.querySelector('.preview-modal-stub')).toBeTruthy()
+    expect(bodyText()).toContain('示例页没读到（后端原话：页面已被删除）')
     expect(document.querySelectorAll('.pbv-stub')).toHaveLength(0)
   })
 })
