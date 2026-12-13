@@ -21,6 +21,7 @@
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { DashboardOutlined } from '@ant-design/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import {
   briefStatusLabel,
@@ -641,11 +642,14 @@ onUnmounted(stopFollowingProgress)
 
 <template>
   <div class="site-wizard">
-    <PageTitle />
-    <!-- 建站任务总览：从独立菜单收进这一页，点开是抽屉；全平台在跑的单不用离开向导就能看 -->
-    <a-space class="site-wizard__row">
-      <a-button @click="overviewOpen = true">建站任务总览</a-button>
-    </a-space>
+    <PageTitle>
+      <template #extra>
+        <a-button class="site-wizard__overview-btn" @click="overviewOpen = true">
+          <template #icon><DashboardOutlined /></template>
+          建站任务总览
+        </a-button>
+      </template>
+    </PageTitle>
     <!-- 「五步一条线」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
 
     <a-alert v-if="scopeMismatch" type="warning" show-icon class="site-wizard__row">
@@ -1070,6 +1074,21 @@ onUnmounted(stopFollowingProgress)
 <style scoped>
 .site-wizard__row {
   margin-top: 16px;
+}
+/* 总览入口：页头右端一颗明确的按钮（默认按钮 + 主色描边；
+   不用 primary/ghost：全局 primary 皮肤会把 ghost 的透明底改成蓝色渐变，蓝字压蓝底看不清） */
+.site-wizard__overview-btn {
+  color: var(--admin-primary);
+  border: 1px solid var(--admin-primary);
+  border-radius: 8px;
+  background: var(--admin-surface);
+  font-weight: 600;
+}
+.site-wizard__overview-btn:hover,
+.site-wizard__overview-btn:focus {
+  color: var(--admin-primary);
+  border-color: var(--admin-primary);
+  background: var(--admin-primary-soft, #eef4ff);
 }
 /* 重设计（2026-11-21）：屏头一句话、指标片、动作行与折叠——四类新表达，只动样式不动行为 */
 .site-wizard__headline {
