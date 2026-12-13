@@ -1084,8 +1084,8 @@ onMounted(async () => {
       >
         <span class="brief-intake__rail-chip-text">
           {{ index + 1 }}. {{ stepLabel(step) }}
-          <span class="brief-intake__rail-mark">{{ railMark(step) }}</span>
         </span>
+        <span class="brief-intake__rail-mark">{{ railMark(step) }}</span>
       </a-button>
       <a-button
         size="small"
@@ -1580,11 +1580,11 @@ onMounted(async () => {
   font-size: var(--admin-font-size-dense);
   font-weight: 600;
 }
-/* 档位那一行只有下限没有上限：宽度跟着词表里那条最长的人话走，
-   写成定值就等于把「词表改了界面就裁字」这一条重新装回去 */
+/* 档位选择器吃满自己的列宽：文案再长也只在控件内省略，不再越过 profile 面板右边框 */
 .brief-intake__demo-mode {
-  width: fit-content;
-  min-width: 140px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 .brief-intake__alert {
   margin-bottom: 16px;
@@ -1616,7 +1616,11 @@ onMounted(async () => {
   font-weight: 400;
 }
 .brief-intake__rail-chip {
-  /* 用户拍板：一行几个、等宽格子，超长的字省略号隐藏（悬浮有 :title 看全名），不再换行占两行 */
+  /* 用户拍板：一行几个、等宽格子，超长的字省略号隐藏（悬浮有 :title 看全名），不再换行占两行。
+     状态标记必须留在省略号之外：flex 布局给文字可收缩区、给标记固定宽度。 */
+  display: flex;
+  align-items: center;
+  gap: 4px;
   width: 100%;
   max-width: 100%;
   height: 30px;
@@ -1625,7 +1629,8 @@ onMounted(async () => {
   text-align: left;
 }
 .brief-intake__rail-chip-text {
-  display: block;
+  flex: 1;
+  min-width: 0;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1653,9 +1658,11 @@ onMounted(async () => {
   color: rgba(255, 255, 255, 0.9);
 }
 .brief-intake__rail-mark {
-  margin-left: 4px;
+  flex: 0 0 auto;
+  margin-left: 0;
   color: var(--admin-text-muted);
   font-size: var(--admin-font-size-caption);
+  white-space: nowrap;
 }
 .brief-intake__rail-review {
   width: 100%;
