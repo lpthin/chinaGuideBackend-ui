@@ -574,7 +574,7 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     expect(domains.slice(7).every(d => d === 'platform')).toBe(true)
   })
 
-  it('项数账：导航收口后 71 项（租户 33 + 平台 38）', () => {
+  it('项数账：导航收口后 70 项（租户 33 + 平台 37）', () => {
     // 16 组时是 39 + 34 = 73 项（再加固定两项 = 75）。P0 归组一个页面都没动；
     // P3 往下每摘一颗都要在这里减一个数，并且 `MENU_EXCLUDED` 里要多一行理由——
     // 以后谁借着「合并栏目」把页面从菜单里摘掉却不留地址、不留理由，这条会直接问他要。
@@ -622,9 +622,11 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // ⇒ 平台段 38 → 39，总数 71 → 72；租户段不变。
     // 2026-12-12 摘掉「系统设置」：该页写的 system_settings 0 行、无任何消费方（早期 V2 脚手架遗留的死页），
     // 路由、视图、接口与后端 Controller 一并下线 ⇒ 平台段 39 → 38，总数 72 → 71；租户段不变。
-    expect(grouped).toHaveLength(71)
+    // 2026-12-13 摘掉「建站任务总览」：收进「新建站点」页顶上的按钮，点开是抽屉；
+    // 旧地址 redirect 到向导 ⇒ 平台段 38 → 37，总数 71 → 70；租户段不变。
+    expect(grouped).toHaveLength(70)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(33)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(38)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(37)
   })
 
   /**

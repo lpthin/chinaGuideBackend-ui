@@ -26,6 +26,10 @@ import PageTitle from '@/components/PageTitle.vue'
 
 const OVERVIEW_POLL_MS = 10000
 
+/** 抽屉里复用这一屏：embedded 时不再画整页标题，也不留整页外边距 */
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
+const emit = defineEmits<{ (e: 'close'): void }>()
+
 const router = useRouter()
 
 const loading = ref(false)
@@ -144,6 +148,7 @@ function elapsedOf(row: BriefOverviewRound): string {
 }
 
 function goWizard(row: BriefOverviewRound) {
+  emit('close')
   router.push({ path: '/workspace/portal/wizard', query: { step: 'generate', briefId: String(row.briefId) } })
 }
 
@@ -157,8 +162,8 @@ onBeforeUnmount(stopTimer)
 </script>
 
 <template>
-  <div class="proposal-overview">
-    <PageTitle />
+  <div class="proposal-overview" :class="{ 'proposal-overview--embedded': props.embedded }">
+    <PageTitle v-if="!props.embedded" />
     <div class="proposal-overview__head">
       <div class="proposal-overview__head-meta">
         <!-- 那句总账还在（只读纪律与同源纪律的测试都锚着它），但不再用大字占屏：数字进了下面的指标条 -->
@@ -297,6 +302,9 @@ onBeforeUnmount(stopTimer)
   padding: 16px;
   background: var(--admin-surface-subtle);
   min-height: 100%;
+}
+.proposal-overview--embedded {
+  padding: 0;
 }
 .proposal-overview__head {
   display: flex;

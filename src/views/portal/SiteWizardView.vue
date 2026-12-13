@@ -41,6 +41,7 @@ import {
 import { previewLinkStateColor, previewLinkStateHint, previewLinkStateOf, previewLinkStateText, showcaseBatchLineOf } from '@/api/siteBriefs'
 import { siteSpecApi, type SpecDocumentView } from '@/api/siteSpec'
 import BriefIntakeForm from '@/views/portal/BriefIntakeForm.vue'
+import SiteProposalOverviewView from '@/views/portal/SiteProposalOverviewView.vue'
 import FoldedText from '@/components/FoldedText.vue'
 import DataTable from '@/components/DataTable.vue'
 import FilterBar from '@/components/FilterBar.vue'
@@ -61,6 +62,8 @@ const STEP_KEYS = ['intake', 'spec', 'generate', 'candidates', 'deliver'] as con
 
 const briefs = ref<SiteBrief[]>([])
 const briefsError = ref('')
+/** 全平台在跑几单：从独立页收进这里，点按钮拉抽屉，不再单独占一颗菜单入口 */
+const overviewOpen = ref(false)
 const vocabulary = ref<SiteBriefVocabulary | null>(null)
 const briefId = ref<number | null>(readBriefIdFromQuery())
 
@@ -639,6 +642,10 @@ onUnmounted(stopFollowingProgress)
 <template>
   <div class="site-wizard">
     <PageTitle />
+    <!-- 建站任务总览：从独立菜单收进这一页，点开是抽屉；全平台在跑的单不用离开向导就能看 -->
+    <a-space class="site-wizard__row">
+      <a-button @click="overviewOpen = true">建站任务总览</a-button>
+    </a-space>
     <!-- 「五步一条线」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
 
     <a-alert v-if="scopeMismatch" type="warning" show-icon class="site-wizard__row">
@@ -1051,6 +1058,12 @@ onUnmounted(stopFollowingProgress)
         </div>
       </template>
     </WizardSteps>
+
+    <!-- 独立页收进抽屉：全平台在跑的单在这一页点开就看，不再单占一颗菜单入口 -->
+    <a-drawer v-model:open="overviewOpen" title="建站任务总览" width="80%"
+              :body-style="{ padding: '16px 24px' }" destroy-on-close>
+      <SiteProposalOverviewView v-if="overviewOpen" embedded @close="overviewOpen = false" />
+    </a-drawer>
   </div>
 </template>
 
