@@ -164,6 +164,9 @@ import { useAuthStore } from '../../stores/auth'
 import PortalViewportPreview from '../../portal/blocks/PortalViewportPreview.vue'
 import SectionAdviceCard from './SectionAdviceCard.vue'
 import PageTitle from '../../components/PageTitle.vue'
+// 示例页用的是访客端同一个渲染框；区块/设计包的全局样式也必须一起进来，
+// 否则后台里的示例页只有零散 scoped 样式、没有 flight-path 这类整站版式（河南祈飞就是这一档）。
+import '@/styles/portal-preview.less'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 

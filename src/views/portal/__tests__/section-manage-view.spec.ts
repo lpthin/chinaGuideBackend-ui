@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { Button, Card, Input, Switch, message } from 'ant-design-vue'
 import SectionManageView from '../SectionManageView.vue'
 import { portalSectionsApi } from '../../../api/portalSections'
@@ -511,6 +513,11 @@ describe('示例页缩略沿用访客端那个渲染框', () => {
     expect(modal!.querySelector('.preview-modal-title')!.textContent).toContain('资讯 · 示例页')
     expect(modal!.querySelector('.pbv-stub')!.textContent).toContain('1')
     expect(wrapper.findComponent({ name: 'a-modal' }).props('width')).toBe('96vw')
+  })
+
+  it('示例页必须带访客端整站样式入口：少了 portal-preview.less 就只剩零散 scoped 样式', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/views/portal/SectionManageView.vue'), 'utf8')
+    expect(source).toContain("import '@/styles/portal-preview.less'")
   })
 
   it('示例页读不到时，弹窗里写中文原话，不演成「这一栏没内容」', async () => {
