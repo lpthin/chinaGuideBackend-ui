@@ -147,14 +147,27 @@
 .ant-card-head {
   border-bottom-color: var(--admin-border-soft);
 }
-.ant-btn.ant-btn-primary:not(.ant-btn-dangerous):not(:disabled) {
+/* ghost 必须排除：它是「透明底 + 主色字/边」，套上渐变就变成蓝字压蓝底，看不见字。
+   SkeletonLibrary / RecipeLibrary / SitesView / ClusterPanel 都在用 ghost。 */
+.ant-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled) {
   background: linear-gradient(135deg, var(--admin-primary-2), var(--admin-primary));
   box-shadow: 0 6px 16px -10px var(--admin-primary-glow);
   border: none;
 }
-.ant-btn.ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):hover {
+.ant-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled):hover {
   background: linear-gradient(135deg, #5f88ff, #2f63ff);
   box-shadow: 0 8px 20px -10px var(--admin-primary-glow);
+}
+/* 默认按钮与 ghost 的 hover 都退回主色本值：antd 的 hover 浅色在 12px 小字上只有 3.4~3.6:1，
+   小按钮一悬停就读不清；白底/浅蓝底上用 #245BFF 是 5.2:1。 */
+.ant-btn.ant-btn-default:not(.ant-btn-dangerous):not(.ant-btn-link):not(.ant-btn-text):not(:disabled):hover {
+  color: var(--admin-primary);
+  border-color: var(--admin-primary);
+}
+.ant-btn.ant-btn-background-ghost:not(:disabled):hover {
+  color: var(--admin-primary);
+  border-color: var(--admin-primary);
+  background: var(--admin-primary-soft, #eef4ff);
 }
 .ant-table-thead > tr > th {
   background: var(--admin-table-header-bg) !important;

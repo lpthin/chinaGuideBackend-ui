@@ -1075,8 +1075,7 @@ onUnmounted(stopFollowingProgress)
 .site-wizard__row {
   margin-top: 16px;
 }
-/* 总览入口：页头右端一颗明确的按钮（默认按钮 + 主色描边；
-   不用 primary/ghost：全局 primary 皮肤会把 ghost 的透明底改成蓝色渐变，蓝字压蓝底看不清） */
+/* 总览入口：页头右端一颗明确的按钮（默认按钮 + 主色描边） */
 .site-wizard__overview-btn {
   color: var(--admin-primary);
   border: 1px solid var(--admin-primary);
