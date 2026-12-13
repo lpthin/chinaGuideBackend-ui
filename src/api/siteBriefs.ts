@@ -310,6 +310,36 @@ function snakeToCamel(key: string): string {
  */
 export const INTAKE_STATIC_KEYS = ['reference_urls', 'notes'] as const;
 
+/**
+ * 一屏多题的合并组：只改「排版」，不改题目与 payload。
+ *
+ * <p>每一组的 lead 是这一屏的代表题，members 里的题不再单独占一步；
+ * 值仍按各自的 key 收集、仍按后端那份平铺字段提交，摘要与判据都不受影响。
+ * 视图里不许出现题目 key 字面量（I-1），所以分组只写在适配层这一处。</p>
+ */
+export const INTAKE_STEP_MERGES = [
+  { lead: 'contact_phone', members: ['contact_phone', 'contact_email', 'contact_address'] },
+  { lead: 'brand_color', members: ['brand_color', 'color_secondary'] },
+  { lead: 'audiences', members: ['audiences', 'audience_note'] },
+] as const;
+
+/** 这一题是某一组的 lead 时，回它的全部成员 key；不是就回 null */
+export function intakeMergeMembers(key: string): readonly string[] | null {
+  return INTAKE_STEP_MERGES.find(group => group.lead === key)?.members ?? null;
+}
+
+/**
+ * 这一份词表里该被合并掉的成员题：只当组的 lead 真在词表里时才排掉。
+ *
+ * <p>老回包/测试桩可能只有 member、没有 lead；那时它仍是一道独立题，
+ * 不能因为适配层写死了组就把它凭空吞掉。</p>
+ */
+export function intakeMergedMemberKeys(presentKeys: ReadonlySet<string>): string[] {
+  return INTAKE_STEP_MERGES
+    .filter(group => presentKeys.has(group.lead))
+    .flatMap(group => group.members.filter(key => key !== group.lead));
+}
+
 /** 这道题是不是「走元信息、不进勾选袋」的那两块（参考站 / 补充说明） */
 export function isIntakeStaticKey(key: string): boolean {
   return (INTAKE_STATIC_KEYS as readonly string[]).includes(key);

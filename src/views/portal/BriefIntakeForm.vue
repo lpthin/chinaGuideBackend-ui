@@ -11,6 +11,8 @@ import {
   emptyPagePlanEntry,
   HOME_LAYOUT_MAX,
   intakeLoopQuestions,
+  intakeMergeMembers,
+  intakeMergedMemberKeys,
   intakeStaticCard,
   isIntakeStaticKey,
   PAGE_PLAN_MAX,
@@ -251,8 +253,42 @@ function cascaderOptions(question: BriefVocabularyQuestion) {
 /**
  * 走查序列＝词表下发顺序的全部题目，**含参考站与补充说明这两块专用控件**：
  * 它们在后端题表里也是题，所以一屏一题时各占一格，位置仍由词表决定（界面不把它们挪到末尾，也不另排一遍）。
+ * 已被合并组的成员不再单独占一步，只在 lead 那一屏里一起出现。
  */
-const stepQuestions = computed<BriefVocabularyQuestion[]>(() => vocabulary.value?.questions ?? [])
+const stepQuestions = computed<BriefVocabularyQuestion[]>(() => {
+  const all = vocabulary.value?.questions ?? []
+  const skipped = new Set(intakeMergedMemberKeys(new Set(all.map(q => q.key))))
+  return all.filter(q => !skipped.has(q.key))
+})
+
+/** 这一屏要一起回答的题：合并组回全部成员，普通题回自己；成员名与说明仍逐字来自词表 */
+function stepMembers(q: BriefVocabularyQuestion): BriefVocabularyQuestion[] {
+  const memberKeys = intakeMergeMembers(q.key)
+  if (!memberKeys) {
+    return [q]
+  }
+  const all = vocabulary.value?.questions ?? []
+  const members = memberKeys
+    .map(key => all.find(item => item.key === key))
+    .filter((item): item is BriefVocabularyQuestion => item != null)
+  return members.length ? members : [q]
+}
+
+/** 合并组这一屏只回成员（非合并题回空）：模板据此决定走「多题一屏」还是原来的单题分支 */
+function mergedFields(q: BriefVocabularyQuestion): BriefVocabularyQuestion[] {
+  const members = stepMembers(q)
+  return members.length > 1 ? members : []
+}
+
+/** 进度条/核对屏上的题名：多题一屏时把成员题名拼起来，不再另造一句标题 */
+function stepLabel(q: BriefVocabularyQuestion): string {
+  return stepMembers(q).map(member => member.label).join(' / ')
+}
+
+/** 合并组里只要有一题打星，这一屏就按必填口径说 */
+function stepRequired(q: BriefVocabularyQuestion): boolean {
+  return stepMembers(q).some(member => member.required === true)
+}
 
 /** 一屏一题（拍板「问题要一个一个地过，不能把所有问题摆在一页里」）；0/1 题时没得翻，也就不摆进度条 */
 const isStepped = computed(() => stepQuestions.value.length > 1)
@@ -281,7 +317,7 @@ const activeStaticCard = computed<IntakeStaticCard | null>(() =>
 
 /** 「跳过」那句话只有这一处（通用题与两张专用控件卡共用）：必填与可跳过两种写法都跟着词表的星走 */
 function skipText(q: BriefVocabularyQuestion | null): string {
-  if (q?.required === true) return '必填：这一题还空着，保存会被后端拒（理由以它回的中文为准）'
+  if (q && stepRequired(q)) return '必填：这一题还空着，保存会被后端拒（理由以它回的中文为准）'
   return '客户未提供——摘要里会照实写这一格没给，不留一个看着像填好的空框'
 }
 
@@ -294,6 +330,11 @@ const activeSectionId = computed(() => (currentStep.value ? sectionDomId(current
  * 按卡片身份各看各的，别按「勾选项有没有」判——那样参考站永远看着像没填、或永远看着像填了。
  */
 function isStepUnanswered(q: BriefVocabularyQuestion): boolean {
+  const members = stepMembers(q)
+  if (members.length > 1) {
+    // 合并组：所有成员都空着才算这一屏没答（联系方式填了任意一格就算答过）
+    return members.every(member => isUnanswered(member))
+  }
   const card = intakeStaticCard(q.key)
   if (card === 'references') return cleanReferenceUrls().length === 0
   if (card === 'remarks') return !String(form.notes ?? '').trim()
@@ -303,13 +344,13 @@ function isStepUnanswered(q: BriefVocabularyQuestion): boolean {
 const unansweredSteps = computed(() => stepQuestions.value.filter(question => isStepUnanswered(question)))
 const answeredStepCount = computed(() => stepQuestions.value.length - unansweredSteps.value.length)
 const requiredUnansweredLabels = computed(() =>
-  unansweredSteps.value.filter(question => question.required === true).map(question => question.label)
+  unansweredSteps.value.filter(question => stepRequired(question)).map(question => stepLabel(question))
 )
 
 /** 进度条上一格的状态：只报填了没，判据就是上面那一处，界面无第二份口径 */
 function railMark(q: BriefVocabularyQuestion): string {
   if (!isStepUnanswered(q)) return '已答'
-  return q.required === true ? '必填·空' : '空'
+  return stepRequired(q) ? '必填·空' : '空'
 }
 
 /** 翻到第 index 题；index 走到序列尽头就是核对那一屏 */
@@ -1042,7 +1083,7 @@ onMounted(async () => {
         @click="goToIndex(index)"
       >
         <span class="brief-intake__rail-chip-text">
-          {{ index + 1 }}. {{ step.label }}
+          {{ index + 1 }}. {{ stepLabel(step) }}
           <span class="brief-intake__rail-mark">{{ railMark(step) }}</span>
         </span>
       </a-button>
@@ -1069,7 +1110,7 @@ onMounted(async () => {
           。
         </template>
         <template v-else-if="currentStep">
-          第 {{ activeIndex + 1 }} / {{ stepQuestions.length }} 题「{{ currentStep.label }}」：
+          第 {{ activeIndex + 1 }} / {{ stepQuestions.length }} 题「{{ stepLabel(currentStep) }}」：
           {{ currentStep.required ? '这一题打星必填' : '这一题可跳过' }}，
           {{ isStepUnanswered(currentStep) ? '现在还是空的' : '已经有答案' }}。
           全部 {{ stepQuestions.length }} 题里已答 {{ answeredStepCount }} 题、还空 {{ unansweredSteps.length }} 题
@@ -1097,6 +1138,60 @@ onMounted(async () => {
         <!-- 一屏一题：这个循环每趟最多一道（分屏只是排版，提交形状没动——保存仍一次交整张表单） -->
         <template v-for="q in loopQuestions" :key="q.key">
           <div class="brief-intake__question">
+            <!-- 合并组：一屏里摆多道题的格子，每格仍按自己的 key 取值、进同一份 payload -->
+            <div v-if="mergedFields(q).length" class="brief-intake__merged">
+              <div v-for="member in mergedFields(q)" :key="member.key" class="brief-intake__merged-field">
+                <div class="brief-intake__q-label">
+                  {{ member.label }}
+                  <span v-if="member.required" class="brief-intake__req">必填</span>
+                  <span v-else class="brief-intake__opt">可跳过</span>
+                </div>
+                <div v-if="member.evidence" class="brief-intake__q-hint">{{ member.evidence }}</div>
+
+                <a-input
+                  v-if="member.select === 'text'"
+                  :value="textOf(member.key)"
+                  placeholder="按客户原话打这一行"
+                  @update:value="(value: unknown) => onPickText(member.key, value)"
+                />
+                <a-textarea
+                  v-else-if="member.select === 'textarea'"
+                  :value="textOf(member.key)"
+                  :rows="2"
+                  placeholder="可空：客户的原话逐字进摘要"
+                  @update:value="(value: unknown) => onPickText(member.key, value)"
+                />
+                <a-checkbox-group
+                  v-else-if="member.select === 'multi'"
+                  :value="listOf(member.key)"
+                  @update:value="(value: unknown) => onPickList(member.key, value)"
+                >
+                  <div class="brief-intake__options">
+                    <a-checkbox v-for="opt in member.options" :key="opt.code" :value="opt.code">{{ opt.label }}</a-checkbox>
+                  </div>
+                </a-checkbox-group>
+                <div v-else-if="member.select === 'color'" class="brief-intake__color">
+                  <input
+                    type="color"
+                    class="brief-intake__swatch"
+                    :value="swatchColor(member.key)"
+                    :disabled="colorAuto[member.key] === true"
+                    @input="(event: Event) => onPickColor(member.key, (event.target as HTMLInputElement).value)"
+                  />
+                  <a-input
+                    :value="colorAuto[member.key] === true ? '' : textOf(member.key)"
+                    :disabled="colorAuto[member.key] === true"
+                    placeholder="#RRGGBB"
+                    style="width: 130px"
+                    @update:value="(value: unknown) => onPickColor(member.key, value)"
+                  />
+                  <a-switch :checked="colorAuto[member.key] === true" @update:checked="(checked: unknown) => onToggleAuto(member.key, checked)" />
+                  <span class="brief-intake__q-hint">AI 决定</span>
+                </div>
+              </div>
+            </div>
+
+            <template v-else>
             <div class="brief-intake__q-label">
               {{ q.label }}
               <span v-if="q.required" class="brief-intake__req">必填</span>
@@ -1316,8 +1411,10 @@ onMounted(async () => {
               @update:value="(value: unknown) => onPickText(q.key, value)"
             />
 
+            </template>
+
             <!-- 「跳过」要说人话：没填的格子不许看着像填好了（后端摘要段同样会照实写这一格没给） -->
-            <p v-if="isUnanswered(q)" class="brief-intake__skip" :class="{ 'brief-intake__skip--required': q.required }">
+            <p v-if="isStepUnanswered(q)" class="brief-intake__skip" :class="{ 'brief-intake__skip--required': stepRequired(q) }">
               {{ skipText(q) }}
             </p>
           </div>
@@ -1718,6 +1815,21 @@ onMounted(async () => {
   background: var(--admin-surface);
   border: 1px solid var(--admin-border-soft);
   border-radius: 10px;
+}
+/* 一屏多题：组内每题仍是一块自己的格子，题与题之间用虚线分开 */
+.brief-intake__merged {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.brief-intake__merged-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.brief-intake__merged-field + .brief-intake__merged-field {
+  padding-top: 16px;
+  border-top: 1px dashed var(--admin-border-soft);
 }
 .brief-intake__q-label {
   font-weight: 600;
