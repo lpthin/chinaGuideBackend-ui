@@ -66,11 +66,10 @@
         </div>
       </div>
 
-      <!-- 三栏审阅台：左队列、中阅读、右审阅与操作 -->
-      <div class="review-workspace">
-        <!-- 左：待审队列 -->
-        <section class="queue-pane">
-          <div class="list-head">
+      <!-- 文章列表：真正的表格列表，点行或「审核」打开审核弹窗 -->
+      <div class="list-panel">
+        <div class="list-head">
+          <div class="list-head-row">
             <div class="panel-title">
               <UnorderedListOutlined />
               <span>文章列表</span>
@@ -81,23 +80,6 @@
                 本页 {{ articles.length }} / 共 {{ listTotal }} 篇
               </span>
             </div>
-            <div class="seg">
-              <a-tag
-                v-for="opt in statusFilterOptions"
-                :key="opt.value"
-                :color="opt.color"
-                :class="['filter-tag', { active: statusFilter === opt.value }]"
-                @click="statusFilter = opt.value"
-              >
-                {{ opt.label }}
-              </a-tag>
-            </div>
-            <a-input-search
-              v-model:value="searchKeyword"
-              placeholder="搜索文章标题或审核人"
-              class="queue-search"
-              enter-button
-            />
             <div class="batch-bar">
               <span class="batch-count">已选 {{ selectedRows.length }} 篇</span>
               <a-button
@@ -122,120 +104,173 @@
               </a-button>
             </div>
           </div>
-          <div class="queue-list">
-            <div
-              v-for="article in filteredArticles"
-              :key="article.id"
-              :class="[
-                'article-card-item',
-                'q-row',
-                { active: currentArticle?.id === article.id, 'q-row--p0': isUrgent(article) }
-              ]"
-              @click="selectArticle(article)"
-            >
-              <a-checkbox
-                class="q-check"
-                :checked="selectedRows.some(r => r.id === article.id)"
-                @click.stop="toggleSelect(article)"
-              />
-              <div class="q-body">
-                <div class="q-top">
-                  <a-tag :color="getPriorityColor(article.priority)" size="small">P{{ article.priority }}</a-tag>
-                  <a-tag :color="articleStatusMeta(article.status).color" size="small">{{ articleStatusMeta(article.status).label }}</a-tag>
-                  <span class="q-time"><ClockCircleOutlined /> {{ formatDateTime(article.createdAt) }}</span>
-                </div>
-                <div class="card-item-title">{{ article.title }}</div>
-                <div class="q-meta">
-                  <span><FolderOutlined /> {{ article.columnName || '未挂栏目' }}</span>
-                  <span><FileTextOutlined /> {{ article.wordCount }}字</span>
-                  <span><UserOutlined /> {{ article.reviewer || '未分配' }}</span>
-                </div>
-                <div class="q-chips">
+          <div class="list-tools">
+            <div class="seg">
+              <a-tag
+                v-for="opt in statusFilterOptions"
+                :key="opt.value"
+                :color="opt.color"
+                :class="['filter-tag', { active: statusFilter === opt.value }]"
+                @click="statusFilter = opt.value"
+              >
+                {{ opt.label }}
+              </a-tag>
+            </div>
+            <a-input-search
+              v-model:value="searchKeyword"
+              placeholder="搜索文章标题或审核人"
+              class="list-search"
+              enter-button
+            />
+          </div>
+        </div>
+        <div class="list-table-wrap">
+          <table class="article-table">
+            <thead>
+              <tr>
+                <th class="col-check"></th>
+                <th class="col-title">文章标题</th>
+                <th>优先级</th>
+                <th>状态</th>
+                <th>所属栏目</th>
+                <th>审核人</th>
+                <th>字数</th>
+                <th>提交时间</th>
+                <th>AI 预审</th>
+                <th class="col-action">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="article in filteredArticles"
+                :key="article.id"
+                class="article-card-item"
+                :class="{ 'is-urgent': isUrgent(article) }"
+                @click="openReview(article)"
+              >
+                <td class="col-check" @click.stop>
+                  <a-checkbox
+                    :checked="selectedRows.some(r => r.id === article.id)"
+                    @click.stop="toggleSelect(article)"
+                  />
+                </td>
+                <td class="col-title">
+                  <div class="title-text">{{ article.title }}</div>
                   <!-- 主题一致性闸门：无关的稿子不该等到点开详情才发现，列表上先标出来 -->
-                  <a-tag v-if="normalizedRelevance(article) === 'off_topic'" color="red" size="small">与站点无关</a-tag>
-                  <a-tag v-else-if="normalizedRelevance(article) === 'unknown'" color="orange" size="small">相关性待确认</a-tag>
+                  <div v-if="normalizedRelevance(article) !== 'relevant'" class="title-tags">
+                    <a-tag v-if="normalizedRelevance(article) === 'off_topic'" color="red" size="small">与站点无关</a-tag>
+                    <a-tag v-else color="orange" size="small">相关性待确认</a-tag>
+                  </div>
+                </td>
+                <td>
+                  <a-tag :color="getPriorityColor(article.priority)">P{{ article.priority }}</a-tag>
+                </td>
+                <td>
+                  <a-tag :color="articleStatusMeta(article.status).color">{{ articleStatusMeta(article.status).label }}</a-tag>
+                </td>
+                <td>{{ article.columnName || '未挂栏目' }}</td>
+                <td>{{ article.reviewer || '未分配' }}</td>
+                <td class="cell-num">{{ article.wordCount }} 字</td>
+                <td class="cell-time">{{ formatDateTime(article.createdAt) }}</td>
+                <td class="cell-scores">
                   <template v-if="article.originalScore != null || article.qualityScore != null">
-                    <a-tooltip v-if="article.originalScore != null" :title="`原创度: ${article.originalScore}%`">
-                      <span class="mini-score" :style="{ color: getScoreColor(article.originalScore) }">
-                        <CopyOutlined /> {{ article.originalScore }}%
-                      </span>
-                    </a-tooltip>
-                    <a-tooltip v-if="article.qualityScore != null" :title="`质量分: ${article.qualityScore}分`">
-                      <span class="mini-score" :style="{ color: getScoreColor(article.qualityScore) }">
-                        <StarOutlined /> {{ article.qualityScore }}
-                      </span>
-                    </a-tooltip>
+                    <span
+                      v-if="article.originalScore != null"
+                      class="mini-score"
+                      :style="{ color: getScoreColor(article.originalScore) }"
+                      :title="`原创度: ${article.originalScore}%`"
+                    >
+                      <CopyOutlined /> {{ article.originalScore }}%
+                    </span>
+                    <span
+                      v-if="article.qualityScore != null"
+                      class="mini-score"
+                      :style="{ color: getScoreColor(article.qualityScore) }"
+                      :title="`质量分: ${article.qualityScore}分`"
+                    >
+                      <StarOutlined /> {{ article.qualityScore }}
+                    </span>
                   </template>
                   <span v-else class="mini-score mini-score-empty">未预审</span>
-                </div>
-              </div>
+                </td>
+                <td class="col-action" @click.stop>
+                  <a-button size="small" type="primary" ghost @click="openReview(article)">审核</a-button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <!-- 这一格为什么是空的，由后端那一发答，界面逐字念（M-P82）。
+               有行而筛选没命中是界面这一侧的过滤，不该记在后端的成因账上，所以另说一句。 -->
+          <div v-if="!filteredArticles.length" class="empty-list">
+            <empty-list-hint
+              v-if="!articles.length"
+              :loading="loading"
+              :read-failed="listReadFailed"
+              :retry="loadData"
+              :empty-line="listEmptyLine"
+              :empty-reason="listEmptyReason"
+            />
+            <p v-else class="filter-miss">
+              这一页读到 {{ articles.length }} 篇，按现在的筛选（{{ filterLabel }}）没有匹配的行——不是这一档没有要审的文章。
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 审核弹窗：阅读、AI 预审、挂栏目、意见与通过/驳回都在这一扇里完成 -->
+      <a-modal
+        v-model:open="reviewModalOpen"
+        title="文章审核"
+        width="1080px"
+        :footer="null"
+        centered
+        @cancel="closeReview"
+      >
+        <div v-if="currentArticle" class="review-modal-body">
+          <div class="review-modal-head">
+            <div class="read-flags">
+              <a-tag :color="getPriorityColor(currentArticle.priority)">
+                <FlagOutlined /> 优先级 P{{ currentArticle.priority }}
+              </a-tag>
+              <a-tag :color="articleStatusMeta(currentArticle.status).color">
+                {{ articleStatusMeta(currentArticle.status).label }}
+              </a-tag>
+              <span class="posted"><CalendarOutlined /> {{ formatDateTime(currentArticle.createdAt) }}</span>
             </div>
-            <!-- 这一格为什么是空的，由后端那一发答，界面逐字念（M-P82）。
-                 有行而筛选没命中是界面这一侧的过滤，不该记在后端的成因账上，所以另说一句。 -->
-            <div v-if="!filteredArticles.length" class="empty-list">
-              <empty-list-hint
-                v-if="!articles.length"
-                :loading="loading"
-                :read-failed="listReadFailed"
-                :retry="loadData"
-                :empty-line="listEmptyLine"
-                :empty-reason="listEmptyReason"
+            <h2 class="read-title">{{ currentArticle.title }}</h2>
+            <div class="read-meta">
+              <span><UserOutlined /> 审核人：{{ currentArticle.reviewer || '未分配' }}</span>
+              <span><FolderOutlined /> 所属栏目：{{ currentArticle.columnName || '未挂栏目' }}</span>
+              <span><FileTextOutlined /> {{ currentArticle.wordCount }} 字</span>
+            </div>
+            <div class="read-actions">
+              <span class="read-action-label">挂到栏目</span>
+              <a-select
+                v-model:value="selectedColumnPageId"
+                class="column-select"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                placeholder="挂到栏目（可留空）"
+                :options="columnPageOptions"
               />
-              <p v-else class="filter-miss">
-                这一页读到 {{ articles.length }} 篇，按现在的筛选（{{ filterLabel }}）没有匹配的行——不是这一档没有要审的文章。
-              </p>
+              <a-button :disabled="isPlatformMode" @click="saveColumn">保存栏目</a-button>
+              <a-button :disabled="isPlatformMode" @click="editArticle(currentArticle)">
+                <template #icon><EditOutlined /></template>
+                编辑文章
+              </a-button>
             </div>
           </div>
-        </section>
 
-        <template v-if="currentArticle">
-          <!-- 中：阅读区 -->
-          <section class="read-pane">
-            <div class="read-head">
-              <div class="read-flags">
-                <a-tag :color="getPriorityColor(currentArticle.priority)">
-                  <FlagOutlined /> 优先级 P{{ currentArticle.priority }}
-                </a-tag>
-                <a-tag :color="articleStatusMeta(currentArticle.status).color">
-                  {{ articleStatusMeta(currentArticle.status).label }}
-                </a-tag>
-                <span class="posted"><CalendarOutlined /> {{ formatDateTime(currentArticle.createdAt) }}</span>
-              </div>
-              <h2 class="read-title">{{ currentArticle.title }}</h2>
-              <div class="read-meta">
-                <span><UserOutlined /> 审核人：{{ currentArticle.reviewer || '未分配' }}</span>
-                <span><FolderOutlined /> 所属栏目：{{ currentArticle.columnName || '未挂栏目' }}</span>
-                <span><FileTextOutlined /> {{ currentArticle.wordCount }} 字</span>
-              </div>
-              <div class="read-actions">
-                <span class="read-action-label">挂到栏目</span>
-                <a-select
-                  v-model:value="selectedColumnPageId"
-                  class="column-select"
-                  allow-clear
-                  show-search
-                  option-filter-prop="label"
-                  placeholder="挂到栏目（可留空）"
-                  :options="columnPageOptions"
-                />
-                <a-button :disabled="isPlatformMode" @click="saveColumn">保存栏目</a-button>
-                <a-button :disabled="isPlatformMode" @click="editArticle(currentArticle)">
-                  <template #icon><EditOutlined /></template>
-                  编辑文章
-                </a-button>
-              </div>
+          <div class="review-modal-grid">
+            <!-- 左：正文阅读 -->
+            <div class="modal-read-pane">
+              <div class="article-kicker">正文预览</div>
+              <div class="article-preview" v-html="highlightContent(currentArticle.content)"></div>
             </div>
-            <div class="read-scroll">
-              <div class="read-inner">
-                <div class="article-kicker">正文预览</div>
-                <div class="article-preview" v-html="highlightContent(currentArticle.content)"></div>
-              </div>
-            </div>
-          </section>
 
-          <!-- 右：AI 预审与审核操作 -->
-          <section class="inspect-pane">
-            <div class="inspect-scroll">
+            <!-- 右：AI 预审与审核意见 -->
+            <div class="modal-inspect-pane">
               <!-- AI 预审建议：评分/结论/风险点全部来自 article_ai_review，未预审时不再显示空白或假数据 -->
               <div class="ai-card">
                 <div class="ai-head">
@@ -368,64 +403,42 @@
                 />
               </div>
             </div>
+          </div>
 
-            <div class="inspect-foot">
-              <div class="foot-hint">
-                <SafetyOutlined /> 通过后进入待发布队列，不会立即上线
-              </div>
-              <div class="foot-btns">
+          <div class="modal-foot">
+            <div class="foot-hint">
+              <SafetyOutlined /> 通过后进入待发布队列，不会立即上线
+            </div>
+            <div class="foot-btns">
+              <a-button
+                type="primary"
+                danger
+                size="large"
+                class="reject-btn"
+                :disabled="isPlatformMode"
+                @click="showRejectModal = true"
+              >
+                驳回
+              </a-button>
+              <a-tooltip :title="normalizedRelevance(currentArticle) === 'off_topic' ? 'AI 预审判定与站点业务无关，不能审核通过' : ''">
                 <a-button
                   type="primary"
-                  danger
                   size="large"
-                  class="reject-btn"
-                  :disabled="isPlatformMode"
-                  @click="showRejectModal = true"
+                  class="pass-btn"
+                  :disabled="isPlatformMode || normalizedRelevance(currentArticle) === 'off_topic'"
+                  @click="passArticle"
                 >
-                  驳回
+                  <template #icon><CheckCircleOutlined /></template>
+                  通过审核
                 </a-button>
-                <a-tooltip :title="normalizedRelevance(currentArticle) === 'off_topic' ? 'AI 预审判定与站点业务无关，不能审核通过' : ''">
-                  <a-button
-                    type="primary"
-                    size="large"
-                    class="pass-btn"
-                    :disabled="isPlatformMode || normalizedRelevance(currentArticle) === 'off_topic'"
-                    @click="passArticle"
-                  >
-                    <template #icon><CheckCircleOutlined /></template>
-                    通过审核
-                  </a-button>
-                </a-tooltip>
-              </div>
+              </a-tooltip>
             </div>
-          </section>
-        </template>
-        <div v-else class="empty-detail">
-          <a-empty description="从左侧选一篇待审文章，这里会显示正文、AI 预审和通过/驳回操作" />
+          </div>
         </div>
-      </div>
-
-      <!-- 审核统计区（折叠面板） -->
-      <a-collapse v-model:activeKey="statsPanelKey" class="stats-collapse">
-        <a-collapse-panel key="1">
-          <template #header>
-            <span class="collapse-header">
-              <BarChartOutlined />
-              审核统计分析
-            </span>
-          </template>
-          <a-row :gutter="16">
-            <a-col :xs="24" :lg="12">
-              <a-card title="驳回原因分布" :bordered="false" size="small">
-                <div class="chart-body">
-                  <div ref="rejectChartRef" class="chart-container"></div>
-                  <div v-if="!rejectData.length" class="chart-empty-hint">暂无驳回数据</div>
-                </div>
-              </a-card>
-            </a-col>
-          </a-row>
-        </a-collapse-panel>
-      </a-collapse>
+        <div v-else class="review-modal-empty">
+          <a-empty description="没有可审核的文章" />
+        </div>
+      </a-modal>
 
       <!-- 驳回弹窗 -->
       <a-modal v-model:open="showRejectModal" title="驳回原因" @ok="rejectArticle">
@@ -483,9 +496,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, reactive, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
-import * as echarts from 'echarts'
 import { useRouter } from 'vue-router'
 import {
   ClockCircleOutlined,
@@ -495,7 +507,6 @@ import {
   CheckOutlined,
   CloseOutlined,
   EditOutlined,
-  BarChartOutlined,
   InfoCircleOutlined,
   FileTextOutlined,
   FolderOutlined,
@@ -538,12 +549,8 @@ const showPriorityGuide = ref(false)
 const statusFilter = ref('all')
 const searchKeyword = ref('')
 const reviewOpinion = ref('')
-const statsPanelKey = ref<string | string[]>(['1'])
-
-const rejectChartRef = ref<HTMLElement>()
-let rejectChart: echarts.ECharts | null = null
-
-const rejectData = ref<{ name: string; value: number }[]>([])
+/** 审核在弹窗里做：打开哪一篇就把那一篇挂到 currentArticle 上 */
+const reviewModalOpen = ref(false)
 
 const opinionTemplates = [
   '内容质量优秀，审核通过',
@@ -755,6 +762,21 @@ function selectArticle(article: any) {
   if (!isPlatformMode.value) loadColumnPages()
 }
 
+function openReview(article: any) {
+  selectArticle(article)
+  reviewModalOpen.value = true
+}
+
+function closeReview() {
+  reviewModalOpen.value = false
+  currentArticle.value = null
+}
+
+// 点遮罩/右上角关弹窗同样把选中态清掉，避免下次打开残留上一篇的意见与栏目
+watch(reviewModalOpen, (open) => {
+  if (!open) currentArticle.value = null
+})
+
 function toggleSelect(article: any) {
   const index = selectedRows.value.findIndex(r => r.id === article.id)
   if (index > -1) {
@@ -789,10 +811,6 @@ async function loadReviewStats() {
   try {
     const res = await reviewApi.getReviewStats(requestedTenantId.value ?? undefined) as any
     if (res) {
-      if (res.rejectDistribution) {
-        rejectData.value = res.rejectDistribution
-        updateRejectChartData()
-      }
       if (typeof res.pendingCount === 'number') {
         stats.pendingCount = res.pendingCount
       }
@@ -818,6 +836,7 @@ async function loadData() {
   if (isPlatformMode.value) {
     articles.value = []
     currentArticle.value = null
+    reviewModalOpen.value = false
     selectedRows.value = []
     listTotal.value = 0
     listReadFailed.value = ''
@@ -871,6 +890,7 @@ async function doApprove(confirmRelevance: boolean) {
       confirmRelevance
     )
     message.success('审核通过')
+    reviewModalOpen.value = false
     await loadData()
     currentArticle.value = null
   } catch (error) {
@@ -920,6 +940,7 @@ async function rejectArticle() {
     )
     message.success('已驳回')
     showRejectModal.value = false
+    reviewModalOpen.value = false
     await loadData()
     currentArticle.value = null
   } catch (error) {
@@ -1028,95 +1049,8 @@ async function startReaudit() {
   })
 }
 
-const initRejectChart = () => {
-  if (!rejectChartRef.value) return
-  // 复用已有实例，避免重复 init 导致图表叠加
-  rejectChart = echarts.getInstanceByDom(rejectChartRef.value) || echarts.init(rejectChartRef.value)
-  updateRejectChartData()
-}
-
-const updateRejectChartData = () => {
-  if (!rejectChart) return
-  
-  const option: echarts.EChartsOption = {
-    tooltip: {
-      trigger: 'item',
-      formatter: '{b}: {c} ({d}%)'
-    },
-    legend: {
-      orient: 'vertical',
-      right: 10,
-      top: 'center',
-      textStyle: {
-        fontSize: 12
-      }
-    },
-    series: [
-      {
-        type: 'pie',
-        radius: ['40%', '70%'],
-        center: ['35%', '50%'],
-        avoidLabelOverlap: false,
-        itemStyle: {
-          borderRadius: 8,
-          borderColor: '#fff',
-          borderWidth: 2
-        },
-        label: {
-          show: false,
-          position: 'center'
-        },
-        emphasis: {
-          label: {
-            show: true,
-            fontSize: 12,
-            fontWeight: 'bold'
-          }
-        },
-        labelLine: {
-          show: false
-        },
-        data: rejectData.value.map((item, index) => ({
-          ...item,
-          itemStyle: {
-            color: ['#ff4d4f', '#fa8c16', '#faad14', '#fadb14', '#a0d911', '#36cfc9'][index % 6]
-          }
-        }))
-      }
-    ]
-  }
-  
-  rejectChart.setOption(option)
-}
-
-const handleResize = () => {
-  rejectChart?.resize()
-}
-
-const initCharts = () => {
-  nextTick(() => {
-    setTimeout(() => {
-      // 容器有宽度才初始化，避免折叠面板未展开时渲染成 0 尺寸
-      if (rejectChartRef.value && rejectChartRef.value.clientWidth > 0) initRejectChart()
-    }, 300)
-  })
-}
-
 onMounted(() => {
   loadData()
-  window.addEventListener('resize', handleResize)
-  // 延迟初始化图表，确保DOM已渲染
-  setTimeout(() => {
-    if (statsPanelKey.value && (statsPanelKey.value === '1' || (Array.isArray(statsPanelKey.value) && statsPanelKey.value.includes('1')))) {
-      initCharts()
-    }
-  }, 500)
-})
-
-watch(statsPanelKey, (val) => {
-  if (val && (val === '1' || (Array.isArray(val) && val.includes('1')))) {
-    initCharts()
-  }
 })
 
 // 顶栏切客户不会重挂这一屏：待审列表与统计都是那一家的，切过去要跟着换
@@ -1134,10 +1068,6 @@ watch(statusFilter, (next, prev) => {
   }
 })
 
-onUnmounted(() => {
-  window.removeEventListener('resize', handleResize)
-  rejectChart?.dispose()
-})
 </script>
 
 <style scoped lang="less">
@@ -1230,12 +1160,8 @@ onUnmounted(() => {
   font-variant-numeric: var(--admin-font-nums);
 }
 
-/* 三栏审阅台：队列 / 阅读 / 审阅操作 */
-.review-workspace {
-  display: grid;
-  grid-template-columns: 336px minmax(0, 1fr) 354px;
-  height: calc(100vh - 310px);
-  min-height: 520px;
+/* 文章列表 */
+.list-panel {
   background: var(--admin-surface);
   border: 1px solid var(--admin-border-soft);
   border-radius: var(--admin-radius-card);
@@ -1243,27 +1169,26 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
-.queue-pane {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  border-right: 1px solid var(--admin-border-soft);
-  background: var(--admin-surface);
-}
-
 .list-head {
   display: flex;
-  flex: none;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px 16px 12px;
+  gap: 12px;
+  padding: 16px;
   border-bottom: 1px solid var(--admin-border-soft);
+}
+
+.list-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .panel-title {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
   font-size: var(--admin-font-size-body);
@@ -1287,11 +1212,33 @@ onUnmounted(() => {
 }
 
 .list-page-note {
-  margin-left: auto;
   font-size: var(--admin-font-size-caption);
   font-weight: 400;
   color: var(--admin-text-muted);
   white-space: nowrap;
+}
+
+.batch-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
+}
+
+.batch-count {
+  margin-right: 4px;
+  white-space: nowrap;
+  font-variant-numeric: var(--admin-font-nums);
+}
+
+.list-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .seg {
@@ -1312,142 +1259,103 @@ onUnmounted(() => {
   box-shadow: 0 0 0 2px var(--admin-primary-glow);
 }
 
-.queue-search {
+.list-search {
+  width: 280px;
+  max-width: 100%;
+}
+
+.list-table-wrap {
+  overflow-x: auto;
+}
+
+.article-table {
   width: 100%;
+  min-width: 1080px;
+  border-collapse: collapse;
+  table-layout: auto;
 }
 
-.batch-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.article-table thead th {
+  padding: 12px 16px;
+  background: var(--admin-surface-subtle);
+  border-bottom: 1px solid var(--admin-border-soft);
   font-size: var(--admin-font-size-caption);
+  font-weight: 600;
   color: var(--admin-text-secondary);
-}
-
-.batch-count {
-  margin-right: auto;
+  text-align: left;
   white-space: nowrap;
-  font-variant-numeric: var(--admin-font-nums);
 }
 
-.queue-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.q-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  gap: 8px;
+.article-table tbody td {
   padding: 12px 16px;
   border-bottom: 1px solid var(--admin-border-soft);
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
+  vertical-align: middle;
+}
+
+.article-card-item {
   cursor: pointer;
   transition: background 0.12s;
 }
 
-.q-row:hover {
+.article-card-item:hover td {
   background: var(--admin-fill-hover);
 }
 
-.q-row.active {
-  background: var(--admin-primary-soft);
+.article-card-item.is-urgent td:first-child {
+  box-shadow: inset 3px 0 0 var(--admin-danger-text);
 }
 
-.q-row.active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--admin-primary);
+.col-check {
+  width: 44px;
+  padding-right: 0 !important;
 }
 
-.q-row--p0::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--admin-danger-text);
+.col-title {
+  min-width: 280px;
+  max-width: 460px;
 }
 
-.q-row--p0.active::after {
-  display: none;
-}
-
-.q-check {
-  margin-top: 2px;
-}
-
-.q-body {
-  min-width: 0;
-}
-
-.q-top {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.q-top .ant-tag {
-  margin-inline-end: 0;
-}
-
-.q-time {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-  font-variant-numeric: var(--admin-font-nums);
+.col-action {
+  width: 84px;
   white-space: nowrap;
 }
 
-.card-item-title {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+.title-text {
   font-size: var(--admin-font-size-body);
   font-weight: 600;
   line-height: 1.45;
   color: var(--admin-text-primary);
 }
 
-.q-meta {
+.title-tags {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  margin-top: 8px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
-}
-
-.q-meta span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.q-chips {
-  display: flex;
-  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
 }
 
-.q-chips .ant-tag {
+.title-tags .ant-tag {
   margin-inline-end: 0;
-  font-size: var(--admin-font-size-caption);
+}
+
+.cell-num,
+.cell-time {
+  white-space: nowrap;
+  font-variant-numeric: var(--admin-font-nums);
+}
+
+.cell-scores {
+  white-space: nowrap;
+}
+
+.cell-scores .mini-score {
+  margin-right: 8px;
+}
+
+.article-table td .ant-tag {
+  margin-inline-end: 0;
 }
 
 .mini-score {
@@ -1464,7 +1372,7 @@ onUnmounted(() => {
 }
 
 .empty-list {
-  padding: 32px 16px;
+  padding: 48px 16px;
 }
 
 .filter-miss {
@@ -1475,19 +1383,36 @@ onUnmounted(() => {
   color: var(--admin-text-secondary);
 }
 
-/* 阅读区 */
-.read-pane {
+.priority-guide {
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  background: var(--admin-surface);
+  gap: 12px;
 }
 
-.read-head {
+.priority-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
+}
+
+@media (max-width: 1080px) {
+  .kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+/* 审核弹窗 */
+.review-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.review-modal-head {
   flex: none;
-  padding: 16px 24px 12px;
-  border-bottom: 1px solid var(--admin-border-soft);
 }
 
 .read-flags {
@@ -1514,7 +1439,7 @@ onUnmounted(() => {
 .read-title {
   margin: 0 0 8px;
   font-family: var(--admin-font-serif);
-  font-size: var(--admin-font-size-display);
+  font-size: var(--admin-font-size-page);
   font-weight: 700;
   line-height: 1.35;
   color: var(--admin-text-primary);
@@ -1553,16 +1478,25 @@ onUnmounted(() => {
   width: 220px;
 }
 
-.read-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 24px 32px 48px;
+.review-modal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 16px;
+  height: min(56vh, 560px);
+  min-height: 360px;
 }
 
-.read-inner {
-  max-width: 680px;
-  margin: 0 auto;
+.modal-read-pane {
+  min-width: 0;
+  overflow-y: auto;
+  padding-right: 16px;
+  border-right: 1px solid var(--admin-border-soft);
+}
+
+.modal-inspect-pane {
+  min-width: 0;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .article-kicker {
@@ -1658,23 +1592,6 @@ onUnmounted(() => {
     border: 1px solid var(--admin-border-soft);
     text-align: left;
   }
-}
-
-/* 右侧审阅区 */
-.inspect-pane {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  border-left: 1px solid var(--admin-border-soft);
-  background: var(--admin-surface);
-}
-
-.inspect-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 16px;
 }
 
 .ai-card {
@@ -1875,18 +1792,21 @@ onUnmounted(() => {
   width: 100%;
 }
 
-.inspect-foot {
+.modal-foot {
   flex: none;
-  padding: 12px 16px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 12px;
   border-top: 1px solid var(--admin-border-soft);
-  background: var(--admin-surface);
 }
 
 .foot-hint {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
   font-size: var(--admin-font-size-caption);
   color: var(--admin-text-secondary);
 }
@@ -1898,6 +1818,7 @@ onUnmounted(() => {
 .foot-btns {
   display: flex;
   gap: 8px;
+  min-width: 280px;
 }
 
 .foot-btns .pass-btn {
@@ -1908,104 +1829,27 @@ onUnmounted(() => {
   flex: 0 0 96px;
 }
 
-.empty-detail {
-  grid-column: 2 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  padding: 32px;
+.review-modal-empty {
+  padding: 32px 0;
 }
 
-/* 折叠统计区 */
-.stats-collapse {
-  margin-top: 16px;
-  overflow: hidden;
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
-}
-
-.collapse-header {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--admin-font-size-body);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-}
-
-.chart-body {
-  position: relative;
-}
-
-.chart-container {
-  width: 100%;
-  height: 280px;
-}
-
-.chart-empty-hint {
-  margin-top: 8px;
-  text-align: center;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-}
-
-.priority-guide {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.priority-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-secondary);
-}
-
-@media (max-width: 1360px) {
-  .review-workspace {
-    grid-template-columns: 300px minmax(0, 1fr) 320px;
-  }
-}
-
-@media (max-width: 1080px) {
-  .kpi-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .review-workspace {
+@media (max-width: 960px) {
+  .review-modal-grid {
     grid-template-columns: 1fr;
     height: auto;
     min-height: 0;
   }
 
-  .queue-pane {
-    max-height: 480px;
+  .modal-read-pane {
+    max-height: 360px;
+    padding-right: 0;
+    padding-bottom: 16px;
     border-right: none;
     border-bottom: 1px solid var(--admin-border-soft);
   }
 
-  .read-pane {
-    border-bottom: 1px solid var(--admin-border-soft);
-  }
-
-  .read-scroll {
-    max-height: 520px;
-  }
-
-  .inspect-pane {
-    border-left: none;
-  }
-
-  .inspect-scroll {
+  .modal-inspect-pane {
     overflow: visible;
-  }
-
-  .empty-detail {
-    grid-column: 1 / -1;
-    min-height: 240px;
   }
 }
 </style>
