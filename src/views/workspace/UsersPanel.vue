@@ -306,7 +306,8 @@ const formState = reactive({
 const memberRules = {
   username: [
     { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 3, max: 20, message: '用户名长度为 3-20 个字符', trigger: 'blur' },
+    // 上限对齐 admin_user.username VARCHAR(64)：租户引导账号「客户代码_admin」可超过 20 位
+    { min: 3, max: 64, message: '用户名长度为 3-64 个字符', trigger: 'blur' },
   ],
   nickname: [
     { required: true, message: '请输入昵称', trigger: 'blur' },

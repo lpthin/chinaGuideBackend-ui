@@ -97,7 +97,9 @@ const formState = reactive<LoginRequest>({
 const rules = {
   username: [
     { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 3, max: 20, message: '用户名长度为 3-20 个字符', trigger: 'blur' },
+    // 上限对齐 admin_user.username VARCHAR(64)：租户引导账号由「客户代码_admin」自动生成，
+    // 客户代码最长 50 位，登录页卡 20 位会把合法的租户管理员挡在门外
+    { min: 3, max: 64, message: '用户名长度为 3-64 个字符', trigger: 'blur' },
   ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
