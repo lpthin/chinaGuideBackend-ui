@@ -49,7 +49,8 @@
           <span v-else class="publish-readiness-page__muted">没有阻塞项</span>
         </template>
         <template v-else-if="column.key === 'op'">
-          <a-space v-if="canBuild" size="4" wrap>
+          <!-- 这一屏 2026-12-16 收归超管（路由 requiresSuperAdmin + 后端 build 码同闸），能进来的人一定能修 -->
+          <a-space size="4" wrap>
             <a-popconfirm
               v-if="hasAction(record, 'enable_site')"
               title="把站点切到 enabled 后访客就能访问，确认启用？"
@@ -66,7 +67,6 @@
             </a-popconfirm>
             <a-button v-if="needsManual(record)" size="small" type="link" @click="goFix(record)">去处理</a-button>
           </a-space>
-          <span v-else class="publish-readiness-page__muted">当前账号没有修复权限，按提示联系管理员</span>
         </template>
       </template>
     </DataTable>
@@ -78,11 +78,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { publishReadinessApi, type ReadinessBlocker, type SiteReadiness } from '../../api/publishReadiness'
-import { useAuthStore } from '../../stores/auth'
 
-const auth = useAuthStore()
 const router = useRouter()
-const canBuild = computed(() => auth.hasPermission('portal:build:manage'))
 
 const sites = ref<SiteReadiness[]>([])
 const summary = ref({ total: 0, ready: 0, blocked: 0 })

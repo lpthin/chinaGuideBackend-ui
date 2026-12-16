@@ -29,6 +29,22 @@
         :message="`这一屏没读上来：${readError}`"
       />
 
+      <!-- 站点档位（V260 §5.4）：多站客户才能选，默认「客户全部」；
+           单站客户不出现选择器，也不按站收窄（存量文档的 site_id 多为空，收窄会把它们漏掉） -->
+      <div v-if="requestedTenantId !== null" class="scope-bar">
+        <a-select
+          v-if="knowledgeScopes.multiSite"
+          v-model:value="siteFilter"
+          :options="knowledgeSiteOptions"
+          class="knowledge-site-select"
+          style="width: 220px"
+          aria-label="知识统计站点"
+          @change="handleSiteChange"
+        />
+        <span class="scope-text">统计范围：{{ knowledgeScopeText }}</span>
+        <span v-if="siteFilter > 0" class="scope-note">只统计归到该站的文档；未标注站点的存量文档不计入。</span>
+      </div>
+
       <a-row :gutter="[16, 16]" class="stats-row">
         <a-col :xs="24" :sm="12" :md="6" v-for="stat in statsCards" :key="stat.key">
           <a-card class="stat-card" hoverable :bordered="false">
@@ -46,14 +62,15 @@
       <a-row :gutter="16">
         <a-col :xs="24" :md="16">
           <a-card class="chart-card">
-            <template #title>增长趋势<span class="card-sub">近 7 天（含今天）</span></template>
+            <template #title>增长趋势<span class="card-sub">近 7 天（含今天）· 文档：{{ knowledgeScopeText }} · 卡片：客户级</span></template>
             <div v-if="trendNotice" class="chart-empty chart-state">{{ trendNotice }}</div>
             <div v-else-if="trendData.length > 0" ref="trendChartRef" class="chart-container"></div>
-            <a-empty v-else description="近 7 天里没有新增文档或卡片" class="chart-empty" />
+            <a-empty v-else :description="trendEmptyText" class="chart-empty" />
           </a-card>
         </a-col>
         <a-col :xs="24" :md="8">
-          <a-card title="分类分布" class="chart-card">
+          <a-card class="chart-card">
+            <template #title>分类分布<span class="card-sub">客户级</span></template>
             <div v-if="pieNotice" class="chart-empty chart-state">{{ pieNotice }}</div>
             <div v-else-if="categories.length > 0" ref="categoryChartRef" class="chart-container pie-chart"></div>
             <a-empty v-else description="这一家还没有分过类的知识内容" class="chart-empty" />
@@ -63,7 +80,8 @@
 
       <a-row :gutter="16" style="margin-top: 16px">
         <a-col :xs="24" :md="12">
-          <a-card title="最近活动" class="activity-card">
+          <a-card class="activity-card">
+            <template #title>最近活动<span class="card-sub">{{ knowledgeScopeText }}</span></template>
             <div v-if="activityNotice" class="activity-state">{{ activityNotice }}</div>
             <a-empty v-else-if="activities.length === 0" description="这一家还没有上传过资料" />
             <a-timeline v-else>
@@ -80,7 +98,8 @@
           </a-card>
         </a-col>
         <a-col :xs="24" :md="12">
-          <a-card title="处理状态概览" class="status-card">
+          <a-card class="status-card">
+            <template #title>处理状态概览<span class="card-sub">文档三项：{{ knowledgeScopeText }} · 知识分块：客户级</span></template>
             <div class="status-grid">
               <div class="status-item">
                 <div class="status-icon parsing">
@@ -222,6 +241,7 @@ import {
 } from '@ant-design/icons-vue'
 import { knowledgeStatsApi, knowledgeCategoryApi, knowledgeDocumentApi, smartQAApi } from '../../api/knowledge'
 import type { StreamQAReference, KnowledgeCategoryStats } from '../../api/knowledge'
+import { analyticsApi, type AnalyticsScopes, type AnalyticsSiteScope } from '../../api/analytics'
 import { useAuthStore } from '../../stores/auth'
 import { describeHttpError } from '../../api/http'
 import { logError } from '../../utils/errorLog'
@@ -254,6 +274,40 @@ const scopeNotice = computed(() => {
     : `当前看的是你所在客户（编号 #${id}）`
   return `${who}的知识库数据。`
 })
+
+/**
+ * 站点档位（V260 §5.4）：知识文档带 site_id，可按站收窄；分块/实体/关系/卡片没有这个字段，
+ * 只能保持客户级（AC-15）。与访问统计页共用同一个 `analytics/scopes` 口，取不到就退回客户全量。
+ *
+ * <p>默认停在「客户全部」，单站客户也不按站收窄：上传页并不带 siteId，存量文档的 site_id
+ * 大多为 NULL，一进来就按站筛会把整屏文档数变成 0。只有用户显式点了一个站才收窄。</p>
+ */
+function emptyKnowledgeScopes(): AnalyticsScopes {
+  return { sites: [], defaultSiteId: null, defaultScope: 'all', multiSite: false, allSitesLabel: '全部站点' }
+}
+const knowledgeScopes = ref<AnalyticsScopes>(emptyKnowledgeScopes())
+const siteFilter = ref(0)
+const siteIdParam = computed(() => (siteFilter.value > 0 ? siteFilter.value : undefined))
+const selectedKnowledgeSite = computed<AnalyticsSiteScope | null>(
+  () => knowledgeScopes.value.sites.find(site => site.id === siteFilter.value) ?? null
+)
+const knowledgeSiteOptions = computed(() => [
+  { label: knowledgeScopes.value.allSitesLabel || '全部站点', value: 0 },
+  ...knowledgeScopes.value.sites.map(site => ({
+    label: site.primary ? `${site.name}（主站）` : site.name,
+    value: site.id
+  }))
+])
+const knowledgeScopeText = computed(() => {
+  if (requestedTenantId.value === null) return ''
+  if (siteFilter.value > 0) return selectedKnowledgeSite.value?.name || '指定站点'
+  if (knowledgeScopes.value.sites.length === 0) return '客户全部站点'
+  return knowledgeScopes.value.allSitesLabel
+    || `全部站点（合计 ${knowledgeScopes.value.sites.length} 个站）`
+})
+const trendEmptyText = computed(
+  () => `${knowledgeScopeText.value ? `「${knowledgeScopeText.value}」` : ''}近 7 天里没有新增文档或卡片`
+)
 
 type ReadState = 'idle' | 'loading' | 'ok' | 'unreadable' | 'failed'
 
@@ -331,7 +385,7 @@ const statsCards = ref([
   { key: 'documents', label: '文档总数', value: null as number | null, bg: 'var(--admin-primary-soft)', tone: 'var(--admin-primary)', icon: markRaw(FileTextOutlined) },
   { key: 'parsed', label: '已解析文档', value: null as number | null, bg: 'var(--admin-success-bg)', tone: 'var(--admin-success-text)', icon: markRaw(CheckCircleOutlined) },
   { key: 'vectorized', label: '已向量化', value: null as number | null, bg: 'var(--admin-ai-bg)', tone: 'var(--admin-ai-text)', icon: markRaw(DatabaseOutlined) },
-  { key: 'entities', label: '知识实体', value: null as number | null, bg: 'var(--admin-wait-bg)', tone: 'var(--admin-burn-text)', icon: markRaw(ShareAltOutlined) }
+  { key: 'entities', label: '知识实体（客户级）', value: null as number | null, bg: 'var(--admin-wait-bg)', tone: 'var(--admin-burn-text)', icon: markRaw(ShareAltOutlined) }
 ])
 
 const currentQuestion = ref('')
@@ -373,14 +427,16 @@ const resetAll = () => {
   activityState.value = 'idle'
   activityError.value = ''
   activityEmptyLine.value = ''
+  knowledgeScopes.value = emptyKnowledgeScopes()
+  siteFilter.value = 0
 }
 
 // 「读不到这一家」与「这一家真没有」是两件事：前者七个数全是 0，不能当真数摆出去
-const loadStats = async (tenantId: number) => {
+const loadStats = async (tenantId: number, siteId?: number) => {
   dashboardState.value = 'loading'
   readError.value = ''
   try {
-    const res: any = await knowledgeStatsApi.getStats(tenantId)
+    const res: any = await knowledgeStatsApi.getStats(tenantId, siteId)
     const result: StatsData | null = res?.data ?? res ?? null
     if (!result) {
       dashboardState.value = 'failed'
@@ -411,11 +467,11 @@ const loadStats = async (tenantId: number) => {
 }
 
 // 加载增长趋势数据
-const loadTrend = async (tenantId: number) => {
+const loadTrend = async (tenantId: number, siteId?: number) => {
   trendState.value = 'loading'
   trendError.value = ''
   try {
-    const res: any = await knowledgeStatsApi.getTrend(tenantId, 7)
+    const res: any = await knowledgeStatsApi.getTrend(tenantId, 7, siteId)
     const result: TrendItem[] | null = res?.data ?? res ?? null
     const list = Array.isArray(result) ? result : []
     trendData.value = list
@@ -475,7 +531,7 @@ const loadCategories = async (tenantId: number) => {
 }
 
 // 加载最近活动（从最近上传的文档获取，空时原样念后端给的成因）
-const loadActivities = async (tenantId: number) => {
+const loadActivities = async (tenantId: number, siteId?: number) => {
   activityState.value = 'loading'
   activityError.value = ''
   activityEmptyLine.value = ''
@@ -483,7 +539,8 @@ const loadActivities = async (tenantId: number) => {
     const res: any = await knowledgeDocumentApi.list({
       tenantId,
       page: 1,
-      size: 5
+      size: 5,
+      ...(siteId != null ? { siteId } : {})
     } as any)
     const result = res?.data ?? res
     const records = result?.records || []
@@ -667,6 +724,38 @@ const qaBlockedLine = computed(() => {
 const qaHint = computed(() => qaBlockedLine.value || '开始提问，AI将基于知识库为您解答')
 const qaDisabled = computed(() => qaLoading.value || qaBlockedLine.value !== '')
 
+/** 取站点范围清单：只影响「统计范围」那一档，取不到就退回客户全量，别拦住整页 */
+const loadKnowledgeScopes = async (tenantId: number) => {
+  siteFilter.value = 0
+  if (!auth.isSuperAdmin && !auth.hasPermission('analytics:view')) {
+    knowledgeScopes.value = emptyKnowledgeScopes()
+    return
+  }
+  try {
+    knowledgeScopes.value = await analyticsApi.scopes({ tenantId })
+  } catch (error) {
+    logError('knowledge/knowledge-dashboard-view', '加载站点范围失败:', error)
+    knowledgeScopes.value = emptyKnowledgeScopes()
+  }
+}
+
+/** 切站只重取跟站的三块：统计、趋势的文档线、最近活动；分类与分块/实体是客户级，不重取 */
+const handleSiteChange = async () => {
+  const tenantId = requestedTenantId.value
+  if (tenantId === null) return
+  loading.value = true
+  try {
+    await loadStats(tenantId, siteIdParam.value)
+    if (dashboardState.value !== 'ok') return
+    await Promise.all([
+      loadTrend(tenantId, siteIdParam.value),
+      loadActivities(tenantId, siteIdParam.value)
+    ])
+  } finally {
+    loading.value = false
+  }
+}
+
 // 加载全部数据
 const loadAll = async () => {
   const tenantId = requestedTenantId.value
@@ -675,13 +764,15 @@ const loadAll = async () => {
 
   loading.value = true
   try {
-    await loadStats(tenantId)
+    // 先落站点档位，跟站的四口才带得对 siteId（分类分布是客户级，不带）
+    await loadKnowledgeScopes(tenantId)
+    await loadStats(tenantId, siteIdParam.value)
     // 这一家读不到就别再往下问：后三口只会回空，摆出来的「没有数据」是假的
     if (dashboardState.value !== 'ok') return
     await Promise.all([
-      loadTrend(tenantId),
+      loadTrend(tenantId, siteIdParam.value),
       loadCategories(tenantId),
-      loadActivities(tenantId)
+      loadActivities(tenantId, siteIdParam.value)
     ])
   } finally {
     loading.value = false
@@ -901,6 +992,25 @@ onUnmounted(() => {
 
   .scope-alert {
     margin-bottom: 16px;
+  }
+
+  /* 站点档位只摆一行，别把四张卡挤下去 */
+  .scope-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+
+    .scope-text {
+      font-size: var(--admin-font-size-dense);
+      color: var(--admin-text-secondary);
+    }
+
+    .scope-note {
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-muted);
+    }
   }
 }
 

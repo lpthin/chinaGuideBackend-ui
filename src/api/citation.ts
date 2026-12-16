@@ -317,8 +317,11 @@ export const citationApi = {
    * summary=null 表示这家租户还没有可统计的站，notice 是那一句实话；
    * 多站点租户看的是哪一家由 notice 念出来，界面不许替它挑。
    * 平台档（没选租户）会明确报错——工作台在平台档根本不调这一口。
+   *
+   * V260 §5.3：工作台「站点流量」分区切到单站后，传 siteId 让引用卡跟随该站
+   * （后端用与访问统计同一套归属校验）；不传仍是默认站。
    */
-  summaryLatest: (params: { from?: string; to?: string } = {}) =>
+  summaryLatest: (params: { siteId?: number; from?: string; to?: string } = {}) =>
     http.get<CitationLatestSummary>('/portal/citations/summary/latest', { params }),
 
   /** targetType 传 page / article / case / site；不传给全部（词表在后端 CitationTargetTypes） */

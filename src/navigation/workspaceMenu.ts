@@ -118,13 +118,23 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // 2026-12-11 W-10：超管切客户档时这一组仍摆出来（页面搭建必须点得到），组内超管专属项照旧退场。
   { key: 'site-setup', label: '搭建与设置', domain: 'tenant', superAdminOnly: true, icon: 'template', hint: '门户上线、站点设置、页面搭建：站点怎么搭起来、参数定在哪里（仅超级管理员可见）' },
   { key: 'site-effect', label: '效果与经营', domain: 'tenant', icon: 'chart', hint: '流量、引用、GEO 体检与客户经营' },
-  // ===== 平台管理（6 组 37 项）=====
-  // 「站点与客户」排在「建站」前面是**真实依赖**：建站点之前必须先有客户（后端
-  // TenantGuard.requireTenantId 没有租户就直接拒），栏目又是挂在站点上的。
-  // 以前这两组的上下顺序是反的，用户先进「建站」再回头找客户从哪来。
-  { key: 'build-assets', label: '站点与客户', domain: 'platform', icon: 'database', hint: '先开客户，再建站点，然后给站点开栏目' },
-  { key: 'build', label: '建站', domain: 'platform', icon: 'rocket', hint: '新建站点向导（需求单 → 说明书 → 出方案 → 候选 → 转正），含提示词、区块与骨架' },
-  { key: 'build-quality', label: '平台质量', domain: 'platform', icon: 'safety', hint: '页面巡检、引用探测、整站组装、改版工单、配方质量与模型评测' },
+  // ===== 平台管理（7 组 36 项）=====
+  // 「站点与客户」是**真实依赖**：建站点之前必须先有客户（后端 TenantGuard.requireTenantId
+  // 没有租户就直接拒），栏目又是挂在站点上的，所以「新建站点」向导也归这一组。
+  // 2026-12-14：原「建站」组整个删除——向导挪进本组，平台提示词并入「系统与告警 → 提示词模板」；
+  // 不再留一个只包两颗入口的组（Spec-H C-1）。
+  { key: 'build-assets', label: '站点与客户', domain: 'platform', icon: 'database', hint: '先开客户，再用「新建站点」向导建站，然后给站点开栏目；合同台账跟在后面' },
+  // 建站资产（2026-12-13 拍板）：四类资产不是平级页面，而是「原料 → 词汇 → 结构 → 外观 → 编排」
+  // 一条资产链，必须连续排在一起。参考站摄取是链头（原料入口），不是第五个库：它是任务型工作台。
+  // 顺序由 MENU_ITEM_ORDER 写死——这五条路由在 router/index.ts 里隔了五百多行，靠声明顺序排出来一定是乱的。
+  { key: 'build-library', label: '建站资产', domain: 'platform', icon: 'template', hint: '参考站拆解 → 组件 → 骨架 → 样式 → 配方：从原料到一套能直接建站的配方' },
+  // 搜索可见度（2026-12-14）：GEO/SEO 是主打业务，从「平台质量」里独立成组。
+  // 组内两件都是平台侧「跑数据、看大盘」：引用探测是产能页（轮次、题库、逐次证据），
+  // GEO 总览是跨租户汇总（geo:overview:view 只授 SUPER_ADMIN，租户本来就看不见）。
+  // 效果数字仍然只在租户端看（引用与来源、可抓取性体检、诊断报告），这一组不摆第二份效果看板。
+  // 组名受 ≤5 字符硬门约束，「GEO 与 SEO」全称写进 hint，菜单只留短名。
+  { key: 'search-visibility', label: '搜索可见度', domain: 'platform', icon: 'search', hint: 'GEO 与 SEO：品牌在 AI 答案里被谁引用（品牌引用探测）与全平台大盘（GEO 总览）；效果数字在客户站内看' },
+  { key: 'build-quality', label: '平台质量', domain: 'platform', icon: 'safety', hint: '页面巡检、整站组装、改版工单、配方质量与模型评测' },
   { key: 'billing', label: '计费', domain: 'platform', icon: 'account-book', hint: '账单、订单、钱包与发票' },
   { key: 'ai', label: 'AI 配置', domain: 'platform', icon: 'robot', hint: '模型、向量化、用量与生成模板' },
   { key: 'system', label: '系统与告警', domain: 'platform', icon: 'setting', hint: '账号权限、审计留痕、报警与待办' }
@@ -164,8 +174,9 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-portal-content': 'site-content',
   'workspace-portal-materials': 'site-content',
   'workspace-portal-jobs': 'site-content',
-  // 发布前体检（W-05）：回答的是「我站点上现在能不能发」，归站点内容——
-  // 租户要能看见自己家的阻塞项；两个一键修复按钮在视图里按 build 码守卫。
+  // 发布前体检（W-05；2026-12-16 收归超管）：回答的是「这站能不能发」，扫的是建站阻塞项，
+  // 两个修复动作也都在 build 码上 —— 租户档整条退场（路由 meta.requiresSuperAdmin），
+  // 租户自己的上线完成度在工作台上方那条带里看，不再在这里重复摆一个只能读的入口。
   'workspace-portal-readiness': 'site-content',
   // 这一组回答的是「访客写进来的话在哪里处理」：录入方都是外面的人，租户这一侧只有队列与回复。
   'workspace-portal-guestbook': 'visitor-interaction',
@@ -186,7 +197,8 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   // 效果与经营（原「效果与引用」7 项 + 原「运营管理」4 项：都是看结果、跟客户）
   'workspace-portal-analytics': 'site-effect',
   'workspace-portal-citations': 'site-effect',
-  'workspace-geoseo-dashboard': 'site-effect',
+  // 2026-12-14：GEO 总览迁到平台段的「搜索可见度」——它的口径是跨租户汇总、只授 SUPER_ADMIN，
+  // 租户在这一组里根本点不进去，留在租户段只是占一个看不见的位置（见下面对应注释）。
   // 可抓取性体检（Spec-F §8）：读码 seo:audit:view 已授 SITE_ADMIN（V153），租户进得来这一页，
   // 所以它跟总览同组。「跑一次」那一码在按钮上不在路由上，组归属不因它挪进平台段。
   'workspace-geoseo-crawlability': 'site-effect',
@@ -196,35 +208,40 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-operation-cases': 'site-effect',
   'workspace-operation-reports': 'site-effect',
   'workspace-operation-customers': 'site-effect',
-  // 建站（Spec-M §7.1 / M-P4：第一项换成「新建站点」这条五步向导，正是回答他那句「没找到入口」。
-  // 「前采需求单」这一项从组表里摘出来、路由改成 hidden——地址不断，只是入口收进向导第一步，
-  // 同一个动作不再有两个名字（项数账 71 颗：一加一减，平台段还是 31）。
-  // 原「建站交付」2 项 + 原「参考与样式」3 项 + 骨架库；Spec-C §7：「建站流水线」整页删除，
-  // 主线收进需求单详情。骨架库跟着它服务的「造一个站」走，不再单列一组）
-  'workspace-portal-wizard': 'build',
+  // 新建站点（Spec-M §7.1 / M-P4：五步向导，回答「没找到入口」）。
+  // 「前采需求单」这一项从组表里摘出来、路由改成 hidden——地址不断，只是入口收进向导第一步。
+  // 2026-12-14：向导从已删除的「建站」组挪进「站点与客户」——建站点本来就是这一组的事，
+  // 客户 → 站点 → 栏目 → 新站向导是一条真实依赖链。
+  'workspace-portal-wizard': 'build-assets',
   // 2026-12-13：原「建站任务总览」不再单占菜单——收进「新建站点」页顶上的按钮，点开是抽屉；
   // 路线由 `portal/proposal-overview` 永久重定向到向导，旧地址不断。
-  // 平台默认提示词（Spec-M D2/P1）：建站那一族的写口。跟着「造一个站」那一组，
-  // 不与系统管理里那颗「提示词」（article 那条链的 prompt 表）混在同一组——两页读的不是同一张表。
-  'workspace-portal-prompts': 'build',
-  'workspace-portal-reference-sites': 'build',
-  'workspace-portal-blocks': 'build',
-  'workspace-portal-presets': 'build',
-  'workspace-portal-skeletons': 'build',
-  // 模板配方库（SPEC-T T-07）：配方是建站的上游资产，跟着「造一个站」这一组走；
-  // 它回答的是「这一站该长成什么样、能复用哪些素材」，与骨架库相邻但不互相替代。
-  'workspace-portal-recipes': 'build',
+  // 平台默认提示词（Spec-M D2/P1）2026-12-14 并入「系统与告警 → 提示词模板」：
+  // 与 artical 那条链的提示词本来就写同一张 `prompt_template` 表，两页两个入口读同一批行
+  // 才是真正的重复。`workspace-portal-prompts` 路由改 redirect 到 system-prompt，见 `MENU_EXCLUDED`。
+  // 建站资产（2026-12-13 拍板）：四类资产从「建站」拆出来，按资产链连续排：
+  // 参考站摄取（原料）→ 组件库（词汇）→ 骨架库（结构）→ 样式库（外观）→ 配方库（编排）。
+  // 组内顺序不靠路由声明（这五条路由在 router 里隔了五百多行），见 MENU_ITEM_ORDER['build-library']。
+  'workspace-portal-reference-sites': 'build-library',
+  'workspace-portal-blocks': 'build-library',
+  'workspace-portal-presets': 'build-library',
+  'workspace-portal-skeletons': 'build-library',
+  // 配方库（SPEC-T T-07）：配方是建站的上游资产，引用骨架与皮肤、不复制 layout；
+  // 它与骨架库/样式库相邻但不互相替代。
+  'workspace-portal-recipes': 'build-library',
   // 站点与客户（治理三件）
   'workspace-sites': 'build-assets',
   'workspace-tenant': 'build-assets',
   'workspace-portal-sections': 'build-assets',
   // W-12 To B 台账：回答「谁快到期、谁欠续费、谁还没交付」，与站点/客户同组
   'workspace-contracts': 'build-assets',
+  // 搜索可见度：引用探测跑数据、GEO 总览看大盘，两项都在平台侧，且都与「效果」直接相关。
+  // 探测的发起权在 platform 段（portal:build:citation 只授 SUPER_ADMIN），总览的读码同理。
+  'workspace-portal-citation-probes': 'search-visibility',
+  'workspace-geoseo-dashboard': 'search-visibility',
   // 平台质量（原样保留；**「整站组装」不挪回建站**——Spec-C N-2 已定它服务的是已上线站改版，
   // 挪回去等于推翻拍板）
   'workspace-portal-health': 'build-quality',
   'workspace-portal-assemble-jobs': 'build-quality',
-  'workspace-portal-citation-probes': 'build-quality',
   'workspace-portal-tickets': 'build-quality',
   // 配方质量看板（SPEC-T b4）：它是配方库的读数页，与配方库一样只给平台超管，
   // 归「平台质量」——这一组回答的正是「做出来的东西现在质量怎么样」。
@@ -274,7 +291,28 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
  * 名单里没写的项排在最后，仍按路由定义顺序。
  */
 export const MENU_ITEM_ORDER: Record<string, string[]> = {
-  'build-assets': ['workspace-tenant', 'workspace-sites', 'workspace-portal-sections']
+  // 客户 → 站点 → 栏目 → 新站向导 → 合同台账：前四步是建站的真实依赖链（2026-12-14 向导并入），
+  // 台账是「谁快到期」的收尾。
+  'build-assets': [
+    'workspace-tenant',
+    'workspace-sites',
+    'workspace-portal-sections',
+    'workspace-portal-wizard'
+  ],
+  // 建站资产：链头是参考站摄取，随后词汇 → 结构 → 外观 → 编排。
+  // 这五条路由在 router/index.ts 里的声明顺序是 骨架(729) → 配方(744) → 组件(770) → 参考站(950) → 样式(961)，
+  // 不写死就会把一条资产链排成乱序（2026-12-13 现状实测）。
+  'build-library': [
+    'workspace-portal-reference-sites',
+    'workspace-portal-blocks',
+    'workspace-portal-skeletons',
+    'workspace-portal-presets',
+    'workspace-portal-recipes'
+  ],
+  // 搜索可见度：先产能（跑一轮探测），再大盘（看整体现在什么样）。
+  // 两条路由在 router 里隔了两百多行（探测 800 段、总览 1040 段），按声明顺序排出来恰好是对的；
+  // 写死是为了以后挪路由时不再靠这个巧合。
+  'search-visibility': ['workspace-portal-citation-probes', 'workspace-geoseo-dashboard']
 }
 
 /**
@@ -296,6 +334,10 @@ export const MENU_EXCLUDED: Record<string, string> = {
   'workspace-portal-company': '企业信息并进「站点资料」的「企业信息」tab，与展示内容同一工作面',
   'workspace-portal-legal': '法务页面并进「站点资料」的「法务文本」tab，与企业信息是同一家企业的对外文本',
   'workspace-portal-columns': '栏目页从内容工作台的内容位卡片进入（持 portal:page:manage 可见），菜单不再单列',
+  // 2026-12-14 合并提示词入口：建站提示词页与系统与告警那颗「提示词」读写同一张 prompt_template 表，
+  // 统一成「提示词模板」一页（system-prompt）——那一页既有建站那一族，也有其它用途。
+  // 旧地址改成 redirect 到它，收藏夹与文档链接不断。
+  'workspace-portal-prompts': '建站提示词并入「系统与告警 → 提示词模板」：同一张 prompt_template 表不再有两个入口；旧地址 redirect 到 system-prompt',
   // geoseo/competitors 与 geoseo/keywords 那两条不再需要排除理由——路由与视图整体删除了
   // （Spec-F Q6/Q7-A：排名与竞品数字全是人工抄录，`/keywords/{id}/check` 现在返回 501）。
   // 排除表里留一条指向不存在路由的记录，本身就是第二份假真相（与上面 geoseo/company 同一判据）。
@@ -378,7 +420,7 @@ const ICONS: Record<string, Component> = {
   tag: TagsOutlined,
   team: TeamOutlined,
   /**
-   * 骨架库/页面搭建/样式沉淀那条用 'template'：ant-design-vue 没有「模板」这颗图标，形态上最接近的是 appstore。
+   * 骨架库/页面搭建/样式库那条用 'template'：ant-design-vue 没有「模板」这颗图标，形态上最接近的是 appstore。
    * 单列一行而不是直接把 meta 改成 appstore，是为了让路由里那个字符串读得出语义（皮肤 vs 栅格不是一回事）。
    */
   template: AppstoreOutlined,

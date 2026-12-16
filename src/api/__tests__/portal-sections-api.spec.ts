@@ -29,6 +29,9 @@ describe('栏目接口路径', () => {
     await portalSectionsApi.list(3)
     expect(httpMock).toHaveBeenLastCalledWith('/portal/sections', { params: { siteId: 3 } })
 
+    await portalSectionsApi.navRows(3)
+    expect(httpMock).toHaveBeenLastCalledWith('/portal/sections/nav-rows', { params: { siteId: 3 } })
+
     await portalSectionsApi.summary('news')
     expect(httpMock).toHaveBeenLastCalledWith('/portal/sections/news/summary', { params: { siteId: undefined } })
 

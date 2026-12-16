@@ -268,15 +268,16 @@ describe('平台段与租户段分家', () => {
    *
    * 列表的路由必须留着——老收藏夹、文档里的链接、以及从别的页面跳过来都指着它；
    * 从菜单摘掉要求 `hidden: true` 与组表删除**同时**改，只改一边要么留下孤儿要么留下假入口。
+   *
+   * 2026-12-14：原「建站」组整个删除，向导归「站点与客户」——建站点本来就是这一组的事
+   * （客户 → 站点 → 栏目 → 新站向导是一条真实依赖链）。
    */
-  it('「新建站点」向导是建站组第一项；需求单列表退出菜单但路由不断', () => {
+  it('「新建站点」向导归「站点与客户」，排在栏目开通之后；需求单列表退出菜单但路由不断', () => {
     const wizard = grouped.find(leaf => leaf.routeName === 'workspace-portal-wizard')
     expect(wizard?.label).toBe('新建站点')
-    expect(wizard?.group).toBe('build')
+    expect(wizard?.group).toBe('build-assets')
     expect(wizard?.superAdminOnly).toBe(true)
     expect(wizard?.permission).toBe('portal:build:manage')
-    // 向导排在建站组最前：进「建站」第一眼就是它，不是那张列表
-    expect(grouped.filter(leaf => leaf.group === 'build')[0].routeName).toBe('workspace-portal-wizard')
     expect(leafVisible(wizard!, TENANT)).toBe(false)
 
     const briefs = leaves.find(leaf => leaf.routeName === 'workspace-portal-briefs')
@@ -387,14 +388,14 @@ describe('平台段与租户段分家', () => {
   })
 
   /**
-   * 2026-10-26 拍板：平台段里「站点与客户」排在「建站」前面，组内三项按 租户 → 站点 → 栏目。
+   * 2026-10-26 拍板：平台段里「站点与客户」是建站那条链的第一站，组内五项按
+   * 租户 → 站点 → 栏目 → 新建站点 → 合同台账。
    *
    * 判据是真实依赖，不是名字像不像：建站点之前必须先有租户（后端没有租户就直接拒），
-   * 栏目又挂在站点上。以前这两组的上下顺序、组内三项的顺序都是 `router/index.ts` 里
-   * 定义先后碰出来的，碰出来的结果正好反着（栏目 → 站点 → 租户，且建站组压在租户组上面），
-   * 所以这里把「排对了」写成一条要遵守的规则，而不是留一句「记得注意顺序」。
+   * 栏目又挂在站点上，向导排在它们后面（栏目都有了才轮到「再造一个新站」），合同台账是收尾。
+   * 2026-12-14 原「建站」组整个删除：向导并进本组，建站提示词并入「系统与告警 → 提示词模板」。
    */
-  it('平台段先租户后建站：组顺序与「站点与客户」组内顺序都按真实依赖排', () => {
+  it('平台段组顺序与「站点与客户」组内顺序都按真实依赖排（向导排第四）', () => {
     const renderOrder = (groupKey: string) =>
       buildMenuSections(leaves, SUPER)
         .flatMap(section => section.groups)
@@ -403,12 +404,21 @@ describe('平台段与租户段分家', () => {
     const platformGroups = buildMenuSections(leaves, SUPER)
       .find(section => section.domain === 'platform')
       ?.groups.map(group => group.def.key) ?? []
-    expect(platformGroups.slice(0, 2), '「站点与客户」没排在「建站」前面').toEqual(['build-assets', 'build'])
-    // W-12：合同台账与站点/客户同组，按路由声明顺序排在最后
-    expect(renderOrder('build-assets'), '组内应当是 客户 → 站点 → 栏目 → 合同台账')
-      .toEqual(['客户开通', '站点清单', '栏目开通', '合同台账'])
+    // 2026-12-14 起平台段第一组就是「站点与客户」（原「建站」组已删除），资产链紧跟其后
+    expect(platformGroups.slice(0, 2), '「站点与客户」没有排在「建站资产」前面')
+      .toEqual(['build-assets', 'build-library'])
+    expect(platformGroups, '平台段 7 组：GEO/SEO 独立成「搜索可见度」，其余顺序不变')
+      .toEqual(['build-assets', 'build-library', 'search-visibility', 'build-quality', 'billing', 'ai', 'system'])
+    expect(renderOrder('build-library'), '资产链顺序被路由声明顺序带乱了')
+      .toEqual(['参考站摄取', '组件库', '骨架库', '样式库', '配方库'])
+    // W-12：合同台账与站点/客户同组；2026-12-14 向导并进后排在栏目之后
+    expect(renderOrder('build-assets'), '组内应当是 客户 → 站点 → 栏目 → 新建站点 → 合同台账')
+      .toEqual(['客户开通', '站点清单', '栏目开通', '新建站点', '合同台账'])
     // 路由定义顺序给的是反的那一份 ⇒ 这一条能钉住「顺序是写出来的，不是碰出来的」
-    expect(renderOrder('build')[0], '「新建站点」被挤出建站组第一项').toBe('新建站点')
+    expect(renderOrder('build-assets')[3], '「新建站点」被挤出建站依赖链的位置').toBe('新建站点')
+    // 建站提示词不再是一颗菜单项：同一张 prompt_template 表只留「系统与告警 → 提示词模板」一个入口
+    expect(grouped.map(leaf => leaf.routeName)).not.toContain('workspace-portal-prompts')
+    expect(grouped.find(leaf => leaf.routeName === 'workspace-system-prompt')?.group).toBe('system')
   })
 
   it('超管一项都不该漏：组表里的每一项对他都渲染', () => {
@@ -497,7 +507,7 @@ describe('选中态与面包屑', () => {
     })
     // 删了那批字符串之后，界面那一行还是算得出来：当前级 = meta.title，父级 = 组表
     expect(menuCrumb('content-studio', leaves)).toEqual({ parent: 'AI 写稿', current: '写稿工作台' })
-    expect(menuCrumb('geoseo/dashboard', leaves)).toEqual({ parent: '效果与经营', current: 'GEO 总览' })
+    expect(menuCrumb('geoseo/dashboard', leaves)).toEqual({ parent: '搜索可见度', current: 'GEO 总览' })
     // 跨组再验一条（巡检项挪过组）：父级跟着组表走，不是跟着某个写死的数组走
     expect(menuCrumb('portal/health', leaves).parent).toBe('平台质量')
   })
@@ -541,7 +551,7 @@ describe('选中态与面包屑', () => {
       openContentEntries: null
     }
     const dashboard = grouped.find(leaf => leaf.routeName === 'workspace-geoseo-dashboard')
-    expect(dashboard && leafVisible(dashboard, siteAdmin), 'GEO 总览仍挂在租户菜单里').toBe(false)
+    expect(dashboard && leafVisible(dashboard, siteAdmin), 'GEO 总览不在租户段菜单里（已迁平台段搜索可见度）').toBe(false)
     // 反向对照：同一份视图下真授了码的项照常可见，别把这条修成「整族都藏」
     // H-4 后诊断工作台是 workspace-geo-diagnostic（读码 geo:brand:view）
     const diagnostic = grouped.find(leaf => leaf.routeName === 'workspace-geo-diagnostic')!
@@ -564,17 +574,17 @@ describe('选中态与面包屑', () => {
 describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () => {
   const itemsOf = (key: string) => grouped.filter(leaf => leaf.group === key)
 
-  it('组数 = 13：租户 7 组 + 平台 6 组（Spec-Q §4.3 把「站点内容」12 项拆成 5/3/4 三组，一项页面都没删）', () => {
-    expect(MENU_GROUPS).toHaveLength(13)
+  it('组数 = 14：租户 7 组 + 平台 7 组（2026-12-13 拆出建站资产，2026-12-14 删「建站」、GEO/SEO 独立）', () => {
+    expect(MENU_GROUPS).toHaveLength(14)
     expect(MENU_GROUPS.filter(g => g.domain === 'tenant')).toHaveLength(7)
-    expect(MENU_GROUPS.filter(g => g.domain === 'platform')).toHaveLength(6)
+    expect(MENU_GROUPS.filter(g => g.domain === 'platform')).toHaveLength(7)
     // 顺序 = 界面上的上下顺序：租户段整体在前，平台段整体在后（两段分家这条不许被插队打破）
     const domains = MENU_GROUPS.map(g => g.domain)
     expect(domains.slice(0, 7).every(d => d === 'tenant')).toBe(true)
     expect(domains.slice(7).every(d => d === 'platform')).toBe(true)
   })
 
-  it('项数账：导航收口后 70 项（租户 33 + 平台 37）', () => {
+  it('项数账：导航收口后 69 项（租户 32 + 平台 37）', () => {
     // 16 组时是 39 + 34 = 73 项（再加固定两项 = 75）。P0 归组一个页面都没动；
     // P3 往下每摘一颗都要在这里减一个数，并且 `MENU_EXCLUDED` 里要多一行理由——
     // 以后谁借着「合并栏目」把页面从菜单里摘掉却不留地址、不留理由，这条会直接问他要。
@@ -616,16 +626,23 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // 租户段 37 → 32，总数 74 → 69。页面与地址一颗没删，`MENU_EXCLUDED` 里逐条留了理由。
     // 2026-12-10 批次 4 加的是「AI 日志」（GEN-18 的只读调用记录页）：platform 码 + 超管，进「AI 配置」组
     // ⇒ 平台段 37 → 38，总数 69 → 70；租户段还是 32。项名按 Q4-a 收在 6 个字以内（「AI 日志」）。
-    // 2026-12-11 W-05 加的是「发布前体检」：portal:page:manage，租户可见，进「站点内容」组
+    // 2026-12-11 W-05 加的是「发布前体检」：portal:page:manage，进「站点内容」组
     // ⇒ 租户段 32 → 33，总数 70 → 71；平台段不变。
+    // 2026-12-16 该页收归超管（路由 meta 改 requiresSuperAdmin，后端读口同收到 build 码）：
+    // 它在组里的位置与总数不变（超管默认视角仍读得到它），但租户视角整条退场 —— 见下面那组用例。
     // 同日 W-12 加的是「合同台账」：requiresSuperAdmin，进「站点与客户」组
     // ⇒ 平台段 38 → 39，总数 71 → 72；租户段不变。
     // 2026-12-12 摘掉「系统设置」：该页写的 system_settings 0 行、无任何消费方（早期 V2 脚手架遗留的死页），
     // 路由、视图、接口与后端 Controller 一并下线 ⇒ 平台段 39 → 38，总数 72 → 71；租户段不变。
     // 2026-12-13 摘掉「建站任务总览」：收进「新建站点」页顶上的按钮，点开是抽屉；
     // 旧地址 redirect 到向导 ⇒ 平台段 38 → 37，总数 71 → 70；租户段不变。
-    expect(grouped).toHaveLength(70)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(33)
+    // 2026-12-14 合并提示词入口 + 删掉「建站」组：建站提示词并进「系统与告警 → 提示词模板」
+    // （同一张 prompt_template 表不再有两个入口），向导挪进「站点与客户」
+    // ⇒ 平台段 37 → 36，总数 70 → 69；租户段不变。地址与守卫都不变（prompts 改 redirect）。
+    // 2026-12-14 再切一刀：GEO/SEO 独立成组时，GEO 总览从租户段「效果与经营」迁到平台段
+    // 「搜索可见度」⇒ 租户 33 → 32、平台 36 → 37，总数 69 不变（这是迁组，不是摘页）。
+    expect(grouped).toHaveLength(69)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(32)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(37)
   })
 
@@ -640,8 +657,15 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // 组内上下顺序跟着路由表声明顺序（buildMenuSections 不另排序），这里念的是界面上真读到的顺序
     // 2026-12 方案 B：横幅是「内容工作台」内容概览的第一行（首页首屏），点去维护跳独立页；展示内容/门店/企业信息/法务并进
     // 「站点资料」的四个 tab；栏目页从工作台的内容位卡片进入。菜单只留三段入口。
-    // W-05：发布前体检（租户能读自己家的阻塞项）追加在最后，组内顺序仍跟路由声明顺序。
+    // W-05：发布前体检追加在最后，组内顺序仍跟路由声明顺序。
     expect(labelsOf('site-content')).toEqual(['内容工作台', '站点资料', '招聘管理', '发布前体检'])
+    // 2026-12-16：发布前体检收归超管 —— 租户视角整条退场（租户自己的上线缺口看工作台顶上那条完成度带），
+    // 超管切客户档也退场（视角切过去看到的东西要与租户管理员一模一样）
+    const readiness = grouped.find(leaf => leaf.routeName === 'workspace-portal-readiness')
+    expect(readiness?.superAdminOnly).toBe(true)
+    expect(leafVisible(readiness!, TENANT)).toBe(false)
+    expect(leafVisible(readiness!, { ...SUPER, viewingAsTenant: true })).toBe(false)
+    expect(leafVisible(readiness!, SUPER)).toBe(true)
     expect(labelsOf('visitor-interaction')).toEqual(['站内信', '留言管理', '读者互动'])
     expect(labelsOf('site-setup')).toEqual(['门户上线', '站点设置', '页面搭建'])
     // 拆组不许改域名归属：三组都还在租户段，租户视角才谈得上「看不到门户上线」这一说
@@ -829,7 +853,7 @@ describe('Spec-H P3 / H-5：报警三件收成一颗「报警中心」', () => {
  * 但它们是同一主题（GEO 品牌诊断的档案 / 向导 / 计划与轮次）的不同面。现在：
  * - 容器 `geo/diagnostic` 挂一颗「诊断工作台」，页内三 tab；
  * - 三个老地址变成无名 redirect，带 `?tab=…` 落到对应 tab（收藏夹与文档链接不断）；
- * - 效果与经营 11 → 9（−2）。
+ * - 效果与经营 11 → 8（−3：诊断三收一 −2，GEO 总览迁平台段 −1）。
  *
  * 判据：
  * - 老三个路由名不在分组里（它们是无名 redirect，collectMenuLeaves 跳过）；
@@ -866,9 +890,10 @@ describe('Spec-H P3 / H-4：GEO 诊断工作台三收一', () => {
     expect(childNames).toContain('workspace-geo-diagnostic')
   })
 
-  it('效果与经营组从 11 降到 9（−2）', () => {
+  it('效果与经营组从 11 降到 8（−3：诊断三收一 −2，GEO 总览迁平台段 −1）', () => {
     const siteEffectItems = grouped.filter(leaf => leaf.group === 'site-effect')
-    expect(siteEffectItems).toHaveLength(9)
+    expect(siteEffectItems).toHaveLength(8)
+    expect(siteEffectItems.map(leaf => leaf.label)).not.toContain('GEO 总览')
     const labels = siteEffectItems.map(leaf => leaf.label)
     expect(labels).toContain('诊断工作台')
     expect(labels).not.toContain('品牌档案')

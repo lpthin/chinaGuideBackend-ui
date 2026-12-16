@@ -190,6 +190,8 @@ export interface KnowledgeStats {
 // 查询参数扩展
 export interface KnowledgeDocumentQuery {
   tenantId: number
+  /** 只看某一个站的知识文档；不带 = 客户级（含未归属站点的存量文档） */
+  siteId?: number
   categoryId?: number
   /** 只要「没归到任何项目」的那些行（界面上项目列表永远按 categoryId 滤，这类行原本没有任何出口） */
   unclassified?: boolean

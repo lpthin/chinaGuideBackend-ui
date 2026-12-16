@@ -140,49 +140,51 @@ export const dataReportApi = {
 }
 
 // 运营统计 API
+// V260 §5.4：所有报表口最后一个参数是站点档位（siteId 不传=客户全量，与改造前一致）
+// 语言不在这里出现：数据报表没有按语言的阅读/流量分列，等真的有分语言指标再加
 export const operationApi = {
   // 获取基础统计数据
-  getStats: (tenantId: number, startDate?: string, endDate?: string) =>
-    http.get<OperationStats>('/operation/stats', { params: { tenantId, startDate, endDate } }),
+  getStats: (tenantId: number, startDate?: string, endDate?: string, siteId?: number) =>
+    http.get<OperationStats>('/operation/stats', { params: { tenantId, startDate, endDate, siteId } }),
 
   // 获取流量趋势（给了日期区间时后端按区间出桶，days 只在没选区间的兜底场景生效）
-  getTrafficTrend: (tenantId: number, days: number = 7, startDate?: string, endDate?: string) =>
+  getTrafficTrend: (tenantId: number, days: number = 7, startDate?: string, endDate?: string, siteId?: number) =>
     http.get<TrafficTrendItem[]>('/operation/traffic/trend', {
-      params: { tenantId, days, startDate, endDate }
+      params: { tenantId, days, startDate, endDate, siteId }
     }),
 
   // 获取分类分布
-  getCategoryDistribution: (tenantId: number, startDate?: string, endDate?: string) =>
+  getCategoryDistribution: (tenantId: number, startDate?: string, endDate?: string, siteId?: number) =>
     http.get<CategoryDistributionItem[]>('/operation/category/distribution', {
-      params: { tenantId, startDate, endDate }
+      params: { tenantId, startDate, endDate, siteId }
     }),
 
   // 获取用户统计
-  getUserStats: (tenantId: number) =>
-    http.get<UserStats>('/operation/user/stats', { params: { tenantId } }),
+  getUserStats: (tenantId: number, siteId?: number) =>
+    http.get<UserStats>('/operation/user/stats', { params: { tenantId, siteId } }),
 
   // 获取用户增长
-  getUserGrowth: (tenantId: number, months: number = 6, startDate?: string, endDate?: string) =>
+  getUserGrowth: (tenantId: number, months: number = 6, startDate?: string, endDate?: string, siteId?: number) =>
     http.get<UserGrowthItem[]>('/operation/user/growth', {
-      params: { tenantId, months, startDate, endDate }
+      params: { tenantId, months, startDate, endDate, siteId }
     }),
 
   // 获取用户活跃度
-  getUserActivity: (tenantId: number, startDate?: string, endDate?: string) =>
+  getUserActivity: (tenantId: number, startDate?: string, endDate?: string, siteId?: number) =>
     http.get<UserActivityItem[]>('/operation/user/activity', {
-      params: { tenantId, startDate, endDate }
+      params: { tenantId, startDate, endDate, siteId }
     }),
 
   // 获取流量来源
-  getTrafficSource: (tenantId: number, startDate?: string, endDate?: string) =>
+  getTrafficSource: (tenantId: number, startDate?: string, endDate?: string, siteId?: number) =>
     http.get<TrafficSourceItem[]>('/operation/traffic/source', {
-      params: { tenantId, startDate, endDate }
+      params: { tenantId, startDate, endDate, siteId }
     }),
 
   // 获取设备分布
-  getDeviceDistribution: (tenantId: number, startDate?: string, endDate?: string) =>
+  getDeviceDistribution: (tenantId: number, startDate?: string, endDate?: string, siteId?: number) =>
     http.get<DeviceDistributionItem[]>('/operation/device/distribution', {
-      params: { tenantId, startDate, endDate }
+      params: { tenantId, startDate, endDate, siteId }
     }),
 
   // 获取运营看板总览（读不到那一家时带 tenantUnreadable + 成因）
@@ -193,15 +195,20 @@ export const operationApi = {
    * 导出统计报表。后端回的一律是 CSV 文件（带 BOM、附件头）。
    * 参数不对（比如不认识的导出内容）时后端回的是 <b>JSON</b> 错误包而不是文件，
    * 所以调用方必须看 responseType:'blob' 拿到的载荷形状再决定是存文件还是报错。
+   *
+   * V260 §4.3：siteId/locale 必须与屏上筛选同源——文件离开界面之后只能靠文件名后缀
+   * （_site-1024_en / _all-sites）说清口径，所以这里不传也能导出，但界面总会把当前档位传上。
    */
   exportStats: (
     tenantId: number,
     type: 'article' | 'knowledge' | 'user' | 'traffic' = 'article',
     startDate?: string,
-    endDate?: string
+    endDate?: string,
+    siteId?: number,
+    locale?: string
   ) =>
     http.get('/operation/stats/export', {
-      params: { tenantId, type, startDate, endDate },
+      params: { tenantId, type, startDate, endDate, siteId, locale },
       responseType: 'blob'
     })
 }

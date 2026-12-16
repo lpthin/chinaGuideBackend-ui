@@ -9,6 +9,18 @@ import { siteApi } from '../../../api/workspace'
 import { useAuthStore } from '../../../stores/auth'
 import { ROBOT_PAGE_CARDS } from '../../../copy/robot'
 
+/** 产出块的四个入口都走 router.push；参考站回指也带 blockKey 去组件库 */
+const routerPush = vi.hoisted(() => vi.fn())
+
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>()
+  return {
+    ...actual,
+    useRoute: () => ({ query: {}, params: {}, meta: {} }),
+    useRouter: () => ({ push: routerPush })
+  }
+})
+
 /**
  * 参考站摄取页的「路由清单两步走 + 取证可视化」（Spec-E T2/T3/T5 的界面那一半）。
  *
@@ -486,6 +498,7 @@ function tables(wrapper: any) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  routerPush.mockReset()
   document.body.innerHTML = ''
   // 这一页的路由门是 portal:build:reference，但区块/站点两个下拉走的是 portal:build:manage；
   // 默认两码都给（= 超管那一份），缺码的样子单独有用例钉。
@@ -975,6 +988,17 @@ describe('暂未对上那一栏的「沉淀为组件」', () => {
     expect(portalReferenceApi.unmatchedGroups).toHaveBeenCalledTimes(2)
   })
 
+  it('已沉淀的回指是真链接：点了带 blockKey 去组件库，不用人自己翻列表', async () => {
+    const wrapper = await openBacklog()
+    const link = rowOf(wrapper, PROMOTED_ROW).find('.reference-site-page__promoted-link')
+    expect(link.exists()).toBe(true)
+    await link.trigger('click')
+    expect(routerPush).toHaveBeenCalledWith({
+      name: 'workspace-portal-blocks',
+      query: { blockKey: 'card-21fa426f' }
+    })
+  })
+
   it('一行按下去只发一次：还没回来之前那一行的按钮先转圈，不给人连点出两个同形组件', async () => {
     let release: (value: PromotedBlock) => void = () => {}
     vi.mocked(portalReferenceApi.promote).mockImplementation(
@@ -1324,5 +1348,92 @@ describe('抽屉与四栏的 prop 名不许被同名函数/变量盖掉', () => 
       const collisions = propNames.filter(name => declared.includes(name))
       expect(collisions, `${file}：${collisions.join('、')} 与 prop 同名，模板里那个名字会绑到 setup 这一份`).toEqual([])
     }
+  })
+})
+
+describe('任务抽屉的「这条任务的产出」：参考站把料送去哪四库', () => {
+  function fullPermissions() {
+    useAuthStore().user = {
+      id: 1,
+      username: 'tester',
+      roles: ['SUPER_ADMIN'],
+      permissions: [
+        'portal:build:reference',
+        'portal:build:manage',
+        'portal:block:manage',
+        'portal:build:preset',
+        'portal:recipe:read'
+      ]
+    } as any
+  }
+
+  it('四个入口按目标库权限摆出来；任务到「映射已就绪」时骨架入口可点，并带任务号去骨架库', async () => {
+    fullPermissions()
+    const wrapper = await mountView()
+    await openDrawer(wrapper, task('done'))
+
+    expect(buttons(wrapper, '去组件库')).toHaveLength(1)
+    expect(buttons(wrapper, '去骨架库洗成骨架')).toHaveLength(1)
+    expect(buttons(wrapper, '去样式库')).toHaveLength(1)
+    expect(buttons(wrapper, '去配方库')).toHaveLength(1)
+
+    await buttons(wrapper, '去骨架库洗成骨架')[0].trigger('click')
+    expect(routerPush).toHaveBeenCalledWith({
+      name: 'workspace-portal-skeletons',
+      query: { distillTaskId: '7' }
+    })
+  })
+
+  it('停在「需人工处理」：骨架入口在但按不动，话说清要先标记已处理', async () => {
+    fullPermissions()
+    const wrapper = await mountView()
+    await openDrawer(wrapper, task('needs_human'))
+
+    const skeletonButton = buttons(wrapper, '去骨架库洗成骨架')[0]
+    expect((skeletonButton.element as HTMLButtonElement).disabled).toBe(true)
+    expect(wrapper.text()).toContain('任务到「映射已就绪」才能洗成骨架')
+    expect(wrapper.text()).toContain('先按上面的「标记为已处理」')
+  })
+
+  it('没有 preset 码：骨架与样式入口一个都不摆，不是点进去才 403', async () => {
+    useAuthStore().user = {
+      id: 2,
+      username: 'reviewer',
+      roles: ['SUPER_ADMIN'],
+      permissions: ['portal:build:reference', 'portal:block:manage']
+    } as any
+    const wrapper = await mountView()
+    await openDrawer(wrapper, task('done'))
+
+    expect(buttons(wrapper, '去组件库')).toHaveLength(1)
+    expect(buttons(wrapper, '去骨架库洗成骨架')).toHaveLength(0)
+    expect(buttons(wrapper, '去样式库')).toHaveLength(0)
+    expect(buttons(wrapper, '去配方库')).toHaveLength(0)
+  })
+
+  it('生成草稿页成功后记住那张页：样式行改口说「草稿页 #12 已生成」', async () => {
+    fullPermissions()
+    vi.mocked(siteApi.list).mockResolvedValue([{ id: 1, name: '演示站' }] as any)
+    vi.mocked(portalReferenceApi.apply).mockResolvedValue({
+      page: { id: 12 },
+      blocks: 3,
+      skippedUnverified: 0,
+      shellBlocks: 0
+    } as any)
+    const wrapper = await mountView()
+    await openDrawer(wrapper, task('done'))
+
+    await buttons(wrapper, '生成草稿页')[0].trigger('click')
+    await flushPromises()
+    const applyModal = wrapper.findAll('.a-modal-stub').find((node: any) =>
+      node.text().includes('把这些映射装成一份草稿页')
+    )
+    expect(applyModal, '找不到生成草稿页的确认框').toBeTruthy()
+    await applyModal!.find('.modal-ok').trigger('click')
+    await flushPromises()
+
+    expect(portalReferenceApi.apply).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('草稿页 #12 已生成')
+    expect(wrapper.text()).not.toContain('先生成草稿页，样式才有页面可沉淀')
   })
 })

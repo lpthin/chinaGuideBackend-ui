@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import PortalAnalyticsView from '../PortalAnalyticsView.vue'
 import { analyticsApi } from '../../../api/analytics'
+import type { AnalyticsScope, AnalyticsSiteScope } from '../../../api/analytics'
 
 /**
  * 门户访问统计这一屏的两种档（M-P106 拍板 Q1 的 B 类）。
@@ -11,6 +12,9 @@ import { analyticsApi } from '../../../api/analytics'
  * 1. 平台档（超管没选客户）四个读口一个都不发，四张卡摆 `—`，屏上明说去哪儿选客户；
  *    也不许把「这一档没读」念成「该区间没有采到埋点数据」；
  * 2. 选了客户之后，四个读口带的都是那一家选中的编号，卡片念后端回的数。
+ *
+ * 统计范围（V260）再加一层：多站客户默认「全部站点」，此时四个读口都不带 siteId；
+ * 单站客户直接落在他那套站上，读口都带 siteId。语言筛选只刷人工三条线，抓取不跟语言。
  */
 
 vi.mock('ant-design-vue', async () => {
@@ -23,6 +27,7 @@ vi.mock('ant-design-vue', async () => {
 
 vi.mock('../../../api/analytics', () => ({
   analyticsApi: {
+    scopes: vi.fn(),
     overview: vi.fn(),
     pages: vi.fn(),
     bot: vi.fn(),
@@ -50,6 +55,30 @@ vi.mock('../../../stores/auth', () => ({
   useAuthStore: () => authState
 }))
 
+const SITE_MAIN: AnalyticsSiteScope = {
+  id: 1024,
+  name: '主站',
+  primary: true,
+  delivered: true,
+  status: 'enabled',
+  defaultLocale: 'zh-CN',
+  enabledLocales: ['zh-CN', 'en'],
+  locales: [
+    { code: 'zh-CN', label: '中文', isDefault: true },
+    { code: 'en', label: 'English', isDefault: false },
+  ],
+}
+
+const SITE_SECOND: AnalyticsSiteScope = { ...SITE_MAIN, id: 1025, name: '第二站', primary: false }
+
+function scopeOf(overrides: Partial<AnalyticsScope> = {}): AnalyticsScope {
+  return {
+    siteId: null, siteName: null, locale: null, allSites: true, siteCount: 1,
+    localeApplied: false, localeIgnored: false, localeIgnoreReason: null,
+    ...overrides,
+  }
+}
+
 const PASS_THROUGH = (name: string) => ({
   name,
   template: `<div class="${name.toLowerCase()}-stub"><slot /><slot name="extra" /><slot name="message" /><slot name="description" /></div>`
@@ -75,7 +104,7 @@ const STUBS = {
   'a-form': PASS_THROUGH('AForm'),
   'a-form-item': PASS_THROUGH('AFormItem'),
   'a-range-picker': { name: 'ARangePicker', template: '<input class="range-stub" />' },
-  'a-select': { name: 'ASelect', props: ['value', 'options'], template: '<select class="select-stub"></select>' },
+  'a-select': { name: 'ASelect', props: ['value', 'options', 'disabled'], template: '<select class="select-stub"></select>' },
   'a-button': { name: 'AButton', template: '<button class="button-stub"><slot /></button>' },
   'a-spin': PASS_THROUGH('ASpin'),
   'a-card': PASS_THROUGH('ACard'),
@@ -96,18 +125,42 @@ function statsText(wrapper: any): string[] {
   return wrapper.findAll('.statistic-stub').map((node: any) => node.text())
 }
 
+/** 那个读口最后一次调用带的参数（目标 lib 不支持 Array.at） */
+function lastParams(api: any): any {
+  const calls = vi.mocked(api).mock.calls
+  return calls[calls.length - 1]?.[0]
+}
+
+let scopesState: { multiSite: boolean; sites: AnalyticsSiteScope[] }
+
 beforeEach(() => {
   vi.clearAllMocks()
   authState.isSuperAdmin = true
   authState.selectedTenantId = null
   authState.tenantId = 1
+  scopesState = { multiSite: false, sites: [SITE_MAIN] }
+  vi.mocked(analyticsApi.scopes).mockImplementation(async () => ({
+    sites: scopesState.sites,
+    defaultSiteId: scopesState.sites[0]?.id ?? null,
+    defaultScope: scopesState.multiSite ? 'all' : `site:${scopesState.sites[0]?.id}`,
+    multiSite: scopesState.multiSite,
+    allSitesLabel: scopesState.multiSite
+      ? `全部站点（合计 ${scopesState.sites.length} 个站）`
+      : `${scopesState.sites[0]?.name ?? ''}（主站）`,
+  }))
   vi.mocked(analyticsApi.overview).mockResolvedValue({
     tenantId: 558, from: '', to: '', pageviews: 123, uniqueVisitors: 45,
-    durationEvents: 6, avgDurationMs: 65000, empty: false
+    durationEvents: 6, avgDurationMs: 65000, empty: false, scope: scopeOf()
   })
-  vi.mocked(analyticsApi.pages).mockResolvedValue({ from: '', to: '', pages: [], empty: false })
-  vi.mocked(analyticsApi.bot).mockResolvedValue({ from: '', to: '', slices: [], empty: true })
-  vi.mocked(analyticsApi.trend).mockResolvedValue({ from: '', to: '', points: [], empty: true })
+  vi.mocked(analyticsApi.pages).mockResolvedValue({
+    from: '', to: '', pages: [], empty: false, scope: scopeOf()
+  })
+  vi.mocked(analyticsApi.bot).mockResolvedValue({
+    from: '', to: '', slices: [], empty: true, scope: scopeOf()
+  })
+  vi.mocked(analyticsApi.trend).mockResolvedValue({
+    from: '', to: '', points: [], empty: true, scope: scopeOf()
+  })
 })
 
 describe('门户访问统计 · 平台档与选客户两档', () => {
@@ -115,6 +168,7 @@ describe('门户访问统计 · 平台档与选客户两档', () => {
     const wrapper = mountView()
     await flushPromises()
 
+    expect(analyticsApi.scopes).not.toHaveBeenCalled()
     expect(analyticsApi.overview).not.toHaveBeenCalled()
     expect(analyticsApi.pages).not.toHaveBeenCalled()
     expect(analyticsApi.bot).not.toHaveBeenCalled()
@@ -154,3 +208,82 @@ describe('门户访问统计 · 平台档与选客户两档', () => {
     expect(statsText(wrapper)).toContain('有时长上报的页面数|6|')
   })
 })
+
+describe('门户访问统计 · 统计范围（站点与语言）', () => {
+  it('单站客户：不显示站点选择器，四个读口都带他那套站的编号', async () => {
+    scopesState = { multiSite: false, sites: [SITE_MAIN] }
+    const wrapper = mountView()
+    await flushPromises()
+
+    authState.selectedTenantId = 558
+    await flushPromises()
+    await flushPromises()
+
+    const selects = wrapper.findAll('.select-stub')
+    // 只有「Top 页面」与语言两个选择器；站点选择器不出现（单站客户没有换站的必要）
+    expect(selects).toHaveLength(2)
+
+    for (const api of [analyticsApi.overview, analyticsApi.pages, analyticsApi.bot, analyticsApi.trend]) {
+      const calls = vi.mocked(api).mock.calls
+      expect((calls[calls.length - 1][0] as any).siteId).toBe(SITE_MAIN.id)
+    }
+  })
+
+  it('多站客户默认「全部站点」：读口不带 siteId，UV 标题写清合计几个站，语言选择器禁用', async () => {
+    scopesState = { multiSite: true, sites: [SITE_MAIN, SITE_SECOND] }
+    vi.mocked(analyticsApi.overview).mockResolvedValue({
+      tenantId: 558, from: '', to: '', pageviews: 123, uniqueVisitors: 45,
+      durationEvents: 6, avgDurationMs: 65000, empty: false,
+      scope: scopeOf({ allSites: true, siteCount: 2 }),
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    authState.selectedTenantId = 558
+    await flushPromises()
+    await flushPromises()
+
+    for (const api of [analyticsApi.overview, analyticsApi.pages, analyticsApi.bot, analyticsApi.trend]) {
+      const calls = vi.mocked(api).mock.calls
+      expect((calls[calls.length - 1][0] as any).siteId).toBeUndefined()
+      expect((calls[calls.length - 1][0] as any).locale).toBeUndefined()
+    }
+
+    expect(statsText(wrapper)).toContain('独立访客 UV（合计 2 个站，跨站已去重）|45|')
+    expect(wrapper.text()).toContain('PV 与 Top 页面按站相加')
+    // 全部站点档下语言筛选没有意义（语言只属于某一套站），选择器禁用
+    expect(wrapper.findAllComponents({ name: 'ASelect' })[1].props('disabled')).toBe(true)
+  })
+
+  it('切到某一套站后，语言筛选只刷人工三条线，抓取不重取', async () => {
+    scopesState = { multiSite: true, sites: [SITE_MAIN, SITE_SECOND] }
+    const wrapper = mountView()
+    await flushPromises()
+
+    authState.selectedTenantId = 558
+    await flushPromises()
+    await flushPromises()
+    const botCallsAfterLoad = vi.mocked(analyticsApi.bot).mock.calls.length
+
+    // 站点选择器选第二套站 → 语言先复位为空，四个读口重取一次
+    // （a-select 的 v-model:value 走 update:value，change 才触发本组的复位与重取）
+    const siteSelect = wrapper.findAllComponents({ name: 'ASelect' })[0]
+    siteSelect.vm.$emit('update:value', SITE_SECOND.id)
+    siteSelect.vm.$emit('change', SITE_SECOND.id)
+    await flushPromises()
+    expect(lastParams(analyticsApi.overview).siteId).toBe(SITE_SECOND.id)
+
+    // 语言选择器选 en → 只刷人工三条线
+    const botCallsBeforeLocale = vi.mocked(analyticsApi.bot).mock.calls.length
+    const localeSelectStub = wrapper.findAllComponents({ name: 'ASelect' })[1]
+    localeSelectStub.vm.$emit('update:value', 'en')
+    localeSelectStub.vm.$emit('change', 'en')
+    await flushPromises()
+
+    expect(lastParams(analyticsApi.overview).locale).toBe('en')
+    expect(lastParams(analyticsApi.pages).locale).toBe('en')
+    expect(vi.mocked(analyticsApi.bot).mock.calls.length).toBe(botCallsBeforeLocale)
+    expect(botCallsBeforeLocale).toBe(botCallsAfterLoad + 1)
+  })
+})
+

@@ -62,13 +62,20 @@ export const MENU_GROUP_GLYPHS: Record<string, string> = {
     '<ellipse cx="12" cy="5.8" rx="7.4" ry="2.6" fill="#22d3ee"/>' +
     '<path d="M4.6 5.8v5.4c0 1.5 3.3 2.7 7.4 2.7s7.4-1.2 7.4-2.7V5.8c0 1.5-3.3 2.7-7.4 2.7S4.6 7.3 4.6 5.8z" fill="#0891b2"/>' +
     '<path d="M4.6 11.2v5.4c0 1.5 3.3 2.7 7.4 2.7s7.4-1.2 7.4-2.7v-5.4c0 1.5-3.3 2.7-7.4 2.7s-7.4-1.2-7.4-2.7z" fill="#0e7490"/>',
-  // 建站：火箭（琥珀头锥 + 天蓝舷窗 + 橙焰）
-  build:
-    '<path d="M12 2.8c2.9 1.7 4.4 4.6 4.4 7.9 0 1.6-.3 3.1-.9 4.6H8.5a12 12 0 01-.9-4.6c0-3.3 1.5-6.2 4.4-7.9z" fill="#f1f5f9"/>' +
-    '<path d="M12 2.8c1.6.9 2.8 2.2 3.6 3.8H8.4c.8-1.6 2-2.9 3.6-3.8z" fill="#f59e0b"/>' +
-    '<circle cx="12" cy="9.8" r="1.7" fill="#38bdf8"/>' +
-    '<path d="M8.5 15.3l-1.7 2.7a.5.5 0 00.5.8l2.6-.9M15.5 15.3l1.7 2.7a.5.5 0 01-.5.8l-2.6-.9" fill="#94a3b8"/>' +
-    '<path d="M10.7 17.3c-.1 1.5.4 2.8 1.3 3.7.9-.9 1.4-2.2 1.3-3.7a5.2 5.2 0 00-2.6 0z" fill="#fb923c"/>',
+  // 建站资产：三层彩色资产卡（青上、紫中、琥珀下），对应「组件 → 骨架 → 样式」三层可复用料
+  'build-library':
+    '<rect x="4" y="3.5" width="16" height="5" rx="1.5" fill="#22d3ee"/>' +
+    '<rect x="4" y="9.5" width="16" height="5" rx="1.5" fill="#8b5cf6"/>' +
+    '<rect x="4" y="15.5" width="16" height="5" rx="1.5" fill="#f59e0b"/>' +
+    '<path d="M7 6h10M7 12h10M7 18h6" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round"/>',
+  // 搜索可见度：天蓝放大镜 + 右侧三条绿色「答案里的品牌」（GEO 在被引用、SEO 在被搜到）
+  'search-visibility':
+    '<circle cx="9.4" cy="10.4" r="5.2" fill="#0ea5e9"/>' +
+    '<circle cx="9.4" cy="10.4" r="2" fill="#e0f2fe"/>' +
+    '<path d="M13.4 14.4L17 18" stroke="#0369a1" stroke-width="2.2" stroke-linecap="round"/>' +
+    '<rect x="15.4" y="3.2" width="4.4" height="1.6" rx="0.8" fill="#22c55e"/>' +
+    '<rect x="15.4" y="6.2" width="3.4" height="1.6" rx="0.8" fill="#4ade80"/>' +
+    '<rect x="15.4" y="9.2" width="4" height="1.6" rx="0.8" fill="#86efac"/>',
   // 平台质量：红盾 + 白勾
   'build-quality':
     '<path d="M12 2.8l7 2.6v5.3c0 4.4-2.9 8-7 9.3-4.1-1.3-7-4.9-7-9.3V5.4l7-2.6z" fill="#dc2626"/>' +

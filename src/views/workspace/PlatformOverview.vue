@@ -160,7 +160,7 @@ function statusText(row: PlatformTenantRow): string {
           <div v-else class="po-table">
             <div class="po-thead">
               <span>客户</span>
-              <span>站点</span>
+              <span>已交付站</span>
               <span>近 {{ days }} 天浏览</span>
               <span>待审</span>
               <span>状态</span>
@@ -177,7 +177,7 @@ function statusText(row: PlatformTenantRow): string {
               @keydown.enter="enterTenant(row)"
             >
               <span class="po-row__name">{{ row.tenantName }}</span>
-              <span class="po-cell">{{ fmtNum(row.siteCount) }}</span>
+              <span class="po-cell">{{ row.siteCount === 0 ? '未交付' : fmtNum(row.siteCount) }}</span>
               <span class="po-cell">{{ fmtNum(row.pageViews) }}</span>
               <span class="po-cell">{{ fmtNum(row.pendingReviews) }}</span>
               <span class="po-row__status">

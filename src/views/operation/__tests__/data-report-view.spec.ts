@@ -4,6 +4,20 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Button, message } from 'ant-design-vue'
 import DataReportView from '../DataReportView.vue'
 import { operationApi } from '../../../api/operation'
+import { analyticsApi } from '../../../api/analytics'
+
+const SITE_A = {
+  id: 3, name: '站A', primary: true, delivered: true, status: 'enabled',
+  defaultLocale: 'zh-CN', enabledLocales: ['zh-CN'], locales: [{ code: 'zh-CN', label: '中文', isDefault: true }],
+}
+const SITE_B = {
+  id: 5, name: '站B', primary: false, delivered: true, status: 'enabled',
+  defaultLocale: 'en', enabledLocales: ['en'], locales: [{ code: 'en', label: '英文', isDefault: true }],
+}
+const SCOPES_MULTI = {
+  sites: [SITE_A, SITE_B],
+  defaultSiteId: 3, defaultScope: 'all', multiSite: true, allSitesLabel: '全部站点（合计 2 个站）',
+}
 
 /**
  * 运营「数据报表」这一屏（M-P92）。
@@ -46,11 +60,16 @@ vi.mock('../../../api/operation', () => ({
   }
 }))
 
+vi.mock('../../../api/analytics', () => ({
+  analyticsApi: { scopes: vi.fn() }
+}))
+
 // 真 store 里的这三格是响应式的（getter / state）；这里也用 reactive，切客户才会触发页面重取
 const authMock = reactive({
   selectedTenantId: 15 as number | null,
   tenantId: 15 as number | null,
-  isSuperAdmin: false
+  isSuperAdmin: false,
+  hasPermission: vi.fn(() => true)
 })
 
 vi.mock('../../../stores/auth', () => ({
@@ -93,6 +112,12 @@ const ALERT_STUB = {
 const TABS_STUB = { name: 'ATabs', template: `<div class="tabs-stub"><slot /></div>` }
 const TAB_PANE_STUB = { name: 'ATabPane', props: ['tab'], template: `<div class="tab-pane"><slot /></div>` }
 
+/** 取最后一次调用的参数：`Array.prototype.at` 在当前 TS lib 下报 TS2550（构建会挂），这里按旧办法取末位 */
+function lastCall(fn: any): any[] {
+  const calls = vi.mocked(fn).mock.calls
+  return calls[calls.length - 1]
+}
+
 function mountView() {
   return mount(DataReportView, {
     attachTo: document.body,
@@ -121,6 +146,7 @@ function mountView() {
 }
 
 function mockAllOk() {
+  ;(analyticsApi.scopes as any).mockResolvedValue(SCOPES_MULTI)
   vi.mocked(operationApi.getStats).mockResolvedValue({
     totalArticles: 12,
     totalViews: 345,
@@ -167,13 +193,13 @@ describe('日期区间真的进查询', () => {
     picker.vm.$emit('change', ['2026-10-01', '2026-10-29'])
     await flushPromises()
 
-    expect(vi.mocked(operationApi.getStats)).toHaveBeenLastCalledWith(15, '2026-10-01', '2026-10-29')
-    expect(vi.mocked(operationApi.getTrafficTrend)).toHaveBeenLastCalledWith(15, 7, '2026-10-01', '2026-10-29')
-    expect(vi.mocked(operationApi.getCategoryDistribution)).toHaveBeenLastCalledWith(15, '2026-10-01', '2026-10-29')
-    expect(vi.mocked(operationApi.getUserGrowth)).toHaveBeenLastCalledWith(15, 6, '2026-10-01', '2026-10-29')
-    expect(vi.mocked(operationApi.getUserActivity)).toHaveBeenLastCalledWith(15, '2026-10-01', '2026-10-29')
-    expect(vi.mocked(operationApi.getTrafficSource)).toHaveBeenLastCalledWith(15, '2026-10-01', '2026-10-29')
-    expect(vi.mocked(operationApi.getDeviceDistribution)).toHaveBeenLastCalledWith(15, '2026-10-01', '2026-10-29')
+    expect(vi.mocked(operationApi.getStats)).toHaveBeenLastCalledWith(15, '2026-10-01', '2026-10-29', undefined)
+    expect(vi.mocked(operationApi.getTrafficTrend)).toHaveBeenLastCalledWith(15, 7, '2026-10-01', '2026-10-29', undefined)
+    expect(vi.mocked(operationApi.getCategoryDistribution)).toHaveBeenLastCalledWith(15, '2026-10-01', '2026-10-29', undefined)
+    expect(vi.mocked(operationApi.getUserGrowth)).toHaveBeenLastCalledWith(15, 6, '2026-10-01', '2026-10-29', undefined)
+    expect(vi.mocked(operationApi.getUserActivity)).toHaveBeenLastCalledWith(15, '2026-10-01', '2026-10-29', undefined)
+    expect(vi.mocked(operationApi.getTrafficSource)).toHaveBeenLastCalledWith(15, '2026-10-01', '2026-10-29', undefined)
+    expect(vi.mocked(operationApi.getDeviceDistribution)).toHaveBeenLastCalledWith(15, '2026-10-01', '2026-10-29', undefined)
     // 区间的形状是「年-月-日」字符串：日期对象发不出去，后端那一口也解析不了
     expect(wrapper.find('.range-stub').attributes('value-format')).toBe('YYYY-MM-DD')
   })
@@ -298,7 +324,7 @@ describe('导出那一步：认载荷形状，不认「后端回了东西」', (
       content: '已导出文章数据，共 2 行',
       key: 'export'
     })
-    expect(vi.mocked(operationApi.exportStats)).toHaveBeenLastCalledWith(15, 'article', '2026-10-01', '2026-10-29')
+    expect(vi.mocked(operationApi.exportStats)).toHaveBeenLastCalledWith(15, 'article', '2026-10-01', '2026-10-29', undefined)
   })
 
   it('导出内容下拉只换档：不重新拉页面上的图表', async () => {
@@ -307,8 +333,9 @@ describe('导出那一步：认载荷形状，不认「后端回了东西」', (
     const statsCalls = vi.mocked(operationApi.getStats).mock.calls.length
     const trendCalls = vi.mocked(operationApi.getTrafficTrend).mock.calls.length
 
-    const select = wrapper.findComponent({ name: 'ASelect' })
-    select.vm.$emit('update:value', 'knowledge')
+    const selects = wrapper.findAllComponents({ name: 'ASelect' })
+    const select = selects[selects.length - 1]
+    select!.vm.$emit('update:value', 'knowledge')
     await flushPromises()
 
     vi.mocked(operationApi.exportStats).mockResolvedValue(
@@ -319,7 +346,7 @@ describe('导出那一步：认载荷形状，不认「后端回了东西」', (
 
     expect(vi.mocked(operationApi.getStats).mock.calls.length).toBe(statsCalls)
     expect(vi.mocked(operationApi.getTrafficTrend).mock.calls.length).toBe(trendCalls)
-    expect(vi.mocked(operationApi.exportStats)).toHaveBeenLastCalledWith(15, 'knowledge', undefined, undefined)
+    expect(vi.mocked(operationApi.exportStats)).toHaveBeenLastCalledWith(15, 'knowledge', undefined, undefined, undefined)
     expect(message.success).toHaveBeenCalledWith({ content: '已导出知识库文档，共 1 行', key: 'export' })
   })
 
@@ -354,6 +381,7 @@ describe('谁的租户：超管没选客户就一口不发，普通管理员按�
     expect(vi.mocked(operationApi.getUserActivity)).not.toHaveBeenCalled()
     expect(vi.mocked(operationApi.getTrafficSource)).not.toHaveBeenCalled()
     expect(vi.mocked(operationApi.getDeviceDistribution)).not.toHaveBeenCalled()
+    expect(analyticsApi.scopes).not.toHaveBeenCalled()
 
     expect(wrapper.findAll('.stat-value').map(node => node.text())).toEqual(['—', '—', '—', '—'])
     expect(wrapper.find('.scope-hint').text()).toContain('当前没有选定客户')
@@ -372,8 +400,8 @@ describe('谁的租户：超管没选客户就一口不发，普通管理员按�
     const wrapper = mountView()
     await flushPromises()
 
-    expect(vi.mocked(operationApi.getStats)).toHaveBeenCalledWith(558, undefined, undefined)
-    expect(vi.mocked(operationApi.getTrafficTrend)).toHaveBeenCalledWith(558, 7, undefined, undefined)
+    expect(vi.mocked(operationApi.getStats)).toHaveBeenCalledWith(558, undefined, undefined, undefined)
+    expect(vi.mocked(operationApi.getTrafficTrend)).toHaveBeenCalledWith(558, 7, undefined, undefined, undefined)
     expect(wrapper.find('.alert-stub').exists()).toBe(false)
   })
 
@@ -384,7 +412,7 @@ describe('谁的租户：超管没选客户就一口不发，普通管理员按�
     const wrapper = mountView()
     await flushPromises()
 
-    expect(vi.mocked(operationApi.getStats)).toHaveBeenCalledWith(15, undefined, undefined)
+    expect(vi.mocked(operationApi.getStats)).toHaveBeenCalledWith(15, undefined, undefined, undefined)
     expect(wrapper.find('.alert-stub').exists()).toBe(false)
   })
 
@@ -393,7 +421,7 @@ describe('谁的租户：超管没选客户就一口不发，普通管理员按�
     authMock.selectedTenantId = 558
     const wrapper = mountView()
     await flushPromises()
-    expect(vi.mocked(operationApi.getStats)).toHaveBeenCalledWith(558, undefined, undefined)
+    expect(vi.mocked(operationApi.getStats)).toHaveBeenCalledWith(558, undefined, undefined, undefined)
 
     vi.mocked(operationApi.getStats).mockClear()
     authMock.selectedTenantId = null
@@ -401,5 +429,58 @@ describe('谁的租户：超管没选客户就一口不发，普通管理员按�
 
     expect(vi.mocked(operationApi.getStats)).not.toHaveBeenCalled()
     expect(wrapper.findAll('.stat-value').map(node => node.text())).toEqual(['—', '—', '—', '—'])
+  })
+})
+
+describe('统计范围：站点档位（V260 §5.4）', () => {
+  it('多站客户默认全部站点：屏上写合计站数，七个读口不带 siteId', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(analyticsApi.scopes).toHaveBeenCalledWith({ tenantId: 15 })
+    expect(wrapper.find('.report-scope').text()).toContain('全部站点（合计 2 个站）')
+    expect(lastCall(operationApi.getStats)[3]).toBeUndefined()
+    expect(lastCall(operationApi.getTrafficTrend)[4]).toBeUndefined()
+    expect(lastCall(operationApi.getUserGrowth)[4]).toBeUndefined()
+  })
+
+  it('切到单站：整页七口都带该站，导出也带，范围回显换成站名', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    const siteSelect = wrapper.findAllComponents({ name: 'ASelect' })[0]
+    siteSelect!.vm.$emit('update:value', 5)
+    siteSelect!.vm.$emit('change', 5)
+    await flushPromises()
+
+    const stats = lastCall(operationApi.getStats)
+    expect(stats[3]).toBe(5)
+    expect(lastCall(operationApi.getTrafficTrend)[4]).toBe(5)
+    expect(lastCall(operationApi.getCategoryDistribution)[3]).toBe(5)
+    expect(lastCall(operationApi.getUserGrowth)[4]).toBe(5)
+    expect(lastCall(operationApi.getUserActivity)[3]).toBe(5)
+    expect(lastCall(operationApi.getTrafficSource)[3]).toBe(5)
+    expect(lastCall(operationApi.getDeviceDistribution)[3]).toBe(5)
+    expect(wrapper.find('.report-scope').text()).toContain('站B')
+
+    vi.mocked(operationApi.exportStats).mockResolvedValue(
+      new Blob(['ID,标题\n1,种牙\n'], { type: 'text/csv;charset=UTF-8' }) as any
+    )
+    clickExport(wrapper)
+    await flushPromises()
+    expect(vi.mocked(operationApi.exportStats)).toHaveBeenLastCalledWith(15, 'article', undefined, undefined, 5)
+  })
+
+  it('单站客户不出现站点选择器，读口直接落到该站', async () => {
+    ;(analyticsApi.scopes as any).mockResolvedValue({
+      sites: [SITE_A],
+      defaultSiteId: 3, defaultScope: 'site:3', multiSite: false, allSitesLabel: '全部站点（合计 1 个站）',
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('.report-site-select').exists()).toBe(false)
+    expect(lastCall(operationApi.getStats)[3]).toBe(3)
+    expect(wrapper.find('.report-scope').text()).toContain('站A')
   })
 })

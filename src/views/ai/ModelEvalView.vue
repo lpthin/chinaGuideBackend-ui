@@ -6,7 +6,7 @@
   >
     <template #actions>
       <a-button v-if="canManage" type="primary" @click="openCreate">新建批次</a-button>
-      <a-button href="/portal/recipes">模板配方库</a-button>
+      <a-button href="/portal/recipes">配方库</a-button>
       <a-button :loading="loading" :disabled="loading" @click="loadList">刷新</a-button>
     </template>
 

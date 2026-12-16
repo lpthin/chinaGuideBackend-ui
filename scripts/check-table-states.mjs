@@ -52,6 +52,8 @@ const EMPTY_STATE_EXEMPT = new Map([
   ['src/views/knowledge/KnowledgeGraphView.vue', '两张表读的是「从文档提取」的写操作产出，没有读失败这一态'],
   ['src/views/workspace/ClusterPanel.vue', '预览候选簇是本页蒸馏的结果，不是远程读口'],
   ['src/views/workspace/DailyOutputView.vue', '读失败时上方 alert 已把整表撤走，空态进不去'],
+  // 2026-12-14 拍板：合同台账读失败只走弹窗，表内不再插一行红字；空态因此只表示「真的没有」
+  ['src/views/workspace/ContractLedgerView.vue', '读失败走 message 弹窗（拍板：不要显示在页面里），表内只留空态'],
 ])
 const TABLE_OPEN = /<(DataTable|data-table|a-table)\b/g
 
@@ -242,6 +244,8 @@ const CONTRACT_EXEMPT = new Map([
   ['src/views/workspace/DailyOutputView.vue', { reason: '留痕表是 v-else 分支，读失败由上方 a-alert（runsError）承担', reviewBy: '2027-03-31' }],
   ['src/views/workspace/MediaStorageView.vue', { reason: '该表展示后端账目里的错误明细（本地数据），不是远端列表', reviewBy: '2027-03-31' }],
   ['src/views/workspace/ArticleGeneratePanel.vue', { reason: 'Token 统计弹窗里的模型明细（本地统计），不是远端列表', reviewBy: '2027-03-31' }],
+  // 2026-12-14 拍板：合同台账读失败只走弹窗，不在表内摆错误块
+  ['src/views/workspace/ContractLedgerView.vue', { reason: '读失败走 message 弹窗（拍板：不要显示在页面里），表内只留空态', reviewBy: '2027-03-31' }],
 ])
 const A_TABLE_OPEN = /<(a-table)(?=[\s/>])/g
 

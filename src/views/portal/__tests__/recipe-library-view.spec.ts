@@ -6,7 +6,7 @@ import { recipesApi, type RecipeDetail, type RecipeSummary, type RecipeUsageRow,
 import { useAuthStore } from '../../../stores/auth'
 
 /**
- * 模板配方库（SPEC-T T-07）的最小前端用例。
+ * 配方库（SPEC-T T-07）的最小前端用例。
  *
  * 钉两件事：
  * 1. 列表把接口回来的配方名、recipeKey 与状态中文摆出来（状态词只认这一页那三档）；
@@ -233,7 +233,7 @@ describe('列表来自接口，状态中文只认那三档', () => {
     expect(rows[0].textContent || '').toContain('草稿')
     expect(rows[1].textContent || '').toContain('律所·专业型')
     expect(rows[1].textContent || '').toContain('已发布')
-    expect(wrapper.text()).toContain('模板配方库')
+    expect(wrapper.text()).toContain('配方库')
   })
 })
 

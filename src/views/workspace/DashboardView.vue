@@ -10,10 +10,21 @@
       <section class="metric-band">
         <div class="mb-head">
           <div class="mb-title">
-            近 {{ trendDays }} 天概览
+            站点流量 · 近 {{ trendDays }} 天概览
+            <span class="mb-scope">{{ trafficScopeText }}</span>
             <span v-if="trendCard.data" class="mb-range">{{ trendCard.data.from }} ~ {{ trendCard.data.to }}</span>
           </div>
           <div class="mb-tools">
+            <!-- 这里只管流量类数字；内容类卡仍是客户级，不跟这个选择器混读（V260 §5.3） -->
+            <a-select
+              v-if="trafficScopes.multiSite"
+              v-model:value="siteFilter"
+              :options="siteOptions"
+              class="mb-site-select"
+              size="small"
+              aria-label="站点流量范围"
+              @change="handleSiteChange"
+            />
             <a-radio-group v-model:value="trendDays" size="small" button-style="solid" class="chart-toggle">
               <a-radio-button :value="7">7天</a-radio-button>
               <a-radio-button :value="30">30天</a-radio-button>
@@ -40,7 +51,7 @@
         <section class="hero-card">
           <div class="card-head">
             <h3 class="card-title">访问趋势</h3>
-            <span class="card-caption">埋点浏览与爬虫抓取分开算</span>
+            <span class="card-caption">{{ trafficScopeText }} · 埋点浏览与爬虫抓取分开算</span>
           </div>
           <div class="hero-body">
             <div v-if="trendCard.loading && !trendCard.data" class="chart-skeleton">
@@ -51,7 +62,7 @@
             <template v-else>
               <div ref="trendChartRef" class="hero-chart"></div>
               <div v-if="trendCard.data && trendCard.data.empty" class="hero-empty">
-                近 {{ trendDays }} 天没有采集到访问数据
+                {{ trafficScopeText }} · 近 {{ trendDays }} 天没有采集到访问数据
               </div>
             </template>
           </div>
@@ -60,7 +71,7 @@
         <aside class="todo-card">
           <div class="card-head">
             <h3 class="card-title">待办</h3>
-            <span class="card-caption">审核优先</span>
+            <span class="card-caption">审核优先 · 客户全部内容</span>
           </div>
           <div class="todo-main">
             <div class="todo-num">{{ statsCard.data ? formatMoney(statsCard.data.pendingReview) : '—' }}</div>
@@ -125,6 +136,7 @@
             <div v-else class="st-value">
               <span class="st-plain">{{ citation.data.notice || '当前客户还没有可统计的站点' }}</span>
             </div>
+            <div v-if="citationDefaultSiteNote" class="st-sub st-sub--scope">{{ citationDefaultSiteNote }}</div>
           </template>
         </div>
 
@@ -146,7 +158,7 @@
               <span class="st-num">{{ formatMoney(searchEngineHits) }}</span>
               <span class="st-unit">次</span>
             </div>
-            <div class="st-sub">近 30 天命中</div>
+            <div class="st-sub">近 30 天命中 · {{ trafficScopeText }}</div>
           </template>
         </div>
 
@@ -156,7 +168,7 @@
             <span class="st-label">今日访问</span>
             <i class="live-dot" title="每分钟自动刷新"></i>
             <a-tooltip v-if="todayCard.data">
-              <template #title>门户前端埋点 · 今日 {{ todayCard.data.from }} · 每分钟自动刷新</template>
+              <template #title>门户前端埋点 · 今日 {{ todayCard.data.from }} · {{ trafficScopeText }} · 每分钟自动刷新</template>
               <span class="st-note" @click.stop><InfoCircleOutlined /></span>
             </a-tooltip>
             <ArrowRightOutlined class="st-arrow" />
@@ -248,7 +260,7 @@
       <section class="prod-line">
         <div class="card-head">
           <h3 class="card-title">内容生产线</h3>
-          <span class="card-caption">热词 → 成文 → 发布</span>
+          <span class="card-caption">热词 → 成文 → 发布 · 客户全部内容</span>
         </div>
         <div class="pl-body">
           <button class="pb-seg" @click="goto('workspace-content-studio', { tab: 'topics', view: 'keywords' })">
@@ -295,7 +307,7 @@ import {
 } from '@ant-design/icons-vue'
 import { dashboardApi, keywordApi, publishApi } from '../../api'
 import { citationApi, type CitationLatestSummary } from '../../api/citation'
-import { analyticsApi, type AnalyticsBotSummary, type AnalyticsOverview, type AnalyticsTrendResult } from '../../api/analytics'
+import { analyticsApi, type AnalyticsBotSummary, type AnalyticsOverview, type AnalyticsScopes, type AnalyticsSiteScope, type AnalyticsTrendResult } from '../../api/analytics'
 import { geoCrawlabilityApi, type CrawlabilitySnapshot } from '../../api/geoCrawlability'
 import { geoCampaignApi, type GeoLatestReport } from '../../api/geoCampaign'
 import { describeHttpError } from '../../api/http'
@@ -352,6 +364,42 @@ const statsCard = newCard<DashboardStats>()
 const publishCard = newCard<{ total: number; successCount: number; failedCount: number }>()
 const trendCard = newCard<AnalyticsTrendResult>()
 
+/**
+ * 「站点流量」分区的范围（V260 §5.3）：与访问统计页同一个 `analytics/scopes` 口。
+ * 0 = 全部站点；多站客户由后端 `defaultScope` 给 all，单站客户落到该站。
+ * 加载失败时退回 all（与改造前的客户全量口径一致），不拦住其它卡片。
+ */
+function emptyScopes(): AnalyticsScopes {
+  return { sites: [], defaultSiteId: null, defaultScope: 'all', multiSite: false, allSitesLabel: '全部站点' }
+}
+const trafficScopes = ref<AnalyticsScopes>(emptyScopes())
+const siteFilter = ref(0)
+const siteIdParam = computed(() => (siteFilter.value > 0 ? siteFilter.value : undefined))
+const selectedTrafficSite = computed<AnalyticsSiteScope | null>(
+  () => trafficScopes.value.sites.find(site => site.id === siteFilter.value) ?? null,
+)
+const siteOptions = computed(() => [
+  { label: trafficScopes.value.allSitesLabel || '全部站点', value: 0 },
+  ...trafficScopes.value.sites.map(site => ({
+    label: site.primary ? `${site.name}（主站）` : site.name,
+    value: site.id,
+  })),
+])
+/** 数字旁必须写清范围：all 档写「合计 N 个站」，单站档写站名（与访问统计页同一句话） */
+const trafficScopeText = computed(() => {
+  if (trafficScopes.value.multiSite && siteFilter.value === 0) {
+    return trafficScopes.value.allSitesLabel
+      || `全部站点（合计 ${trafficScopes.value.sites.length} 个站）`
+  }
+  return selectedTrafficSite.value?.name || trafficScopes.value.allSitesLabel || '全部站点'
+})
+/** 引用探测按站记录，all 档没法合计：固定默认站，并把「看的是哪家」写在卡片上 */
+const citationDefaultSiteNote = computed(() => {
+  if (!trafficScopes.value.multiSite || siteFilter.value !== 0) return ''
+  const name = citation.data?.siteName
+  return name ? `引用监测按站记录，当前显示默认站「${name}」` : ''
+})
+
 /** 平台档 = 超管且没选租户：/portal、/analytics、/geoseo 口在这一档全部调不动（Spec-I Q2a） */
 const isPlatformMode = computed(() => auth.isSuperAdmin && auth.selectedTenantId === null)
 
@@ -396,18 +444,46 @@ const pvWindow = computed(() => trendSum('pageviews'))
 const botWindow = computed(() => trendSum('botHits'))
 const aiWindow = computed(() => trendSum('aiCrawlerHits'))
 
-const loadCitation = () => loadIfAllowed(citation, 'analytics:view', () => citationApi.summaryLatest())
-const loadBot = () => loadIfAllowed(botCard, 'analytics:view', () => analyticsApi.bot({ tenantId: currentTenantId(), ...windowDays(30) }))
+const loadCitation = () => loadIfAllowed(citation, 'analytics:view', () =>
+  citationApi.summaryLatest(siteIdParam.value ? { siteId: siteIdParam.value } : {}))
+const loadBot = () => loadIfAllowed(botCard, 'analytics:view', () =>
+  analyticsApi.bot({ tenantId: currentTenantId(), siteId: siteIdParam.value, ...windowDays(30) }))
 const loadToday = () => {
   const day = toDayParam(new Date())
-  return loadIfAllowed(todayCard, 'analytics:view', () => analyticsApi.overview({ tenantId: currentTenantId(), from: day, to: day }))
+  return loadIfAllowed(todayCard, 'analytics:view', () =>
+    analyticsApi.overview({ tenantId: currentTenantId(), siteId: siteIdParam.value, from: day, to: day }))
 }
 const loadSeo = () => loadIfAllowed(seoCard, 'seo:audit:view', () => geoCrawlabilityApi.latest())
 const loadGeo = () => loadIfAllowed(geoCard, 'geo:report:view', () => geoCampaignApi.latestReport())
 const loadKeywords = () => loadCard(kwCard, () => keywordApi.getLibraryStats(currentTenantId()))
 const loadStats = () => loadCard(statsCard, () => dashboardApi.getStats(currentTenantId()))
 const loadPublish = () => loadCard(publishCard, () => publishApi.recordStats({ tenantId: currentTenantId() }))
-const loadTrend = () => loadIfAllowed(trendCard, 'analytics:view', () => analyticsApi.trend({ tenantId: currentTenantId(), ...windowDays(trendDays.value) }))
+const loadTrend = () => loadIfAllowed(trendCard, 'analytics:view', () =>
+  analyticsApi.trend({ tenantId: currentTenantId(), siteId: siteIdParam.value, ...windowDays(trendDays.value) }))
+
+/** 先取站点范围再发流量请求：siteId 由所选档位决定，不能等页面画完才补 */
+async function loadTrafficScopes(): Promise<void> {
+  if (!auth.isSuperAdmin && !auth.hasPermission('analytics:view')) {
+    trafficScopes.value = emptyScopes()
+    siteFilter.value = 0
+    return
+  }
+  try {
+    const result = await analyticsApi.scopes({ tenantId: currentTenantId() })
+    trafficScopes.value = result
+    siteFilter.value = result.multiSite ? 0 : (result.defaultSiteId ?? result.sites[0]?.id ?? 0)
+  } catch (error) {
+    logError('workspace/dashboard-view', '统计范围加载失败:', error)
+    trafficScopes.value = emptyScopes()
+    siteFilter.value = 0
+  }
+}
+
+/** 切站只换流量类四块（今日/爬虫/趋势/引用）；内容类与诊断卡不跟着动 */
+async function handleSiteChange() {
+  await Promise.all([loadCitation(), loadBot(), loadToday(), loadTrend()])
+  nextTick(renderTrendChart)
+}
 
 const trendDays = ref(7)
 const trendChartRef = ref<HTMLElement>()
@@ -548,6 +624,8 @@ function stopPolling() {
 async function refreshAll() {
   stopPolling()
   if (isPlatformMode.value) return
+  // 站点范围先落定再发流量口，否则第一屏会按上一家的档位读数
+  await loadTrafficScopes()
   await Promise.all([
     loadCitation(),
     loadBot(),
@@ -656,6 +734,23 @@ onUnmounted(() => {
     color: var(--admin-text-muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+
+  .mb-scope {
+    font-size: var(--admin-font-size-caption);
+    font-weight: 400;
+    color: var(--admin-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+:deep(.mb-site-select) {
+  width: 200px;
+
+  .ant-select-selection-item {
+    font-size: var(--admin-font-size-caption);
   }
 }
 
@@ -980,6 +1075,10 @@ onUnmounted(() => {
     font-size: var(--admin-font-size-caption);
     color: var(--admin-text-secondary);
     line-height: 1.5;
+
+    &--scope {
+      color: var(--admin-text-muted);
+    }
 
     .inline-link {
       color: var(--tile-color);

@@ -7,6 +7,18 @@ import { portalPagesApi } from '../../../api/portalPages'
 import { siteApi } from '../../../api/workspace'
 import { useAuthStore } from '../../../stores/auth'
 
+/** 深链那一条：参考站任务抽屉带 ?distillTaskId= 过来，页面要把任务号填好并打开抽屉 */
+const routeQuery = vi.hoisted(() => ({ current: {} as Record<string, string> }))
+
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>()
+  return {
+    ...actual,
+    useRoute: () => ({ query: routeQuery.current, params: {}, meta: {} }),
+    useRouter: () => ({ push: vi.fn() })
+  }
+})
+
 /**
  * 骨架库（Spec §5.2 / §7.2，Q2）。
  *
@@ -266,6 +278,7 @@ function wrapperSelects() {
 beforeEach(() => {
   document.body.innerHTML = ''
   vi.clearAllMocks()
+  routeQuery.current = {}
   currentWrapper = null
 })
 
@@ -631,6 +644,17 @@ describe('参考站 → 骨架沉淀：产物只是待审骨架，证据要当�
     expect(currentWrapper.text()).toContain('后端一条都没报')
     expect(currentWrapper.text()).toContain('后端没报跳过的页')
     expect(currentWrapper.text()).not.toContain('已清洗')
+  })
+
+  it('从参考站任务抽屉过来：?distillTaskId= 自动填好任务号并说清来路', async () => {
+    routeQuery.current = { distillTaskId: '7' }
+    currentWrapper = await mountView([skeleton()])
+
+    const taskInput = currentWrapper.find('input[placeholder="任务 ID"]')
+    expect((taskInput.element as HTMLInputElement).value).toBe('7')
+    expect(currentWrapper.text()).toContain('来自参考站任务 #7')
+    // 深链只是把 ID 填好，不替人发布：待审清单的发布按钮仍然各要一次确认
+    expect(currentWrapper.text()).toContain('这一发只多出一套待审骨架')
   })
 
   it('沉淀被后端拒了：原因贴出来，证据一格都不留', async () => {

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
  *
  * 要钉死的三件事：
  * 1. I-1：字段中文名、来源角标中文（AI 生成 / 人工修改 / 未记录）一律来自后端词表，视图里不许抄第二份；
- * 2. 界面不许谎报：「让 AI 重写」只是登记，结果只如实回显后端 message，绝不当成「已经重写成功」；
+ * 2. 界面不许谎报：空项可由 AI 起稿，但生成只出草稿（不写配置），采用并保存才落库，来源章由服务端比对登记原文；
  * 3. 形态不许回到「让用户从零填」：robots 是勾选哪些 AI 爬虫（真相是集合、文本后端推导），
  *    覆写原文是折叠在后面的高级动作，不是页面上第一颗要人填的空。
  */
@@ -18,11 +18,6 @@ const scanned = import.meta.glob(
 const view = Object.entries(scanned).find(([path]) => path.endsWith('PortalSiteInfoView.vue'))?.[1] ?? '';
 const adapter = Object.entries(scanned).find(([path]) => path.endsWith('portalSiteInfo.ts'))?.[1] ?? '';
 
-function textOf(path: string): string {
-  const found = Object.entries(scanned).find(([key]) => key.endsWith(path));
-  return found ? String(found[1]) : '';
-}
-
 describe('I-1：这一页不抄第二份中文词表', () => {
   it('扫到了视图与适配层两份文件（glob 写错会让这条静默通过）', () => {
     expect(view, '没扫到 PortalSiteInfoView.vue').not.toBe('');
@@ -33,14 +28,16 @@ describe('I-1：这一页不抄第二份中文词表', () => {
     for (const label of ['AI 爬虫授权', '站点摘要（llms.txt 抬头）', 'AI 引用摘要', 'llms.txt 模板']) {
       expect(view, `视图抄了字段名「${label}」`).not.toContain(label);
     }
-    expect(view).toMatch(/\{\{\s*field\.label\s*\}\}/);
+    // 左栏与屏头都念 title，而 title 只在 labelOf 一处取自 field.label
+    expect(view).toMatch(/fieldOf\(key\)\?\.label/);
+    expect(view).toMatch(/title: labelOf\(/);
   });
 
   it('来源角标中文（AI 生成 / 人工修改 / 未记录）只认后端，视图里一个都不出现', () => {
     for (const source of ['AI 生成', '人工修改', '未记录']) {
       expect(view, `视图抄了来源角标「${source}」`).not.toContain(source);
     }
-    expect(view).toMatch(/\{\{\s*field\.changeSourceLabel\s*\}\}/);
+    expect(view).toMatch(/\{\{\s*activeStep\.field\.changeSourceLabel\s*\}\}/);
   });
 
   it('爬虫项的中文显示来自后端 crawler.label，不自己列厂商名', () => {
@@ -48,29 +45,52 @@ describe('I-1：这一页不抄第二份中文词表', () => {
   });
 });
 
-describe('Spec-F Q4-A：「让 AI 重写」整块已从界面撤下，不许留能按的按钮', () => {
-  it('视图里既没有登记按钮，也不再调用 aiRewrite（后端口仍在，只是这一页不碰）', () => {
-    const view = textOf('PortalSiteInfoView.vue');
-    expect(view).not.toMatch(/siteInfoApi\.aiRewrite\(/);
-    expect(view).not.toMatch(/rewriteResult\.value = await siteInfoApi\.aiRewrite\(/);
-    expect(view).not.toMatch(/登记重写请求/);
-    expect(view).not.toMatch(/请先勾选要让 AI 重写哪几项/);
-    expect(view).not.toMatch(/rewriteSelection|rewriteInstruction|rewriteResult/);
+describe('AI 补空项：只出草稿、确认才保存，来源章由服务端比对', () => {
+  it('空着的三项才有入口（生成走 aiRewrite）；采用是唯一写口，且必须带来源码让后端比对登记原文', () => {
+    expect(view).toMatch(/AI_DRAFT_KEYS = \['llms_summary', 'geo_citation_summary', 'privacy_notice'\]/);
+    expect(view).toMatch(/siteInfoApi\.aiRewrite\(/);
+    expect(view).toMatch(/siteInfoApi\.update\(\{[\s\S]*source: 'ai_brief_seo'/);
   });
 
-  it('撤下来的那块里曾有「按 generated 决定成功/警示色」的回显，如今视图不再出现这种颜色分支', () => {
-    const view = textOf('PortalSiteInfoView.vue');
-    expect(view).not.toMatch(/rewriteResult\.generated \? 'success' : 'warning'/);
-    expect(view).not.toMatch(/:message="rewriteResult\.message"/);
+  it('不能补时不让人瞎点：按钮按 ready 置灰，并把后端原话（缺什么、去哪里补）摆在旁边', () => {
+    expect(view).toMatch(/basisReady\(aiFillField\.key\)/);
+    expect(view).toMatch(/blockedReason/);
+    // 02 的指引落到引用监测那一页（路由挂在 /workspace 下）
+    expect(view).toMatch(/to="\/workspace\/portal\/citations"/);
+  });
+
+  it('依据可勾掉：被勾掉的条目 id 原样回传成 excludedBasis，前端不自己编资料', () => {
+    expect(adapter).toMatch(/excludedBasis\?: string\[\]/);
+    expect(adapter).toMatch(/aiBasis:/);
+    expect(view).toMatch(/excludedBasis: excluded/);
+    expect(view).toMatch(/basisChecked\[item\.id\]/);
+  });
+
+  it('generated=false 只报后端原话，不拿空结果覆盖现值', () => {
+    expect(view).toMatch(/if \(!result\.generated \|\| !draft\)/);
+    expect(view).toMatch(/message\.warning\(result\.message/);
+  });
+
+  it('预览把这次变化说清楚：空 → N 字 + 后端给的发布前提 + 「还没保存」', () => {
+    expect(view).toMatch(/空 → \{\{ charCount/);
+    expect(view).toMatch(/草稿预览 · 还没保存/);
+    expect(view).toMatch(/draftByKey\[aiFillField\.key\]\?\.warning/);
   });
 
   it('这一页仍然没有 message.success / 没有「已重写完成」这种假成功', () => {
     expect(view).not.toMatch(/message\.success\([^)]*(重写|已重写)/);
     expect(view).not.toMatch(/重写完成|已重新生成/);
   });
+});
 
-  it('那句「不产生新内容」的口径只在适配层定义一份（后端回包原话仍有一份真源）', () => {
-    expect(adapter).toMatch(/REWRITE_NOT_GENERATED_YET_TEXT/);
+describe('版本号按日期补：同日加序号，只进编辑态', () => {
+  it('规则在视图一处：vYYYY.MM.DD；同一天已有（含带序号）就往后排，仍要用户点保存', () => {
+    expect(view).toMatch(/function nextVersionByDate/);
+    expect(view).toMatch(/Number\(seq\[1\]\) \+ 1/);
+    expect(view).toMatch(/按日期补上/);
+    expect(view).toMatch(/versionDraft\.value = nextVersionByDate\(\)/);
+    // 只填进编辑态，没点保存不动库
+    expect(view).toMatch(/versionEditing\.value = true/);
   });
 });
 
@@ -80,18 +100,18 @@ describe('形态：AI 先填好、租户只在不同意时改，robots 是勾选
     expect(view).toMatch(/SITE_INFO_AI_FIRST_TEXT/);
   });
 
-  it('robots 主形态是勾选 AI 爬虫（v-for 走 structured.crawlers），覆写原文是折叠的高级动作', () => {
+  it('robots 主形态是勾选 AI 爬虫（v-for 走 structured.crawlers），覆写原文是切档后才出现的高级动作', () => {
     expect(view).toMatch(/v-for="c in robotsCrawlers"/);
     expect(view).toMatch(/a-checkbox v-model:checked="crawlerChecked\[c\.id\]"/);
-    // 覆写原文输入框只在点「直接覆写原文」后才出现，不是页面第一顺位要人填的空
-    expect(view).toMatch(/v-if="overrideEditing"/);
+    // 覆写原文输入框只在切到「手工覆写」后才出现，不是页面第一顺位要人填的空
+    expect(view).toMatch(/v-if="robotsPane === 'override'"/);
     expect(view).toMatch(/保存爬虫勾选/);
   });
 
-  it('可改文本项默认只读展示 AI 的值，点「改」才变输入框（改的是产物不是空白格）', () => {
-    expect(view).toMatch(/v-if="editingKey !== field\.key"/);
-    expect(view).toMatch(/v-else-if="field\.editable"/);
-    expect(view).toMatch(/startEdit\(field\)">改</);
+  it('可改文本项默认只读展示 AI 的值，点「修改」才变输入框（改的是产物不是空白格）', () => {
+    expect(view).toMatch(/v-if="editingKey !== activeStep\.field\?\.key"/);
+    expect(view).toMatch(/activeStep\.field\?\.editable/);
+    expect(view).toMatch(/@click="startEdit\(activeStep\.field\)"\s*>\s*修改/);
   });
 
   it('逐页 SEO 是只读镜像：写口不在这页，页面明说改它要经超管', () => {
@@ -108,24 +128,26 @@ describe('Spec-Q P3：这一页换成 C 型模板，两类读失败都在屏上�
    * 而逐格「保存」是把空值写回去（Q3 拍的「三态各说各的」拦的就是这个）。
    * 这里不放宽任何旧断言，只把「失败必须在屏上说得出」钉住。
    */
-  it('页头读数念的是「AI 已填」，不是让人以为是自己没填', () => {
-    expect(view).toMatch(/<SettingsPage/);
-    expect(view).toMatch(/progress-word="AI 已填"/);
+  it('一项一屏：左栏六项目录 + 右栏只摆当前一项 + 底部翻页，页头读数念「AI 已填」', () => {
+    expect(view).toMatch(/v-for="step in steps"/);
+    expect(view).toMatch(/class="ss-stage"/);
+    expect(view).toMatch(/上一项/);
+    expect(view).toMatch(/下一项/);
+    expect(view).toMatch(/AI 已填/);
   })
 
-  it('两组：字段那一组 + 逐页 SEO 那一组，组名与卡片都由模板按 groups 摆', () => {
-    expect(view).toMatch(/const groups = computed<SettingsGroup\[\]>\(\(\) => \[/);
-    expect(view).toMatch(/key: 'siteFields'/);
-    expect(view).toMatch(/key: 'pageSeo'/);
-    // 页面不再自己写 a-card / a-empty：卡与三态块归模板，否则下一屏又是各抄一份
+  it('页面不再自己写 a-card / a-empty，也不再套 SettingsPage 的分组壳', () => {
+    expect(view).not.toMatch(/<SettingsPage/);
+    // 页面不再自己写 a-card / a-empty：一项一屏的 stage 归本页，三态块归模板
     expect(view).not.toMatch(/<a-card/);
     expect(view).not.toMatch(/<a-empty/);
   })
 
-  it('站点信息那一发读失败：原话进 readFailed，整组卡由模板撤下', () => {
+  it('站点信息那一发读失败：原话进 readFailed，整块由三态块撤下', () => {
     expect(view).toMatch(/readFailed\.value = `站点信息没读回来：\$\{reason\}`/);
-    expect(view).toMatch(/:read-failed="readFailed"/);
-    // 失败只落屏上这一处：原话进 readFailed 交给 SettingsPage 撤下整组卡
+    expect(view).toMatch(/v-else-if="readFailed \|\| notReadNotice"/);
+    expect(view).toMatch(/:detail="readFailed \|\| notReadNotice"/);
+    // 失败只落屏上这一处：原话进 readFailed 交给三态块撤下整块
     //（27622aa「一次故障只说一次」已删掉重复的 toast，这里跟着钉新口径）
     expect(view).not.toMatch(/加载站点信息失败/);
   })
@@ -140,12 +162,11 @@ describe('Spec-Q P3：这一页换成 C 型模板，两类读失败都在屏上�
   it('后端答了但里面没有站点信息：说「未取到」，不等于「什么都没填」', () => {
     expect(view).toMatch(/const notReadNotice = computed/);
     expect(view).toMatch(/里面没有站点信息/);
-    expect(view).toMatch(/:not-read="notReadNotice"/);
+    expect(view).toMatch(/v-else-if="readFailed \|\| notReadNotice"/);
   })
 
   it('站点状态那句中文仍只来自后端词表（换模板时这颗角标差点掉进卡头写死）', () => {
-    expect(view).toMatch(/siteStatusText\(view\.value\.siteStatus\)/);
-    expect(view).toMatch(/note:/);
+    expect(view).toMatch(/siteStatusText\(view\.siteStatus\)/);
   })
 })
 

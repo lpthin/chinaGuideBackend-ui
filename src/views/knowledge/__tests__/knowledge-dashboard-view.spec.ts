@@ -8,6 +8,7 @@ import {
   knowledgeDocumentApi,
   smartQAApi
 } from '../../../api/knowledge'
+import { analyticsApi } from '../../../api/analytics'
 
 /**
  * 知识库仪表板（M-P99）。
@@ -39,11 +40,17 @@ vi.mock('../../../api/knowledge', () => ({
   smartQAApi: { streamQA: vi.fn() }
 }))
 
+// 站点档位与访问统计页共用同一个口；这间屋子里把清单喂死，不真发请求
+vi.mock('../../../api/analytics', () => ({
+  analyticsApi: { scopes: vi.fn() }
+}))
+
 const authMock: Record<string, any> = {
   isSuperAdmin: true,
   selectedTenantId: 15 as number | null,
   selectedTenantCode: 'demo' as string | null,
-  user: { tenantId: 15 as number | null }
+  user: { tenantId: 15 as number | null },
+  hasPermission: vi.fn(() => true)
 }
 
 vi.mock('../../../stores/auth', () => ({
@@ -108,6 +115,13 @@ const INPUT_SEARCH_STUB = {
   template: `<input class="qa-input-stub" :disabled="disabled" />`
 }
 
+const SELECT_STUB = {
+  name: 'ASelect',
+  props: ['value', 'options', 'placeholder'],
+  emits: ['update:value', 'change'],
+  template: `<select class="select-stub"></select>`
+}
+
 const TIMELINE_STUB = {
   name: 'ATimeline',
   template: '<div class="timeline-stub"><slot /></div>'
@@ -133,6 +147,7 @@ function mountView() {
         'a-empty': EMPTY_STUB,
         'a-button': BUTTON_STUB,
         'a-input-search': INPUT_SEARCH_STUB,
+        'a-select': SELECT_STUB,
         'a-timeline': TIMELINE_STUB,
         'a-timeline-item': TIMELINE_ITEM_STUB
       }
@@ -153,6 +168,13 @@ function statsOf(overrides: Record<string, any> = {}) {
 }
 
 function mockAllOk() {
+  vi.mocked(analyticsApi.scopes).mockResolvedValue({
+    sites: [{ id: 1, name: '郑州站', primary: true }],
+    defaultSiteId: 1,
+    defaultScope: 'site:1',
+    multiSite: false,
+    allSitesLabel: '全部站点（合计 1 个站）'
+  } as any)
   vi.mocked(knowledgeStatsApi.getStats).mockResolvedValue(statsOf() as any)
   vi.mocked(knowledgeStatsApi.getTrend).mockResolvedValue([
     { date: '2026-10-29', documents: 2, cards: 1 },
@@ -190,6 +212,7 @@ beforeEach(() => {
   authMock.selectedTenantId = 15
   authMock.selectedTenantCode = 'demo'
   authMock.user = { tenantId: 15 }
+  authMock.hasPermission = vi.fn(() => true)
   mockAllOk()
 })
 
@@ -198,8 +221,8 @@ describe('这一屏的数属于谁', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    expect(knowledgeStatsApi.getStats).toHaveBeenCalledWith(15)
-    expect(knowledgeStatsApi.getTrend).toHaveBeenCalledWith(15, 7)
+    expect(knowledgeStatsApi.getStats).toHaveBeenCalledWith(15, undefined)
+    expect(knowledgeStatsApi.getTrend).toHaveBeenCalledWith(15, 7, undefined)
     expect(knowledgeCategoryApi.stats).toHaveBeenCalledWith(15)
     expect(knowledgeDocumentApi.list).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 15 }))
     expect(wrapper.find('.scope-hint').text()).toContain('客户「demo」（编号 #15）')
@@ -214,8 +237,8 @@ describe('这一屏的数属于谁', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    expect(knowledgeStatsApi.getStats).toHaveBeenCalledWith(558)
-    expect(knowledgeStatsApi.getTrend).toHaveBeenCalledWith(558, 7)
+    expect(knowledgeStatsApi.getStats).toHaveBeenCalledWith(558, undefined)
+    expect(knowledgeStatsApi.getTrend).toHaveBeenCalledWith(558, 7, undefined)
     expect(knowledgeCategoryApi.stats).toHaveBeenCalledWith(558)
     expect(knowledgeDocumentApi.list).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 558 }))
     expect(wrapper.find('.scope-hint').text()).toContain('你所在客户（编号 #558）')
@@ -344,7 +367,7 @@ describe('读不到这一家 ≠ 这一家没有内容', () => {
     await flushPromises()
 
     expect(cardValues(wrapper)).toEqual(['0', '0', '0', '0'])
-    const says = wrapper.findAll('.empty-stub').map(node => node.text())
+    const says = wrapper.findAll('.empty-stub').map(node => node.text()).join(' | ')
     expect(says).toContain('近 7 天里没有新增文档或卡片')
     expect(says).toContain('这一家还没有分过类的知识内容')
     expect(wrapper.find('.activity-state').text()).toContain('资料库：这一档读不到')
@@ -492,5 +515,69 @@ describe('问答入口跟着租户状态开合', () => {
     expect(cancel).toHaveBeenCalled()
     expect(wrapper.findComponent({ name: 'AInputSearch' }).props('loading')).toBe(false)
     expect(wrapper.text()).toContain('已停止生成')
+  })
+})
+
+describe('站点档位：文档跟站，分块/实体/分类保持客户级', () => {
+  function mockMultiSiteScopes() {
+    vi.mocked(analyticsApi.scopes).mockResolvedValue({
+      sites: [
+        { id: 21, name: '郑州站', primary: true },
+        { id: 22, name: '洛阳站', primary: false }
+      ],
+      defaultSiteId: 21,
+      defaultScope: 'all',
+      multiSite: true,
+      allSitesLabel: '全部站点（合计 2 个站）'
+    } as any)
+  }
+
+  it('多站客户：默认全部站点，切站只重取跟站的三块', async () => {
+    mockMultiSiteScopes()
+    const wrapper = mountView()
+    await flushPromises()
+
+    const select = wrapper.findComponent({ name: 'ASelect' })
+    expect(select.exists()).toBe(true)
+    expect(wrapper.find('.scope-text').text()).toContain('全部站点（合计 2 个站）')
+    expect(knowledgeStatsApi.getStats).toHaveBeenCalledWith(15, undefined)
+
+    select.vm.$emit('update:value', 22)
+    await wrapper.vm.$nextTick()
+    select.vm.$emit('change')
+    await flushPromises()
+
+    expect(knowledgeStatsApi.getStats).toHaveBeenLastCalledWith(15, 22)
+    expect(knowledgeStatsApi.getTrend).toHaveBeenLastCalledWith(15, 7, 22)
+    expect(knowledgeDocumentApi.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tenantId: 15, siteId: 22 })
+    )
+    expect(knowledgeCategoryApi.stats).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('.scope-text').text()).toContain('洛阳站')
+    expect(wrapper.find('.scope-note').text()).toContain('未标注站点的存量文档不计入')
+  })
+
+  it('单站客户：不出现站点选择器，也不按站收窄（存量文档 site_id 多为空）', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.findComponent({ name: 'ASelect' }).exists()).toBe(false)
+    expect(knowledgeStatsApi.getStats).toHaveBeenCalledWith(15, undefined)
+    expect(wrapper.find('.scope-text').text()).toContain('全部站点（合计 1 个站）')
+  })
+
+  it('没有分析权限的租户管理员：不取站点清单，保持客户级', async () => {
+    authMock.isSuperAdmin = false
+    authMock.selectedTenantId = null
+    authMock.selectedTenantCode = null
+    authMock.user = { tenantId: 558 }
+    authMock.hasPermission = vi.fn(() => false)
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(analyticsApi.scopes).not.toHaveBeenCalled()
+    expect(knowledgeStatsApi.getStats).toHaveBeenCalledWith(558, undefined)
+    expect(wrapper.findComponent({ name: 'ASelect' }).exists()).toBe(false)
   })
 })

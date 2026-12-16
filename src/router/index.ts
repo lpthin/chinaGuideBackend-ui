@@ -92,7 +92,9 @@ const BriefIntakeView = () => import('../views/portal/BriefIntakeView.vue')
 const BriefDetailView = () => import('../views/portal/BriefDetailView.vue')
 const CandidateGalleryView = () => import('../views/portal/CandidateGalleryView.vue')
 const SpecDocumentView = () => import('../views/portal/SpecDocumentView.vue')
-const PlatformPromptTemplatesView = () => import('../views/admin/PromptTemplatesView.vue')
+// 提示词模板（2026-12-14 合并入口）：原来「建站 → 建站提示词」与「系统与告警 → 提示词」
+// 两页读写同一张 prompt_template 表，现在只剩这一页：一张清单，顶部切「建站那一族 / 其它用途」。
+const PromptTemplatesView = () => import('../views/admin/PromptTemplatesView.vue')
 const PageBuilderView = () => import('../views/portal/PageBuilderView.vue')
 // 发布前体检（W-05）：站点级阻塞项一屏读完，修法只给两个幂等动作
 const PublishReadinessView = () => import('../views/portal/PublishReadinessView.vue')
@@ -145,7 +147,6 @@ const DashboardView = () => import('../views/workspace/DashboardView.vue')
 const ReviewPanel = () => import('../views/workspace/ReviewPanel.vue')
 const PublishCenterView = () => import('../views/workspace/PublishCenterView.vue')
 const ArticlesPanel = () => import('../views/workspace/ArticlesPanel.vue')
-const SystemPromptPanel = () => import('../views/workspace/SystemPromptPanel.vue')
 const RolesPanel = () => import('../views/workspace/RolesPanel.vue')
 const PermissionsPanel = () => import('../views/workspace/PermissionsPanel.vue')
 const UsersPanel = () => import('../views/workspace/UsersPanel.vue')
@@ -568,7 +569,7 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '门户上线', icon: 'rocket', requiresSuperAdmin: true }
       },
       // 「模板管理」这一项随 portal_template 整条删除：挑了模板也不会改变访客看到的样子，
-      // 换样式由「样式沉淀」（portal/presets，皮肤 + 平台模板）承担。
+      // 换样式由「样式库」（portal/presets，皮肤 + 平台模板）承担。
       {
         path: 'portal/content',
         name: 'workspace-portal-content',
@@ -696,15 +697,15 @@ export const routes: RouteRecordRaw[] = [
         }
       },
       {
-        // 平台默认提示词（Spec-M D2/§7、P1）：建站那一族的「读得到也写得到」。
-        // 与系统管理里那一项「提示词」不是一回事——那一页管的是 article 那条链的 prompt 表，
-        // 这一页只管建站出方案那一族平台默认行，所以标题带上「建站」两个字。
+        // 2026-12-14 合并提示词入口：这一页与「系统与告警 → 提示词模板」读写同一张 prompt_template 表，
+        // 两个入口读同一批行就是功能重复。正文、变量清单与闸都并到那一页的「建站那一族」区，
+        // 这里只留旧地址的 redirect，收藏夹与文档链接不断；菜单里不再出现第二颗提示词入口。
         path: 'portal/prompts',
         name: 'workspace-portal-prompts',
-        component: PlatformPromptTemplatesView,
+        redirect: { name: 'workspace-system-prompt' },
         meta: {
           title: '建站提示词',
-          desc: '平台默认提示词（建站那一族），改一处影响所有客户',
+          desc: '已并入「系统与告警 → 提示词模板」',
           icon: 'prompt',
           requiredPermission: 'prompt:template:manage',
           requiresSuperAdmin: true
@@ -732,6 +733,7 @@ export const routes: RouteRecordRaw[] = [
         // 「应用到站点」那一发要 build:manage，界面按同一个码决定给不给这个面板
         meta: {
           title: '骨架库',
+          desc: '整站结构：页面 layout 是结构的唯一真相，发布后才能用于建站',
           icon: 'template',
           requiredPermission: 'portal:build:preset'
         }
@@ -744,7 +746,7 @@ export const routes: RouteRecordRaw[] = [
         name: 'workspace-portal-recipes',
         component: RecipeLibraryView,
         meta: {
-          title: '模板配方库',
+          title: '配方库',
           desc: '行业配方：设计系统、页面蓝图、变量契约与素材许可；复用骨架与皮肤，不复制渲染版式',
           icon: 'template',
           requiredPermission: 'portal:recipe:read',
@@ -799,6 +801,8 @@ export const routes: RouteRecordRaw[] = [
         path: 'portal/citation-probes',
         name: 'workspace-portal-citation-probes',
         component: CitationProbeView,
+        // 2026-12-14 归组：从「平台质量」独立到平台段「搜索可见度」（GEO/SEO 主打栏目，
+        // 与 GEO 总览同组：一个跑数据、一个看大盘；效果数字仍在租户端「效果与经营」）。
         // 发起权与整站组装同口径（决议 N4/N10 方案 B）：一轮探测是几十次外呼，钱从平台侧的
         // 决策花出去，租户令牌打这个地址只会对着满屏 403 猜自己哪里做错了。
         // 后端 CitationProbeController 的类级 portal:build:citation（V102 只授 SUPER_ADMIN）是执法者。
@@ -928,12 +932,14 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '栏目页', icon: 'template', requiredPermission: 'portal:page:manage' }
       },
       {
-        // 发布前体检（W-05）：读口与页面搭建同码，租户能看到自己家的全部阻塞项；
-        // 「立即启用 / 一键补齐页面」两个写动作由视图按 portal:build:manage 守卫。
+        // 发布前体检（W-05；2026-12-16 收归超管）：这一屏扫的是站点级建站阻塞项（站点没启用、画像缺项、
+        // 栏目页没发布、相关性没确认），两个一键修复动作又都在 portal:build:manage 上；
+        // 租户要看的「还差什么才能上线」已经有内容工作台顶上那条完成度带（§4.4 / Q7），
+        // 不必再给一个只读不能修的第二入口。租户菜单退场、直链由路由守卫拦，后端读口同步收到 build 码。
         path: 'portal/publish-readiness',
         name: 'workspace-portal-readiness',
         component: PublishReadinessView,
-        meta: { title: '发布前体检', icon: 'safety', requiredPermission: 'portal:page:manage' }
+        meta: { title: '发布前体检', icon: 'safety', requiresSuperAdmin: true }
       },
       {
         path: 'portal/tickets',
@@ -952,6 +958,7 @@ export const routes: RouteRecordRaw[] = [
         // 摄取别人站点这条路的入口权限（V81 已发）：菜单显隐、路由守卫、后端 @RequirePermission 同一个码
         meta: {
           title: '参考站摄取',
+          desc: '资产链的原料入口：采集与拆解参考站，产出组件、骨架、样式与配方证据',
           icon: 'global',
           requiredPermission: 'portal:build:reference'
         }
@@ -963,7 +970,8 @@ export const routes: RouteRecordRaw[] = [
         // 整页都是写动作（沉淀/应用/建页/删除），所以按写权限挡；promote 那一半另有更小的权限码，
         // 由界面按 auth.hasPermission('portal:template:promote') 决定是否出现入口。
         meta: {
-          title: '样式沉淀',
+          title: '样式库',
+          desc: '皮肤与平台模板：样式变量是唯一真相；平台模板另带来源网址与人工确认',
           icon: 'template',
           requiredPermission: 'portal:build:preset'
         }
@@ -1036,6 +1044,8 @@ export const routes: RouteRecordRaw[] = [
       // （库里再没有第二处授码）。之前路由不挂码 = 菜单不做过滤 ⇒ 租户看得见、点进去必 403。
       // 拍板口径是「不授、只藏」：不摘页（平台侧仍要用），也不给 SITE_ADMIN 补码
       // （那会在「读给租户、跑给平台」的边界上再开一个口）。挂上读码后菜单与守卫读同一份。
+      // 2026-12-14 归组：从租户段「效果与经营」迁到平台段「搜索可见度」——菜单里那一格本来就
+      // 只有超管点得进去，留在租户段等于摆了一个谁都点不动的位子。
       {
         path: 'geoseo/dashboard',
         name: 'workspace-geoseo-dashboard',
@@ -1199,10 +1209,17 @@ export const routes: RouteRecordRaw[] = [
       {
         path: 'system-prompt',
         name: 'workspace-system-prompt',
-        component: SystemPromptPanel,
+        component: PromptTemplatesView,
         // Spec-H §4.2 规则 4：「Prompt管理」按显示宽度是 8，改成「提示词」。
         // M-P103 拍板 ⑧：中文句子里不再夹英文单词，desc 里的「（Prompt）」一并去掉。
-        meta: { title: '提示词', desc: '平台级的 AI 提示词模板，改一处影响所有客户的默认措辞', icon: 'prompt', requiresSuperAdmin: true }
+        // 2026-12-14：建站那一族并进来（原「建站 → 建站提示词」整体下线），
+        // 所以标题从「提示词」改成「提示词模板」，desc 说明这一页覆盖全部用途。
+        meta: {
+          title: '提示词模板',
+          desc: '平台级提示词模板：建站那一族与其它用途都在这一页改，改一处影响所有客户',
+          icon: 'prompt',
+          requiresSuperAdmin: true
+        }
       },
       {
         path: 'roles',

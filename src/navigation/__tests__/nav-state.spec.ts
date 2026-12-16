@@ -42,8 +42,9 @@ describe('navState 组开合表', () => {
     expect(normalizeOpenGroups(['billing', 'content', 'content', 'alert', 'no-such-group']))
       .toEqual(['content', 'billing'])
     // 顺序不来自点击先后：同一批键换个体进来写，落盘仍是组表顺序
-    expect(normalizeOpenGroups(['system', 'knowledge', 'build']))
-      .toEqual(['knowledge', 'build', 'system'])
+    // 2026-12-14：`build`（建站）整组已删，这里换用仍在的平台组 `billing`（计费）
+    expect(normalizeOpenGroups(['system', 'knowledge', 'billing']))
+      .toEqual(['knowledge', 'billing', 'system'])
   })
 
   it('每一组都认得自己属于哪一段，段里一颗不漏', () => {
@@ -63,8 +64,8 @@ describe('navState 组开合表', () => {
     expect(applyOpenKeysChange(before, 'tenant', ['content'])).toEqual(['content', 'billing'])
     // 租户段把最后一组也收起 → 空数组，但不能顺手关掉平台段
     expect(applyOpenKeysChange(before, 'tenant', [])).toEqual(['billing'])
-    // 平台段同理
-    expect(applyOpenKeysChange(before, 'platform', ['build', 'billing'])).toEqual(['article', 'build', 'billing'])
+    // 平台段同理（2026-12-14：`build` 组已删，改用「站点与客户」与「计费」两组）
+    expect(applyOpenKeysChange(before, 'platform', ['build-assets', 'billing'])).toEqual(['article', 'build-assets', 'billing'])
   })
 
   it('打开某一组是幂等的，不认识的组键不会凭空冒出来', () => {
@@ -84,9 +85,9 @@ describe('navState 组开合表', () => {
 
   it('localStorage 往返：脏数据、旧键、空表三种形状都不许把导航弄坏', () => {
     expect(readStoredOpenGroups()).toBeNull()
-    writeStoredOpenGroups(['build', 'content'])
-    expect(JSON.parse(localStorage.getItem(OPEN_GROUPS_STORAGE_KEY) as string)).toEqual(['content', 'build'])
-    expect(readStoredOpenGroups()).toEqual(['content', 'build'])
+    writeStoredOpenGroups(['billing', 'content'])
+    expect(JSON.parse(localStorage.getItem(OPEN_GROUPS_STORAGE_KEY) as string)).toEqual(['content', 'billing'])
+    expect(readStoredOpenGroups()).toEqual(['content', 'billing'])
 
     localStorage.setItem(OPEN_GROUPS_STORAGE_KEY, '{这不是 JSON')
     expect(readStoredOpenGroups()).toBeNull()
@@ -181,7 +182,7 @@ describe('navState 菜单搜索', () => {
     expect(hits.map(hit => hit.key)).toEqual(['portal/citations', 'portal/citation-probes'])
     expect(hits.map(hit => hit.reason)).toEqual(['item', 'item'])
     // 组名跟着出来，用户才知道这两条各在哪一组（一个租户看、一个超管看）
-    expect(hits.map(hit => hit.groupLabel)).toEqual(['效果与经营', '平台质量'])
+    expect(hits.map(hit => hit.groupLabel)).toEqual(['效果与经营', '搜索可见度'])
     expect(hits.map(hit => hit.domain)).toEqual(['tenant', 'platform'])
   })
 

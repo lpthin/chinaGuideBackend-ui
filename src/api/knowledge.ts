@@ -571,13 +571,19 @@ export const knowledgeGraphApi = {
 
 // 知识库统计 API
 export const knowledgeStatsApi = {
-  // 获取完整统计
-  getStats: (tenantId: number) =>
-    http.get<KnowledgeStats>('/knowledge/stats', { params: { tenantId } }),
+  /**
+   * 获取完整统计。
+   *
+   * <p>{@code siteId} 只在「只看某一个站」时带上：不带 = 客户级，存量文档里
+   * {@code site_id} 为 NULL 的那些也算进来（与改造前一致）。带上 = 三支文档计数
+   * 按 {@code site_id} 收窄，分块/实体/关系/卡片仍由后端按客户级回。</p>
+   */
+  getStats: (tenantId: number, siteId?: number) =>
+    http.get<KnowledgeStats>('/knowledge/stats', { params: { tenantId, siteId } }),
 
-  // 获取增长趋势
-  getTrend: (tenantId: number, days?: number) =>
-    http.get<{ date: string; documents: number; cards: number }[]>('/knowledge/stats/trend', { params: { tenantId, days } })
+  // 获取增长趋势（siteId 只收窄「文档」那一线，分块那一线仍是客户级）
+  getTrend: (tenantId: number, days?: number, siteId?: number) =>
+    http.get<{ date: string; documents: number; cards: number }[]>('/knowledge/stats/trend', { params: { tenantId, days, siteId } })
 }
 
 // 知识任务 API

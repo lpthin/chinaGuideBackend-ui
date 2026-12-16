@@ -280,6 +280,36 @@
               </div>
             </div>
 
+            <!--
+              译文校样条（方案 A）：与内容工作台同一套印章口径，但这里统计的是「已取的 N 篇」——
+              列表只取前 100 篇，校样条不许说成全量。没读到就只留一句说明，不摆空章。
+            -->
+            <div v-if="requestedTenantId !== null && articles.length" class="translate-strip" data-translate-strip>
+              <span class="translate-strip__kicker">译文 · 按已取的 {{ articles.length }} 篇</span>
+              <span v-if="sourceStamp" class="translate-strip__source">
+                <span class="locale-stamp locale-stamp--src" :title="`源语言：${sourceStamp.label}`">{{ sourceStamp.code }}</span>
+                源
+              </span>
+              <a-tooltip v-for="locale in localeProofs" :key="locale.code" :title="locale.tip">
+                <span class="translate-strip__lang">
+                  <span class="locale-stamp" :class="`locale-stamp--${locale.level}`">{{ locale.code }}</span>
+                  <span class="translate-strip__count">
+                    已译 {{ locale.ok }}<i>·</i>过期 {{ locale.stale }}<i>·</i>缺译 {{ locale.miss }}
+                  </span>
+                </span>
+              </a-tooltip>
+              <span v-if="!localeProofs.length" class="translate-strip__note">
+                {{ localeRead ? '这一批没有别的语言需要校对' : '这一批文章的译文状态还没读到' }}
+              </span>
+              <a
+                v-if="localeProofs.length"
+                class="translate-strip__toggle"
+                :class="{ 'translate-strip__toggle--on': onlyTranslateGap }"
+                data-stale-toggle
+                @click="onlyTranslateGap = !onlyTranslateGap"
+              >{{ onlyTranslateGap ? '看全部文章' : `只看译文过期 / 缺译（${translateGapCount}）` }}</a>
+            </div>
+
             <!-- 视图切换区 -->
             <div class="view-toolbar">
               <div class="view-info">
@@ -384,6 +414,14 @@
                       <component :is="getStatusIcon(record.status)" />
                       {{ statusMeta(record.status).label }}
                     </a-tag>
+                  </template>
+                  <template v-else-if="column.key === 'locale'">
+                    <span v-if="stampsOf(record).length" class="locale-stamps">
+                      <a-tooltip v-for="stamp in stampsOf(record)" :key="stamp.locale" :title="stamp.tip">
+                        <span class="locale-stamp" :class="`locale-stamp--${stamp.level}`">{{ stamp.code }}</span>
+                      </a-tooltip>
+                    </span>
+                    <span v-else class="locale-stamps__note">—</span>
                   </template>
                   <template v-else-if="column.key === 'views'">
                     <span class="views-cell">
@@ -728,6 +766,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, h, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { message, Modal, Empty, Form as AForm, FormItem as AFormItem, TreeSelect as ATreeSelect, Select as ASelect, Space as ASpace, Button as AButton } from 'ant-design-vue'
 import { marked } from 'marked'
 import {
@@ -769,6 +808,7 @@ import { adminApi, articleManageApi, dashboardApi } from '../../api'
 import { confirmStaleBeforePublish } from '../../composables/confirmStalePublish'
 import { portalPagesApi } from '../../api/portalPages'
 import { formatTime, formatDate } from '../../utils/format'
+import { entryStampLevel, langCode, langName, stampTip, type StampLevel } from '../../utils/localeStamps'
 import DataTable from '../../components/DataTable.vue'
 import DemoFlag from '../../components/DemoFlag.vue'
 import FilterBar from '../../components/FilterBar.vue'
@@ -782,6 +822,7 @@ import { createSubmitGuard } from '../../utils/submitGuard'
 import PageTitle from '../../components/PageTitle.vue'
 
 const auth = useAuthStore()
+const route = useRoute()
 
 /**
  * 这一屏摆的是「哪一家」的文章。没选客户时不再替人挑 1 号家：
@@ -881,6 +922,101 @@ const categories = ref<any[]>([])
 const authors = ref<any[]>([])
 const allTags = ref<string[]>([])
 
+/**
+ * 译文状态（只读）：键是文章 id，值来自 /articles/locale-statuses 的批量口。
+ * 没读到就是空表——这一页宁可整条校样不出现，也不拿「没有数据」演成「都译好了」。
+ */
+const localeStatuses = ref<Record<number, any>>({})
+const onlyTranslateGap = ref(false)
+
+/** 读到过状态（哪怕每篇都没有别的语言）与压根没读到，是两句话，不能混 */
+const localeRead = computed(() => Object.keys(localeStatuses.value).length > 0)
+
+/** 源语言：取任一篇文章报的 sourceLocale；每家站点一档，不在这里猜默认值 */
+const sourceStamp = computed(() => {
+  for (const item of Object.values(localeStatuses.value)) {
+    if (item?.sourceLocale) {
+      return { code: langCode(item.sourceLocale), label: langName(item.sourceLocale) }
+    }
+  }
+  return null
+})
+
+/** 一篇文章的印章：按后端 entries 逐语言画；没有状态时这一格念「—」 */
+function stampsOf(article: any): Array<{ locale: string; code: string; level: StampLevel; tip: string }> {
+  const status = localeStatuses.value[article?.id]
+  if (!status) return []
+  return (status.entries ?? []).map((entry: any) => {
+    const level = entryStampLevel(entry.present, entry.stale)
+    return {
+      locale: entry.locale,
+      code: langCode(entry.locale),
+      level,
+      tip: stampTip(entry.locale, level, entry.title),
+    }
+  })
+}
+
+/** 一篇文章的最差档：有缺译算缺译，其次过期；没有状态返回 null（不参与缺口判定） */
+function worstLevelOf(article: any): StampLevel | null {
+  const stamps = stampsOf(article)
+  if (!stamps.length) return null
+  if (stamps.some(stamp => stamp.level === 'miss')) return 'miss'
+  if (stamps.some(stamp => stamp.level === 'stale')) return 'stale'
+  return 'ok'
+}
+
+const translateGapCount = computed(() => {
+  let count = 0
+  for (const article of articles.value) {
+    const level = worstLevelOf(article)
+    if (level !== null && level !== 'ok') count += 1
+  }
+  return count
+})
+
+/** 每种语言对这批文章的三档计数；提示给总数，不拿样例冒充结论 */
+const localeProofs = computed(() => {
+  const map = new Map<string, { code: string; name: string; ok: number; stale: number; miss: number }>()
+  for (const status of Object.values(localeStatuses.value)) {
+    for (const entry of status?.entries ?? []) {
+      const code = langCode(entry.locale)
+      const row = map.get(code) ?? { code, name: langName(entry.locale), ok: 0, stale: 0, miss: 0 }
+      row[entryStampLevel(entry.present, entry.stale)] += 1
+      map.set(code, row)
+    }
+  }
+  return [...map.values()].map(row => {
+    const total = row.ok + row.stale + row.miss
+    const level: StampLevel = row.miss > 0 ? 'miss' : row.stale > 0 ? 'stale' : 'ok'
+    return {
+      ...row,
+      total,
+      level,
+      tip: `${row.name}：按已取的 ${total} 篇，${row.ok} 篇已译、${row.stale} 篇过期、${row.miss} 篇缺译`,
+    }
+  })
+})
+
+/** 列表是这一屏的主读数，译文只在校样条与「译文」列里加注：读失败就清空、不把整屏打成错误 */
+async function loadLocaleStatuses(ids: number[], tenantId: number) {
+  if (!ids.length) {
+    localeStatuses.value = {}
+    return
+  }
+  try {
+    const rows = await articleManageApi.localeStatuses(ids, tenantId)
+    const next: Record<number, any> = {}
+    for (const row of rows ?? []) {
+      if (row?.articleId) next[row.articleId] = row
+    }
+    localeStatuses.value = next
+  } catch (error) {
+    localeStatuses.value = {}
+    logError('workspace/articles-panel', error)
+  }
+}
+
 /** 这一屏只取前 100 篇；总数比取到的多时把这层说清楚，别让人把「取了 100」读成「全量」 */
 const fetchedNote = computed(() => {
   const total = stats.totalArticles
@@ -957,6 +1093,13 @@ const filteredArticles = computed(() => {
       }
     })
   }
+  // 译文缺口只筛「已经读到状态」的文章：没读到的那几篇不算缺口，也不在这一轮里被误判
+  if (onlyTranslateGap.value) {
+    list = list.filter(item => {
+      const level = worstLevelOf(item)
+      return level !== null && level !== 'ok'
+    })
+  }
 
   return list
 })
@@ -976,7 +1119,7 @@ const tablePagination = computed(() => ({
 
 // 筛选条件变了就回到第 1 页，否则可能停在一个已经空的页码上
 watch(
-  () => [filterForm.columnPageId, filterForm.status, filterForm.authorId, filterForm.tags, filterForm.keyword, filterForm.dateRange, searchType.value],
+  () => [filterForm.columnPageId, filterForm.status, filterForm.authorId, filterForm.tags, filterForm.keyword, filterForm.dateRange, searchType.value, onlyTranslateGap.value],
   () => {
     tableCurrentPage.value = 1
   },
@@ -997,6 +1140,8 @@ const tableColumns = [
   { title: '标题', dataIndex: 'title', key: 'title', width: 280, ellipsis: true },
   { title: '栏目', dataIndex: 'categoryName', key: 'category', width: 100 },
   { title: '状态', dataIndex: 'status', key: 'status', width: 100 },
+  // 译文状态是加注列：没有状态时整格念「—」，不拿徽章占位
+  { title: '译文', key: 'locale', width: 132 },
   { title: '作者', dataIndex: 'authorName', key: 'authorName', width: 90, ellipsis: true },
   { title: '浏览量', dataIndex: 'viewCount', key: 'views', width: 90 },
   { title: '发布时间', dataIndex: 'publishedAt', key: 'publishTime', width: 160 },
@@ -1042,6 +1187,7 @@ function resetFilter() {
   filterForm.tags = []
   filterForm.keyword = ''
   searchType.value = 'all'
+  onlyTranslateGap.value = false
   message.success('已重置筛选条件')
 }
 
@@ -1482,6 +1628,8 @@ async function loadData() {
   readFailed.value = ''
   emptyLine.value = ''
   emptyReason.value = null
+  // 译文状态跟着这一发重取：先清空，避免上一家的印章留在这一家的行上
+  localeStatuses.value = {}
   const tenantId = requestedTenantId.value
   if (tenantId === null) {
     articles.value = []
@@ -1518,6 +1666,8 @@ async function loadData() {
     emptyReason.value = asEmptyReason((articlesData as any)?.emptyReason)
 
     articles.value = articleList
+    // 译文状态是加注，不挡主读数：不 await，回来之前校样条只说「还没读到」
+    void loadLocaleStatuses(articleList.map((a: any) => a.id), tenantId)
     categories.value = categoryList
     authors.value = authorList.map((u: any) => ({
       id: u.id,
@@ -1568,7 +1718,20 @@ watch(
   }
 )
 
+/**
+ * 内容工作台的「去维护」带着栏目页 id 跳进来：预置栏目筛选并展开高级筛选。
+ * 栏目行维护的是「这个栏目下的文章」，落地就该是筛好的列表，而不是让人再选一次。
+ */
+function applyColumnFilterFromQuery() {
+  const raw = route.query.columnPageId
+  const id = Number(Array.isArray(raw) ? raw[0] : raw)
+  if (!Number.isFinite(id) || id <= 0) return
+  filterForm.columnPageId = id
+  showAdvancedFilter.value = true
+}
+
 onMounted(() => {
+  applyColumnFilterFromQuery()
   loadData()
 })
 </script>
@@ -1937,7 +2100,7 @@ onMounted(() => {
       border-radius: 4px;
       font-size: var(--admin-font-size-caption);
       font-weight: 500;
-      color: #fff;
+      color: var(--admin-surface);
 
       &.top {
         left: 12px;
@@ -2026,7 +2189,7 @@ onMounted(() => {
     }
 
     &:hover {
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+      box-shadow: var(--admin-shadow-soft);
     }
   }
 
@@ -2096,15 +2259,17 @@ onMounted(() => {
 }
 
 .create-btn {
-  height: 48px;
-  font-size: var(--admin-font-size-title);
-  font-weight: 500;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--admin-primary) 0%, var(--admin-primary-2) 100%);
-  border: none;
+  height: 44px;
+  font-size: var(--admin-font-size-body);
+  font-weight: 600;
+  border-radius: 2px;
+  background: var(--admin-primary);
+  border: 1px solid var(--admin-primary);
+  box-shadow: none;
 
   &:hover {
-    background: linear-gradient(135deg, var(--admin-primary-2) 0%, var(--admin-primary) 100%);
+    background: var(--admin-primary-2);
+    border-color: var(--admin-primary-2);
   }
 }
 
@@ -2313,6 +2478,299 @@ onMounted(() => {
   }
 }
 
+/**
+ * ===== 方案 A · 编辑台视觉层（2026-12）=====
+ *
+ * 与内容工作台同一张纸：刊头走衬线、统计与列表走账本细线、译文走小方章。
+ * 这一层排在全部旧样式之后，只覆盖形状与字面；颜色仍只引用 admin-tokens 的语义槽，
+ * 暖纸底由宣纸肤（html[data-admin-skin='xuan']）自己给，这里不写死任何色值。
+ */
+.articles-panel-page {
+  :deep(.page-title__text) {
+    font-family: var(--admin-font-serif);
+    font-size: var(--admin-font-size-display-lg);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+}
+
+/* 四张统计卡：去浮起、去圆角、去阴影，只留上下两条账本线与衬线数字 */
+.stat-card {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--admin-border-soft);
+  border-bottom: 1px solid var(--admin-border-soft);
+  border-radius: 0;
+  box-shadow: none;
+
+  &:hover {
+    transform: none;
+    background: var(--admin-fill-hover);
+    box-shadow: none;
+  }
+
+  :deep(.ant-card-body) {
+    padding: 14px 0;
+  }
+
+  // 四色图标块压成细框小方章：颜色只在字形上，底不再铺色
+  &.stat-card-blue .stat-icon,
+  &.stat-card-purple .stat-icon,
+  &.stat-card-green .stat-icon,
+  &.stat-card-orange .stat-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 20px;
+    border-radius: 2px;
+    border: 1px solid var(--admin-border-soft);
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
+.stat-content {
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.stat-value {
+  font-family: var(--admin-font-serif);
+  font-size: var(--admin-font-size-display-lg);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+/* 主卡退成一张纸：列表自己带账本线，不再套一层圆角卡 */
+.main-card {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+
+  :deep(.ant-card-body) {
+    padding: 4px 0 0;
+  }
+}
+
+.filter-title {
+  font-family: var(--admin-font-serif);
+  font-weight: 600;
+
+  .title-icon {
+    color: var(--admin-text-muted);
+  }
+}
+
+/**
+ * 状态快速标签原来没有样式，只是几颗彩色 a-tag；这里补成一行可点的批注：
+ * 选中时边框落到主字色，不另铺底色（与译文校样条同一种「划线」语气）。
+ */
+.status-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 0 12px;
+  border-top: 1px dashed var(--admin-border-soft);
+}
+
+.status-tags-label {
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
+}
+
+.status-tag {
+  margin-inline-end: 0;
+  padding: 0 8px;
+  font-size: var(--admin-font-size-caption);
+  line-height: 22px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.status-tag-active {
+  border-color: var(--admin-text-primary);
+  color: var(--admin-text-primary);
+  background: var(--admin-fill-hover);
+}
+
+.status-count {
+  margin-left: 4px;
+  font-variant-numeric: var(--admin-font-nums);
+}
+
+/**
+ * 译文校样条：与内容工作台同一条语气，只是这里统计的是「已取的 N 篇」。
+ * 没读到就不摆章，只留一句说明。
+ */
+.translate-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 16px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--admin-border-soft);
+  border-bottom: 1px solid var(--admin-border-soft);
+}
+
+.translate-strip__kicker {
+  font-family: var(--admin-font-serif);
+  font-size: var(--admin-font-size-dense);
+  letter-spacing: 0.12em;
+  color: var(--admin-text-secondary);
+}
+
+.translate-strip__source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
+}
+
+.translate-strip__lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: default;
+}
+
+.translate-strip__count {
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
+  font-variant-numeric: var(--admin-font-nums);
+
+  i {
+    font-style: normal;
+    margin: 0 2px;
+    color: var(--admin-text-muted);
+  }
+}
+
+.translate-strip__note {
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
+}
+
+.translate-strip__toggle {
+  margin-left: auto;
+  padding-bottom: 1px;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
+  border-bottom: 1px solid var(--admin-border-soft);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--admin-primary);
+    border-bottom-color: var(--admin-primary);
+  }
+
+  &--on {
+    color: var(--admin-primary);
+    border-bottom-color: var(--admin-primary);
+  }
+}
+
+/**
+ * 语言印章：22×20 的小方章。状态交给边框与浅底，字仍用主字色——
+ * 12px 的琥珀/绿色字压在浅底上读不清，色只做记号，不做正文。
+ */
+.locale-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 4px;
+  font-size: var(--admin-font-size-caption);
+  line-height: 1;
+  letter-spacing: 0.08em;
+  font-variant-numeric: var(--admin-font-nums);
+  color: var(--admin-text-primary);
+  background: transparent;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 2px;
+
+  &--src {
+    color: var(--admin-surface);
+    background: var(--admin-text-primary);
+    border-color: var(--admin-text-primary);
+  }
+
+  &--ok {
+    background: var(--admin-success-bg);
+    border-color: var(--admin-success-text);
+  }
+
+  &--stale {
+    background: var(--admin-wait-bg);
+    border-color: var(--admin-warning-text);
+  }
+
+  &--miss {
+    background: var(--admin-fail-bg);
+    border-color: var(--admin-danger-text);
+  }
+}
+
+.locale-stamps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.locale-stamps__note {
+  color: var(--admin-text-muted);
+}
+
+/* 表格：表头变成一条粗线，行与行之间只留细线 */
+.article-table {
+  :deep(.ant-table) {
+    border-radius: 0;
+  }
+
+  :deep(.ant-table-thead > tr > th) {
+    background: transparent;
+    border-bottom: 1px solid var(--admin-text-primary);
+    padding-top: 10px;
+    padding-bottom: 10px;
+    font-size: var(--admin-font-size-caption);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--admin-text-secondary);
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    border-bottom: 1px solid var(--admin-border-soft);
+  }
+
+  :deep(.ant-table-tbody > tr:hover > td) {
+    background: var(--admin-fill-hover);
+  }
+}
+
+.view-info .view-count strong {
+  font-family: var(--admin-font-serif);
+}
+
+/* 卡片与缩略图视图同样不再浮起：hover 只把描边压到纸色上 */
+.card-view .article-card,
+.thumbnail-view .thumbnail-card {
+  border-radius: 0;
+
+  &:hover {
+    transform: none;
+    box-shadow: none;
+    border-color: var(--admin-primary-line);
+  }
+}
+
+.batch-actions {
+  border-radius: 2px;
+}
+
 @media (max-width: 768px) {
   .articles-panel-page {
     padding: 4px 0;
@@ -2332,10 +2790,12 @@ onMounted(() => {
     font-size: var(--admin-font-size-display);
   }
 
-  .stat-icon {
-    width: 48px;
-    height: 48px;
-    font-size: 20px;
+  .stat-card :deep(.ant-card-body) {
+    padding: 12px 0;
+  }
+
+  .translate-strip__toggle {
+    margin-left: 0;
   }
 }
 </style>

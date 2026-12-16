@@ -20,8 +20,6 @@
       </template>
     </FilterBar>
 
-    <p v-if="readFailed" class="contract-ledger-page__error">这一发读失败：{{ readFailed }}，上面三格不摆成 0。</p>
-
     <DataTable :data-source="rows" :columns="columns" :loading="loading" row-key="id" :pagination="false">
       <template #emptyText><p>还没有合同台账：点右上角「新增台账」把线下合同号抄进来。</p></template>
       <template #bodyCell="{ column, record }">
@@ -97,7 +95,6 @@ const tenants = ref<Tenant[]>([])
 const summary = reactive({ total: 0, notDelivered: 0, expiringSoon: 0 })
 const loading = ref(false)
 const saving = ref(false)
-const readFailed = ref('')
 const readable = ref(true)
 
 const filters = reactive<ContractQuery>({})
@@ -136,16 +133,23 @@ const form = reactive<Partial<TenantContractRow>>({
 
 async function load() {
   loading.value = true
-  readFailed.value = ''
   try {
     const res = await contractApi.list(filters)
     rows.value = res.records ?? []
     Object.assign(summary, res.summary ?? { total: 0, notDelivered: 0, expiringSoon: 0 })
     readable.value = true
+    // 读到以后把上一次那条读失败弹窗撤掉，别让一条旧错挂在屏上继续念
+    message.destroy('contract-ledger-read')
   } catch (e) {
     rows.value = []
-    readFailed.value = e instanceof Error ? e.message : String(e)
     readable.value = false
+    // 按 2026-12-14 拍板：这类读失败用弹窗当面说，不再在页面里插一行红字。
+    // key 固定，连续重试/切筛选只更新同一条，不会把弹窗堆成一列。
+    const text = e instanceof Error ? e.message : String(e)
+    message.error({
+      content: `这一发读失败：${text}。上面三格不摆成 0。`,
+      key: 'contract-ledger-read'
+    })
   } finally {
     loading.value = false
   }
@@ -231,6 +235,5 @@ onMounted(async () => {
 .stat-row { margin-bottom: 16px; }
 .stat-card { padding: 12px 16px; background: #fff; border-radius: 8px; }
 .contract-ledger-page__muted { color: rgba(0, 0, 0, 0.45); font-size: 12px; }
-.contract-ledger-page__error { color: #cf1322; margin: 8px 0; }
 .contract-ledger-page__tag { margin-left: 6px; }
 </style>

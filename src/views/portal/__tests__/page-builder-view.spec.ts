@@ -228,15 +228,18 @@ describe('页面搭建：只持读页码的租户管理员', () => {
     wrapper.unmount()
   })
 
-  it('保存与结构检查摆着但是禁用，而发布/下线/版本历史/页面信息照常能点', async () => {
+  it('搭建台的四栏整块不摆，页面信息改成常驻表单；发布/下线/版本历史照常能点', async () => {
     const wrapper = await mountView(['portal:page:manage'])
     const byLabel = buttonMap(wrapper)
-    expect(byLabel.get('保存')).toBe(true)
-    expect(byLabel.get('检查结构')).toBe(true)
+    // 缺建设码的人这一屏只该有「页面清单 + 页面信息 + 发布/下线」：区块序列、内容、预览三栏连同
+    // 永远禁用的保存/检查结构都不出现（摆一颗点不动的灰按钮只会让人猜为什么点不了）
+    expect(byLabel.has('保存')).toBe(false)
+    expect(byLabel.has('检查结构')).toBe(false)
+    expect(wrapper.find('.preview-stub').exists()).toBe(false)
+    expect(byLabel.get('保存页面信息')).toBe(false)
     expect(byLabel.get('发布')).toBe(false)
     expect(byLabel.get('下线')).toBe(false)
     expect(byLabel.get('版本历史')).toBe(false)
-    expect(byLabel.get('页面信息')).toBe(false)
     wrapper.unmount()
   })
 
@@ -303,9 +306,10 @@ describe('页面搭建：另持建设码的平台侧', () => {
     withBuild.unmount()
 
     const readOnly = await mountView(['portal:page:manage'])
-    await readOnly.get('.page-builder__block').trigger('click')
+    // 缺建设码时区块序列这一栏整块不在屏上：没有可点的区块，也就没有「选中后不给编辑」的半成品面板
+    expect(readOnly.find('.page-builder__block').exists()).toBe(false)
     expect(readOnly.find('.props-stub').exists()).toBe(false)
-    expect(readOnly.text()).toContain('不给编辑')
+    expect(readOnly.text()).toContain('由平台侧统一维护')
     readOnly.unmount()
   })
 

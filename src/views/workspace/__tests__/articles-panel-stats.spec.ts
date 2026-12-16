@@ -34,7 +34,9 @@ vi.mock('../../../api', () => ({
     get: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
-    delete: vi.fn()
+    delete: vi.fn(),
+    // 译文校样条会跟着列表发这一发；统计用例不关心译文，回空就好
+    localeStatuses: vi.fn()
   },
   categoryApi: {
     list: vi.fn()
@@ -59,11 +61,14 @@ const auth = vi.hoisted(() => ({
 
 vi.mock('../../../stores/auth', () => ({ useAuthStore: () => auth }))
 
+/** 路由查询串：工作台「指南栏目页」那一行会用 columnPageId 进来，这一口要能换 */
+const routeQuery = vi.hoisted(() => ({ value: {} as Record<string, unknown> }))
+
 vi.mock('vue-router', async () => {
   const actual = await vi.importActual<Record<string, any>>('vue-router')
   return {
     ...actual,
-    useRoute: () => ({ params: {}, query: {}, meta: { title: '内容管理' } }),
+    useRoute: () => ({ params: {}, query: routeQuery.value, meta: { title: '内容管理' } }),
     useRouter: () => ({ push: vi.fn() })
   }
 })
@@ -197,6 +202,7 @@ const texts = (wrapper: any, selector: string) =>
 describe('ArticlesPanel 的四张统计卡认后端统计口', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    routeQuery.value = {}
   })
 
   it('总数/已发布/今日新增/近 7 天/待审核/本月新增都念后端整家口径，不数本屏 100 行', async () => {
@@ -232,6 +238,7 @@ describe('ArticlesPanel 的四张统计卡认后端统计口', () => {
 describe('超管没选客户时这一屏一口不发', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    routeQuery.value = {}
   })
 
   it('平台模式：文章/分类/作者/统计四发都不发，四张卡念「—」，新建按钮是灰的，屏上说清为什么', async () => {
@@ -259,5 +266,36 @@ describe('超管没选客户时这一屏一口不发', () => {
     expect(adminApi.users.list).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 15 }))
     expect(dashboardApi.getStats).toHaveBeenCalledWith(15)
     expect(wrapper.find('.scope-hint').exists()).toBe(false)
+  })
+})
+
+/**
+ * 工作台「指南栏目页」那一行的「去维护」落在这里（2026-12）：带 columnPageId 进来，
+ * 这一屏要把所属栏目预置成那一页、并把高级筛选展开——否则人跳过来还得自己找一遍。
+ */
+describe('从工作台的栏目行进来时预置栏目筛选', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    routeQuery.value = {}
+    auth.isSuperAdmin = true
+    auth.selectedTenantId = 15
+  })
+
+  it('带 columnPageId 时预置筛选并展开高级筛选', async () => {
+    routeQuery.value = { columnPageId: '7926' }
+    const wrapper = await mountView()
+    // 高级筛选默认收起，预置后展开（那颗按钮随之写「收起筛选」）
+    expect(wrapper.text()).toContain('收起筛选')
+  })
+
+  it('没带 columnPageId 时仍是收起的，不无端展开', async () => {
+    const wrapper = await mountView()
+    expect(wrapper.text()).toContain('高级筛选')
+  })
+
+  it('columnPageId 不是正整数时不预置，脏查询串不把筛选带歪', async () => {
+    routeQuery.value = { columnPageId: 'abc' }
+    const wrapper = await mountView()
+    expect(wrapper.text()).toContain('高级筛选')
   })
 })

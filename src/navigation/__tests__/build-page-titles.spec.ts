@@ -18,7 +18,13 @@ import { collectMenuLeaves } from '../workspaceMenu'
  * 新页一律走前一种。
  */
 
-const buildLeaves = collectMenuLeaves(routes).filter(leaf => leaf.group === 'build')
+// 2026-12-13：四类资产挪进「建站资产」组，标题用例必须同时覆盖两个组；
+// 只筛 build 会让被挪走的 5 页悄悄脱离这一条（页面做完了却没人回答标题从哪来）。
+// 2026-12-14：「建站」整组已删；「新建站点」向导挪进「站点与客户」，这里按路由名显式收进来。
+// 「建站提示词」已是 redirect（地址并入「系统与告警 → 提示词模板」），没有 component，不在本用例内。
+const buildLeaves = collectMenuLeaves(routes).filter(leaf =>
+  leaf.group === 'build-library' || leaf.routeName === 'workspace-portal-wizard'
+)
 
 /** 路由名 → 视图文件：从 router/index.ts 的懒加载声明里取，测试不另抄一遍路径 */
 const ROUTER_DIR = join(process.cwd(), 'src/router')
@@ -36,11 +42,10 @@ function componentFileOf(routeName: string): string {
 }
 
 describe('建站组的每一页都有一行标题，且标题就是菜单上那几个字', () => {
-  it('组表里 build 那七项都真的对着一个视图文件（加页面就得进这一条用例）', () => {
+  it('建站资产五项 + 「站点与客户」里的新建站点向导都真的对着一个视图文件（加页面就得进这一条用例）', () => {
     expect(buildLeaves.map(leaf => leaf.routeName).sort()).toEqual([
       'workspace-portal-blocks',
       'workspace-portal-presets',
-      'workspace-portal-prompts',
       'workspace-portal-recipes',
       'workspace-portal-reference-sites',
       'workspace-portal-skeletons',

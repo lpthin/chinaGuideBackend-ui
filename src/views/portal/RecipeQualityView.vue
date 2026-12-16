@@ -5,7 +5,7 @@
     subtitle="只算质量：一次通过率、自动/人工返工、当前死链与人工抽检分；不做经营与毛利。数值为「—」表示样本不足，不是 0。"
   >
     <template #actions>
-      <a-button href="/portal/recipes">模板配方库</a-button>
+      <a-button href="/portal/recipes">配方库</a-button>
       <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
     </template>
 
@@ -49,7 +49,7 @@
         :loading="loading"
         :error="loadError"
         :retry="load"
-        empty-line="还没有模板配方；先到「模板配方库」建一套。"
+        empty-line="还没有模板配方；先到「配方库」建一套。"
         row-key="recipeKey"
         size="middle"
         :scroll="{ x: 1180 }"

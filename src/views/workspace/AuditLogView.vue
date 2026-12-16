@@ -257,7 +257,7 @@ const statsRangeNotice = computed(() => {
     return '上面三格只按右上角所选的那一家算，认不了「只看归属未知」这一档，所以这里不摆数；下面这张表才是筛过的。'
   }
   if (statsReadFailed.value !== '') {
-    return `上面三格这一发读失败：${statsReadFailed.value}，不摆成 0。`
+    return `上面三格这一发读失败：${statsReadFailed.value}。因此不摆成 0。`
   }
   return ''
 })

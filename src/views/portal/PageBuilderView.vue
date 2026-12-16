@@ -29,7 +29,7 @@
 
     <!-- 这一页是组里最长的一页（实测整页 6113px），窄屏四栏折成一列后，
          光靠滚要找「区块序列」得先滚过一整屏页面列表；顶部这一排跳过去 -->
-    <nav v-if="pages.length" class="page-builder__anchors" aria-label="分区跳转" data-builder-anchors>
+    <nav v-if="pages.length && canBuild" class="page-builder__anchors" aria-label="分区跳转" data-builder-anchors>
       <a
         v-for="section in SECTIONS"
         :key="section.id"
@@ -92,7 +92,43 @@
           </a-card>
         </a-col>
 
-        <a-col :id="SECTION_IDS.blocks" :xs="24" :lg="6">
+        <!--
+          租户档（没有 portal:build:manage）：这一屏只摆「页面清单 + 页面信息」。
+          区块序列 / 内容与主题变量 / 预览是建站的三块工作面，对不建站的人就是一整屏点不动的死面板
+          （Q-P7-3 拆码之后这一页本来就只给租户「读页、改页面信息、发布/下线」这半）。
+          所以不是删页，是按码分档：有建设码的人下面三栏原样都在，缺码的人只看到自己真会改的那几格。
+        -->
+        <a-col v-if="!canBuild" :xs="24" :lg="18">
+          <a-card size="small" title="页面信息" data-tenant-meta>
+            <template #extra>
+              <a-button size="small" type="link" :disabled="!previewPath" @click="openLivePage">看线上</a-button>
+            </template>
+            <p class="page-builder__muted">
+              版式、区块内容与站点主题由平台侧统一维护，这一页改不了；这里只改这一页的标题、地址、导航位置与 SEO。
+            </p>
+            <a-form layout="vertical">
+              <a-form-item label="标题"><a-input v-model:value="metaForm.title" /></a-form-item>
+              <a-form-item label="slug"><a-input v-model:value="metaForm.slug" /></a-form-item>
+              <a-form-item label="页面类型">
+                <a-select v-model:value="metaForm.pageKind" :options="pageKindOptions" />
+              </a-form-item>
+              <a-form-item label="显示在导航">
+                <a-switch v-model:checked="metaForm.navVisible" />
+              </a-form-item>
+              <a-form-item label="导航排序">
+                <a-input-number v-model:value="metaForm.navSort" :min="0" :max="9999" />
+              </a-form-item>
+              <a-form-item label="SEO 标题"><a-input v-model:value="metaForm.seoTitle" /></a-form-item>
+              <a-form-item label="SEO 描述"><a-textarea v-model:value="metaForm.seoDescription" :rows="3" /></a-form-item>
+              <a-form-item label="SEO 关键词"><a-input v-model:value="metaForm.seoKeywords" /></a-form-item>
+            </a-form>
+            <a-space>
+              <a-button type="primary" :loading="savingMeta" :disabled="savingMeta || !pageId" @click="saveMeta">保存页面信息</a-button>
+            </a-space>
+          </a-card>
+        </a-col>
+
+        <a-col v-if="canBuild" :id="SECTION_IDS.blocks" :xs="24" :lg="6">
           <a-card size="small" title="区块序列" :body-style="{ padding: '8px' }">
             <template #extra>
               <a-dropdown v-if="canBuild" :trigger="['click']">
@@ -120,9 +156,7 @@
             <p class="page-builder__muted page-builder__shell-hint">
               页头与页脚由站点统一渲染，不在下面的区块序列里；改一次全站生效。
             </p>
-            <p v-if="!layoutBlocks.length" class="page-builder__muted">
-              {{ canBuild ? '还没有区块，先添加一个' : '这一页还没有区块内容' }}
-            </p>
+            <p v-if="!layoutBlocks.length" class="page-builder__muted">还没有区块，先添加一个</p>
             <div
               v-for="(block, index) in layoutBlocks"
               :key="block.instanceId"
@@ -152,36 +186,31 @@
           </a-card>
         </a-col>
 
-        <a-col :id="SECTION_IDS.content" :xs="24" :lg="6">
+        <a-col v-if="canBuild" :id="SECTION_IDS.content" :xs="24" :lg="6">
           <a-card size="small" :title="activeBlock ? `内容：${nameOf(activeBlock.blockKey)}` : '内容'">
             <template #extra>
               <a-button size="small" type="link" @click="openMeta">页面信息</a-button>
             </template>
-            <p v-if="!canBuild" class="page-builder__muted">
-              区块内容与样式变量是建站动作（portal:build:manage）：这里只列当前已保存的那份序列，不给编辑。
-            </p>
-            <template v-else>
-              <p v-if="!activeBlock" class="page-builder__muted">左边选一个区块来编辑它的内容</p>
-              <BlockPropsForm
-                v-else
-                :schema="schemaOf(activeBlock.blockKey)"
-                :allowed-sources="allowedSourcesOf(activeBlock.blockKey)"
-                :model="(activeBlock.props as Record<string, unknown>) || {}"
-                @update:model="props => writeProps(activeIndex, props)"
-              />
+            <p v-if="!activeBlock" class="page-builder__muted">左边选一个区块来编辑它的内容</p>
+            <BlockPropsForm
+              v-else
+              :schema="schemaOf(activeBlock.blockKey)"
+              :allowed-sources="allowedSourcesOf(activeBlock.blockKey)"
+              :model="(activeBlock.props as Record<string, unknown>) || {}"
+              @update:model="props => writeProps(activeIndex, props)"
+            />
 
-              <a-divider style="margin: 12px 0" />
-              <div class="page-builder__theme">
-                <span class="page-builder__muted">本页主题覆盖（只填这页要改的键，其余跟随站点主题；白名单由服务端给，当前 {{ tokenFields.length }} 个旋钮）</span>
-                <ThemeTokenForm
-                  :fields="tokenFields"
-                  :model="themeJson"
-                  empty-hint="样式变量清单还没取到：这里不留第二份清单，刷新页面重试。"
-                  @update="writeTheme"
-                  @clear="clearTheme"
-                />
-              </div>
-            </template>
+            <a-divider style="margin: 12px 0" />
+            <div class="page-builder__theme">
+              <span class="page-builder__muted">本页主题覆盖（只填这页要改的键，其余跟随站点主题；白名单由服务端给，当前 {{ tokenFields.length }} 个旋钮）</span>
+              <ThemeTokenForm
+                :fields="tokenFields"
+                :model="themeJson"
+                empty-hint="样式变量清单还没取到：这里不留第二份清单，刷新页面重试。"
+                @update="writeTheme"
+                @clear="clearTheme"
+              />
+            </div>
           </a-card>
 
           <!-- 站级主题挨着「本页主题覆盖」摆：这两个框的关系就是这一版的模型（站点打底、本页改键），
@@ -189,7 +218,7 @@
           <SiteThemePanel v-if="canBuild" class="page-builder__site-theme" :site-id="siteId" :fields="tokenFields" @updated="loadPreview" />
         </a-col>
 
-        <a-col :id="SECTION_IDS.preview" :xs="24" :lg="6">
+        <a-col v-if="canBuild" :id="SECTION_IDS.preview" :xs="24" :lg="6">
           <a-card size="small" title="预览">
             <template #extra>
               <a-space size="4">
@@ -224,8 +253,11 @@
 
     <div class="page-builder__footer">
       <a-space>
-        <a-button :disabled="!pageId || !canBuild" @click="check">检查结构</a-button>
-        <a-button :disabled="saving || !pageId || !canBuild" :loading="saving" type="primary" @click="save">保存</a-button>
+        <!-- 检查结构与保存布局是建站动作：缺建设码的人这一条整颗不摆，而不是留一颗永远点不动的灰按钮 -->
+        <template v-if="canBuild">
+          <a-button :disabled="!pageId" @click="check">检查结构</a-button>
+          <a-button :disabled="saving || !pageId" :loading="saving" type="primary" @click="save">保存</a-button>
+        </template>
         <a-button :disabled="!pageId" @click="openPublishReview">发布</a-button>
         <a-button :disabled="!pageId" @click="offline">下线</a-button>
         <a-button :disabled="!pageId || translating" :loading="translating" @click="translateCurrentPage">
@@ -933,6 +965,8 @@ async function selectPage(id: number) {
     layoutBlocks.value = parseLayout(page.layoutJson)
     themeJson.value = page.themeJson ? JSON.parse(page.themeJson) : {}
     dirty.value = false
+    // 租户档的页面信息是常驻表单（没有抽屉）：选中哪一页就把服务端那一份灌进去，别让表单停在上一个页的值
+    if (!canBuild.value) syncMetaForm(page)
     loadPreview()
   } catch (error) {
     message.error((error as Error).message || '页面加载失败')
@@ -1435,19 +1469,28 @@ async function createPage() {
   }
 }
 
+/** 页面信息就这八格：抽屉与租户档的常驻表单共用这一份取值，字段增删只改这里 */
+function metaFieldsOf(page: PortalPage) {
+  return {
+    title: page.title,
+    slug: page.slug,
+    pageKind: page.pageKind,
+    navVisible: page.navVisible,
+    navSort: page.navSort,
+    seoTitle: page.seoTitle,
+    seoDescription: page.seoDescription,
+    seoKeywords: page.seoKeywords
+  }
+}
+
+function syncMetaForm(page: PortalPage) {
+  Object.assign(metaForm, metaFieldsOf(page))
+}
+
 function openMeta() {
   const current = pages.value.find(item => item.id === pageId.value)
   if (!current) return
-  Object.assign(metaForm, {
-    title: current.title,
-    slug: current.slug,
-    pageKind: current.pageKind,
-    navVisible: current.navVisible,
-    navSort: current.navSort,
-    seoTitle: current.seoTitle,
-    seoDescription: current.seoDescription,
-    seoKeywords: current.seoKeywords
-  })
+  syncMetaForm(current)
   metaOpen.value = true
 }
 

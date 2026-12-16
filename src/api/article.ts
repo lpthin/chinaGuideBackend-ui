@@ -14,6 +14,7 @@ import type {
   ArticleUnpublishResult,
   ArticleLocaleVersion,
   ArticleTranslationFreshness,
+  ArticleLocaleStatus,
   PageResult
 } from '../types/article'
 
@@ -57,6 +58,15 @@ export const articleManageApi = {
    */
   versions: (id: number) =>
     http.get<ArticleLocaleVersion[]>(`/articles/${id}/versions`),
+
+  /**
+   * 一次读一批文章的译文状态（文章管理列表的印章与「只看译文过期 / 缺译」用）。
+   * 只读、不改任何一行；ids 传空数组时后端回空数组。
+   */
+  localeStatuses: (ids: number[], tenantId?: number | null) =>
+    http.get<ArticleLocaleStatus[]>('/articles/locale-statuses', {
+      params: { ids: ids.join(','), tenantId: tenantId ?? undefined }
+    }),
 
   /** 译文是否过期：源稿 updatedAt 比译文 updatedAt 新即过期；详情页与发布前提示共用 */
   translationFreshness: (id: number, tenantId?: number) =>

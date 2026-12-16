@@ -100,6 +100,39 @@
           message="抓取已经结束，素材都在这个任务里。接下来不会自动往下走，要按「开始 AI 摄取」才会真的调用模型"
         />
 
+        <!-- 这条任务的产出（2026-12-13 资产链整合）：拆出来的料往哪送，写在任务自己身上，
+             不让人记任务 ID 再去别的页找。四个入口按目标库权限逐条判：没码就不摆。 -->
+        <div class="reference-site-page__outputs">
+          <div class="reference-site-page__outputs-head">
+            <b>这条任务的产出</b>
+            <span class="reference-site-page__muted">参考站是资产链的原料入口，产出分别送去四库</span>
+          </div>
+          <div class="reference-site-page__outputs-grid">
+            <div class="reference-site-page__output">
+              <b>组件</b>
+              <p class="reference-site-page__muted">{{ componentOutputText }}</p>
+              <a-button v-if="canVisitBlocks" size="small" @click="goBlocks">去组件库</a-button>
+            </div>
+            <div class="reference-site-page__output">
+              <b>骨架</b>
+              <p class="reference-site-page__muted">{{ skeletonOutputText }}</p>
+              <a-button v-if="canVisitPresets" size="small" :disabled="!skeletonReady" @click="goSkeletons">
+                去骨架库洗成骨架
+              </a-button>
+            </div>
+            <div class="reference-site-page__output">
+              <b>样式</b>
+              <p class="reference-site-page__muted">{{ styleOutputText }}</p>
+              <a-button v-if="canVisitPresets" size="small" @click="goPresets">去样式库</a-button>
+            </div>
+            <div class="reference-site-page__output">
+              <b>配方</b>
+              <p class="reference-site-page__muted">配方引用已发布的骨架与皮肤；这一单不自动生成配方。</p>
+              <a-button v-if="canVisitRecipes" size="small" @click="goRecipes">去配方库</a-button>
+            </div>
+          </div>
+        </div>
+
         <a-tabs v-model:activeKey="tab" style="margin-top: 16px">
           <a-tab-pane key="pages" :tab="`路由清单（${crawledCount} / ${pages.length}）`">
             <ReferencePagesTab
@@ -255,6 +288,7 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import ReferencePagesTab from './reference/ReferencePagesTab.vue'
 import ReferenceMappingsTab from './reference/ReferenceMappingsTab.vue'
@@ -278,7 +312,8 @@ import {
 } from '../../api/referenceSites'
 import { formatDateTime } from '../../utils/format'
 import TokenBasisNote from '../../components/TokenBasisNote.vue'
-import type { PortalBlockMeta } from '../../api/portalPages'
+import { useAuthStore } from '../../stores/auth'
+import type { PortalBlockMeta, PortalPage } from '../../api/portalPages'
 
 /**
  * 一个摄取任务的全部读数与动作：任务详情 + 四栏 + 三个弹窗。
@@ -361,6 +396,17 @@ const packageError = ref<string | null>(null)
 /** refreshDetail 既要能按 id 拉，也要能在轮询里沿用当前 id，所以把 id 单独存一份 */
 const currentId = ref(0)
 
+const router = useRouter()
+const auth = useAuthStore()
+
+/**
+ * 「应用为草稿页」刚生出来的那张页。
+ *
+ * <p>样式库只能从「页面上已经保存的样式」沉淀皮肤，所以参考站到样式库的唯一把手就是这张草稿页；
+ * 抽屉一关这个引用就没了，不假装还有别的来路（不新增参考站主题表）。</p>
+ */
+const appliedPage = ref<PortalPage | null>(null)
+
 /** 任务在跑时的轮询：5 秒一次，最多跟 4 分钟。到点还没落定就如实说「还在跑」，不猜结果 */
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let pollLeft = 0
@@ -376,6 +422,57 @@ const siteOptions = computed(() => props.sites.map(site => ({ value: site.id, la
 const detailTitle = computed(() => (task.value ? `摄取任务 #${task.value.id}` : '摄取任务'))
 
 const trueGapCount = computed(() => unmatchedTrueGapCountOf(unmatchedGroups.value))
+
+/** 这一单已经沉淀成组件的族数（回指来自后端那一列，不是界面自己记的账） */
+const promotedComponentCount = computed(
+  () => unmatchedGroups.value.filter(group => !!group.promotedBlockKey).length
+)
+
+/** 骨架沉淀的闸与后端一致：任务到 done（界面词「映射已就绪」）才受理 */
+const skeletonReady = computed(() => task.value?.status === 'done')
+
+/** 四库入口按目标库自己的码逐条判：没码就不摆，点进去 403 的入口比没有更糟 */
+const canVisitBlocks = computed(() => auth.hasPermission('portal:block:manage'))
+const canVisitPresets = computed(() => auth.hasPermission('portal:build:preset'))
+const canVisitRecipes = computed(() => auth.isSuperAdmin && auth.hasPermission('portal:recipe:read'))
+
+const componentOutputText = computed(() => {
+  if (trueGapCount.value > 0) {
+    return `暂未对上现有区块 ${trueGapCount.value} 类；在下面「暂未对上现有区块」那一栏逐条沉淀为组件草稿。`
+  }
+  if (promotedComponentCount.value > 0) {
+    return `已沉淀 ${promotedComponentCount.value} 个组件草稿；启用后才会进「页面搭建」的区块清单与提示词。`
+  }
+  return '这一站用到的都是现有组件，没有需要新增的板块。'
+})
+
+const skeletonOutputText = computed(() => skeletonReady.value
+  ? '映射已就绪，可以把这套结构洗成一套待审骨架；发布仍要在骨架库单独确认。'
+  : '任务到「映射已就绪」才能洗成骨架；停在「需人工处理」时先按上面的「标记为已处理」。')
+
+const styleOutputText = computed(() => appliedPage.value
+  ? `草稿页 #${appliedPage.value.id} 已生成；去样式库从这张页沉淀皮肤。`
+  : '先生成草稿页，样式才有页面可沉淀；参考站的主题会随草稿页落下。')
+
+function goBlocks() {
+  router?.push({ name: 'workspace-portal-blocks' })
+}
+
+function goSkeletons() {
+  if (!task.value || !skeletonReady.value) return
+  router?.push({
+    name: 'workspace-portal-skeletons',
+    query: { distillTaskId: String(task.value.id) }
+  })
+}
+
+function goPresets() {
+  router?.push({ name: 'workspace-portal-presets' })
+}
+
+function goRecipes() {
+  router?.push({ name: 'workspace-portal-recipes' })
+}
 
 /** 后端只有两个模式常量，且认不出家族时直接不写这一格：所以「没写」要说成没认出，不能说成某一种 */
 const packageTabSuffix = computed(() => {
@@ -473,6 +570,7 @@ async function openTask(id: number) {
   selectedPageIds.value = []
   templatePackage.value = null
   packageError.value = null
+  appliedPage.value = null
   await refreshDetail()
   startPollIfNeeded()
 }
@@ -815,6 +913,8 @@ async function submitApply() {
   try {
     const result = await portalReferenceApi.apply(currentId.value, { ...applyForm })
     applyOpen.value = false
+    // 样式库只能从页面上沉淀皮肤：把刚生成的这张页留住，产出块才有「去样式库」的去处
+    appliedPage.value = result.page
     const shellNote = result.shellBlocks > 0
       ? `另有 ${result.shellBlocks} 个站点外壳区块（页头 / 页脚 / 辅助条）由站点统一拼装，不计入本页。`
       : ''
@@ -844,6 +944,40 @@ defineExpose({ open: openTask })
   &__muted {
     color: var(--admin-text-muted);
     font-size: var(--admin-font-size-caption);
+  }
+
+  /* 产出块：四格等宽，窄屏折两行；用中性面，不拿品牌色当卡片底色 */
+  &__outputs {
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card);
+    background: var(--admin-surface-subtle);
+  }
+
+  &__outputs-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  &__outputs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+  }
+
+  &__output {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+
+    p {
+      margin: 0;
+    }
   }
 
   &__error {

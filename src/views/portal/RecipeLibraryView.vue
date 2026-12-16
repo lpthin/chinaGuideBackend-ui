@@ -1,7 +1,7 @@
 <template>
   <PageShell
     class="recipe-library"
-    title="模板配方库"
+    title="配方库"
     subtitle="配方 = 设计系统 + 页面蓝图 + 变量契约 + 素材许可；只引用骨架与皮肤，不复制渲染 layout。"
   >
     <template #actions>
@@ -495,7 +495,7 @@ import { createSubmitGuard } from '../../utils/submitGuard'
 import { useAuthStore } from '../../stores/auth'
 
 /**
- * 模板配方库（SPEC-T T-07 / b3 的前端落点）。
+ * 配方库（SPEC-T T-07 / b3 的前端落点）。
  *
  * 四条纪律：
  * 1. 只有草稿能编辑：已发布/已停用配方要么先克隆成新草稿，要么先回滚成草稿再改；
@@ -786,7 +786,7 @@ async function load() {
       keyword: keyword.value.trim() || undefined
     })) || []
   } catch (error: any) {
-    loadError.value = error?.message || '模板配方库加载失败'
+    loadError.value = error?.message || '配方库加载失败'
   } finally {
     loading.value = false
   }

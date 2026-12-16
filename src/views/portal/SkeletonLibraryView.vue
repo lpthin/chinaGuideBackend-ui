@@ -208,6 +208,9 @@
     <!-- 沉淀与审核收进页头按钮打开的抽屉：证据逐条照列、发布/退役各要一次当场确认 -->
     <a-drawer v-model:open="distillOpen" placement="right" :width="640" title="沉淀与审核">
       <h4 class="skeleton-library__drawer-title">参考站 → 骨架沉淀</h4>
+      <a-alert v-if="distillFromTaskId" type="info" show-icon class="skeleton-library__notice"
+               :message="`来自参考站任务 #${distillFromTaskId}`"
+               description="任务 ID 已填好；这一发只多出一套待审骨架，发布仍要在下面的待审清单里单独确认。" />
       <a-alert v-if="!canPreset" type="warning" show-icon class="skeleton-library__notice"
                message="这个账号没有 portal:build:preset，沉淀与审核都做不了"
                description="沉淀会往平台骨架库里加一套新骨架，读口与写口挂的是同一个码；找有权限的同事在超级管理员工作台执行。" />
@@ -276,7 +279,7 @@
         <template v-else>
           <a-spin :spinning="pendingLoading">
             <p v-if="!pendingSkeletons.length" class="skeleton-library__muted">
-              现在没有待审的沉淀骨架。沉淀一套要去上面那格填参考站任务 ID。
+              现在没有待审的沉淀骨架。沉淀一套要去上面那格填参考站任务 ID，或从参考站任务抽屉的「去骨架库洗成骨架」直接过来。
             </p>
             <div v-for="row in pendingSkeletons" :key="row.skeletonKey" class="skeleton-library__pending-row">
               <a-space size="6" wrap>
@@ -318,6 +321,7 @@
 // 与访客端同一套区块样式，全局入口收敛到 styles/portal-preview.less
 import '@/styles/portal-preview.less'
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
@@ -385,6 +389,7 @@ const planColumns = [
 ]
 
 const auth = useAuthStore()
+const route = useRoute()
 const skeletons = ref<SkeletonView[]>([])
 const statusLabels = ref<Record<string, string>>({})
 const metas = ref<PortalBlockMeta[]>([])
@@ -673,6 +678,8 @@ const distillDescription = ref('')
 const distilling = ref(false)
 const distillError = ref('')
 const distillReceipt = ref<DistilledSkeleton | null>(null)
+/** 从参考站任务抽屉带过来的任务号：只用于在抽屉顶部说清「这一发是从哪一单来的」 */
+const distillFromTaskId = ref<number | null>(null)
 
 /** 只认「一串数字」：空着、带字母、负数都不给点，免得拿一个明显不存在的 ID 去撞后端 */
 const referenceTaskId = computed(() => {
@@ -805,6 +812,14 @@ onMounted(async () => {
     { ready: true },
   )
   await Promise.all([load(), loadPending()])
+  // 参考站任务抽屉的「去骨架库洗成骨架」带 ?distillTaskId=：把任务号填好并直接打开抽屉，
+  // 不再让人抄一遍任务 ID。手工入口照旧保留——深链不是第二套流程，只是把 ID 填好。
+  const rawDistillTaskId = route?.query?.distillTaskId
+  if (typeof rawDistillTaskId === 'string' && /^\d+$/.test(rawDistillTaskId) && Number(rawDistillTaskId) > 0) {
+    distillFromTaskId.value = Number(rawDistillTaskId)
+    distillTaskIdInput.value = rawDistillTaskId
+    distillOpen.value = true
+  }
 })
 </script>
 

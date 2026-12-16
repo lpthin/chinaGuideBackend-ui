@@ -61,7 +61,7 @@ vi.mock('../../../api/citation', () => ({
 }))
 
 vi.mock('../../../api/analytics', () => ({
-  analyticsApi: { overview: vi.fn(), bot: vi.fn(), trend: vi.fn() },
+  analyticsApi: { scopes: vi.fn(), overview: vi.fn(), bot: vi.fn(), trend: vi.fn() },
 }))
 
 vi.mock('../../../api/geoCrawlability', () => ({
@@ -125,10 +125,25 @@ const STATS_OK = {
   articlesWeek: 4, keywordsWeek: 9, viewsWeek: 0, pendingWeek: 2,
 }
 
+const SITE_A = {
+  id: 3, name: '站A', primary: true, delivered: true, status: 'enabled',
+  defaultLocale: 'zh-CN', enabledLocales: ['zh-CN'], locales: [{ code: 'zh-CN', label: '中文', isDefault: true }],
+}
+const SITE_B = {
+  id: 5, name: '站B', primary: false, delivered: true, status: 'enabled',
+  defaultLocale: 'en', enabledLocales: ['en'], locales: [{ code: 'en', label: '英文', isDefault: true }],
+}
+
+const SCOPES_MULTI = {
+  sites: [SITE_A, SITE_B],
+  defaultSiteId: 3, defaultScope: 'all', multiSite: true, allSitesLabel: '全部站点（合计 2 个站）',
+}
+
 function mockHappyApis() {
   ;(citationApi.summaryLatest as any).mockResolvedValue(CITATION_OK)
   ;(analyticsApi.bot as any).mockResolvedValue(BOT_OK)
   ;(analyticsApi.overview as any).mockResolvedValue(TODAY_OK)
+  ;(analyticsApi.scopes as any).mockResolvedValue(SCOPES_MULTI)
   ;(geoCrawlabilityApi.latest as any).mockResolvedValue(SEO_OK)
   ;(geoCampaignApi.latestReport as any).mockResolvedValue(GEO_OK)
   ;(keywordApi.getLibraryStats as any).mockResolvedValue({ total: 300, stage_new: 10, stage_suggested: 5, stage_articled: 20 })
@@ -148,6 +163,12 @@ function mountDashboard() {
         'a-button': { template: '<button><slot /><slot name="icon" /></button>' },
         'a-radio-group': { template: '<div><slot /></div>' },
         'a-radio-button': { template: '<span><slot /></span>' },
+        'a-select': {
+          name: 'ASelect',
+          props: ['value', 'options', 'disabled'],
+          emits: ['update:value', 'change'],
+          template: '<div class="a-select-stub"></div>',
+        },
         // a-tooltip 真组件要点开才渲染；这里把 title 槽直接摊平，钉「口径标注在 DOM 里」
         'a-tooltip': { template: '<span class="tt-stub"><slot name="title" /><slot /></span>' },
         // 平台总览自己的拉数与交互在 platform-overview.spec.ts 钉；这里只钉平台档换成了它
@@ -177,6 +198,7 @@ describe('工作台 · 平台档（Q2a）', () => {
 
     expect(wrapper.find('.po-stub').exists()).toBe(true)
     expect(citationApi.summaryLatest).not.toHaveBeenCalled()
+    expect(analyticsApi.scopes).not.toHaveBeenCalled()
     expect(analyticsApi.bot).not.toHaveBeenCalled()
     expect(analyticsApi.overview).not.toHaveBeenCalled()
     expect(analyticsApi.trend).not.toHaveBeenCalled()
@@ -418,5 +440,63 @@ describe('工作台 · 生产一行与轮询（AC-4）', () => {
     wrapper.unmount()
     await vi.advanceTimersByTimeAsync(120_000)
     expect(analyticsApi.overview).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('工作台 · 站点流量（V260 §5.3）', () => {
+  it('多站客户默认全部站点：数字旁写合计站数，流量口不带 siteId，引用卡标默认站', async () => {
+    const wrapper = mountDashboard()
+    await flushPromises()
+
+    expect(analyticsApi.scopes).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 1 }))
+    const text = wrapper.text()
+    expect(text).toContain('站点流量')
+    expect(text).toContain('全部站点（合计 2 个站）')
+    expect(text).toContain('引用监测按站记录，当前显示默认站「站A」')
+    expect(text).toContain('客户全部内容')
+
+    expect((analyticsApi.overview as any).mock.calls[0][0].siteId).toBeUndefined()
+    expect((analyticsApi.bot as any).mock.calls[0][0].siteId).toBeUndefined()
+    expect((analyticsApi.trend as any).mock.calls[0][0].siteId).toBeUndefined()
+    expect((citationApi.summaryLatest as any).mock.calls[0][0]).toEqual({})
+    wrapper.unmount()
+  })
+
+  it('切到单站后流量四口都带该站 siteId，引用卡跟随，内容卡不重取', async () => {
+    const wrapper = mountDashboard()
+    await flushPromises()
+
+    const select = wrapper.findComponent({ name: 'ASelect' })
+    expect(select.exists()).toBe(true)
+    select.vm.$emit('update:value', 5)
+    select.vm.$emit('change', 5)
+    await flushPromises()
+
+    expect((analyticsApi.overview as any).mock.calls.at(-1)[0].siteId).toBe(5)
+    expect((analyticsApi.bot as any).mock.calls.at(-1)[0].siteId).toBe(5)
+    expect((analyticsApi.trend as any).mock.calls.at(-1)[0].siteId).toBe(5)
+    expect((citationApi.summaryLatest as any).mock.calls.at(-1)[0]).toEqual({ siteId: 5 })
+    expect(dashboardApi.getStats).toHaveBeenCalledTimes(1)
+    expect(keywordApi.getLibraryStats).toHaveBeenCalledTimes(1)
+
+    const text = wrapper.text()
+    expect(text).toContain('站B')
+    expect(text).not.toContain('引用监测按站记录')
+    wrapper.unmount()
+  })
+
+  it('单站客户不出现站点选择器，流量口直接落到该站', async () => {
+    ;(analyticsApi.scopes as any).mockResolvedValue({
+      sites: [SITE_A],
+      defaultSiteId: 3, defaultScope: 'site:3', multiSite: false, allSitesLabel: '全部站点（合计 1 个站）',
+    })
+    const wrapper = mountDashboard()
+    await flushPromises()
+
+    expect(wrapper.findComponent({ name: 'ASelect' }).exists()).toBe(false)
+    expect((analyticsApi.overview as any).mock.calls[0][0].siteId).toBe(3)
+    expect((citationApi.summaryLatest as any).mock.calls[0][0]).toEqual({ siteId: 3 })
+    expect(wrapper.text()).toContain('站A')
+    wrapper.unmount()
   })
 })

@@ -241,6 +241,7 @@
 // 与访客端同一套区块样式，全局入口收敛到 styles/portal-preview.less
 import '@/styles/portal-preview.less'
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import ExplainHint from '../../components/ExplainHint.vue'
 import FilterBar from '../../components/FilterBar.vue'
@@ -323,6 +324,7 @@ const MAX_INSTANCES_LIMIT = 6
 
 const CATEGORY_SOURCE_HINT = '后端那个分类词表读口回过来的，不是这一页列的'
 
+const route = useRoute()
 const rows = ref<BlockDefRow[]>([])
 const categories = ref<string[]>([])
 const rendererOptions = ref<string[]>([])
@@ -667,6 +669,12 @@ async function save() {
 }
 
 onMounted(async () => {
+  // 参考站「已沉淀成 X」那个回指会带 ?blockKey=：把关键词填好，列表只剩那一行。
+  // 没有这个参数时行为与今天完全一样，不新开任何筛选状态。
+  const rawBlockKey = route?.query?.blockKey
+  if (typeof rawBlockKey === 'string' && rawBlockKey.trim()) {
+    keyword.value = rawBlockKey.trim()
+  }
   // 组件库口径与这一屏的数据无关，挂载说一句；同会话只说一次
   const card = ROBOT_PAGE_CARDS['portal.blocks.intro']
   robot.announce(

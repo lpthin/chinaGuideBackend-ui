@@ -81,6 +81,13 @@ export function isContainerLevelRejection(error: unknown): boolean {
   }
   const contentType = String(response.headers?.['content-type'] ?? '')
   const body = typeof data === 'string' ? data : ''
+  // 2026-12-14：开发代理在目标拒连时回 502 + text/plain 空体（Vite 实测），
+  // 这类 5xx 同样不是业务接口给的答复；若不认出来，界面会把它念成「服务器处理失败」，
+  // 看起来像后端业务报错，实际是后端根本没启动。判据仍按「回体形状」：
+  // 自家 5xx 一定带 success/code（或至少带 message，那一支在 humanizeHttpError 里先被念出来）。
+  if (response.status >= 500 && response.status <= 504) {
+    return !/json/i.test(contentType)
+  }
   return /text\/html/i.test(contentType) || /<html|<h1/i.test(body)
 }
 
@@ -93,6 +100,12 @@ export function isContainerLevelRejection(error: unknown): boolean {
  * 超长单枚请求头，三只回的是同一页），别的状态码不套用同一句原因。</p>
  */
 function containerRejectionMessage(status: number): string {
+  // 5xx 的容器/代理错误页：最常见的就是后端没启动、开发代理连不上目标。
+  // 这里不再念「服务器处理失败」——那句话让人以为业务接口处理到一半挂了，
+  // 而后端在这一次里一个字节都没收到。400 那一支仍按 M-P38 说明「不是本系统回的话」。
+  if (status >= 500) {
+    return `后端服务不可用（网关 ${status}），请确认服务已启动`
+  }
   const cause = status === 400
     ? '这一形最常见的原因是地址里有不完整的百分号编码，或请求行、请求头过长：请把地址写完整、把请求缩短后重试。'
     : '请把请求重试一次；连续如此要看的是本系统前面那一层的日志，不是业务数据。'

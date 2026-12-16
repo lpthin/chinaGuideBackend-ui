@@ -4,6 +4,18 @@ import { Button, Input, InputNumber, Select, Textarea } from 'ant-design-vue'
 import BlockShowcaseView from '../BlockShowcaseView.vue'
 import { blockDefsApi, type BlockDefRow } from '../../../api/blockDefs'
 
+/** 参考站「已沉淀成 X」的回指会带 ?blockKey=：组件库要把关键词填好，只剩那一行 */
+const routeQuery = vi.hoisted(() => ({ current: {} as Record<string, string> }))
+
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>()
+  return {
+    ...actual,
+    useRoute: () => ({ query: routeQuery.current, params: {}, meta: {} }),
+    useRouter: () => ({ push: vi.fn() })
+  }
+})
+
 /**
  * 组件库（Spec-M §7「区块画廊升级为可写」+ §8 第 4 步，D4/D5）。
  *
@@ -314,6 +326,28 @@ function openDetail(blockKey: string) {
 beforeEach(() => {
   document.body.innerHTML = ''
   vi.clearAllMocks()
+  routeQuery.current = {}
+})
+
+describe('来自参考站的 ?blockKey= 深链', () => {
+  it('关键词预填成该 key，列表只剩那一行；清空关键词即恢复全量', async () => {
+    routeQuery.current = { blockKey: 'another-one' }
+    const wrapper = await mountView({
+      showBoth: true,
+      rows: [
+        row({ id: 1, blockKey: 'brand-new-block', name: '刚加的区块', source: 'code', rendererKey: 'hero' }),
+        row({ id: 2, blockKey: 'another-one', name: '另一个区块', source: 'manual', rendererKey: 'genericCard' })
+      ]
+    })
+
+    const keywordInput = wrapper.find('input[placeholder="按显示名、区块 key、分类或渲染器过滤"]')
+    expect((keywordInput.element as HTMLInputElement).value).toBe('another-one')
+    expect(wrapper.text()).toContain('另一个区块')
+    expect(wrapper.text()).not.toContain('刚加的区块')
+
+    await keywordInput.setValue('')
+    expect(wrapper.text()).toContain('刚加的区块')
+  })
 })
 
 describe('清单、两族与启用状态只有一处来源', () => {

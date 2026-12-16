@@ -14,7 +14,9 @@ import http from './http';
  * - GET    /portal/site-info/change-sources     → { key: 中文标签 }（ai_brief_seo→AI 生成、tenant_edit→人工修改）
  * - GET    /portal/site-info/crawler-options    → [{ id, userAgent, vendor, label }]（表单初始化，不含允许状态）
  * - PUT    /portal/site-info                    body { siteId, fields: { key: FieldPatch } } → SiteInfoView
- * - POST   /portal/site-info/ai-rewrite         body { siteId, fields: [key], instruction } → RewriteResult
+ * - GET    /portal/site-info/ai-basis?field=    → AiBasisView（这一项能不能补、会用到哪些系统资料）
+ * - POST   /portal/site-info/ai-rewrite         body { siteId, fields: [key], instruction, excludedBasis } → RewriteResult
+ *   （只出草稿、不写配置；采用时再走 PUT，并带 source=ai_brief_seo 让服务端比对登记表里的草稿原文）
  * - GET    /portal/site-info/pages/seo?siteId=  → 逐页 SEO 只读镜像（租户看得到，写仍只在超管页面搭建）
  */
 
@@ -31,10 +33,6 @@ export const SITE_INFO_FIELD_KEYS = [
 /** robots 的档位（后端 RobotsTxtPolicy）：勾选集合推导 或 人工覆写原文，一次只认一档 */
 export const ROBOTS_MODE_STRUCTURED = 'structured';
 export const ROBOTS_MODE_RAW_OVERRIDE = 'raw_override';
-
-/** 「让 AI 重写」当前口径：本期不接模型，generated 恒 false，只登记（界面不许演成已经改好） */
-export const REWRITE_NOT_GENERATED_YET_TEXT =
-  '重写请求已登记。AI 生成这一条链路还没有接入，本次没有产生任何内容，上面这些字段的现值保持原样。';
 
 /** 「AI 先填好、租户只在不同意时改它」——这一页没有一项是租户必须从零填的（R-4 / §6.4） */
 export const SITE_INFO_AI_FIRST_TEXT =
@@ -100,13 +98,56 @@ export interface FieldPatch {
   crawlers?: string[];
   overrideText?: string;
   text?: string;
+  /**
+   * 只有采用 AI 草稿时才传 ai_brief_seo：服务端会回查这一项最近一份生成的草稿，
+   * 正文对得上才盖上「AI 写的」章，对不上（改过或已重新生成过）直接拒——客户端伪造不了来源。
+   * 人工改的内容不传这一格，后端按人工修改记来源。
+   */
+  source?: string;
 }
 
-/** 「让 AI 重写」登记结果（后端 RewriteResult）：generated 恒 false，message 原话说明没产生内容 */
+/** 依据条目（后端 SiteInfoAiService.BasisItem）：id 形如 brief:12 / page:3 / citation:5，勾掉时原样回传 */
+export interface AiBasisItem {
+  id: string;
+  /** 机器码（site / brief / page / article / citation / config），只作分类，不上屏当中文 */
+  source: string;
+  /** 后端给的中文来源标签，界面只认这一个 */
+  sourceLabel: string;
+  title: string;
+  updatedAt: string;
+}
+
+/** 这一项现在能不能补、会用到系统里的哪些资料（后端 basis） */
+export interface AiBasisView {
+  siteId: number;
+  key: string;
+  label: string;
+  ready: boolean;
+  /** ready=false 时的原话：缺什么、去哪里补（如「近 90 天还没有可用的引用监测记录」） */
+  blockedReason: string | null;
+  basis: AiBasisItem[];
+}
+
+/** 一份草稿（后端 AiDraft）：text 只进预览，采用并保存后才写进站点信息 */
+export interface AiDraft {
+  requestId: number;
+  /** 这次外呼的审计行的 id：草稿只登记、不写配置，靠它可追 */
+  aiCallLogId: number | null;
+  key: string;
+  label: string;
+  text: string;
+  /** 后端给的发布前提（如隐私告知须经人工与法务确认）；不写进正文 */
+  warning: string | null;
+  basis: AiBasisItem[];
+}
+
+/** 「AI 补空项」结果（后端 RewriteResult）：generated=true 只表示出了草稿，geoseo_config 一行都没动 */
 export interface RewriteResult {
   requestId: number;
+  aiCallLogId: number | null;
   fields: string[];
   generated: boolean;
+  drafts: AiDraft[];
   message: string;
 }
 
@@ -158,8 +199,22 @@ export const siteInfoApi = {
   update: (body: { siteId?: number | null; fields: Record<string, FieldPatch> }) =>
     http.put<SiteInfoView>('/portal/site-info', body),
 
-  aiRewrite: (body: { siteId?: number | null; fields: string[]; instruction?: string | null }) =>
-    http.post<RewriteResult>('/portal/site-info/ai-rewrite', body),
+  /** 「AI 补空项」第一步：这一项能不能补、会用到系统里的哪些资料（field 必填，siteId 可选） */
+  aiBasis: (field: string, siteId?: number | null) =>
+    http.get<AiBasisView>('/portal/site-info/ai-basis', {
+      params: { field, siteId: siteId ?? undefined }
+    }),
+
+  /**
+   * 「AI 补空项」：从系统里的资料写出草稿，不写站点信息。
+   * excludedBasis 是依据面板里被勾掉（不想用）的条目 id；不传等于全部可用资料都用。
+   */
+  aiRewrite: (body: {
+    siteId?: number | null;
+    fields: string[];
+    instruction?: string | null;
+    excludedBasis?: string[];
+  }) => http.post<RewriteResult>('/portal/site-info/ai-rewrite', body),
 
   pagesSeo: (siteId?: number | null) =>
     http.get<PageSeoRow[]>('/portal/site-info/pages/seo', { params: { siteId: siteId ?? undefined } })

@@ -26,7 +26,7 @@
       </a-col>
     </a-row>
     <p v-if="statsReadFailed" class="stats-hint">
-      上面三格这一发读失败：{{ statsReadFailed }}，不摆成 0。
+      上面三格这一发读失败：{{ statsReadFailed }}。因此不摆成 0。
     </p>
 
     <!-- W-11 质量与交付：候选一次成功率 / 交付率 / 审核拦截率 + 命中最多的规则；读失败摆「—」 -->
@@ -48,7 +48,7 @@
       </a-col>
     </a-row>
     <p v-if="qualityReadFailed" class="stats-hint">
-      质量度量这一发读失败：{{ qualityReadFailed }}，上面三格不摆成 0。
+      质量度量这一发读失败：{{ qualityReadFailed }}。上面三格因此不摆成 0。
     </p>
     <p v-else-if="quality && quality.publishReview.rules.length" class="quality-rules">
       <b>审核命中最多：</b>

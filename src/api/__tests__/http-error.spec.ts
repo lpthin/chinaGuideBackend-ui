@@ -25,7 +25,11 @@ describe('describeHttpError', () => {
   })
 
   it('网关/HTTP 状态翻译成中文，不暴露 axios 英文原文', () => {
-    expect(describeHttpError(axiosError({ response: { status: 502 } }))).toContain('服务器处理失败')
+    // 用「自家 JSON 形状但没有 message」的 500 验通用服务异常那一句：
+    // 空体 5xx 属于代理/容器回的，另有真话（见下面「开发代理没连上后端」那一条）。
+    expect(describeHttpError(axiosError({
+      response: { status: 500, data: { success: false, code: 'INTERNAL_ERROR' }, headers: { 'content-type': 'application/json' } },
+    }))).toContain('服务器处理失败')
     expect(describeHttpError(axiosError({ response: { status: 403 } }))).toBe('没有权限执行该操作')
   })
 
@@ -81,12 +85,24 @@ describe('容器级错误页（回的不是自家 {success,code,message,data} �
     }))).toBe('没有权限执行该操作')
   })
 
-  it('网关 502 的 HTML 错误页也念同一句，但不套用 400 那一句原因', () => {
+  it('网关 502 的 HTML 错误页念「后端服务不可用」，不套用 400 那一句原因', () => {
     const said = describeHttpError(axiosError({
       response: { status: 502, data: '<html><body>502 Bad Gateway</body></html>', headers: { 'content-type': 'text/html' } },
     }))
-    expect(said).toContain('这一发不是本系统回的话（HTTP 502）')
+    expect(said).toBe('后端服务不可用（网关 502），请确认服务已启动')
     expect(said).not.toContain('百分号编码')
+  })
+
+  /**
+   * 2026-12-14 现场：Vite 开发代理在 8080 没起来时回 502 + text/plain 空体。
+   * 这一形不是后端业务报错，界面必须说清「后端没起来」，不能念成「服务器处理失败」。
+   */
+  it('开发代理没连上后端：502 + text/plain 空体，念出后端不可用而不是服务器处理失败', () => {
+    const said = describeHttpError(axiosError({
+      response: { status: 502, data: '', headers: { 'content-type': 'text/plain' } },
+    }))
+    expect(said).toBe('后端服务不可用（网关 502），请确认服务已启动')
+    expect(said).not.toContain('服务器处理失败')
   })
 
   it('原文里带请求 id：响应头 x-request-id 优先', () => {
@@ -130,5 +146,15 @@ describe('容器级错误页（回的不是自家 {success,code,message,data} �
     expect(isContainerLevelRejection(axiosError({
       response: { status: 400, data: CONTAINER_400_BODY, headers: CONTAINER_400_HEADERS },
     }))).toBe(true)
+    // 5xx 空体/非 JSON：开发代理与容器的形状，判是；自家 JSON 形状判否
+    expect(isContainerLevelRejection(axiosError({
+      response: { status: 502, data: '', headers: { 'content-type': 'text/plain' } },
+    }))).toBe(true)
+    expect(isContainerLevelRejection(axiosError({
+      response: { status: 500, data: '', headers: {} },
+    }))).toBe(true)
+    expect(isContainerLevelRejection(axiosError({
+      response: { status: 500, data: { success: false, code: 'INTERNAL_ERROR', message: '系统异常' }, headers: { 'content-type': 'application/json' } },
+    }))).toBe(false)
   })
 })

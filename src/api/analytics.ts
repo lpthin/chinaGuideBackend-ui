@@ -11,8 +11,49 @@ import http from './http'
  */
 export interface AnalyticsRangeParams {
   tenantId?: number | null
+  /** 不传 = 全部已交付站；语言筛选必须同时传 siteId */
+  siteId?: number
+  locale?: string
   from?: string
   to?: string
+}
+
+/** 本次统计的有效范围，由后端回显；allSites=true 时语言选择器禁用 */
+export interface AnalyticsScope {
+  siteId: number | null
+  siteName: string | null
+  locale: string | null
+  allSites: boolean
+  siteCount: number
+  localeApplied: boolean
+  localeIgnored: boolean
+  localeIgnoreReason: string | null
+}
+
+export interface AnalyticsLocaleOption {
+  code: string
+  label: string
+  isDefault: boolean
+}
+
+/** 统计范围接口：只含已交付站，单站客户 multiSite=false，不显示站点选择器 */
+export interface AnalyticsSiteScope {
+  id: number
+  name: string
+  primary: boolean
+  delivered: boolean
+  status: string
+  defaultLocale: string
+  enabledLocales: string[]
+  locales: AnalyticsLocaleOption[]
+}
+
+export interface AnalyticsScopes {
+  sites: AnalyticsSiteScope[]
+  defaultSiteId: number | null
+  defaultScope: string
+  multiSite: boolean
+  allSitesLabel: string
 }
 
 export interface AnalyticsOverview {
@@ -25,13 +66,23 @@ export interface AnalyticsOverview {
   avgDurationMs: number | null
   /** true = 该区间一条埋点都没采到，界面要显示「未采集到数据」而不是 0 */
   empty: boolean
+  scope: AnalyticsScope
 }
 
 export interface AnalyticsPageHit {
   pageUrl: string
+  /**
+   * 页面中文名：站点页面标题 / 文章标题 / 案例标题，由后端翻译；
+   * 查不到为 null（页面已删、slug 改过），界面回退成类型中文名。
+   */
+  pageName?: string | null
   pageType: string | null
   count: number
   visitors: number
+  /** 全部站点档下每一行属于哪个站 */
+  siteId: number | null
+  siteName: string | null
+  locale: string | null
 }
 
 export interface AnalyticsBotSlice {
@@ -45,6 +96,7 @@ export interface AnalyticsBotSummary {
   to: string
   slices: AnalyticsBotSlice[]
   empty: boolean
+  scope: AnalyticsScope
 }
 
 export interface AnalyticsPagesResult {
@@ -52,6 +104,7 @@ export interface AnalyticsPagesResult {
   to: string
   pages: AnalyticsPageHit[]
   empty: boolean
+  scope: AnalyticsScope
 }
 
 export interface AnalyticsTrendPoint {
@@ -67,17 +120,25 @@ export interface AnalyticsTrendResult {
   to: string
   points: AnalyticsTrendPoint[]
   empty: boolean
+  scope: AnalyticsScope
 }
 
-function rangeParams({ tenantId, from, to }: AnalyticsRangeParams) {
+function rangeParams({ tenantId, siteId, locale, from, to }: AnalyticsRangeParams) {
   return {
     tenantId: tenantId ?? undefined,
+    siteId: siteId ?? undefined,
+    locale: locale || undefined,
     from: from || undefined,
     to: to || undefined,
   }
 }
 
 export const analyticsApi = {
+  /** 统计范围：只回已交付站与语言清单，不复用门户站点接口（权限不同） */
+  scopes: (params: { tenantId?: number | null } = {}) =>
+    http.get<AnalyticsScopes>('/analytics/scopes', {
+      params: { tenantId: params.tenantId ?? undefined },
+    }),
   overview: (params: AnalyticsRangeParams = {}) =>
     http.get<AnalyticsOverview>('/analytics/overview', { params: rangeParams(params) }),
   bot: (params: AnalyticsRangeParams & { top?: number } = {}) =>

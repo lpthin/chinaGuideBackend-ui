@@ -71,6 +71,17 @@
             :placeholder="['开始日期', '结束日期']"
             @change="loadData"
           />
+          <!-- 多站客户才有站点档位；单站客户由后端 defaultScope 落到该站，不出现选择器（V260 §5.4） -->
+          <a-select
+            v-if="reportScopes.multiSite"
+            v-model:value="siteFilter"
+            :options="reportSiteOptions"
+            class="report-site-select"
+            style="width: 200px"
+            aria-label="统计站点"
+            @change="handleSiteChange"
+          />
+          <span v-if="requestedTenantId !== null" class="report-scope">统计范围：{{ reportScopeText }}</span>
           <template #actions>
             <a-space>
               <!-- 这一格只决定「导出哪一份」，点它不该重新拉一遍页面上的图表 -->
@@ -273,6 +284,7 @@ import {
   DesktopOutlined,
 } from '@ant-design/icons-vue'
 import { operationApi } from '../../api/operation'
+import { analyticsApi, type AnalyticsScopes, type AnalyticsSiteScope } from '../../api/analytics'
 import { useAuthStore } from '../../stores/auth'
 import { logError } from '../../utils/errorLog'
 import FilterBar from '../../components/FilterBar.vue'
@@ -345,10 +357,48 @@ const requestedTenantId = computed<number | null>(() =>
   authStore.isSuperAdmin ? authStore.selectedTenantId : authStore.tenantId
 )
 
+/**
+ * 站点档位（V260 §5.4）：0=客户全部站点，>0=指定站；单站客户由后端 defaultScope 落到该站。
+ * 取数与访问统计页同一个 `analytics/scopes` 口；取不到就退回客户全量（与改造前一致）。
+ * 本页没有分语言的阅读/流量指标，所以不出现语言筛选。
+ */
+function emptyReportScopes(): AnalyticsScopes {
+  return { sites: [], defaultSiteId: null, defaultScope: 'all', multiSite: false, allSitesLabel: '全部站点' }
+}
+const reportScopes = ref<AnalyticsScopes>(emptyReportScopes())
+const siteFilter = ref(0)
+const siteIdParam = computed(() => (siteFilter.value > 0 ? siteFilter.value : undefined))
+const selectedReportSite = computed<AnalyticsSiteScope | null>(
+  () => reportScopes.value.sites.find(site => site.id === siteFilter.value) ?? null,
+)
+const reportSiteOptions = computed(() => [
+  { label: reportScopes.value.allSitesLabel || '全部站点', value: 0 },
+  ...reportScopes.value.sites.map(site => ({
+    label: site.primary ? `${site.name}（主站）` : site.name,
+    value: site.id,
+  })),
+])
+/** 数字旁必须写清范围；没拿到范围清单时说「客户全部站点」，不假装是某一家 */
+const reportScopeText = computed(() => {
+  if (requestedTenantId.value === null) return ''
+  if (reportScopes.value.sites.length === 0) return '客户全部站点'
+  if (reportScopes.value.multiSite && siteFilter.value === 0) {
+    return reportScopes.value.allSitesLabel
+      || `全部站点（合计 ${reportScopes.value.sites.length} 个站）`
+  }
+  return selectedReportSite.value?.name || reportScopes.value.allSitesLabel || '客户全部站点'
+})
+/** 导出文件名要跟屏上同一口径：文件离开界面后只剩文件名能说明看的是哪一站 */
+const scopeFileSuffix = computed(() => {
+  if (requestedTenantId.value === null) return ''
+  if (siteFilter.value > 0) return `_site-${siteFilter.value}`
+  return reportScopes.value.multiSite ? '_all-sites' : ''
+})
+
 function emptyText(key: SectionKey): string {
   return failed[key]
     ? `${sectionNames[key]}这次没取到，把日期改一下再试`
-    : '这段时间没有数据'
+    : `「${reportScopeText.value}」这段时间没有数据`
 }
 
 function fmtCount(value: number | null | undefined): string {
@@ -469,7 +519,7 @@ async function loadStats() {
   }
   try {
     const { startDate, endDate } = dateParams()
-    const res: any = await operationApi.getStats(requestedTenantId.value, startDate, endDate)
+    const res: any = await operationApi.getStats(requestedTenantId.value, startDate, endDate, siteIdParam.value)
     stats.totalArticles = asCount(res?.totalArticles)
     stats.totalViews = asCount(res?.totalViews)
     stats.totalUsers = asCount(res?.totalUsers)
@@ -488,7 +538,7 @@ async function loadTrafficTrend() {
   }
   try {
     const { startDate, endDate } = dateParams()
-    const res: any = await operationApi.getTrafficTrend(requestedTenantId.value, 7, startDate, endDate)
+    const res: any = await operationApi.getTrafficTrend(requestedTenantId.value, 7, startDate, endDate, siteIdParam.value)
     chartData.value = mapTrafficTrend(res || [])
     failed.trend = false
   } catch (error) {
@@ -505,7 +555,7 @@ async function loadCategoryDistribution() {
   }
   try {
     const { startDate, endDate } = dateParams()
-    const res: any = await operationApi.getCategoryDistribution(requestedTenantId.value, startDate, endDate)
+    const res: any = await operationApi.getCategoryDistribution(requestedTenantId.value, startDate, endDate, siteIdParam.value)
     categoryData.value = mapCategoryDistribution(res || [])
     failed.category = false
   } catch (error) {
@@ -522,7 +572,7 @@ async function loadUserGrowth() {
   }
   try {
     const { startDate, endDate } = dateParams()
-    const res: any = await operationApi.getUserGrowth(requestedTenantId.value, 6, startDate, endDate)
+    const res: any = await operationApi.getUserGrowth(requestedTenantId.value, 6, startDate, endDate, siteIdParam.value)
     userGrowthData.value = mapUserGrowth(res || [])
     failed.growth = false
   } catch (error) {
@@ -539,7 +589,7 @@ async function loadUserActivity() {
   }
   try {
     const { startDate, endDate } = dateParams()
-    const res: any = await operationApi.getUserActivity(requestedTenantId.value, startDate, endDate)
+    const res: any = await operationApi.getUserActivity(requestedTenantId.value, startDate, endDate, siteIdParam.value)
     userActivityData.value = mapUserActivity(res || [])
     failed.activity = false
   } catch (error) {
@@ -556,7 +606,7 @@ async function loadTrafficSource() {
   }
   try {
     const { startDate, endDate } = dateParams()
-    const res: any = await operationApi.getTrafficSource(requestedTenantId.value, startDate, endDate)
+    const res: any = await operationApi.getTrafficSource(requestedTenantId.value, startDate, endDate, siteIdParam.value)
     sourceData.value = mapTrafficSource(res || [])
     failed.source = false
   } catch (error) {
@@ -573,13 +623,49 @@ async function loadDeviceDistribution() {
   }
   try {
     const { startDate, endDate } = dateParams()
-    const res: any = await operationApi.getDeviceDistribution(requestedTenantId.value, startDate, endDate)
+    const res: any = await operationApi.getDeviceDistribution(requestedTenantId.value, startDate, endDate, siteIdParam.value)
     deviceData.value = mapDeviceDistribution(res || [])
     failed.device = false
   } catch (error) {
     deviceData.value = []
     failed.device = true
     logError('operation/data-report-view', '加载设备分布失败', error)
+  }
+}
+
+async function loadPageData() {
+  // 七个口各自把失败原因说出来，这里不再叠一句笼统的「数据加载失败」
+  await Promise.all([
+    loadStats(),
+    loadTrafficTrend(),
+    loadCategoryDistribution(),
+    loadUserGrowth(),
+    loadUserActivity(),
+    loadTrafficSource(),
+    loadDeviceDistribution(),
+  ])
+}
+
+/** 取站点范围清单：只影响「统计范围」那一档，取不到就退回客户全量，别拦住整页 */
+async function loadReportScopes() {
+  if (requestedTenantId.value === null) {
+    reportScopes.value = emptyReportScopes()
+    siteFilter.value = 0
+    return
+  }
+  if (!authStore.isSuperAdmin && !authStore.hasPermission('analytics:view')) {
+    reportScopes.value = emptyReportScopes()
+    siteFilter.value = 0
+    return
+  }
+  try {
+    const result = await analyticsApi.scopes({ tenantId: requestedTenantId.value })
+    reportScopes.value = result
+    siteFilter.value = result.multiSite ? 0 : (result.defaultSiteId ?? result.sites[0]?.id ?? 0)
+  } catch (error) {
+    logError('operation/data-report-view', '加载站点范围失败', error)
+    reportScopes.value = emptyReportScopes()
+    siteFilter.value = 0
   }
 }
 
@@ -592,20 +678,26 @@ async function loadAllData() {
     userActivityData.value = []
     sourceData.value = []
     deviceData.value = []
+    reportScopes.value = emptyReportScopes()
+    siteFilter.value = 0
     return
   }
   loading.value = true
   try {
-    // 七个口各自把失败原因说出来，这里不再叠一句笼统的「数据加载失败」
-    await Promise.all([
-      loadStats(),
-      loadTrafficTrend(),
-      loadCategoryDistribution(),
-      loadUserGrowth(),
-      loadUserActivity(),
-      loadTrafficSource(),
-      loadDeviceDistribution(),
-    ])
+    // 先落站点档位，七个口才带得对 siteId
+    await loadReportScopes()
+    await loadPageData()
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 切站重取整页：本页文章/用户/流量都按站点口径，卡片不混读 */
+async function handleSiteChange() {
+  if (requestedTenantId.value === null) return
+  loading.value = true
+  try {
+    await loadPageData()
   } finally {
     loading.value = false
   }
@@ -671,7 +763,8 @@ async function exportReport() {
       requestedTenantId.value,
       type as 'article' | 'knowledge' | 'user' | 'traffic',
       startDate,
-      endDate
+      endDate,
+      siteIdParam.value
     )
     // responseType:'blob' 下，后端拒绝时回来的也是 Blob（内容其实是 JSON）；
     // 不看形状就 downloadBlob，等于把一句错误原因存成 .csv 还念「导出成功」
@@ -692,7 +785,7 @@ async function exportReport() {
     }
     const rows = countCsvRows(await payload.text())
     const range = hasDateRange.value ? `_${queryParams.dateRange![0]}_${queryParams.dateRange![1]}` : ''
-    downloadBlob(payload, `${label}${range}.csv`)
+    downloadBlob(payload, `${label}${scopeFileSuffix.value}${range}.csv`)
     message.success({ content: `已导出${label}，共 ${rows} 行`, key: 'export' })
   } catch (error) {
     logError('operation/data-report-view', '导出失败', error)
@@ -718,6 +811,13 @@ onMounted(() => {
   color: var(--admin-text-muted);
   font-size: var(--admin-font-size-dense);
   line-height: 20px;
+}
+
+/* 统计范围回显：和上面的前置条件说明同一档灰字，不抢筛选的注意力 */
+.report-scope {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-dense);
+  white-space: nowrap;
 }
 
 .data-report-page {

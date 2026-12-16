@@ -1,0 +1,1071 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>内容运营台 · 三版 UI 方向提案</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --sand: #e8e4da;
+    --paper: #f6f3ea;
+    --ink: #1c1a16;
+    --muted: #6d685c;
+    --hair: #d8d2c2;
+    --card: #fffdf7;
+  }
+  html { -webkit-font-smoothing: antialiased; }
+  body {
+    margin: 0;
+    background: var(--sand);
+    color: var(--ink);
+    font-family: "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .top {
+    position: sticky; top: 0; z-index: 30;
+    display: grid; grid-template-columns: 1fr auto; gap: 14px 26px;
+    align-items: center;
+    padding: 16px 28px;
+    background: #161512; color: #f3f0e6;
+    border-bottom: 1px solid #2d2a22;
+  }
+  .top__brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .top__mark {
+    width: 34px; height: 34px; flex: 0 0 34px;
+    display: grid; place-items: center;
+    border: 1px solid #8c846f; color: #d8cfb8;
+    font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    font-size: 12px; letter-spacing: .12em;
+  }
+  .top__kicker {
+    margin: 0; font-size: 10px; letter-spacing: .28em;
+    text-transform: uppercase; color: #9c937d;
+    font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+  }
+  .top h1 {
+    margin: 2px 0 0; font-size: 17px; font-weight: 600; letter-spacing: .01em;
+    font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif;
+  }
+  .schemes { display: flex; gap: 4px; padding: 4px; background: #24221c; border-radius: 999px; }
+  .scheme-tab {
+    display: flex; align-items: baseline; gap: 7px;
+    padding: 7px 14px; border: 0; border-radius: 999px;
+    background: transparent; color: #b9b19c; cursor: pointer;
+    font-family: inherit; font-size: 12.5px;
+    transition: color .18s ease, background .18s ease;
+  }
+  .scheme-tab b {
+    font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+    font-size: 11px; letter-spacing: .1em;
+  }
+  .scheme-tab:hover { color: #f3f0e6; }
+  .scheme-tab.is-on { background: #f3f0e6; color: #161512; }
+  .top__meta {
+    grid-column: 1 / -1; margin: 0; font-size: 11.5px; color: #8d8571;
+    font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+  }
+  .context { padding: 26px 28px 30px; background: var(--paper); border-bottom: 1px solid var(--hair); }
+  .context__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 18px; }
+  .eyebrow {
+    margin: 0; font-size: 10.5px; letter-spacing: .22em; text-transform: uppercase;
+    color: #8a816c; font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+  }
+  .context h2 {
+    margin: 0; font-size: 22px; font-weight: 600; letter-spacing: .01em;
+    font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif;
+  }
+  .context__lede { max-width: 860px; margin: 10px 0 20px; color: #4d483c; font-size: 13.5px; }
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .flow li { position: relative; padding: 13px 15px 12px; background: var(--card); border: 1px solid var(--hair); }
+  .flow li:not(:last-child)::after {
+    content: "→"; position: absolute; right: -13px; top: 50%; transform: translateY(-50%);
+    color: #9a917c; font-size: 12px; z-index: 1;
+  }
+  .flow b {
+    display: block; font-size: 13px; margin-bottom: 3px;
+    font-family: "Songti SC", "Noto Serif SC", serif; font-weight: 600;
+  }
+  .flow span { display: block; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .flow em {
+    display: inline-block; margin-top: 6px; font-style: normal; font-size: 10px; letter-spacing: .1em;
+    color: #8a816c; font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+  }
+  .context__grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+  .context__grid article { padding: 12px 15px; border-left: 2px solid #b23a24; background: #efeadd; }
+  .context__grid h3 { margin: 0 0 4px; font-size: 12.5px; font-weight: 600; }
+  .context__grid p { margin: 0; font-size: 11.5px; color: var(--muted); }
+  .context__gap {
+    margin: 16px 0 0; padding: 10px 14px; font-size: 12px; color: #4d483c;
+    background: #fffdf7; border: 1px dashed #c9c1ad;
+  }
+  .context__gap strong { font-weight: 600; }
+  .stage { padding: 26px 28px 10px; }
+  .scheme { display: block; }
+  .scheme[hidden] { display: none; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); border: 0;
+  }
+  .foot {
+    margin: 6px 28px 30px; padding-top: 14px; border-top: 1px solid var(--hair);
+    font-size: 11px; color: #7b7462;
+  }
+  @media (max-width: 1080px) {
+    .flow, .context__grid { grid-template-columns: repeat(2, 1fr); }
+    .flow li:nth-child(2)::after { display: none; }
+  }
+  @media (max-width: 720px) {
+    .top { grid-template-columns: 1fr; }
+    .flow, .context__grid { grid-template-columns: 1fr; }
+    .flow li::after { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top__brand">
+    <span class="top__mark">CG</span>
+    <div>
+      <p class="top__kicker">Content Operations · UI Directions</p>
+      <h1>内容运营台 · 三版 UI 方向</h1>
+    </div>
+  </div>
+  <nav class="schemes" role="tablist" aria-label="方案切换">
+    <button class="scheme-tab is-on" role="tab" aria-selected="true" data-scheme="a"><b>A</b><span>编辑台</span></button>
+    <button class="scheme-tab" role="tab" aria-selected="false" data-scheme="b"><b>B</b><span>控制台</span></button>
+    <button class="scheme-tab" role="tab" aria-selected="false" data-scheme="c"><b>C</b><span>门户品牌</span></button>
+  </nav>
+  <p class="top__meta">栏目结构取自 1146 站：1 条横幅 + 23 个导航栏目 · 条数与译文进度为形态示意，不用于决策</p>
+</header>
+
+<section class="context">
+  <div class="context__head">
+    <p class="eyebrow">现状 · 双语维护机制</p>
+    <h2>不是整站一次性机翻，是「源稿 + 按语言的译文层」</h2>
+  </div>
+  <p class="context__lede">
+    默认语言永远读原表；其它语言按 <code>locale</code> 读独立的译文行，由翻译模型逐批生成、按「内容 id + 语言」覆盖写入。
+    访客侧只有 <code>translated / reviewed</code> 的译文可用，缺失时回落源语言——所以「英文站里夹中文」是机制结果，也是这次提案要让它可见的东西。
+  </p>
+  <ol class="flow">
+    <li>
+      <b>源稿</b>
+      <span>中文原表 · 站点默认语言。栏目结构、页面版式、企业信息、文章都先在这里成稿。</span>
+      <em>01 / SOURCE</em>
+    </li>
+    <li>
+      <b>翻译层</b>
+      <span>翻译模型 + 术语表。文章在生成流水线里就走 TranslationStep；短文案按实体整批翻。</span>
+      <em>02 / TRANSLATE</em>
+    </li>
+    <li>
+      <b>译文层</b>
+      <span>每类内容各自的 <code>*_translation</code> 行，按语言 upsert；文章译文挂在版本上，可审可退。</span>
+      <em>03 / STORE</em>
+    </li>
+    <li>
+      <b>访客侧</b>
+      <span>默认语言在根路径；其它语言走 <code>/en</code> 一类前缀，缺译回落原文，过期译文发布会被门禁拦。</span>
+      <em>04 / RENDER</em>
+    </li>
+  </ol>
+  <div class="context__grid">
+    <article>
+      <h3>文章：跟着生成流水线走</h3>
+      <p>源稿生成完就有译文版本；源稿再改，译文标「过期」，批量发布会先提示按旧译文发布的风险。</p>
+    </article>
+    <article>
+      <h3>短文案：按实体点译</h3>
+      <p>页面标题与版式、企业信息、案例、招聘、横幅、展示内容，各自有「译成」入口，按语言覆盖同一行。</p>
+    </article>
+    <article>
+      <h3>批量：站点清单补缺</h3>
+      <p>「翻译缺失页」一次翻 25 页，返回剩余数，可以重复点到补完——但要先想到去站点清单。</p>
+    </article>
+    <article>
+      <h3>门禁：只认可用译文</h3>
+      <p><code>translated</code> 与 <code>reviewed</code> 才对外；<code>failed</code> 不参与回落，发布环节会直接拦。</p>
+    </article>
+  </div>
+  <p class="context__gap">
+    <strong>三个缺口，正是三版方案共同补的：</strong>
+    一、没有「按语言」的覆盖总览；二、译文状态散在页面搭建、企业信息、横幅、文章四处；三、缺译只能整站批补，不能就地在某个栏目行补。
+  </p>
+</section>
+
+<main class="stage" id="stage">
+<section class="scheme sa" data-scheme-panel="a">
+<style>
+  .sa { --sa-paper:#f7f4ea; --sa-card:#fffdf7; --sa-ink:#211e17; --sa-muted:#6b6557; --sa-hair:#dcd5c3; --sa-line:#ece6d7; --sa-red:#a33c22; --sa-green:#3f6b46; --sa-amber:#96660f; --sa-dim:#b8b19d; }
+  .sa__wrap { background:var(--sa-paper); border:1px solid var(--sa-hair); }
+  .sa__head { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:18px 26px; padding:22px 26px 20px; border-bottom:1px solid var(--sa-hair); }
+  .sa__no { margin:0; font-family:"SF Mono","JetBrains Mono",ui-monospace,monospace; font-size:10.5px; letter-spacing:.22em; color:var(--sa-red); }
+  .sa__head h2 { margin:7px 0 0; font-family:"Songti SC","Noto Serif SC","Source Han Serif SC",serif; font-size:24px; font-weight:600; }
+  .sa__lede { margin:9px 0 0; max-width:660px; font-size:13px; color:#4c473a; }
+  .sa__points { margin:0; padding:0; list-style:none; display:grid; gap:7px; align-content:start; font-size:12px; color:var(--sa-muted); }
+  .sa__points li { position:relative; padding-left:17px; }
+  .sa__points li::before { content:"§"; position:absolute; left:0; top:0; color:var(--sa-red); font-family:"SF Mono",monospace; font-size:11px; }
+  .sa__tabs { display:flex; gap:2px; padding:15px 26px 0; }
+  .sa__tabs button { appearance:none; border:1px solid var(--sa-hair); border-bottom:0; background:#efe9da; color:var(--sa-muted); padding:8px 17px 9px; font:inherit; font-size:12.5px; cursor:pointer; }
+  .sa__tabs button.is-on { background:var(--sa-card); color:var(--sa-ink); font-weight:600; }
+  .sa__body { padding:0 26px 22px; }
+  .sa-doc { border:1px solid var(--sa-hair); background:var(--sa-card); }
+  .sa-doc__top { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px 18px; padding:15px 18px 12px; border-bottom:1px solid var(--sa-hair); }
+  .sa-doc__title { margin:0; font-family:"Songti SC","Noto Serif SC",serif; font-size:19px; font-weight:600; }
+  .sa-doc__sub { margin:4px 0 0; font-size:11.5px; color:var(--sa-muted); }
+  .sa-langs { display:flex; gap:7px; align-items:center; }
+  .sa-stamp { display:inline-grid; place-items:center; min-width:31px; height:25px; padding:0 7px; border:1px solid var(--sa-ink); font-family:"SF Mono","JetBrains Mono",monospace; font-size:10.5px; letter-spacing:.04em; line-height:1; }
+  .sa-stamp--src { background:var(--sa-ink); color:var(--sa-paper); }
+  .sa-stamp--ok { border-color:var(--sa-green); color:var(--sa-green); }
+  .sa-stamp--stale { border-color:var(--sa-amber); color:var(--sa-amber); }
+  .sa-stamp--miss { border-style:dashed; border-color:var(--sa-red); color:var(--sa-red); }
+  .sa-stamp--off { border-color:#d5cdb9; color:var(--sa-dim); }
+  .sa-btn { appearance:none; border:1px solid var(--sa-ink); background:transparent; color:var(--sa-ink); padding:6px 11px; font:inherit; font-size:11.5px; cursor:pointer; white-space:nowrap; }
+  .sa-btn:hover { background:var(--sa-ink); color:var(--sa-paper); }
+  .sa-check { display:flex; flex-wrap:wrap; gap:8px 18px; padding:9px 18px; border-bottom:1px solid var(--sa-hair); background:#f2eddd; font-size:11.5px; color:var(--sa-muted); }
+  .sa-check b { font-weight:600; color:var(--sa-ink); }
+  .sa-check span::before { content:"·"; margin-right:6px; color:var(--sa-red); }
+  .sa-tool { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; padding:9px 18px; border-bottom:1px solid var(--sa-hair); background:#faf7ee; font-size:11.5px; }
+  .sa-toggle { appearance:none; border:1px solid var(--sa-ink); background:transparent; color:var(--sa-ink); padding:5px 11px; font:inherit; font-size:11.5px; cursor:pointer; }
+  .sa-toggle.is-on { background:var(--sa-ink); color:var(--sa-paper); }
+  .sa-legend { display:flex; gap:12px; align-items:center; margin-left:auto; font-family:"SF Mono","JetBrains Mono",monospace; font-size:10px; color:var(--sa-muted); }
+  .sa-legend i { font-style:normal; }
+  .sa-ledger { width:100%; border-collapse:collapse; font-size:12.5px; }
+  .sa-ledger th { padding:8px 12px; text-align:left; font-family:"SF Mono","JetBrains Mono",monospace; font-size:9.5px; font-weight:400; letter-spacing:.14em; color:#8d846d; border-bottom:1px solid var(--sa-hair); }
+  .sa-ledger td { padding:10px 12px; border-bottom:1px solid var(--sa-line); vertical-align:middle; }
+  .sa-ledger tr[hidden] { display:none; }
+  .sa-ledger .no { width:38px; font-family:"SF Mono","JetBrains Mono",monospace; font-size:10.5px; color:#a29a84; }
+  .sa-ledger .title { font-family:"Songti SC","Noto Serif SC",serif; font-size:14px; font-weight:600; }
+  .sa-ledger .kind { font-size:11px; color:var(--sa-muted); }
+  .sa-state { font-size:11.5px; }
+  .sa-state--bad { color:var(--sa-red); }
+  .sa-state--warn { color:var(--sa-amber); }
+  .sa-more { padding:9px 18px; font-size:11px; color:var(--sa-muted); background:#f7f2e3; }
+  .sa-more b { font-family:"SF Mono","JetBrains Mono",monospace; font-weight:400; color:var(--sa-ink); }
+  .sa-art { display:grid; grid-template-columns:minmax(0,1fr) 128px 116px 74px; gap:12px; align-items:center; padding:11px 18px; border-bottom:1px solid var(--sa-line); }
+  .sa-art[hidden] { display:none; }
+  .sa-art__zh { font-family:"Songti SC","Noto Serif SC",serif; font-size:13.5px; font-weight:600; }
+  .sa-art__en { margin-top:2px; font-size:11px; color:var(--sa-muted); }
+  .sa-art__meta { font-size:11px; color:var(--sa-muted); }
+  .sa-art__act { justify-self:end; font-size:11.5px; color:var(--sa-red); border-bottom:1px solid currentColor; cursor:pointer; }
+  .sa-langtabs { display:flex; gap:14px; align-items:center; padding:0 18px 12px; font-size:12px; color:var(--sa-muted); }
+  .sa-langtabs button { appearance:none; border:0; background:none; padding:0 0 3px; font:inherit; font-size:12px; color:var(--sa-muted); border-bottom:1px solid transparent; cursor:pointer; }
+  .sa-langtabs button.is-on { color:var(--sa-ink); font-weight:600; border-bottom-color:var(--sa-red); }
+  .sa-note { margin:12px 0 0; font-size:10.5px; color:#8b8270; }
+  @media (max-width:960px) {
+    .sa__head { grid-template-columns:1fr; }
+    .sa-art { grid-template-columns:1fr 110px; }
+    .sa-art__meta, .sa-art__act { grid-column:2; justify-self:start; }
+  }
+  @media (max-width:640px) {
+    .sa__head, .sa__body, .sa__tabs { padding-left:16px; padding-right:16px; }
+    .sa-ledger .mob-hide { display:none; }
+    .sa-art { grid-template-columns:1fr; }
+    .sa-art__meta, .sa-art__act { grid-column:auto; }
+  }
+</style>
+<div class="sa__wrap">
+  <header class="sa__head">
+    <div>
+      <p class="sa__no">A / EDITORIAL LEDGER</p>
+      <h2>像一份排过版的校样：栏目是行，语言是印章</h2>
+      <p class="sa__lede">把工作台做成编辑部当天的校样单：一个栏目一行，右端用印章式标记显示每种语言的译文状态；缺哪一格，一眼就能看见，不用再跳去站点清单或页面搭建里翻。</p>
+    </div>
+    <ul class="sa__points">
+      <li>行级语言印章：中／EN／JA 三格并排，译、过、缺、未启用四种形态</li>
+      <li>页头语言校样条：当前站点启用的语言与已译条数，始终在视野里</li>
+      <li>文章页按语言分页签阅读，译文状态做成页边批注式的小字</li>
+      <li>只用纸、墨、印三种色，靠字重、细线与留白分层</li>
+    </ul>
+  </header>
+
+  <div class="sa__tabs" role="tablist" aria-label="页面切换">
+    <button class="is-on" role="tab" aria-selected="true" data-page="workbench">内容工作台</button>
+    <button role="tab" aria-selected="false" data-page="articles">文章管理</button>
+  </div>
+
+  <div class="sa__body">
+    <div data-page-panel="workbench">
+      <div class="sa-doc">
+        <div class="sa-doc__top">
+          <div>
+            <p class="sa-doc__title">内容工作台</p>
+            <p class="sa-doc__sub">China Survival Guide · 站点 1146 · 默认语言 中文（源）</p>
+          </div>
+          <div class="sa-langs" aria-label="语言校样条">
+            <span class="sa-stamp sa-stamp--src">中文</span>
+            <span class="sa-stamp sa-stamp--ok">EN 22/24</span>
+            <span class="sa-stamp sa-stamp--off">JA 未启用</span>
+            <button class="sa-btn">补译缺失 2 页</button>
+          </div>
+        </div>
+        <div class="sa-check">
+          <span>导航 <b>23 项</b> 与访客站一致</span>
+          <span>横幅 <b>1 条</b> 在位</span>
+          <span>发布门禁：<b>1 篇</b> 按过期译文待确认</span>
+        </div>
+        <div class="sa-tool">
+          <button class="sa-toggle" data-stale-toggle aria-pressed="false">只看缺译 / 过期</button>
+          <span class="sa-legend">
+            <i>译</i><i>过</i><i>缺</i><i>未启用</i>
+          </span>
+        </div>
+        <table class="sa-ledger">
+          <thead>
+            <tr>
+              <th class="no">No.</th>
+              <th>栏目</th>
+              <th class="mob-hide">类型</th>
+              <th>语言印章</th>
+              <th class="mob-hide">状态</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-row data-stale="false">
+              <td class="no">01</td>
+              <td><span class="title">首页横幅</span></td>
+              <td class="kind mob-hide">横幅</td>
+              <td><span class="sa-langs"><span class="sa-stamp sa-stamp--src">中</span><span class="sa-stamp sa-stamp--ok">EN</span><span class="sa-stamp sa-stamp--off">JA</span></span></td>
+              <td class="sa-state mob-hide">正常</td>
+              <td><span class="sa-art__act">去维护</span></td>
+            </tr>
+            <tr data-row data-stale="false">
+              <td class="no">02</td>
+              <td><span class="title">关于我们</span></td>
+              <td class="kind mob-hide">页面</td>
+              <td><span class="sa-langs"><span class="sa-stamp sa-stamp--src">中</span><span class="sa-stamp sa-stamp--ok">EN</span><span class="sa-stamp sa-stamp--off">JA</span></span></td>
+              <td class="sa-state mob-hide">正常</td>
+              <td><span class="sa-art__act">去维护</span></td>
+            </tr>
+            <tr data-row data-stale="false">
+              <td class="no">03</td>
+              <td><span class="title">服务</span></td>
+              <td class="kind mob-hide">页面</td>
+              <td><span class="sa-langs"><span class="sa-stamp sa-stamp--src">中</span><span class="sa-stamp sa-stamp--ok">EN</span><span class="sa-stamp sa-stamp--off">JA</span></span></td>
+              <td class="sa-state mob-hide">正常</td>
+              <td><span class="sa-art__act">去维护</span></td>
+            </tr>
+            <tr data-row data-stale="true">
+              <td class="no">04</td>
+              <td><span class="title">文章</span></td>
+              <td class="kind mob-hide">页面</td>
+              <td><span class="sa-langs"><span class="sa-stamp sa-stamp--src">中</span><span class="sa-stamp sa-stamp--stale">EN</span><span class="sa-stamp sa-stamp--off">JA</span></span></td>
+              <td class="sa-state sa-state--warn mob-hide">3 篇译文过期</td>
+              <td><span class="sa-art__act">去维护</span></td>
+            </tr>
+            <tr data-row data-stale="true">
+              <td class="no">05</td>
+              <td><span class="title">联系我们</span></td>
+              <td class="kind mob-hide">页面</td>
+              <td><span class="sa-langs"><span class="sa-stamp sa-stamp--src">中</span><span class="sa-stamp sa-stamp--miss">EN</span><span class="sa-stamp sa-stamp--off">JA</span></span></td>
+              <td class="sa-state sa-state--bad mob-hide">EN 缺译</td>
+              <td><span class="sa-art__act">补译</span></td>
+            </tr>
+            <tr data-row data-stale="true">
+              <td class="no">06</td>
+              <td><span class="title">免责声明</span></td>
+              <td class="kind mob-hide">页面</td>
+              <td><span class="sa-langs"><span class="sa-stamp sa-stamp--src">中</span><span class="sa-stamp sa-stamp--miss">EN</span><span class="sa-stamp sa-stamp--off">JA</span></span></td>
+              <td class="sa-state sa-state--bad mob-hide">EN 缺译</td>
+              <td><span class="sa-art__act">补译</span></td>
+            </tr>
+            <tr data-row data-stale="true">
+              <td class="no">07</td>
+              <td><span class="title">更新</span></td>
+              <td class="kind mob-hide">页面</td>
+              <td><span class="sa-langs"><span class="sa-stamp sa-stamp--src">中</span><span class="sa-stamp sa-stamp--stale">EN</span><span class="sa-stamp sa-stamp--off">JA</span></span></td>
+              <td class="sa-state sa-state--warn mob-hide">EN 过期</td>
+              <td><span class="sa-art__act">重译</span></td>
+            </tr>
+            <tr data-row data-stale="false">
+              <td class="no">08</td>
+              <td><span class="title">入境与签证</span></td>
+              <td class="kind mob-hide">指南栏目</td>
+              <td><span class="sa-langs"><span class="sa-stamp sa-stamp--src">中</span><span class="sa-stamp sa-stamp--ok">EN</span><span class="sa-stamp sa-stamp--off">JA</span></span></td>
+              <td class="sa-state mob-hide">正常</td>
+              <td><span class="sa-art__act">去维护</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="sa-more">另有 <b>11</b> 个指南栏目与 <b>5</b> 个城市指南，行式与印章同上；点行右侧进入文章管理并按该栏目预筛。</div>
+      </div>
+      <p class="sa-note">示意：栏目名取自 1146 站真实导航；页数、文章数、译文进度与状态为形态示意。</p>
+    </div>
+
+    <div data-page-panel="articles" hidden>
+      <div class="sa-doc">
+        <div class="sa-doc__top">
+          <div>
+            <p class="sa-doc__title">文章管理</p>
+            <p class="sa-doc__sub">按栏目筛选 · 源稿 128 篇（示意）· 译文状态进入正文前可见</p>
+          </div>
+          <div class="sa-langs">
+            <span class="sa-stamp sa-stamp--src">中文 128</span>
+            <span class="sa-stamp sa-stamp--ok">EN 96</span>
+            <span class="sa-stamp sa-stamp--miss">待译 2</span>
+          </div>
+        </div>
+        <div class="sa-langtabs" data-demo-tabs>
+          <button class="is-on" aria-selected="true">全部</button>
+          <button aria-selected="false">中文（源）</button>
+          <button aria-selected="false">English</button>
+          <button aria-selected="false">只看译文过期</button>
+        </div>
+        <div class="sa-tool">
+          <button class="sa-toggle" data-stale-toggle aria-pressed="false">只看缺译 / 过期</button>
+          <span class="sa-legend"><i>译</i><i>过</i><i>缺</i></span>
+        </div>
+        <div class="sa-arts">
+          <div class="sa-art" data-row data-stale="false">
+            <div>
+              <div class="sa-art__zh">在中国坐高铁：购票、进站与行李</div>
+              <div class="sa-art__en">High-speed rail in China: tickets, stations, luggage</div>
+            </div>
+            <div class="sa-art__meta">入境与签证</div>
+            <div class="sa-langs"><span class="sa-stamp sa-stamp--src">中</span><span class="sa-stamp sa-stamp--ok">EN</span></div>
+            <div class="sa-art__act">打开</div>
+          </div>
+          <div class="sa-art" data-row data-stale="true">
+            <div>
+              <div class="sa-art__zh">境外手机卡与流量套餐怎么选</div>
+              <div class="sa-art__en">SIM cards and data plans for visitors（旧译文）</div>
+            </div>
+            <div class="sa-art__meta">指南栏目</div>
+            <div class="sa-langs"><span class="sa-stamp sa-stamp--src">中</span><span class="sa-stamp sa-stamp--stale">EN</span></div>
+            <div class="sa-art__act">重译</div>
+          </div>
+          <div class="sa-art" data-row data-stale="true">
+            <div>
+              <div class="sa-art__zh">看病与急诊：语言不通时怎么办</div>
+              <div class="sa-art__en">尚无 EN 译文，/en 下会回落中文</div>
+            </div>
+            <div class="sa-art__meta">指南栏目</div>
+            <div class="sa-langs"><span class="sa-stamp sa-stamp--src">中</span><span class="sa-stamp sa-stamp--miss">EN</span></div>
+            <div class="sa-art__act">译成 EN</div>
+          </div>
+          <div class="sa-art" data-row data-stale="false">
+            <div>
+              <div class="sa-art__zh">租房合同里最容易忽略的五条</div>
+              <div class="sa-art__en">Five clauses renters in China usually miss</div>
+            </div>
+            <div class="sa-art__meta">指南栏目</div>
+            <div class="sa-langs"><span class="sa-stamp sa-stamp--src">中</span><span class="sa-stamp sa-stamp--ok">EN</span></div>
+            <div class="sa-art__act">打开</div>
+          </div>
+          <div class="sa-art" data-row data-stale="false">
+            <div>
+              <div class="sa-art__zh">支付宝、微信支付绑定境外银行卡</div>
+              <div class="sa-art__en">Linking foreign cards to Alipay and WeChat Pay</div>
+            </div>
+            <div class="sa-art__meta">指南栏目</div>
+            <div class="sa-langs"><span class="sa-stamp sa-stamp--src">中</span><span class="sa-stamp sa-stamp--ok">EN</span></div>
+            <div class="sa-art__act">打开</div>
+          </div>
+        </div>
+      </div>
+      <p class="sa-note">示意：文章标题、条数与译文状态为示意；语言页签只作为阅读视角，不改变数据。</p>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="scheme sb" data-scheme-panel="b" hidden>
+<style>
+  .sb { --sb-bg:#0e1011; --sb-panel:#15181a; --sb-top:#1b1f21; --sb-line:#262b2d; --sb-ink:#e8ece9; --sb-muted:#8a948e; --sb-dim:#4e5a55; --sb-green:#b8f24d; --sb-amber:#f0a63c; --sb-red:#ef6a5a; }
+  .sb__wrap { background:var(--sb-bg); color:var(--sb-ink); border:1px solid #000; font-family:"SF Mono","JetBrains Mono",ui-monospace,monospace; }
+  .sb__head { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:18px 30px; padding:24px 26px 20px; border-bottom:1px solid var(--sb-line); }
+  .sb__no { margin:0; font-size:10.5px; letter-spacing:.22em; color:var(--sb-green); }
+  .sb__head h2 { margin:8px 0 0; font-family:"PingFang SC","Microsoft YaHei UI",sans-serif; font-size:23px; font-weight:600; letter-spacing:.02em; }
+  .sb__lede { margin:10px 0 0; max-width:680px; font-family:"PingFang SC","Microsoft YaHei UI",sans-serif; font-size:13px; line-height:1.65; color:#b3bdb7; }
+  .sb__points { margin:0; padding:0; list-style:none; display:grid; gap:7px; align-content:start; font-size:11.5px; color:var(--sb-muted); }
+  .sb__points li { position:relative; padding-left:15px; }
+  .sb__points li::before { content:">"; position:absolute; left:0; color:var(--sb-green); }
+  .sb__tabs { display:flex; gap:2px; padding:14px 26px 0; }
+  .sb__tabs button { appearance:none; border:1px solid var(--sb-line); border-bottom:0; background:#111415; color:var(--sb-muted); padding:8px 16px 9px; font:inherit; font-size:12px; cursor:pointer; }
+  .sb__tabs button.is-on { background:var(--sb-panel); color:var(--sb-green); border-color:var(--sb-green); }
+  .sb__body { padding:0 26px 22px; }
+  .sb-top { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 18px; align-items:center; margin-top:14px; padding:10px 16px; background:var(--sb-top); border:1px solid var(--sb-line); font-size:10.5px; letter-spacing:.1em; color:var(--sb-muted); }
+  .sb-top i { font-style:normal; color:var(--sb-green); }
+  .sb-kpis { display:grid; grid-template-columns:repeat(4,1fr); border:1px solid var(--sb-line); border-top:0; }
+  .sb-kpi { padding:14px 16px 13px; background:var(--sb-panel); border-right:1px solid var(--sb-line); }
+  .sb-kpi:last-child { border-right:0; }
+  .sb-kpi small { display:block; font-size:9.5px; letter-spacing:.16em; color:var(--sb-muted); }
+  .sb-kpi b { display:block; margin-top:6px; font-size:26px; font-weight:500; line-height:1; }
+  .sb-kpi b.is-accent { color:var(--sb-green); }
+  .sb-kpi b.is-warn { color:var(--sb-amber); }
+  .sb-alert { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin-top:10px; padding:10px 16px; border:1px solid rgba(240,166,60,.35); background:rgba(240,166,60,.08); font-size:11.5px; color:#e8c490; }
+  .sb-alert b { color:var(--sb-amber); font-weight:500; }
+  .sb-alert button { appearance:none; margin-left:auto; border:1px solid var(--sb-amber); background:transparent; color:var(--sb-amber); padding:5px 11px; font:inherit; font-size:11px; cursor:pointer; }
+  .sb-alert button:hover { background:var(--sb-amber); color:#14100a; }
+  .sb-tool { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin-top:10px; padding:9px 16px; border:1px solid var(--sb-line); background:var(--sb-top); font-size:11px; color:var(--sb-muted); }
+  .sb-toggle { appearance:none; border:1px solid var(--sb-green); background:transparent; color:var(--sb-green); padding:5px 11px; font:inherit; font-size:11px; cursor:pointer; }
+  .sb-toggle.is-on { background:var(--sb-green); color:#0d1806; }
+  .sb-legend { display:flex; gap:14px; align-items:center; margin-left:auto; font-size:10.5px; color:var(--sb-muted); }
+  .sb-matrix { width:100%; border-collapse:collapse; font-size:12px; background:var(--sb-panel); }
+  .sb-matrix th { padding:9px 14px; text-align:left; font-size:9.5px; font-weight:400; letter-spacing:.14em; color:var(--sb-muted); border:1px solid var(--sb-line); background:#101314; }
+  .sb-matrix th.c, .sb-matrix td.c { text-align:center; width:62px; }
+  .sb-matrix td { padding:9px 14px; border:1px solid var(--sb-line); color:#c9d2cc; vertical-align:middle; }
+  .sb-matrix tr[hidden] { display:none; }
+  .sb-matrix tbody tr:hover td { background:#1a1f20; }
+  .sb-name { color:var(--sb-ink); font-family:"PingFang SC","Microsoft YaHei UI",sans-serif; font-size:13px; }
+  .sb-kind { color:var(--sb-muted); font-size:10.5px; }
+  .sb-dot { font-size:12px; line-height:1; }
+  .sb-dot--ok { color:var(--sb-green); }
+  .sb-dot--stale { color:var(--sb-amber); }
+  .sb-dot--miss { color:var(--sb-red); }
+  .sb-dot--off { color:var(--sb-dim); }
+  .sb-state { font-size:10.5px; letter-spacing:.04em; }
+  .sb-state--ok { color:var(--sb-green); }
+  .sb-state--warn { color:var(--sb-amber); }
+  .sb-state--bad { color:var(--sb-red); }
+  .sb-act { font-size:10.5px; color:var(--sb-ink); border-bottom:1px solid var(--sb-dim); cursor:pointer; white-space:nowrap; }
+  .sb-more { padding:9px 16px; font-size:10.5px; color:var(--sb-muted); background:#101314; border:1px solid var(--sb-line); border-top:0; }
+  .sb-more b { color:var(--sb-ink); font-weight:400; }
+  .sb-art { display:grid; grid-template-columns:minmax(0,1fr) 118px 56px 56px 56px 150px 66px; gap:0; border:1px solid var(--sb-line); border-top:0; background:var(--sb-panel); }
+  .sb-art[hidden] { display:none; }
+  .sb-art > div { padding:10px 12px; border-right:1px solid var(--sb-line); font-size:11.5px; }
+  .sb-art > div:last-child { border-right:0; }
+  .sb-art__t { font-family:"PingFang SC","Microsoft YaHei UI",sans-serif; font-size:12.5px; color:var(--sb-ink); }
+  .sb-art__t small { display:block; margin-top:3px; font-size:10px; color:var(--sb-muted); }
+  .sb-art .c { text-align:center; }
+  .sb-art__head { background:#101314; font-size:9.5px; letter-spacing:.12em; color:var(--sb-muted); }
+  .sb-art__head > div { padding:8px 12px; }
+  .sb-note { margin:12px 0 0; font-size:10px; color:#7c8781; }
+  @media (max-width:900px) {
+    .sb__head { grid-template-columns:1fr; }
+    .sb-kpis { grid-template-columns:repeat(2,1fr); }
+    .sb-art { grid-template-columns:minmax(0,1fr) 90px 46px 46px 46px; }
+    .sb-art > div:nth-child(6), .sb-art > div:nth-child(7) { display:none; }
+  }
+  @media (max-width:640px) {
+    .sb__head, .sb__body, .sb__tabs { padding-left:16px; padding-right:16px; }
+    .sb-matrix td:nth-child(2), .sb-matrix th:nth-child(2) { display:none; }
+  }
+</style>
+<div class="sb__wrap">
+  <header class="sb__head">
+    <div>
+      <p class="sb__no">B / CONTROL ROOM</p>
+      <h2>控制台：把语言覆盖变成一张矩阵</h2>
+      <p class="sb__lede">默认给运营岗看的不是排版，是状态。栏目做行、语言做列，四种符号统一四态；页头先摆覆盖与缺口，让「英文站哪几块还是中文」变成一眼可判的规模问题，而不是逐页点开的体力活。</p>
+    </div>
+    <ul class="sb__points">
+      <li>语言矩阵：ZH／EN／JA 三列，■ 已译 · ▲ 过期 · □ 缺译 · – 未启用</li>
+      <li>顶部 KPI：覆盖、待补、未启用语言，先看总量再看行</li>
+      <li>缺口带「就地补译」，不再绕去站点清单的整站批补按钮</li>
+      <li>深石墨底 + 荧光绿点缀，长时间盯屏不刺眼，状态色对比明确</li>
+    </ul>
+  </header>
+
+  <div class="sb__tabs" role="tablist" aria-label="页面切换">
+    <button class="is-on" role="tab" aria-selected="true" data-page="workbench">内容工作台</button>
+    <button role="tab" aria-selected="false" data-page="articles">文章管理</button>
+  </div>
+
+  <div class="sb__body">
+    <div data-page-panel="workbench">
+      <div class="sb-top">
+        <span>SITE 1146 · CHINA SURVIVAL GUIDE · DEFAULT ZH</span>
+        <span><i>●</i> NAV 23 / BANNER 1 · 与访客站同源</span>
+      </div>
+      <div class="sb-kpis">
+        <div class="sb-kpi"><small>COLUMNS 栏目</small><b>24</b></div>
+        <div class="sb-kpi"><small>ARTICLES 文章</small><b>128</b></div>
+        <div class="sb-kpi"><small>EN COVERAGE 覆盖</small><b class="is-accent">92%</b></div>
+        <div class="sb-kpi"><small>TO FIX 待补</small><b class="is-warn">2</b></div>
+      </div>
+      <div class="sb-alert">
+        <span><b>/en 有 2 个栏目正回落中文：</b>联系我们、免责声明</span>
+        <button>就地补译这 2 行</button>
+      </div>
+      <div class="sb-tool">
+        <button class="sb-toggle" data-stale-toggle aria-pressed="false">只看缺译 / 过期</button>
+        <span class="sb-legend"><span>■ 已译</span><span>▲ 过期</span><span>□ 缺译</span><span>– 未启用</span></span>
+      </div>
+      <table class="sb-matrix">
+        <thead>
+          <tr>
+            <th>栏目</th>
+            <th>类型</th>
+            <th class="c">ZH</th>
+            <th class="c">EN</th>
+            <th class="c">JA</th>
+            <th>状态</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-row data-stale="false">
+            <td><span class="sb-name">首页横幅</span></td>
+            <td><span class="sb-kind">横幅</span></td>
+            <td class="c"><span class="sb-dot sb-dot--ok">■</span></td>
+            <td class="c"><span class="sb-dot sb-dot--ok">■</span></td>
+            <td class="c"><span class="sb-dot sb-dot--off">–</span></td>
+            <td><span class="sb-state sb-state--ok">完整</span></td>
+            <td><span class="sb-act">维护</span></td>
+          </tr>
+          <tr data-row data-stale="false">
+            <td><span class="sb-name">关于我们</span></td>
+            <td><span class="sb-kind">页面</span></td>
+            <td class="c"><span class="sb-dot sb-dot--ok">■</span></td>
+            <td class="c"><span class="sb-dot sb-dot--ok">■</span></td>
+            <td class="c"><span class="sb-dot sb-dot--off">–</span></td>
+            <td><span class="sb-state sb-state--ok">完整</span></td>
+            <td><span class="sb-act">维护</span></td>
+          </tr>
+          <tr data-row data-stale="false">
+            <td><span class="sb-name">服务</span></td>
+            <td><span class="sb-kind">页面</span></td>
+            <td class="c"><span class="sb-dot sb-dot--ok">■</span></td>
+            <td class="c"><span class="sb-dot sb-dot--ok">■</span></td>
+            <td class="c"><span class="sb-dot sb-dot--off">–</span></td>
+            <td><span class="sb-state sb-state--ok">完整</span></td>
+            <td><span class="sb-act">维护</span></td>
+          </tr>
+          <tr data-row data-stale="true">
+            <td><span class="sb-name">文章</span></td>
+            <td><span class="sb-kind">页面</span></td>
+            <td class="c"><span class="sb-dot sb-dot--ok">■</span></td>
+            <td class="c"><span class="sb-dot sb-dot--stale">▲</span></td>
+            <td class="c"><span class="sb-dot sb-dot--off">–</span></td>
+            <td><span class="sb-state sb-state--warn">3 篇过期</span></td>
+            <td><span class="sb-act">维护</span></td>
+          </tr>
+          <tr data-row data-stale="true">
+            <td><span class="sb-name">联系我们</span></td>
+            <td><span class="sb-kind">页面</span></td>
+            <td class="c"><span class="sb-dot sb-dot--ok">■</span></td>
+            <td class="c"><span class="sb-dot sb-dot--miss">□</span></td>
+            <td class="c"><span class="sb-dot sb-dot--off">–</span></td>
+            <td><span class="sb-state sb-state--bad">EN 缺译</span></td>
+            <td><span class="sb-act">补译</span></td>
+          </tr>
+          <tr data-row data-stale="true">
+            <td><span class="sb-name">免责声明</span></td>
+            <td><span class="sb-kind">页面</span></td>
+            <td class="c"><span class="sb-dot sb-dot--ok">■</span></td>
+            <td class="c"><span class="sb-dot sb-dot--miss">□</span></td>
+            <td class="c"><span class="sb-dot sb-dot--off">–</span></td>
+            <td><span class="sb-state sb-state--bad">EN 缺译</span></td>
+            <td><span class="sb-act">补译</span></td>
+          </tr>
+          <tr data-row data-stale="true">
+            <td><span class="sb-name">更新</span></td>
+            <td><span class="sb-kind">页面</span></td>
+            <td class="c"><span class="sb-dot sb-dot--ok">■</span></td>
+            <td class="c"><span class="sb-dot sb-dot--stale">▲</span></td>
+            <td class="c"><span class="sb-dot sb-dot--off">–</span></td>
+            <td><span class="sb-state sb-state--warn">EN 过期</span></td>
+            <td><span class="sb-act">重译</span></td>
+          </tr>
+          <tr data-row data-stale="false">
+            <td><span class="sb-name">入境与签证</span></td>
+            <td><span class="sb-kind">指南栏目</span></td>
+            <td class="c"><span class="sb-dot sb-dot--ok">■</span></td>
+            <td class="c"><span class="sb-dot sb-dot--ok">■</span></td>
+            <td class="c"><span class="sb-dot sb-dot--off">–</span></td>
+            <td><span class="sb-state sb-state--ok">完整</span></td>
+            <td><span class="sb-act">维护</span></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="sb-more">还有 <b>11</b> 个指南栏目 + <b>5</b> 个城市指南按同矩阵展开；JA 列整列置灰，接新语言时只多一列，不改表。</div>
+      <p class="sb-note">示意：栏目名取自 1146 站真实导航；KPI、文章数与译文状态为形态示意。</p>
+    </div>
+
+    <div data-page-panel="articles" hidden>
+      <div class="sb-top">
+        <span>ARTICLES · SOURCE 128 · 按栏目或译文状态筛选</span>
+        <span><i>●</i> GATE：缺译进不了 EN 发布</span>
+      </div>
+      <div class="sb-tool">
+        <button class="sb-toggle" data-stale-toggle aria-pressed="false">只看缺译 / 过期</button>
+        <span class="sb-legend"><span>■ 已译</span><span>▲ 过期</span><span>□ 缺译</span><span>– 未启用</span></span>
+      </div>
+      <div class="sb-art sb-art__head">
+        <div>标题 / EN</div>
+        <div>栏目</div>
+        <div class="c">ZH</div>
+        <div class="c">EN</div>
+        <div class="c">JA</div>
+        <div>发布门禁</div>
+        <div>操作</div>
+      </div>
+      <div class="sb-art" data-row data-stale="false">
+        <div class="sb-art__t">在中国坐高铁：购票、进站与行李<small>High-speed rail in China: tickets, stations, luggage</small></div>
+        <div><span class="sb-kind">入境与签证</span></div>
+        <div class="c"><span class="sb-dot sb-dot--ok">■</span></div>
+        <div class="c"><span class="sb-dot sb-dot--ok">■</span></div>
+        <div class="c"><span class="sb-dot sb-dot--off">–</span></div>
+        <div><span class="sb-state sb-state--ok">可发布</span></div>
+        <div><span class="sb-act">打开</span></div>
+      </div>
+      <div class="sb-art" data-row data-stale="true">
+        <div class="sb-art__t">境外手机卡与流量套餐怎么选<small>SIM cards and data plans（旧译文）</small></div>
+        <div><span class="sb-kind">指南栏目</span></div>
+        <div class="c"><span class="sb-dot sb-dot--ok">■</span></div>
+        <div class="c"><span class="sb-dot sb-dot--stale">▲</span></div>
+        <div class="c"><span class="sb-dot sb-dot--off">–</span></div>
+        <div><span class="sb-state sb-state--warn">按旧译文发布需确认</span></div>
+        <div><span class="sb-act">重译</span></div>
+      </div>
+      <div class="sb-art" data-row data-stale="true">
+        <div class="sb-art__t">看病与急诊：语言不通时怎么办<small>尚无 EN 译文</small></div>
+        <div><span class="sb-kind">指南栏目</span></div>
+        <div class="c"><span class="sb-dot sb-dot--ok">■</span></div>
+        <div class="c"><span class="sb-dot sb-dot--miss">□</span></div>
+        <div class="c"><span class="sb-dot sb-dot--off">–</span></div>
+        <div><span class="sb-state sb-state--bad">EN 禁发</span></div>
+        <div><span class="sb-act">译成 EN</span></div>
+      </div>
+      <div class="sb-art" data-row data-stale="false">
+        <div class="sb-art__t">租房合同里最容易忽略的五条<small>Five clauses renters in China usually miss</small></div>
+        <div><span class="sb-kind">指南栏目</span></div>
+        <div class="c"><span class="sb-dot sb-dot--ok">■</span></div>
+        <div class="c"><span class="sb-dot sb-dot--ok">■</span></div>
+        <div class="c"><span class="sb-dot sb-dot--off">–</span></div>
+        <div><span class="sb-state sb-state--ok">可发布</span></div>
+        <div><span class="sb-act">打开</span></div>
+      </div>
+      <p class="sb-note">示意：文章标题与门禁状态为示意；门禁文案对应现有 ARTICLE_TRANSLATIONS_STALE 拦截口径。</p>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="scheme sc" data-scheme-panel="c" hidden>
+<style>
+  .sc { --sc-bg:#fbfaf7; --sc-card:#fff; --sc-ink:#1f2422; --sc-muted:#79817b; --sc-line:#e8e4da; --sc-teal:#0f5c55; --sc-teal-soft:#e5efec; --sc-coral:#d96a4a; --sc-coral-soft:#fbeae4; --sc-amber:#a97512; }
+  .sc__wrap { background:var(--sc-bg); border:1px solid var(--sc-line); border-radius:18px; overflow:hidden; }
+  .sc__head { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:18px 30px; padding:26px 30px 22px; border-bottom:1px solid var(--sc-line); }
+  .sc__no { margin:0; font-family:"SF Mono","JetBrains Mono",ui-monospace,monospace; font-size:10.5px; letter-spacing:.22em; color:var(--sc-coral); }
+  .sc__head h2 { margin:8px 0 0; font-size:23px; font-weight:600; letter-spacing:.01em; }
+  .sc__lede { margin:10px 0 0; max-width:680px; font-size:13px; line-height:1.65; color:#59615c; }
+  .sc__points { margin:0; padding:0; list-style:none; display:grid; gap:7px; align-content:start; font-size:12px; color:var(--sc-muted); }
+  .sc__points li { position:relative; padding-left:16px; }
+  .sc__points li::before { content:""; position:absolute; left:0; top:7px; width:6px; height:6px; border-radius:50%; background:var(--sc-teal); }
+  .sc__tabs { display:flex; gap:6px; padding:16px 30px 0; }
+  .sc__tabs button { appearance:none; border:1px solid var(--sc-line); background:#fff; color:var(--sc-muted); padding:8px 18px; border-radius:999px; font:inherit; font-size:12.5px; cursor:pointer; }
+  .sc__tabs button.is-on { background:var(--sc-teal); border-color:var(--sc-teal); color:#fff; }
+  .sc__body { padding:0 30px 24px; }
+  .sc-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; margin-top:16px; padding:11px 16px; background:#fff; border:1px solid var(--sc-line); border-radius:12px; }
+  .sc-site { font-size:11.5px; color:var(--sc-muted); }
+  .sc-site b { color:var(--sc-ink); font-weight:600; }
+  .sc-langpill { display:inline-flex; gap:2px; padding:3px; border:1px solid var(--sc-line); border-radius:999px; background:#f3f1e9; }
+  .sc-langpill button { border:0; background:transparent; padding:6px 13px; border-radius:999px; font:inherit; font-size:11.5px; color:var(--sc-muted); cursor:pointer; }
+  .sc-langpill button.is-on { background:var(--sc-teal); color:#fff; }
+  .sc-title-row { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 14px; margin:18px 0 12px; }
+  .sc-title-row h3 { margin:0; font-size:20px; font-weight:600; }
+  .sc-title-row span { font-size:11.5px; color:var(--sc-muted); }
+  .sc-overview { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .sc-ov { display:flex; align-items:center; gap:14px; padding:14px 16px; background:var(--sc-card); border:1px solid var(--sc-line); border-radius:14px; box-shadow:0 1px 2px rgba(31,36,34,.04); }
+  .sc-ring { position:relative; width:64px; height:64px; flex:0 0 64px; display:grid; place-items:center; }
+  .sc-ring svg { position:absolute; inset:0; }
+  .sc-ring b { position:relative; font-size:13px; color:var(--sc-teal); }
+  .sc-ov__txt small { display:block; font-size:10.5px; letter-spacing:.08em; color:var(--sc-muted); text-transform:uppercase; }
+  .sc-ov__txt p { margin:4px 0 0; font-size:12px; color:#4f5751; }
+  .sc-ov__big { width:64px; flex:0 0 64px; text-align:center; font-size:28px; font-weight:600; color:var(--sc-coral); line-height:1; }
+  .sc-tool { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin:16px 0 10px; font-size:11.5px; color:var(--sc-muted); }
+  .sc-toggle { appearance:none; border:1px solid var(--sc-teal); background:#fff; color:var(--sc-teal); padding:6px 13px; border-radius:999px; font:inherit; font-size:11.5px; cursor:pointer; }
+  .sc-toggle.is-on { background:var(--sc-teal); color:#fff; }
+  .sc-cards { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .sc-card { display:flex; flex-direction:column; gap:10px; padding:14px 16px 13px; background:var(--sc-card); border:1px solid var(--sc-line); border-radius:14px; box-shadow:0 1px 2px rgba(31,36,34,.04); }
+  .sc-card[hidden] { display:none; }
+  .sc-card__top { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+  .sc-card__name { font-size:14px; font-weight:600; }
+  .sc-chip { display:inline-flex; align-items:center; padding:2px 8px; border-radius:999px; font-size:10px; white-space:nowrap; }
+  .sc-chip--type { background:#f1efe7; color:var(--sc-muted); }
+  .sc-chip--ok { background:var(--sc-teal-soft); color:var(--sc-teal); }
+  .sc-chip--warn { background:#f7eedb; color:var(--sc-amber); }
+  .sc-chip--miss { background:var(--sc-coral-soft); color:var(--sc-coral); }
+  .sc-card__bar { display:flex; align-items:center; gap:9px; font-size:10.5px; color:var(--sc-muted); }
+  .sc-meter { flex:1; height:5px; border-radius:999px; background:#eeebe2; overflow:hidden; }
+  .sc-meter i { display:block; height:100%; border-radius:999px; background:var(--sc-teal); }
+  .sc-meter.is-miss i { background:var(--sc-coral); }
+  .sc-meter.is-warn i { background:var(--sc-amber); }
+  .sc-card__foot { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .sc-card__foot em { font-style:normal; font-size:11.5px; color:var(--sc-teal); border-bottom:1px solid rgba(15,92,85,.3); cursor:pointer; }
+  .sc-card__foot span { font-size:10.5px; color:var(--sc-muted); }
+  .sc-more { margin-top:10px; padding:12px 16px; border:1px dashed var(--sc-line); border-radius:12px; font-size:11.5px; color:var(--sc-muted); background:#fff; }
+  .sc-more b { color:var(--sc-ink); font-weight:600; }
+  .sc-split { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:12px; margin-top:6px; }
+  .sc-list { background:#fff; border:1px solid var(--sc-line); border-radius:14px; overflow:hidden; }
+  .sc-item { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; align-items:center; padding:13px 16px; border-bottom:1px solid var(--sc-line); cursor:pointer; }
+  .sc-item[hidden] { display:none; }
+  .sc-item:last-child { border-bottom:0; }
+  .sc-item.is-focus { background:#f7fbf9; }
+  .sc-item__t { font-size:13px; font-weight:600; }
+  .sc-item__en { margin-top:3px; font-size:10.5px; color:var(--sc-muted); }
+  .sc-item__side { display:flex; flex-direction:column; align-items:flex-end; gap:5px; }
+  .sc-item__meta { font-size:10px; color:var(--sc-muted); }
+  .sc-preview { background:#fff; border:1px solid var(--sc-line); border-radius:14px; padding:16px; align-self:start; }
+  .sc-preview__top { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .sc-preview h4 { margin:12px 0 0; font-size:15px; font-weight:600; line-height:1.5; }
+  .sc-src, .sc-trans { margin-top:10px; padding:10px 12px; border-radius:10px; font-size:11.5px; line-height:1.7; }
+  .sc-src { background:#f6f4ed; color:#565e57; }
+  .sc-trans { background:var(--sc-coral-soft); color:#8a4a36; }
+  .sc-preview__label { display:block; margin-bottom:4px; font-size:9.5px; letter-spacing:.1em; color:var(--sc-muted); }
+  .sc-preview__actions { display:flex; gap:8px; margin-top:13px; }
+  .sc-cta { appearance:none; border:1px solid var(--sc-teal); background:var(--sc-teal); color:#fff; padding:7px 13px; border-radius:8px; font:inherit; font-size:11.5px; cursor:pointer; }
+  .sc-ghost { appearance:none; border:1px solid var(--sc-line); background:#fff; color:var(--sc-ink); padding:7px 13px; border-radius:8px; font:inherit; font-size:11.5px; cursor:pointer; }
+  .sc-preview__hint { margin:11px 0 0; font-size:10px; color:var(--sc-muted); }
+  .sc-note { margin:12px 0 0; font-size:10.5px; color:#8b918a; }
+  @media (max-width:1080px) {
+    .sc-overview, .sc-cards { grid-template-columns:repeat(2,1fr); }
+    .sc-split { grid-template-columns:1fr; }
+    .sc__head { grid-template-columns:1fr; }
+  }
+  @media (max-width:640px) {
+    .sc__head, .sc__body, .sc__tabs { padding-left:16px; padding-right:16px; }
+    .sc-overview, .sc-cards { grid-template-columns:1fr; }
+  }
+</style>
+<div class="sc__wrap">
+  <header class="sc__head">
+    <div>
+      <p class="sc__no">C / PORTAL VOICE</p>
+      <h2>门户品牌：运营台长成访客站的样子</h2>
+      <p class="sc__lede">把访客站的语言切换器直接搬进运营台：运营看到的语言，就是访客能切换的语言。栏目做成卡片，覆盖率做成细条与圆环，缺译用唯一的一种珊瑚色——不用读文档也知道哪里在漏内容。</p>
+    </div>
+    <ul class="sc__points">
+      <li>访客同款语言 pill：中文 / EN / ＋添加语言，语言是同一颗控件</li>
+      <li>覆盖环与细条：栏目卡上直接显示 EN 覆盖，可比、可扫</li>
+      <li>文章页右侧「源 ↔ 译」对照面板，缺译就地补，不用跳页</li>
+      <li>深青主色、珊瑚只给「缺」，警告语义唯一，不靠文字解释</li>
+    </ul>
+  </header>
+
+  <div class="sc__tabs" role="tablist" aria-label="页面切换">
+    <button class="is-on" role="tab" aria-selected="true" data-page="workbench">内容工作台</button>
+    <button role="tab" aria-selected="false" data-page="articles">文章管理</button>
+  </div>
+
+  <div class="sc__body">
+    <div data-page-panel="workbench">
+      <div class="sc-bar">
+        <span class="sc-site"><b>China Survival Guide</b> · 站点 1146 · 默认语言 中文</span>
+        <div class="sc-langpill" data-demo-tabs aria-label="语言切换">
+          <button class="is-on" aria-selected="true">中文</button>
+          <button aria-selected="false">EN</button>
+          <button aria-selected="false">＋ 添加语言</button>
+        </div>
+      </div>
+      <div class="sc-title-row">
+        <h3>内容工作台</h3>
+        <span>横幅 1 条 + 导航栏目 23 个 · 与访客站同源</span>
+      </div>
+      <div class="sc-overview">
+        <div class="sc-ov">
+          <div class="sc-ring">
+            <svg viewBox="0 0 42 42" width="64" height="64" aria-hidden="true">
+              <circle cx="21" cy="21" r="17" fill="none" stroke="#ece8dd" stroke-width="4"></circle>
+              <circle cx="21" cy="21" r="17" fill="none" stroke="#0f5c55" stroke-width="4" stroke-linecap="round" stroke-dasharray="98 107" transform="rotate(-90 21 21)"></circle>
+            </svg>
+            <b>92%</b>
+          </div>
+          <div class="sc-ov__txt">
+            <small>EN coverage</small>
+            <p>24 个栏目中 22 个已有可用 EN 译文</p>
+          </div>
+        </div>
+        <div class="sc-ov">
+          <div class="sc-ov__big">2</div>
+          <div class="sc-ov__txt">
+            <small>待补译</small>
+            <p>联系我们、免责声明在 /en 下回落中文</p>
+          </div>
+        </div>
+        <div class="sc-ov">
+          <div class="sc-ring">
+            <svg viewBox="0 0 42 42" width="64" height="64" aria-hidden="true">
+              <circle cx="21" cy="21" r="17" fill="none" stroke="#ece8dd" stroke-width="4"></circle>
+              <circle cx="21" cy="21" r="17" fill="none" stroke="#0f5c55" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 107" transform="rotate(-90 21 21)"></circle>
+            </svg>
+            <b>JA</b>
+          </div>
+          <div class="sc-ov__txt">
+            <small>语言层</small>
+            <p>已启用 中 · EN；日本語未启用，新增只多一列</p>
+          </div>
+        </div>
+      </div>
+      <div class="sc-tool">
+        <button class="sc-toggle" data-stale-toggle aria-pressed="false">只看缺译 / 过期</button>
+        <span>覆盖细条：深青 = 可用译文 · 琥珀 = 过期 · 珊瑚 = 缺译</span>
+      </div>
+      <div class="sc-cards">
+        <div class="sc-card" data-row data-stale="false">
+          <div class="sc-card__top"><span class="sc-card__name">首页横幅</span><span class="sc-chip sc-chip--type">横幅</span></div>
+          <div class="sc-card__bar"><span class="sc-meter"><i style="width:100%"></i></span><span>EN 100%</span></div>
+          <div class="sc-card__foot"><em>维护</em><span>1 条</span></div>
+        </div>
+        <div class="sc-card" data-row data-stale="false">
+          <div class="sc-card__top"><span class="sc-card__name">关于我们</span><span class="sc-chip sc-chip--type">页面</span></div>
+          <div class="sc-card__bar"><span class="sc-meter"><i style="width:100%"></i></span><span>EN 100%</span></div>
+          <div class="sc-card__foot"><em>维护</em><span>1 页</span></div>
+        </div>
+        <div class="sc-card" data-row data-stale="false">
+          <div class="sc-card__top"><span class="sc-card__name">服务</span><span class="sc-chip sc-chip--type">页面</span></div>
+          <div class="sc-card__bar"><span class="sc-meter"><i style="width:100%"></i></span><span>EN 100%</span></div>
+          <div class="sc-card__foot"><em>维护</em><span>1 页</span></div>
+        </div>
+        <div class="sc-card" data-row data-stale="true">
+          <div class="sc-card__top"><span class="sc-card__name">文章</span><span class="sc-chip sc-chip--warn">3 篇过期</span></div>
+          <div class="sc-card__bar"><span class="sc-meter is-warn"><i style="width:88%"></i></span><span>EN 88%</span></div>
+          <div class="sc-card__foot"><em>维护</em><span>128 篇</span></div>
+        </div>
+        <div class="sc-card" data-row data-stale="true">
+          <div class="sc-card__top"><span class="sc-card__name">联系我们</span><span class="sc-chip sc-chip--miss">EN 缺译</span></div>
+          <div class="sc-card__bar"><span class="sc-meter is-miss"><i style="width:0%"></i></span><span>回落中文</span></div>
+          <div class="sc-card__foot"><em>补译</em><span>1 页</span></div>
+        </div>
+        <div class="sc-card" data-row data-stale="true">
+          <div class="sc-card__top"><span class="sc-card__name">免责声明</span><span class="sc-chip sc-chip--miss">EN 缺译</span></div>
+          <div class="sc-card__bar"><span class="sc-meter is-miss"><i style="width:0%"></i></span><span>回落中文</span></div>
+          <div class="sc-card__foot"><em>补译</em><span>1 页</span></div>
+        </div>
+        <div class="sc-card" data-row data-stale="false">
+          <div class="sc-card__top"><span class="sc-card__name">入境与签证</span><span class="sc-chip sc-chip--type">指南栏目</span></div>
+          <div class="sc-card__bar"><span class="sc-meter"><i style="width:100%"></i></span><span>EN 100%</span></div>
+          <div class="sc-card__foot"><em>维护</em><span>文章 9 篇</span></div>
+        </div>
+        <div class="sc-card" data-row data-stale="true">
+          <div class="sc-card__top"><span class="sc-card__name">更新</span><span class="sc-chip sc-chip--warn">EN 过期</span></div>
+          <div class="sc-card__bar"><span class="sc-meter is-warn"><i style="width:100%"></i></span><span>待重译</span></div>
+          <div class="sc-card__foot"><em>重译</em><span>1 页</span></div>
+        </div>
+        <div class="sc-card" data-row data-stale="false">
+          <div class="sc-card__top"><span class="sc-card__name">其余指南栏目</span><span class="sc-chip sc-chip--type">11 + 5</span></div>
+          <div class="sc-card__bar"><span class="sc-meter"><i style="width:100%"></i></span><span>EN 100%</span></div>
+          <div class="sc-card__foot"><em>展开</em><span>11 指南 · 5 城市</span></div>
+        </div>
+      </div>
+      <div class="sc-more">卡片只是把行换了形状：栏目标题、顺序、数量仍与访客导航同源；接第三种语言时，每张卡多一行语言细条。</div>
+      <p class="sc-note">示意：栏目名取自 1146 站真实导航；覆盖率、条数与译文状态为形态示意。</p>
+    </div>
+
+    <div data-page-panel="articles" hidden>
+      <div class="sc-bar">
+        <span class="sc-site"><b>文章管理</b> · 按栏目筛选 · 128 篇（示意）</span>
+        <div class="sc-langpill" data-demo-tabs aria-label="阅读语言">
+          <button class="is-on" aria-selected="true">全部</button>
+          <button aria-selected="false">中文</button>
+          <button aria-selected="false">English</button>
+        </div>
+      </div>
+      <div class="sc-tool">
+        <button class="sc-toggle" data-stale-toggle aria-pressed="false">只看缺译 / 过期</button>
+        <span>点左侧任一文章，右侧就是源稿与译文的对照</span>
+      </div>
+      <div class="sc-split">
+        <div class="sc-list">
+          <div class="sc-item" data-row data-stale="false">
+            <div><div class="sc-item__t">在中国坐高铁：购票、进站与行李</div><div class="sc-item__en">High-speed rail in China: tickets, stations, luggage</div></div>
+            <div class="sc-item__side"><span class="sc-chip sc-chip--ok">EN 已译</span><span class="sc-item__meta">入境与签证</span></div>
+          </div>
+          <div class="sc-item is-focus" data-row data-stale="true">
+            <div><div class="sc-item__t">看病与急诊：语言不通时怎么办</div><div class="sc-item__en">尚无 EN 译文</div></div>
+            <div class="sc-item__side"><span class="sc-chip sc-chip--miss">EN 缺译</span><span class="sc-item__meta">指南栏目</span></div>
+          </div>
+          <div class="sc-item" data-row data-stale="true">
+            <div><div class="sc-item__t">境外手机卡与流量套餐怎么选</div><div class="sc-item__en">SIM cards and data plans（旧译文）</div></div>
+            <div class="sc-item__side"><span class="sc-chip sc-chip--warn">EN 过期</span><span class="sc-item__meta">指南栏目</span></div>
+          </div>
+          <div class="sc-item" data-row data-stale="false">
+            <div><div class="sc-item__t">租房合同里最容易忽略的五条</div><div class="sc-item__en">Five clauses renters in China usually miss</div></div>
+            <div class="sc-item__side"><span class="sc-chip sc-chip--ok">EN 已译</span><span class="sc-item__meta">指南栏目</span></div>
+          </div>
+          <div class="sc-item" data-row data-stale="false">
+            <div><div class="sc-item__t">支付宝、微信支付绑定境外银行卡</div><div class="sc-item__en">Linking foreign cards to Alipay and WeChat Pay</div></div>
+            <div class="sc-item__side"><span class="sc-chip sc-chip--ok">EN 已译</span><span class="sc-item__meta">指南栏目</span></div>
+          </div>
+        </div>
+        <aside class="sc-preview">
+          <div class="sc-preview__top">
+            <span class="sc-chip sc-chip--type">源 · 中文</span>
+            <span class="sc-chip sc-chip--miss">EN 缺译</span>
+          </div>
+          <h4>看病与急诊：语言不通时怎么办</h4>
+          <div class="sc-src"><span class="sc-preview__label">SOURCE 摘要</span>挂号、缴费、取药的动线，以及不会中文时怎么找翻译或国际部（示意文案）。</div>
+          <div class="sc-trans"><span class="sc-preview__label">TARGET · EN</span>尚未生成译文。访客在 /en 会看到中文原文——这个状态在这里就能补掉。</div>
+          <div class="sc-preview__actions">
+            <button class="sc-cta">译成 EN</button>
+            <button class="sc-ghost">查看源稿</button>
+          </div>
+          <p class="sc-preview__hint">翻译时注入术语表 portal_glossary_term；术语表里的固定译法会覆盖模型自由发挥。</p>
+        </aside>
+      </div>
+      <p class="sc-note">示意：文章标题、摘要与译文状态为示意；右侧面板是「源 ↔ 译」对照的形态，不代替正文编辑器。</p>
+    </div>
+  </div>
+</div>
+</section>
+</main>
+
+<footer class="foot">
+  提案用途：选方向，不选像素。定稿后按 <code>admin-tokens</code> 落代码：颜色只取语义槽位、不新增十六进制与渐变；中文为界面语言，语言覆盖只描述站点内容。
+</footer>
+
+<script>
+  (function () {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('.scheme-tab'));
+    var schemes = Array.prototype.slice.call(document.querySelectorAll('.scheme'));
+    tabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        tabs.forEach(function (t) {
+          var on = t === tab;
+          t.classList.toggle('is-on', on);
+          t.setAttribute('aria-selected', String(on));
+        });
+        schemes.forEach(function (section) {
+          section.hidden = section.getAttribute('data-scheme-panel') !== tab.getAttribute('data-scheme');
+        });
+      });
+    });
+
+    schemes.forEach(function (section) {
+      var pageTabs = Array.prototype.slice.call(section.querySelectorAll('[data-page]'));
+      pageTabs.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          pageTabs.forEach(function (t) {
+            var on = t === btn;
+            t.classList.toggle('is-on', on);
+            t.setAttribute('aria-selected', String(on));
+          });
+          section.querySelectorAll('[data-page-panel]').forEach(function (panel) {
+            panel.hidden = panel.getAttribute('data-page-panel') !== btn.getAttribute('data-page');
+          });
+        });
+      });
+    });
+
+    document.querySelectorAll('[data-stale-toggle]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var scope = btn.closest('[data-page-panel]') || document;
+        var on = btn.getAttribute('aria-pressed') !== 'true';
+        btn.setAttribute('aria-pressed', String(on));
+        btn.classList.toggle('is-on', on);
+        scope.querySelectorAll('[data-row]').forEach(function (row) {
+          row.hidden = on && row.getAttribute('data-stale') !== 'true';
+        });
+      });
+    });
+
+    document.querySelectorAll('[data-demo-tabs]').forEach(function (group) {
+      group.querySelectorAll('button').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          group.querySelectorAll('button').forEach(function (other) {
+            var on = other === btn;
+            other.classList.toggle('is-on', on);
+            other.setAttribute('aria-selected', String(on));
+          });
+        });
+      });
+    });
+  })();
+</script>
+</body>
+</html>

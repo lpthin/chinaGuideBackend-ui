@@ -230,6 +230,19 @@ export interface ArticleTranslationFreshness {
   entries: ArticleTranslationFreshnessEntry[]
 }
 
+/** 批量口的一档语言：比逐篇口多一个译稿标题，界面只在印章提示里用，不改列表字段 */
+export interface ArticleLocaleStatusEntry extends ArticleTranslationFreshnessEntry {
+  /** 该语言最新一条可用译稿的标题；缺译时为 null */
+  title?: string | null
+}
+
+/** 批量译文状态口的一行（GET /articles/locale-statuses） */
+export interface ArticleLocaleStatus {
+  articleId: number
+  sourceLocale: string
+  entries: ArticleLocaleStatusEntry[]
+}
+
 /** 撤回发布的返回：jobId 指向那条被撤回的发布记录 */
 export interface ArticleUnpublishResult {
   articleId: number

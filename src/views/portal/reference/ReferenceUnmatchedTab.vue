@@ -35,7 +35,13 @@
               title="这一族已经沉淀成组件库里的草稿了，去「组件库」那一页看它、改它、启用它；沉淀这一口对同一族只会成功一次"
             >
               <span>
-                <a-tag color="green">已沉淀成 {{ record.promotedBlockKey }}</a-tag>
+                <a
+                  class="reference-site-page__promoted-link"
+                  role="link"
+                  tabindex="0"
+                  @click="goBlocks(record.promotedBlockKey)"
+                  @keydown.enter.prevent="goBlocks(record.promotedBlockKey)"
+                >已沉淀成 {{ record.promotedBlockKey }} · 去组件库</a>
               </span>
             </a-tooltip>
             <a-tooltip :title="promoteHintOf(record)">
@@ -64,6 +70,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import DataTable from '../../../components/DataTable.vue'
 import {
@@ -98,6 +105,14 @@ const emit = defineEmits<{ (e: 'promoted'): void }>()
  * 看起来也能按（其实后端会拒），也会让已经按下去的那一行失去「我点的是哪一个」的对应关系。</p>
  */
 const promotingIds = ref<Set<number>>(new Set())
+
+const router = useRouter()
+
+/** 已沉淀的那一族给个真能点的去处：组件库按这个 key 过滤，不让人自己去列表里翻 */
+function goBlocks(blockKey?: string | null) {
+  if (!blockKey) return
+  router?.push({ name: 'workspace-portal-blocks', query: { blockKey } })
+}
 
 const unmatchedColumns = [
   { title: '观察到的区块', dataIndex: 'observedBlock', key: 'observedBlock', width: 200 },
@@ -188,5 +203,16 @@ async function promote(group: UnmatchedGroup) {
   color: var(--admin-text-muted);
   font-size: var(--admin-font-size-dense);
   line-height: 20px;
+}
+
+/* 已沉淀的回指做成真链接：颜色沿用成功色，鼠标与键盘都能到组件库那一页 */
+.reference-site-page__promoted-link {
+  color: var(--admin-success-text);
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
 }
 </style>

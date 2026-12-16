@@ -62,8 +62,35 @@ export interface SectionSummary {
   completeness: SectionCompleteness;
 }
 
-/** 超管改栏目的表单：只翻开关与显示名，不碰页面本身 */
-export interface SectionForm {
+/**
+ * 工作台的一行（后端 `SectionSummaryService.NavRow`）：一行 = 访客导航里的一个栏目。
+ *
+ * <p>标题、顺序与显隐都来自与 `/portal/public/nav` 同一次查询的口径（后端共用同一个谓词），
+ * 所以前端不再拿栏目词表自己排一遍——那样就会出现「工作台六行、访客导航二十几行」。</p>
+ */
+export interface SectionNavRow {
+  pageId: number;
+  /** home/about/services/cases/news/contact/jobs/column/custom/page */
+  pageKind: string;
+  /** 页面标题：访客导航上念的就是这一个字 */
+  title: string;
+  publicPath: string;
+  /** 访客视角地址；站点没配域名时退化成站内相对路径 */
+  previewUrl: string;
+  navSort: number;
+  /** 去维护落到哪个内容模块；内置栏目取词表，指南栏目页=article，其余=page */
+  contentEntry: string;
+  /** null = 这一行没有列表数据（企业信息页、自定义页），显示「—」而不是 0 */
+  contentCount: number | null;
+  /** null = 不适用（自定义页），不是读失败 */
+  completeness: SectionCompleteness | null;
+  /** 本站默认语言码（后端 PortalLocales 给）；后端这版没带这一行时缺省，界面不猜 */
+  sourceLocale?: string;
+  /** 每种已启用语言的页面译文状态：ok | stale | miss；缺省时不画印章 */
+  localeStatuses?: Record<string, string>;
+}
+
+/** 超管改栏目的表单：只翻开关与显示名，不碰页面本身 */export interface SectionForm {
   displayName?: string | null;
   enabled?: boolean | null;
   navVisible?: boolean | null;
@@ -119,6 +146,13 @@ export const portalSectionsApi = {
   /** 租户侧只读：本站栏目词表 + 开通态，工作台这一页唯一的数据源 */
   list: (siteId?: number | null) =>
     http.get<SectionState[]>('/portal/sections', { params: { siteId: siteId ?? undefined } }),
+
+  /**
+   * 工作台的栏目行：一行 = 访客导航里的一个栏目（首页除外，它在列表最上那条横幅行）。
+   * 与 `/portal/public/nav` 同源，工作台不再按栏目词表自己决定「有几行、叫什么、谁在前」。
+   */
+  navRows: (siteId?: number | null) =>
+    http.get<SectionNavRow[]>('/portal/sections/nav-rows', { params: { siteId: siteId ?? undefined } }),
 
   summary: (key: string, siteId?: number | null) =>
     http.get<SectionSummary>(`/portal/sections/${encodeURIComponent(key)}/summary`, {
