@@ -149,7 +149,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import dayjs, { type Dayjs } from 'dayjs'
-import { siteApi } from '../../api/workspace'
+import { portalSitesApi } from '../../api/portalSites'
+import { contentSitesOf } from '../../utils/portalSites'
 import DataTable from '../../components/DataTable.vue'
 import StateBlock from '../../components/StateBlock.vue'
 import { formatDateTime } from '../../utils/format'
@@ -320,9 +321,11 @@ onMounted(async () => {
 async function initPage(): Promise<void> {
   loadError.value = null
   try {
-    const [labels, list] = await Promise.all([citationApi.labels(), siteApi.list({ scope: 'content' })])
+    // 站点下拉走租户侧读口（portal:siteinfo:manage）：/admin/sites 整棵挂 portal:build:manage，
+    // 租户管理员没有建站码，一打就是 403（本页是租户侧的「引用与流量」）
+    const [labels, list] = await Promise.all([citationApi.labels(), portalSitesApi.listMine()])
     vocabulary.value = labels
-    sites.value = (list || []).map((site: any) => ({ id: site.id, name: site.name }))
+    sites.value = contentSitesOf(list).map((site) => ({ id: site.id, name: site.name }))
     siteId.value = sites.value[0]?.id ?? null
   } catch (error) {
     loadError.value = (error as Error).message || '页面初始化失败'
