@@ -74,8 +74,8 @@
               <UnorderedListOutlined />
               <span>文章列表</span>
               <span class="list-count">{{ filteredArticles.length }}</span>
-              <!-- 这一口一次只回一页（后端默认 20 行），全档条数是同一发回的 total。
-                   不摆这一句时，那个数字会被读成「待审就这么多篇」。 -->
+              <!-- 列表按 page/size 向后端分页读，全档条数是同一发回的 total。
+                   不摆这一句时，那几行会被读成「待审就这么多篇」。 -->
               <span v-if="listTotal > articles.length" class="list-page-note">
                 本页 {{ articles.length }} / 共 {{ listTotal }} 篇
               </span>
@@ -116,12 +116,20 @@
                 {{ opt.label }}
               </a-tag>
             </div>
-            <a-input-search
-              v-model:value="searchKeyword"
-              placeholder="搜索文章标题或审核人"
-              class="list-search"
-              enter-button
-            />
+            <div class="list-tools-actions">
+              <a-select
+                :value="languageFilter"
+                class="lang-filter"
+                :options="languageFilterOptions"
+                @change="handleLanguageChange"
+              />
+              <a-input-search
+                v-model:value="searchKeyword"
+                placeholder="搜索文章标题或审核人"
+                class="list-search"
+                enter-button
+              />
+            </div>
           </div>
         </div>
         <div class="list-table-wrap">
@@ -132,6 +140,7 @@
                 <th class="col-title">文章标题</th>
                 <th>优先级</th>
                 <th>状态</th>
+                <th class="col-lang">语言</th>
                 <th>所属栏目</th>
                 <th>审核人</th>
                 <th>字数</th>
@@ -167,6 +176,9 @@
                 </td>
                 <td>
                   <a-tag :color="articleStatusMeta(article.status).color">{{ articleStatusMeta(article.status).label }}</a-tag>
+                </td>
+                <td class="col-lang">
+                  <span class="lang-chip">{{ languageLabel(article.sourceLocale) }}</span>
                 </td>
                 <td>{{ article.columnName || '未挂栏目' }}</td>
                 <td>{{ article.reviewer || '未分配' }}</td>
@@ -215,6 +227,18 @@
             </p>
           </div>
         </div>
+        <!-- 分页：语言与相关性筛选都在后端收口，page/size 与 total 一一对应 -->
+        <div v-if="listTotal > 0" class="list-pager">
+          <a-pagination
+            :current="page"
+            :page-size="pageSize"
+            :total="listTotal"
+            :show-size-changer="true"
+            :page-size-options="['10', '20', '50']"
+            :show-total="paginationTotalText"
+            @change="handlePageChange"
+          />
+        </div>
       </div>
 
       <!-- 审核弹窗：阅读、AI 预审、挂栏目、意见与通过/驳回都在这一扇里完成 -->
@@ -240,6 +264,7 @@
             <h2 class="read-title">{{ currentArticle.title }}</h2>
             <div class="read-meta">
               <span><UserOutlined /> 审核人：{{ currentArticle.reviewer || '未分配' }}</span>
+              <span><GlobalOutlined /> 语言：{{ languageLabel(currentArticle.sourceLocale) }}</span>
               <span><FolderOutlined /> 所属栏目：{{ currentArticle.columnName || '未挂栏目' }}</span>
               <span><FileTextOutlined /> {{ currentArticle.wordCount }} 字</span>
             </div>
@@ -514,6 +539,7 @@ import {
   CopyOutlined,
   StarOutlined,
   FlagOutlined,
+  GlobalOutlined,
   RobotOutlined,
   SafetyOutlined,
   AlertOutlined,
@@ -525,7 +551,9 @@ import {
 import { reviewApi } from '../../api'
 import { articleApi } from '../../api/workspace'
 import { portalPagesApi } from '../../api/portalPages'
+import { vocabularyApi, findProfileQuestion, PROFILE_QUESTION_KEYS } from '../../api/siteBriefs'
 import { describeHttpError } from '../../api/http'
+import { langName } from '../../utils/localeStamps'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import { asEmptyReason, type EmptyReason } from '../../utils/emptyPage'
 import { useAuthStore } from '../../stores/auth'
@@ -548,6 +576,12 @@ const showBatchRejectModal = ref(false)
 const showPriorityGuide = ref(false)
 const statusFilter = ref('all')
 const searchKeyword = ref('')
+/** 分页：这一口按 page/size 读，total 是全档条数 */
+const page = ref(1)
+const pageSize = ref(20)
+/** 语言筛选：'all' 或源稿语言码（语言收口在后端分页里，本地不再按语言筛一遍） */
+const languageFilter = ref('all')
+const languageVocabularyOptions = ref<Array<{ code: string; label: string }>>([])
 const reviewOpinion = ref('')
 /** 审核在弹窗里做：打开哪一篇就把那一篇挂到 currentArticle 上 */
 const reviewModalOpen = ref(false)
@@ -580,6 +614,58 @@ const stats = reactive({
 const articles = ref<any[]>([])
 const currentArticle = ref<any>(null)
 const selectedRows = ref<any[]>([])
+
+/** 与后端 PortalLocales.canonical 同一口径：小写、下划线转连字符，中文/英文各写法归一 */
+function canonicalLocale(locale?: string | null): string {
+  const value = String(locale || '').trim().toLowerCase().replace(/_/g, '-')
+  if (!value) return ''
+  if (value.startsWith('zh')) return 'zh-cn'
+  if (value.startsWith('en')) return 'en'
+  return value
+}
+
+/** 语言显示名：优先用后端词表里的 label，词表没有这个码就按公共语言名露出来，缺值摆 `—` */
+function languageLabel(locale?: string | null): string {
+  const raw = String(locale || '').trim()
+  if (!raw) return '—'
+  const key = canonicalLocale(raw)
+  const matched = languageVocabularyOptions.value.find(option => canonicalLocale(option.code) === key)
+  return matched?.label || langName(raw)
+}
+
+/** 语言筛选项：词表给的语言 + 当前页里读到但词表没给的语言（不编造没出现过的选项） */
+const languageFilterOptions = computed(() => {
+  const options: Array<{ value: string; label: string }> = [{ value: 'all', label: '全部语言' }]
+  const seen = new Set<string>([''])
+  for (const option of languageVocabularyOptions.value) {
+    const key = canonicalLocale(option.code)
+    if (seen.has(key)) continue
+    seen.add(key)
+    options.push({ value: option.code, label: option.label || langName(option.code) })
+  }
+  for (const article of articles.value) {
+    const raw = String(article?.sourceLocale || '').trim()
+    const key = canonicalLocale(raw)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    options.push({ value: raw, label: langName(raw) })
+  }
+  return options
+})
+
+async function loadLanguageVocabulary() {
+  try {
+    const vocabulary = await vocabularyApi.portalVocabulary()
+    const question = findProfileQuestion(vocabulary, PROFILE_QUESTION_KEYS.languages)
+    languageVocabularyOptions.value = (question?.options || [])
+      .filter(option => option && option.code)
+      .map(option => ({ code: String(option.code), label: String(option.label || option.code) }))
+  } catch (error) {
+    // 词表取不到时只露语言码与公共语言名，不编一份语言清单
+    languageVocabularyOptions.value = []
+    logError('workspace/review-panel', error)
+  }
+}
 
 /** 所属栏目（页面即栏目）：属性从 pendingList 的 columnPageId/columnName 来，下拉只列已发布、非演示的栏目页 */
 const columnPages = ref<Array<{ id: number; title: string }>>([])
@@ -628,8 +714,7 @@ async function saveColumn() {
 }
 
 // 待审列表这一发读回来的成因（M-P82）：那一句「这一种空是哪一种」由后端答，界面逐字念。
-// 这一屏没有分页控件、每次只读第一页，所以「这一页翻过了头」那一档在这一屏读不到；
-// total 只用来标明「屏幕上这几行是全档的一页」，不许它被读成待审总数。
+// 列表按 page/size 向后端分页读，total 是全档条数；翻过头时退回最后一页重读一次。
 const listTotal = ref(0)
 const listEmptyLine = ref('')
 const listEmptyReason = ref<EmptyReason>(null)
@@ -675,6 +760,9 @@ const filterLabel = computed(() => {
     parts.push('相关性＝未判定')
   } else if (statusFilter.value !== 'all') {
     parts.push(`状态＝${articleStatusMeta(statusFilter.value as 'pending_review').label}`)
+  }
+  if (languageFilter.value !== 'all') {
+    parts.push(`语言＝${languageLabel(languageFilter.value)}`)
   }
   if (searchKeyword.value) {
     parts.push(`关键词「${searchKeyword.value}」`)
@@ -831,6 +919,33 @@ async function loadReviewStats() {
   }
 }
 
+function handleLanguageChange(value: unknown) {
+  const next = String(value || 'all')
+  if (next === languageFilter.value) return
+  languageFilter.value = next
+  page.value = 1
+  selectedRows.value = []
+  loadData()
+}
+
+function handlePageChange(nextPage: number, nextSize?: number) {
+  const normalizedSize = Number(nextSize) || pageSize.value
+  if (normalizedSize !== pageSize.value) {
+    pageSize.value = normalizedSize
+    page.value = 1
+  } else {
+    const target = Number(nextPage) || 1
+    if (target === page.value) return
+    page.value = target
+  }
+  selectedRows.value = []
+  loadData()
+}
+
+function paginationTotalText(total: number, range: [number, number]) {
+  return `第 ${range[0]}-${range[1]} 条 / 共 ${total} 篇`
+}
+
 async function loadData() {
   // 待审按客户分开存：平台档没有「这一家」，这一发不发、旧行清掉（四张卡一并摆 `—`）
   if (isPlatformMode.value) {
@@ -838,6 +953,7 @@ async function loadData() {
     currentArticle.value = null
     reviewModalOpen.value = false
     selectedRows.value = []
+    page.value = 1
     listTotal.value = 0
     listReadFailed.value = ''
     listEmptyLine.value = ''
@@ -852,14 +968,33 @@ async function loadData() {
   try {
     const unjudged = statusFilter.value === 'relevance_unjudged'
     const articlesRes = await reviewApi.pendingList({
+      page: page.value,
+      size: pageSize.value,
       tenantId: requestedTenantId.value ?? undefined,
       ...(unjudged ? { relevance: 'unjudged' } : {}),
+      ...(languageFilter.value !== 'all' ? { locale: languageFilter.value } : {}),
     }) as any
+    const fetchedTotal = Number(articlesRes?.total) || 0
+    const lastPage = Math.max(1, Math.ceil(fetchedTotal / pageSize.value))
+    // 审完最后一页最后一篇后旧页号可能已经翻过头：退回最后一页重读一次
+    if (fetchedTotal > 0 && page.value > lastPage) {
+      page.value = lastPage
+      await loadData()
+      return
+    }
+    if (fetchedTotal === 0 && page.value > 1) {
+      page.value = 1
+      await loadData()
+      return
+    }
     articles.value = articlesRes?.records || []
-    listTotal.value = articlesRes?.total || 0
+    listTotal.value = fetchedTotal
     // 这一档的空是「筛出来的这一档没有」，把后端那句通用空态换成这筛选自己的话
+    const unjudgedEmptyLine = languageFilter.value !== 'all'
+      ? `当前没有语言为「${languageLabel(languageFilter.value)}」且「相关性未判定」的待审文章`
+      : '当前没有「相关性未判定」的待审文章'
     listEmptyLine.value = unjudged && !articles.value.length
-      ? '当前没有「相关性未判定」的待审文章'
+      ? unjudgedEmptyLine
       : (articlesRes?.emptyLine || '')
     listEmptyReason.value = asEmptyReason(articlesRes?.emptyReason)
     await loadReviewStats()
@@ -1050,20 +1185,27 @@ async function startReaudit() {
 }
 
 onMounted(() => {
+  loadLanguageVocabulary()
   loadData()
 })
 
-// 顶栏切客户不会重挂这一屏：待审列表与统计都是那一家的，切过去要跟着换
+// 顶栏切客户不会重挂这一屏：待审列表与统计都是那一家的，切过去要跟着换；
+// 语言与翻页都是那一家的口径，切客户时回到第一页、清掉语言筛选
 watch(requestedTenantId, () => {
+  page.value = 1
+  languageFilter.value = 'all'
+  selectedRows.value = []
   loadData()
 })
 
-// 「相关性未判定」是后端筛选（分页/total 都由后端算），进出这一档要重新读那一页；
+// 「相关性未判定」是后端筛选（分页/total 都由后端算），进出这一档要回到第一页重读；
 // 其余状态项仍在本地过滤，不必重发请求
 watch(statusFilter, (next, prev) => {
   const entering = next === 'relevance_unjudged'
   const leaving = prev === 'relevance_unjudged'
   if (entering || leaving) {
+    page.value = 1
+    selectedRows.value = []
     loadData()
   }
 })
@@ -1259,6 +1401,17 @@ watch(statusFilter, (next, prev) => {
   box-shadow: 0 0 0 2px var(--admin-primary-glow);
 }
 
+.list-tools-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lang-filter {
+  width: 140px;
+}
+
 .list-search {
   width: 280px;
   max-width: 100%;
@@ -1270,7 +1423,7 @@ watch(statusFilter, (next, prev) => {
 
 .article-table {
   width: 100%;
-  min-width: 1080px;
+  min-width: 1160px;
   border-collapse: collapse;
   table-layout: auto;
 }
@@ -1315,6 +1468,23 @@ watch(statusFilter, (next, prev) => {
 .col-title {
   min-width: 280px;
   max-width: 460px;
+}
+
+.col-lang {
+  white-space: nowrap;
+}
+
+.lang-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--admin-surface-subtle);
+  border: 1px solid var(--admin-border-soft);
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
+  white-space: nowrap;
 }
 
 .col-action {
@@ -1381,6 +1551,13 @@ watch(statusFilter, (next, prev) => {
   font-size: var(--admin-font-size-dense);
   line-height: 1.7;
   color: var(--admin-text-secondary);
+}
+
+.list-pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 16px;
+  border-top: 1px solid var(--admin-border-soft);
 }
 
 .priority-guide {

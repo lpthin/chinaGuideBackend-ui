@@ -320,8 +320,8 @@ export const columnGapApi = {
 
 // ==================== 内容审核 API ====================
 export const reviewApi = {
-  // 获取待审核列表；relevance='unjudged' 时只回「相关性未判定」的那一档（后端分页筛选）
-  pendingList: (params: { page?: number; size?: number; tenantId?: number; relevance?: string }) =>
+  // 获取待审核列表；relevance='unjudged' 筛「相关性未判定」，locale 按源稿语言筛（都在后端分页里收口）
+  pendingList: (params: { page?: number; size?: number; tenantId?: number; relevance?: string; locale?: string }) =>
     http.get<PageResult<ReviewItem>>('/workspace/reviews/pending', { params }),
 
   // 提交审核

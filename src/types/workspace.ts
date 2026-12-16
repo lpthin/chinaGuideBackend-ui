@@ -135,6 +135,8 @@ export interface ReviewItem {
   relevanceScore?: number | null
   relevanceVerdict?: 'relevant' | 'off_topic' | 'unknown' | string | null
   relevanceReason?: string | null
+  /** 源稿语言码（如 zh-CN / en），列表区分语言与按语言筛选用 */
+  sourceLocale?: string | null
 }
 
 // 待发布队列记录（后端 PublishQueueDTO）

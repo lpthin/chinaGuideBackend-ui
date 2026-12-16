@@ -4,6 +4,7 @@ import { h } from 'vue'
 import { Input, Tag, message } from 'ant-design-vue'
 import ReviewPanel from '../ReviewPanel.vue'
 import { reviewApi } from '../../../api'
+import { vocabularyApi } from '../../../api/siteBriefs'
 
 /**
  * 审核管理那一屏的空态与四张统计卡（M-P82）。
@@ -69,6 +70,15 @@ vi.mock('../../../api', () => ({
   }
 }))
 
+// 词表纯函数（findProfileQuestion / PROFILE_QUESTION_KEYS）走真实现，只换掉网络口
+vi.mock('../../../api/siteBriefs', async importOriginal => {
+  const actual = await importOriginal<Record<string, any>>()
+  return {
+    ...actual,
+    vocabularyApi: { adminVocabulary: vi.fn(), portalVocabulary: vi.fn() }
+  }
+})
+
 vi.mock('../../../stores/auth', async () => {
   const { reactive } = await import('vue')
   const viewStore = reactive({
@@ -114,9 +124,48 @@ function row(id: number, extra: Record<string, any> = {}) {
     priority: 60,
     reviewer: '审核人甲',
     wordCount: 800,
+    sourceLocale: 'zh-CN',
     createdAt: '2026-10-27T09:00:00',
     ...extra
   }
+}
+
+/** 语言下拉用原生 select 顶替：选中的值从 <option> 里来，change 事件真发出去 */
+const SELECT_STUB = {
+  name: 'ASelect',
+  props: ['value', 'options'],
+  emits: ['change'],
+  template: `<select :value="value" @change="$emit('change', $event.target.value)">
+    <option v-for="opt in options" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+  </select>`
+}
+
+/** 分页只留「下一页」按钮：一次 change 就是真实组件回调的 (page, pageSize) */
+const PAGINATION_STUB = {
+  name: 'APagination',
+  props: ['current', 'pageSize', 'total', 'showSizeChanger', 'pageSizeOptions', 'showTotal'],
+  emits: ['change'],
+  template: `<div class="pagination-stub">
+    <span class="pager-total">{{ showTotal ? showTotal(total, [1, Math.min(total, pageSize)]) : '' }}</span>
+    <button class="pager-next" @click="$emit('change', Number(current) + 1, pageSize)">下一页</button>
+  </div>`
+}
+
+/** 后端词表里的语言题：语言清单只认这一份，不在界面抄第二份 */
+const LANGUAGE_VOCABULARY = {
+  questions: [
+    {
+      key: 'languages',
+      label: '目标语言',
+      select: 'multi',
+      required: false,
+      options: [
+        { code: 'zh-CN', label: '中文' },
+        { code: 'en', label: 'English' }
+      ]
+    }
+  ],
+  siteProfile: []
 }
 
 type ListShape = {
@@ -164,6 +213,8 @@ async function mountPanel(
         // 筛选走真实控件：标签真点、搜索框真打字
         'a-tag': Tag,
         'a-input-search': Input.Search,
+        'a-select': SELECT_STUB,
+        'a-pagination': PAGINATION_STUB,
         'a-empty': PASS_THROUGH('AEmpty'),
         'a-alert': { name: 'AAlert', template: '<div class="alert-stub"><slot name="message" /><slot /></div>' }
       }
@@ -182,6 +233,8 @@ beforeEach(() => {
   store.current.selectedTenantId = 1
   vi.mocked(reviewApi.pendingList).mockReset()
   vi.mocked(reviewApi.getReviewStats).mockReset()
+  vi.mocked(vocabularyApi.portalVocabulary).mockReset()
+  vi.mocked(vocabularyApi.portalVocabulary).mockResolvedValue(LANGUAGE_VOCABULARY as any)
 })
 
 afterEach(() => {
@@ -269,7 +322,7 @@ describe('审核管理「待审核」列表的空态', () => {
   it('往搜索框里打字没命中时，那句把关键词一起念出来', async () => {
     const wrapper = await mountPanel({ records: [row(1)], total: 1 })
 
-    await wrapper.find('input').setValue('根本不存在的词')
+    await wrapper.find('.list-search input').setValue('根本不存在的词')
 
     expect(wrapper.find('.filter-miss').text()).toContain('按现在的筛选（关键词「根本不存在的词」）')
     expect(wrapper.find('.empty-line').exists()).toBe(false)
@@ -307,7 +360,68 @@ describe('审核管理 · 平台档与选客户两档', () => {
     store.current.selectedTenantId = 558
     await flushPromises()
 
-    expect(reviewApi.pendingList).toHaveBeenCalledWith({ tenantId: 558 })
+    expect(reviewApi.pendingList).toHaveBeenCalledWith({ page: 1, size: 20, tenantId: 558 })
     expect(reviewApi.getReviewStats).toHaveBeenCalledWith(558)
+  })
+})
+
+/**
+ * 语言区分与分页：列表每行摆出源稿语言、顶部可按语言筛（收口在后端），
+ * 底部摆分页控件，翻页/切语言都回到第一页重读。
+ */
+describe('审核管理 · 语言区分与分页', () => {
+  it('每行摆出源稿语言：词表 label 优先，未知语言露公共语言名，缺值摆 —', async () => {
+    const wrapper = await mountPanel({
+      records: [
+        row(1, { sourceLocale: 'zh-CN' }),
+        row(2, { sourceLocale: 'en' }),
+        row(3, { sourceLocale: 'fr' }),
+        row(4, { sourceLocale: null })
+      ],
+      total: 4
+    })
+
+    const cells = wrapper.findAll('tbody td.col-lang').map(n => n.text().trim())
+    expect(cells).toEqual(['中文', 'English', '法文', '—'])
+  })
+
+  it('语言下拉的选项来自后端词表，选一个就带 locale 回第一页重读', async () => {
+    const wrapper = await mountPanel({ records: [row(1)], total: 1 })
+
+    const select = wrapper.find('.lang-filter')
+    const labels = select.findAll('option').map(n => n.text().trim())
+    expect(labels).toEqual(['全部语言', '中文', 'English'])
+
+    await select.setValue('en')
+    await flushPromises()
+
+    expect(reviewApi.pendingList).toHaveBeenLastCalledWith({
+      page: 1,
+      size: 20,
+      tenantId: 1,
+      locale: 'en'
+    })
+  })
+
+  it('有数据时摆分页控件，翻到下一页按 page=2 重读', async () => {
+    const wrapper = await mountPanel({ records: [row(1), row(2)], total: 47 })
+
+    expect(wrapper.find('.list-pager').exists()).toBe(true)
+    expect(wrapper.find('.pager-total').text()).toContain('第 1-20 条 / 共 47 篇')
+
+    await wrapper.find('.pager-next').trigger('click')
+    await flushPromises()
+
+    expect(reviewApi.pendingList).toHaveBeenLastCalledWith({
+      page: 2,
+      size: 20,
+      tenantId: 1
+    })
+  })
+
+  it('没有行时不摆分页控件', async () => {
+    const wrapper = await mountPanel({ records: [], total: 0 })
+
+    expect(wrapper.find('.list-pager').exists()).toBe(false)
   })
 })
