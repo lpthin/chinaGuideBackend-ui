@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>后台界面设计提案 · Quiet Desk</title>
+<style>
+  :root {
+    --page: #f5f5f7; --surface: #ffffff; --surface-2: #f7f7f9;
+    --ink: #1d1d1f; --ink-2: #424245; --ink-3: #6e6e73;
+    --line: #e5e5ea; --line-2: #d2d2d7;
+    --accent: #245bff; --accent-soft: #eef3ff;
+    --ok: #166534; --ok-bg: #e8f5ec; --ok-dot: #22c55e;
+    --warn: #a15c07; --warn-bg: #fdf3e1; --warn-dot: #f59e0b;
+    --err: #b42318; --err-bg: #fdecea; --err-dot: #ef4444;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  code, .mono { font-family: var(--mono); font-size: 12px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px 64px; }
+
+  /* 顶部栏 */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(245,245,247,.82); backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar-in { max-width: 1120px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 12px; }
+  .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .topbar b { font-size: 14px; font-weight: 600; }
+  .topbar .meta { color: var(--ink-3); font-size: 12px; margin-left: auto; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .pill.ok { color: var(--ok); background: var(--ok-bg); }
+  .pill.warn { color: var(--warn); background: var(--warn-bg); }
+  .pill.err { color: var(--err); background: var(--err-bg); }
+  .pill.info { color: var(--accent); background: var(--accent-soft); }
+  .pill.neutral { color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+
+  /* 标题区 */
+  .hero { padding: 40px 0 8px; }
+  .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--accent); text-transform: uppercase; margin-bottom: 10px; }
+  h1 { font-size: 34px; line-height: 1.15; letter-spacing: -.02em; margin: 0 0 10px; font-weight: 700; }
+  .lede { font-size: 16px; line-height: 1.6; color: var(--ink-2); max-width: 780px; margin: 0 0 18px; }
+  .meta-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  section { margin-top: 40px; }
+  .sec-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+  .sec-num { font-size: 12px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  h2 { font-size: 21px; line-height: 1.3; letter-spacing: -.01em; margin: 0; font-weight: 650; }
+  .sec-sub { color: var(--ink-3); font-size: 13px; margin: 4px 0 16px; }
+
+  .sheet { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; transition: box-shadow .2s ease; }
+  .pad { padding: 20px 22px; }
+  .grid { display: grid; gap: 12px; }
+  .g3 { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .g2 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  @media (max-width: 860px) { .g3, .g2 { grid-template-columns: 1fr; } h1 { font-size: 28px; } }
+
+  /* 摘要 */
+  .summary-card { padding: 22px; }
+  .summary-card .rating { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .rating b { font-size: 15px; }
+  .summary-card p { margin: 0; color: var(--ink-2); }
+  .glance { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 0; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 16px; }
+  .glance > div { padding: 0 16px; border-left: 1px solid var(--line); }
+  .glance > div:first-child { border-left: 0; padding-left: 0; }
+  .glance b { display: block; font-size: 22px; line-height: 1.2; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .glance span { font-size: 12px; color: var(--ink-3); }
+  .glance .bad b { color: var(--err); }
+  @media (max-width: 720px) { .glance { grid-template-columns: 1fr 1fr; row-gap: 14px; } .glance > div:nth-child(3) { border-left: 0; padding-left: 0; } }
+
+  /* 发现列表 */
+  .finding { display: flex; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .finding:first-child { border-top: 0; }
+  .finding .sev { flex: 0 0 auto; width: 52px; padding-top: 2px; }
+  .finding h3 { font-size: 14px; font-weight: 600; margin: 0 0 3px; }
+  .finding p { margin: 0; color: var(--ink-2); font-size: 13px; }
+  .finding .fix { margin-top: 4px; color: var(--ink); font-size: 13px; }
+  .finding .fix::before { content: "改 → "; color: var(--accent); font-weight: 600; }
+  .finding cite { font-style: normal; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
+  .ratio { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .ratio.bad { color: var(--err); }
+  .ratio.good { color: var(--ok); }
+
+  /* 令牌表 */
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-top: 1px solid var(--line); vertical-align: middle; }
+  th { border-top: 0; font-size: 12px; font-weight: 600; color: var(--ink-3); white-space: nowrap; }
+  td.num, th.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .swatch { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .swatch i { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(0,0,0,.1); display: inline-block; }
+  .table-scroll { overflow-x: auto; }
+
+  /* 设计原则 chips */
+  .principles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .principles .pill.neutral { background: var(--surface); }
+
+  /* 结构卡片 */
+  .token-card { padding: 16px 18px; }
+  .token-card h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .token-card .big { font-size: 20px; font-weight: 650; letter-spacing: -.01em; line-height: 1.25; margin: 2px 0 6px; }
+  .token-card p { margin: 0; font-size: 13px; color: var(--ink-2); }
+
+  /* 线框图 */
+  .wire { display: grid; grid-template-columns: 200px 1fr; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+  .wire .side { background: #fafafc; border-right: 1px solid var(--line); padding: 14px 10px; font-size: 12px; color: var(--ink-3); }
+  .wire .side .w-item { padding: 6px 8px; border-radius: 6px; margin-bottom: 2px; }
+  .wire .side .w-item.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .wire .side .w-cap { font-size: 11px; margin: 12px 8px 4px; color: var(--ink-3); }
+  .wire .main { padding: 0; }
+  .wire .w-bar { height: 42px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; padding: 0 16px; font-size: 12px; color: var(--ink-3); background: rgba(255,255,255,.8); }
+  .wire .w-body { padding: 18px; }
+  .wire .w-title { font-size: 19px; font-weight: 650; margin: 0 0 2px; }
+  .wire .w-sub { font-size: 12px; color: var(--ink-3); margin-bottom: 14px; }
+  .wire .sheet-zone { border: 1px dashed var(--line-2); border-radius: 10px; padding: 14px; font-size: 12px; color: var(--ink-3); }
+  .wire .w-float { margin-top: 10px; font-size: 12px; background: rgba(255,255,255,.75); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; box-shadow: 0 8px 24px rgba(16,24,40,.12); display: inline-block; }
+
+  /* 前后对比 mock */
+  .compare { display: grid; gap: 14px; }
+  .cmp-label { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+  .mock { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; }
+  .mock-before { font-family: -apple-system, "Segoe UI", "PingFang SC", sans-serif; }
+  .mock .app { display: grid; grid-template-columns: 176px 1fr; min-height: 380px; }
+  .mock .sb { padding: 12px 8px; font-size: 11.5px; }
+  .mock .sb .sd { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 7px; margin-bottom: 2px; }
+  .mock .sb .cap { font-size: 10px; letter-spacing: .04em; margin: 10px 8px 3px; }
+  .mock .main2 { padding: 0; }
+  .mock .hbar { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 16px; font-size: 11.5px; }
+  .mock .body { padding: 14px 16px 16px; }
+  .mock .ptitle { font-size: 17px; font-weight: 650; margin: 0; }
+  .mock .psub { font-size: 11px; margin-top: 2px; }
+  .mock .tools { display: flex; gap: 6px; margin-left: auto; }
+  .mock .btn { display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; font-size: 11.5px; font-weight: 500; padding: 5px 12px; border: 1px solid transparent; }
+  .mock .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .mock .kpi { padding: 10px 12px; border-radius: 10px; }
+  .mock .kpi b { display: block; font-size: 19px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .mock .kpi span { font-size: 10.5px; }
+  .mock .tbl { border-radius: 10px; overflow: hidden; font-size: 11.5px; }
+  .mock .trow { display: grid; grid-template-columns: 1.4fr 1fr .8fr .9fr; gap: 8px; padding: 8px 12px; align-items: center; border-top: 1px solid transparent; }
+  .mock .thead { font-size: 10.5px; font-weight: 600; }
+  .mock .tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 500; white-space: nowrap; }
+
+  /* 现状配色 */
+  .mock-before { background: #f1f4f9; }
+  .mock-before .sb { background: linear-gradient(180deg,#0b1526,#0e1b30 58%,#101f38); color: #9eaabd; }
+  .mock-before .sb .cap { color: #5c6e8a; }
+  .mock-before .sb .sd.on { background: rgba(36,91,255,.22); color: #fff; box-shadow: inset 2px 0 0 #6b93ff; }
+  .mock-before .sb .glyph { width: 12px; height: 12px; border-radius: 4px; display: inline-block; background: #4d7bff; }
+  .mock-before .sb .glyph.g2 { background: #f59e0b; }
+  .mock-before .sb .glyph.g3 { background: #22c55e; }
+  .mock-before .hbar { background: rgba(255,255,255,.82); border-bottom: 1px solid #e4e9f2; color: #56647c; }
+  .mock-before .ms { background: rgba(16,32,58,.05); border-radius: 7px; padding: 4px 10px; color: #8c99ae; font-size: 11px; flex: 0 0 180px; }
+  .mock-before .ptitle { color: #101b2d; }
+  .mock-before .psub { color: #8c99ae; }
+  .mock-before .btn.primary { background: linear-gradient(135deg,#4d7bff,#245bff); color: #fff; box-shadow: 0 6px 16px -10px rgba(36,91,255,.32); }
+  .mock-before .btn.ghost { background: #fff; border-color: #e4e9f2; color: #33415a; }
+  .mock-before .kpi { background: #fff; box-shadow: 0 1px 2px rgba(16,32,58,.04), 0 10px 26px -20px rgba(16,32,58,.28); border: 1px solid #e4e9f2; }
+  .mock-before .kpi b { color: #101b2d; }
+  .mock-before .kpi span { color: #8c99ae; }
+  .mock-before .tbl { background: #fff; border: 1px solid #e4e9f2; box-shadow: 0 1px 2px rgba(16,32,58,.04), 0 10px 26px -20px rgba(16,32,58,.28); }
+  .mock-before .thead { background: #f6f8fc; color: #56647c; border-top: 0; }
+  .mock-before .trow { border-top-color: #eef2f8; color: #101b2d; }
+  .mock-before .trow .sub { color: #8c99ae; font-size: 10px; }
+  .mock-before .tag.ok { color: #52c41a; background: #f6ffed; border: 1px solid #b7eb8f; }
+  .mock-before .tag.warn { color: #faad14; background: #fffbeb; border: 1px solid #ffe58f; }
+  .mock-before .tag.err { color: #ff4d4f; background: #fef2f2; border: 1px solid #ffccc7; }
+  .mock-before .tag.info { color: #245bff; background: #eef3ff; border: 1px solid #dbe5ff; }
+
+  /* 提案配色 */
+  .mock-after { background: #f5f5f7; }
+  .mock-after .sb { background: #fafafc; border-right: 1px solid #e5e5ea; color: #424245; }
+  .mock-after .sb .cap { color: #6e6e73; }
+  .mock-after .sb .sd { color: #424245; }
+  .mock-after .sb .sd.on { background: #eef3ff; color: #245bff; font-weight: 600; }
+  .mock-after .sb .glyph { width: 12px; height: 12px; border-radius: 4px; border: 1.5px solid currentColor; background: transparent; opacity: .85; }
+  .mock-after .hbar { background: rgba(255,255,255,.78); border-bottom: 1px solid #e5e5ea; color: #424245; }
+  .mock-after .ms { background: #f5f5f7; border: 1px solid #e5e5ea; border-radius: 7px; padding: 4px 10px; color: #6e6e73; font-size: 11px; flex: 0 0 180px; display: flex; justify-content: space-between; }
+  .mock-after .psub { color: #6e6e73; }
+  .mock-after .btn.primary { background: #245bff; color: #fff; }
+  .mock-after .btn.ghost { background: #fff; border-color: #d2d2d7; color: #1d1d1f; }
+  .mock-after .btn:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(36,91,255,.4); }
+  .mock-after .btn.primary.focus { box-shadow: 0 0 0 2px #f5f5f7, 0 0 0 4px rgba(36,91,255,.45); }
+  .mock-after .kpis { gap: 0; border: 1px solid #e5e5ea; border-radius: 12px; background: #fff; overflow: hidden; }
+  .mock-after .kpi { border-radius: 0; border-left: 1px solid #e5e5ea; box-shadow: none; }
+  .mock-after .kpi:first-child { border-left: 0; }
+  .mock-after .kpi b { color: #1d1d1f; }
+  .mock-after .kpi span { color: #6e6e73; }
+  .mock-after .tbl { background: #fff; border: 1px solid #e5e5ea; box-shadow: none; }
+  .mock-after .thead { background: transparent; color: #6e6e73; border-top: 0; border-bottom: 1px solid #e5e5ea; }
+  .mock-after .trow { border-top-color: #f0f0f3; color: #1d1d1f; }
+  .mock-after .trow .sub { color: #6e6e73; font-size: 10px; }
+  .mock-after .tag { color: #424245; background: transparent; padding-left: 0; }
+  .mock-after .tag .dot { width: 7px; height: 7px; }
+  .mock-after .tag.ok { color: #166534; }
+  .mock-after .tag.ok .dot { background: #22c55e; }
+  .mock-after .tag.warn { color: #a15c07; }
+  .mock-after .tag.warn .dot { background: #f59e0b; }
+  .mock-after .tag.err { color: #b42318; }
+  .mock-after .tag.err .dot { background: #ef4444; }
+  .mock-after .tag.info { color: #245bff; }
+  .mock-after .tag.info .dot { background: #245bff; }
+
+  /* 按钮与组件对比 */
+  .spec-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .btn-demo { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 500; }
+  .btn-old { background: linear-gradient(135deg,#4d7bff,#245bff); color: #fff; box-shadow: 0 6px 16px -10px rgba(36,91,255,.32); }
+  .btn-old.hover { background: linear-gradient(135deg,#5f88ff,#2f63ff); }
+  .btn-new { background: #245bff; color: #fff; }
+  .btn-new:hover { background: #1a4ae0; }
+  .btn-new.focus { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(36,91,255,.45); }
+  .tag-demo { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; }
+  .cap-note { font-size: 12px; color: var(--ink-3); }
+
+  /* 阶段路径 */
+  .phase { display: grid; grid-template-columns: 74px 1fr; gap: 14px; padding: 16px 0; border-top: 1px solid var(--line); }
+  .phase:first-child { border-top: 0; }
+  .phase-id { font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .02em; padding-top: 2px; }
+  .phase h3 { font-size: 14px; margin: 0 0 3px; font-weight: 600; }
+  .phase p { margin: 0 0 6px; font-size: 13px; color: var(--ink-2); }
+  .phase .files { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip-code { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); padding: 1px 7px; border-radius: 6px; }
+
+  /* 决策 */
+  .decision { padding: 16px 18px; }
+  .decision h3 { font-size: 14px; margin: 0 0 6px; font-weight: 600; }
+  .decision .rec { display: inline-block; margin-top: 6px; }
+  .decision p { margin: 0; font-size: 13px; color: var(--ink-2); }
+  .decision ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); }
+  .decision li { margin: 3px 0; }
+
+  footer { margin-top: 44px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-3); }
+  .cite-list { display: grid; gap: 4px; margin-top: 6px; }
+  .cite-list div { font-size: 12px; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-in">
+    <span class="brand-dot"></span>
+    <b>管理后台 · 设计方向提案</b>
+    <span class="pill warn" style="margin-left:8px;">待确认</span>
+    <span class="meta">2026-12-16 · 基于 apple-design / HIG</span>
+  </div>
+</header>
+<div class="wrap">
+<div class="hero">
+  <div class="eyebrow">Design Proposal · v0.1</div>
+  <h1>安静的工作台<span style="color:var(--ink-3);font-weight:400;"> Quiet Desk</span></h1>
+  <p class="lede">让内容和待办成为主角，界面退到后面：<b>一页一纸、少阴影、无渐变、状态用「点 + 词」</b>。只改设计层（令牌 / 外壳 / 组件样式），不动业务逻辑、路由、权限与接口。</p>
+  <div class="meta-row">
+    <span class="pill neutral">范围：管理后台（Vue 3 + Ant Design Vue 4）</span>
+    <span class="pill neutral">阶段：设计确认，尚未改代码</span>
+    <span class="pill neutral">交付：本文档</span>
+  </div>
+</div>
+
+<section>
+  <div class="sec-head"><span class="sec-num">01</span><h2>摘要</h2></div>
+  <div class="sheet summary-card">
+    <div class="rating">
+      <b>评审结论</b>
+      <span class="pill warn"><span class="dot" style="background:var(--warn-dot)"></span>需要整改 · Needs work</span>
+    </div>
+    <p>基础很好：页面骨架、表格、状态标签、空态都收口到了单一组件和令牌，8 档字号、8px 间距也已经是系统化的。<b>问题不在结构，在「最后一公里」</b>：关键文字和状态色对比度不达标（1.8–3.0:1），主按钮用渐变把白字压到 3.75:1，内容卡片和浮层用同一种投影，彩色图标在侧栏抢注意力。这些都能在令牌层一次性修好，再一页一页替换材质。</p>
+    <div class="glance">
+      <div class="bad"><b>5</b><span>Critical · 对比度硬伤</span></div>
+      <div><b>3</b><span>High · 焦点 / 材质 / 侧栏</span></div>
+      <div><b>3</b><span>Medium · 深色 / 数字 / 一致性</span></div>
+      <div><b>1</b><span>Signature · 一页一纸</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">02</span><h2>现状审查（五镜）</h2></div>
+  <div class="sec-sub">按 Apple HIG 的可访问性 → 平台惯例 → 视觉工艺 → 交互 → 文案五镜扫描，数值全部由现有令牌计算得到。</div>
+
+  <div class="sheet pad">
+    <div class="finding">
+      <div class="sev"><span class="pill err">Critical</span></div>
+      <div>
+        <h3>弱文字在白色与页底上只有 2.6–2.9:1</h3>
+        <p><code>--admin-text-muted #8c99ae</code>：白底 <span class="ratio bad">2.88:1</span>、表格头部底 <span class="ratio bad">2.71:1</span>、页底 <span class="ratio bad">2.62:1</span>，都低于 4.5:1。它是 PageShell 副标题、卡片说明、辅助信息的主要颜色；霜白皮肤 <code>#8b98ad</code> 同样只有 <span class="ratio bad">2.92:1</span>。</p>
+        <p class="fix">改为 <code>#6e6e73</code>：白底 <span class="ratio good">5.07:1</span>、页底 <span class="ratio good">4.66:1</span>；霜白同步。</p>
+        <cite>依据：color.md › Inclusive color · accessibility.md › Vision（正文 4.5:1）</cite>
+      </div>
+    </div>
+    <div class="finding">
+      <div class="sev"><span class="pill err">Critical</span></div>
+      <div>
+        <h3>输入占位符几乎看不见</h3>
+        <p><code>#bfbfbf</code> 在白底上仅 <span class="ratio bad">1.84:1</span>；所有筛选框、表单、菜单搜索都在用。</p>
+        <p class="fix">占位符改用 <code>#757575</code>（<span class="ratio good">4.61:1</span>），保留「比正文浅一档」的观感。</p>
+        <cite>依据：color.md › Inclusive color · entering-data.md › Best practices</cite>
+      </div>
+    </div>
+    <div class="finding">
+      <div class="sev"><span class="pill err">Critical</span></div>
+      <div>
+        <h3>状态文字在浅底上不达标</h3>
+        <p>成功 <code>#52c41a</code> / <code>#f6ffed</code> = <span class="ratio bad">2.21:1</span>；等待 <code>#faad14</code> / <code>#fffbeb</code> = <span class="ratio bad">1.83:1</span>；失败 <code>#ff4d4f</code> / <code>#fef2f2</code> = <span class="ratio bad">2.99:1</span>；消耗 <code>#fa8c16</code> / <code>#fff7e6</code> = <span class="ratio bad">2.23:1</span>。状态是列表里最重要的信息，却最难读。</p>
+        <p class="fix">文字色加深：<code>#166534</code>(<span class="ratio good">6.35:1</span>)、<code>#a15c07</code>(<span class="ratio good">4.71:1</span>)、<code>#b42318</code>(<span class="ratio good">5.75:1</span>)、<code>#c2410c</code>(<span class="ratio good">4.63:1</span>)；饱和色只留给圆点，并改成「圆点 + 词」，不单靠颜色区分。</p>
+        <cite>依据：color.md › Inclusive color · statusTokens.ts 是唯一出口</cite>
+      </div>
+    </div>
+    <div class="finding">
+      <div class="sev"><span class="pill err">Critical</span></div>
+      <div>
+        <h3>主按钮渐变把白字压到 3.75:1，悬停更低</h3>
+        <p>主按钮 <code>linear-gradient(135deg, #4d7bff, #245bff)</code>：左缘白字 <span class="ratio bad">3.75:1</span>，悬停左缘 <code>#5f88ff</code> 仅 <span class="ratio bad">3.25:1</span>（<code>admin-tokens.less</code> 的 primary 按钮规则，主要操作按钮都在用）。</p>
+        <p class="fix">去掉渐变与光晕：实心 <code>#245bff</code>（白字 <span class="ratio good">5.23:1</span>），悬停 <code>#1a4ae0</code>（<span class="ratio good">6.77:1</span>），按下 <code>#163fb8</code>（<span class="ratio good">8.62:1</span>）。</p>
+        <cite>依据：color.md › Best practices · buttons.md › Style（主操作用醒目实心样式）</cite>
+      </div>
+    </div>
+    <div class="finding">
+      <div class="sev"><span class="pill err">Critical</span></div>
+      <div>
+        <h3>键盘焦点没有统一可见样式</h3>
+        <p>全局样式里没有 <code>:focus-visible</code> 规则，只有零散 4 个组件（Robot、StateBlock、PlatformOverview 等）自己写了；其余页面靠浏览器默认或 <code>outline: none</code>，键盘 Tab 走查会迷路。</p>
+        <p class="fix">全站统一：<code>outline: 2px solid #245bff; outline-offset: 2px;</code>，深色/浮层区域加 3px 半透明光环。</p>
+        <cite>依据：accessibility.md › Vision / Mobility · buttons.md › Best practices</cite>
+      </div>
+    </div>
+
+    <div class="finding">
+      <div class="sev"><span class="pill warn">High</span></div>
+      <div>
+        <h3>内容卡片与浮层共用同一套投影</h3>
+        <p><code>ant-card</code> 和弹层、下拉同样用 <code>--admin-shadow-soft</code>（还叠加 hover 加强阴影），整页卡片都像「浮起来」；按 HIG，内容应安静地贴在纸上，只有浮在内容之上的功能层才该有材质与投影。</p>
+        <p class="fix">内容：<code>#fff + 1px #e5e5ea</code> 发丝边、无投影、圆角 12；浮层（弹窗/抽屉/下拉/提示）：<code>rgba(255,255,255,.78) + saturate(180%) blur(20px)</code>，配唯一的 <code>--admin-elevation-1</code>。</p>
+        <cite>依据：materials.md › Standard materials · liquid-glass.md › The two layers</cite>
+      </div>
+    </div>
+    <div class="finding">
+      <div class="sev"><span class="pill warn">High</span></div>
+      <div>
+        <h3>侧栏彩色分组图标 + 低对比分组标题</h3>
+        <p><code>menuGroupGlyphs.ts</code> 的彩色分组图形与叶子彩点让导航比内容更抢眼；分组标题 <code>rgba(144,166,198,.6)</code> 在深侧栏上仅 <span class="ratio bad">3.33:1</span>。HIG 建议侧栏保持单色，重点只留给当前选中项。</p>
+        <p class="fix">分组图标改单色描边（继承 <code>currentColor</code>），选中项才用主色；分组标题透明度提到 .78（<span class="ratio good">4.71:1</span>）。侧栏层级控制在「分组标题 + 条目」两层。</p>
+        <cite>依据：sidebars.md › Best practices · icons.md › Best practices</cite>
+      </div>
+    </div>
+    <div class="finding">
+      <div class="sev"><span class="pill warn">High</span></div>
+      <div>
+        <h3>页面过渡没有「减弱动态效果」收口</h3>
+        <p>外壳切换动画、路由过渡没有 <code>prefers-reduced-motion</code> 守卫（目前只有门户、Robot、部分测试覆盖到）。系统开启减弱动态后，后台仍会有位移过渡。</p>
+        <p class="fix">在 <code>global.less</code> 加全局收口：<code>@media (prefers-reduced-motion: reduce)</code> 下取消位移与过渡时长，保留瞬时透明度切换。</p>
+        <cite>依据：motion.md › Best practices · accessibility.md › Vision</cite>
+      </div>
+    </div>
+
+    <div class="finding">
+      <div class="sev"><span class="pill info">Medium</span></div>
+      <div>
+        <h3>4 套皮肤都是浅色，没有真正深色外观</h3>
+        <p>墨蓝 / 霜白 / 宣纸 / 青石四套只是换浅色调，深色模式缺失；且四套皮肤都要各自维护对比度，容易再次跑偏。</p>
+        <p class="fix">第一阶段先把四套皮肤都对齐同一套语义令牌（自动修好对比度）；是否收敛为「浅色 / 深色 / 跟随系统」列入待决策，不阻塞本次。</p>
+        <cite>依据：dark-mode.md › Best practices · color.md › Color management</cite>
+      </div>
+    </div>
+    <div class="finding">
+      <div class="sev"><span class="pill info">Medium</span></div>
+      <div>
+        <h3>数字没用等宽对齐</h3>
+        <p><code>--admin-font-nums: tabular-nums</code> 目前只在 KPI 上用，表格里的金额、数量、日期各行数字宽度不一，纵向对不齐。</p>
+        <p class="fix">在 DataTable 单元格与表单数字输入统一加 <code>font-variant-numeric: tabular-nums</code>。</p>
+        <cite>依据：typography.md › Ensuring legibility / Conveying hierarchy</cite>
+      </div>
+    </div>
+    <div class="finding">
+      <div class="sev"><span class="pill info">Medium</span></div>
+      <div>
+        <h3>霜白/宣纸/青石皮肤各自覆盖了弱文字与标题色</h3>
+        <p>每个皮肤重复声明 <code>--admin-text-muted</code>、<code>--admin-shell-sidebar-title</code> 等，修了默认皮肤，其余三套仍会低对比。</p>
+        <p class="fix">把「对比度合规」收成令牌约束：三套皮肤只改色相，不改可读性下限；验证时四套皮肤一起跑脚本。</p>
+        <cite>依据：color.md › Color management</cite>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet pad" style="margin-top:12px;">
+    <h3 style="margin:0 0 8px;font-size:14px;font-weight:600;">做得对、要保留的</h3>
+    <div class="grid g2" style="font-size:13px;color:var(--ink-2);">
+      <div>· <b style="color:var(--ink)">单一出口体系</b>：PageShell / DataTable / StatusTag / StateBlock 统一承载结构与状态，改令牌就能全站生效。</div>
+      <div>· <b style="color:var(--ink)">状态不只靠颜色</b>：statusTokens 集中映射 + 中文词表兜底，文案始终存在。</div>
+      <div>· <b style="color:var(--ink)">8 档字号 + 8px 间距</b>：已经收口，不需要重新发明一套比例。</div>
+      <div>· <b style="color:var(--ink)">系统字体栈 + 可折叠侧栏 + 菜单搜索 / ⌘K</b>，符合平台习惯，继续用。</div>
+      <div>· <b style="color:var(--ink)">空态 / 错误 / 重试 / Demo 态</b>齐全，空页面会引导下一步动作。</div>
+      <div>· <b style="color:var(--ink)">继续使用 Ant Design Vue 4 组件</b>：只改主题令牌和外观，不重造轮子。</div>
+    </div>
+  </div>
+</section>
+<section>
+  <div class="sec-head"><span class="sec-num">03</span><h2>设计方向：安静的工作台</h2></div>
+  <div class="sec-sub">一句话：内容和数字当主角，界面只做三件事——分组、留白、说明状态。</div>
+
+  <div class="grid g2">
+    <div class="sheet token-card">
+      <h4>色彩 · 一套语义角色</h4>
+      <div class="big">中性纸面 + 单一主色</div>
+      <p>品牌蓝 <code>#245bff</code> 只留给「主操作 / 当前选中 / 焦点」；语义色只出现在状态里，文字加深、圆点保留饱和。</p>
+    </div>
+    <div class="sheet token-card">
+      <h4>字体 · 现有八档不动</h4>
+      <div class="big">系统字体 + 等宽数字</div>
+      <p>只补行高与字重规则，表格 / 金额 / 日期统一 <code>tabular-nums</code>；标题用 600 字重，不用更花的字体。</p>
+    </div>
+    <div class="sheet token-card">
+      <h4>材质 · 两级高度</h4>
+      <div class="big">内容不浮，浮层才浮</div>
+      <p>内容 = 白纸 + 1px 发丝边 + 零投影；弹窗 / 抽屉 / 下拉 / 提示 = 毛玻璃 + 唯一投影。</p>
+    </div>
+    <div class="sheet token-card">
+      <h4>签名 · 一页一纸</h4>
+      <div class="big">One Sheet</div>
+      <p>每个页面只铺一张连续的纸，区块之间靠留白与发丝线分隔，而不是一层套一层的卡片；眼睛始终知道自己在哪。</p>
+    </div>
+  </div>
+
+  <div class="principles">
+    <span class="pill neutral">Purpose · 每个元素服务一件事</span>
+    <span class="pill neutral">Simplicity · 能减就减</span>
+    <span class="pill neutral">Familiarity · 保留平台与后台习惯</span>
+    <span class="pill neutral">Craft · 对齐、留白、可读</span>
+    <span class="pill neutral">Flexibility · 各种宽度与输入都可用</span>
+  </div>
+
+  <div class="sheet pad" style="margin-top:14px;">
+    <h3 style="margin:0 0 10px;font-size:15px;font-weight:600;">令牌提案（浅色）</h3>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>角色</th><th>令牌</th><th>现值</th><th>提案</th><th class="num">对比度（提案）</th></tr></thead>
+        <tbody>
+          <tr><td>页面底</td><td><code>--admin-page-bg</code></td><td><span class="swatch"><i style="background:#f1f4f9"></i>#f1f4f9</span></td><td><span class="swatch"><i style="background:#f5f5f7"></i>#f5f5f7</span></td><td class="num">—</td></tr>
+          <tr><td>纸面</td><td><code>--admin-surface</code></td><td><span class="swatch"><i style="background:#ffffff"></i>#ffffff</span></td><td><span class="swatch"><i style="background:#ffffff"></i>#ffffff</span></td><td class="num">—</td></tr>
+          <tr><td>发丝线</td><td><code>--admin-border-soft</code></td><td><span class="swatch"><i style="background:#e4e9f2"></i>#e4e9f2</span></td><td><span class="swatch"><i style="background:#e5e5ea"></i>#e5e5ea</span></td><td class="num">1.26:1（线，非文字）</td></tr>
+          <tr><td>主文字</td><td><code>--admin-text-primary</code></td><td><span class="swatch"><i style="background:#101b2d"></i>#101b2d</span></td><td><span class="swatch"><i style="background:#1d1d1f"></i>#1d1d1f</span></td><td class="num"><span class="ratio good">16.83:1</span></td></tr>
+          <tr><td>次文字</td><td><code>--admin-text-secondary</code></td><td><span class="swatch"><i style="background:#56647c"></i>#56647c</span></td><td><span class="swatch"><i style="background:#424245"></i>#424245</span></td><td class="num"><span class="ratio good">10.01:1</span></td></tr>
+          <tr><td>弱文字 / 说明</td><td><code>--admin-text-muted</code></td><td><span class="swatch"><i style="background:#8c99ae"></i>#8c99ae</span></td><td><span class="swatch"><i style="background:#6e6e73"></i>#6e6e73</span></td><td class="num"><span class="ratio good">5.07:1</span>（页底 4.66）</td></tr>
+          <tr><td>占位符</td><td><code>colorTextPlaceholder</code></td><td><span class="swatch"><i style="background:#bfbfbf"></i>#bfbfbf</span></td><td><span class="swatch"><i style="background:#757575"></i>#757575</span></td><td class="num"><span class="ratio good">4.61:1</span></td></tr>
+          <tr><td>主色</td><td><code>--admin-primary</code></td><td><span class="swatch"><i style="background:#245bff"></i>#245bff</span></td><td><span class="swatch"><i style="background:#245bff"></i>#245bff</span>（悬停 #1a4ae0）</td><td class="num"><span class="ratio good">5.23:1</span>（悬停 6.77）</td></tr>
+          <tr><td>主色浅底</td><td><code>--admin-primary-soft</code></td><td><span class="swatch"><i style="background:#eef3ff"></i>#eef3ff</span></td><td>不变</td><td class="num"><span class="ratio good">4.71:1</span>（蓝字压浅底）</td></tr>
+          <tr><td>成功</td><td><code>--admin-success-text</code></td><td><span class="swatch"><i style="background:#52c41a"></i>#52c41a</span></td><td><span class="swatch"><i style="background:#166534"></i>#166534</span> / 点 #22c55e</td><td class="num"><span class="ratio good">6.35:1</span></td></tr>
+          <tr><td>等待</td><td><code>--admin-warning-text</code></td><td><span class="swatch"><i style="background:#faad14"></i>#faad14</span></td><td><span class="swatch"><i style="background:#a15c07"></i>#a15c07</span> / 点 #f59e0b</td><td class="num"><span class="ratio good">4.71:1</span></td></tr>
+          <tr><td>失败</td><td><code>--admin-danger-text</code></td><td><span class="swatch"><i style="background:#ff4d4f"></i>#ff4d4f</span></td><td><span class="swatch"><i style="background:#b42318"></i>#b42318</span> / 点 #ef4444</td><td class="num"><span class="ratio good">5.75:1</span></td></tr>
+          <tr><td>消耗</td><td><code>--admin-burn-text</code></td><td><span class="swatch"><i style="background:#fa8c16"></i>#fa8c16</span></td><td><span class="swatch"><i style="background:#c2410c"></i>#c2410c</span> / 点 #f97316</td><td class="num"><span class="ratio good">4.63:1</span></td></tr>
+          <tr><td>AI 类</td><td><code>--admin-ai-text</code></td><td><span class="swatch"><i style="background:#7c3aed"></i>#7c3aed</span></td><td><span class="swatch"><i style="background:#6d28d9"></i>#6d28d9</span> / 点 #8b5cf6</td><td class="num"><span class="ratio good">6.24:1</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="cap-note" style="margin:10px 0 0;">数值按 WCAG 相对亮度计算；正文阈值 4.5:1、大字阈值 3:1。四套皮肤共用同一组角色，只换色相并同步达到阈值。</p>
+  </div>
+
+  <div class="grid g2" style="margin-top:14px;">
+    <div class="sheet pad">
+      <h3 style="margin:0 0 10px;font-size:15px;font-weight:600;">排版与材质</h3>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>层</th><th>规格</th><th class="num">字重 / 行高</th></tr></thead>
+          <tbody>
+            <tr><td>页面标题</td><td>20px</td><td class="num">600 / 28px</td></tr>
+            <tr><td>区块标题</td><td>16px</td><td class="num">600 / 24px</td></tr>
+            <tr><td>正文 / 表格</td><td>14px</td><td class="num">400 / 22px</td></tr>
+            <tr><td>密集行</td><td>13px</td><td class="num">400 / 20px</td></tr>
+            <tr><td>说明 / 徽标</td><td>12px</td><td class="num">400–500 / 18px</td></tr>
+            <tr><td>KPI 读数</td><td>24–32px</td><td class="num">600 / 1.2 · 等宽数字</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+        <span class="pill neutral">内容圆角 12</span>
+        <span class="pill neutral">控件圆角 8</span>
+        <span class="pill neutral">状态胶囊 999</span>
+        <span class="pill neutral">水平间距 8 的倍数</span>
+        <span class="pill neutral">浮层：blur(20px) + 投影仅一级</span>
+      </div>
+    </div>
+    <div class="sheet pad">
+      <h3 style="margin:0 0 10px;font-size:15px;font-weight:600;">动效</h3>
+      <table>
+        <tbody>
+          <tr><td>页面进入</td><td>透明度 + 上移 4px，180ms <code>cubic-bezier(.2,0,0,1)</code></td></tr>
+          <tr><td>悬停 / 选中</td><td>只变颜色与底色，140ms ease-out，不做位移</td></tr>
+          <tr><td>数字变化</td><td>不滚动、不弹跳，直接替换</td></tr>
+          <tr><td>减弱动态</td><td><code>prefers-reduced-motion: reduce</code> 下全部瞬时，无位移</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="sheet pad" style="margin-top:14px;">
+    <h3 style="margin:0 0 10px;font-size:15px;font-weight:600;">布局骨架（≥1280 / 缩小到 1024）</h3>
+    <div class="wire">
+      <div class="side">
+        <div class="w-item on">工作台</div>
+        <div class="w-cap">内容生产</div>
+        <div class="w-item">站点管理</div>
+        <div class="w-item">内容审核</div>
+        <div class="w-item">发布中心</div>
+        <div class="w-cap">增长</div>
+        <div class="w-item">GEO 战役</div>
+        <div class="w-item">引用探测</div>
+      </div>
+      <div class="main">
+        <div class="w-bar">工作台 <span style="margin-left:auto;background:#f5f5f7;border:1px solid var(--line);border-radius:6px;padding:2px 10px;">搜索菜单 … ⌘K</span></div>
+        <div class="w-body">
+          <h4 class="w-title">工作台</h4>
+          <div class="w-sub">今天的流量、待办和效果</div>
+          <div class="sheet-zone">
+            <b style="color:var(--ink);font-weight:600;">一页一纸</b>：KPI、趋势、待办、列表都铺在同一张白纸上，区块之间用 1px 发丝线 + 24 / 32px 留白分隔；不再一层套一层卡片。<br /><br />
+            侧栏 240px（可折叠为图标）· 顶栏 60px 半透明 · 页面内边距 24 / 32px · 表格数字等宽右对齐
+          </div>
+          <div class="w-float">浮层示例：弹窗 / 抽屉 / 下拉 / 提示 —— 唯一有投影和毛玻璃的一层</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section>
+  <div class="sec-head"><span class="sec-num">04</span><h2>前后对比预览</h2></div>
+  <div class="sec-sub">同一屏「站点管理」，只换设计层：结构、字段、操作完全一致。下表为上「现状」、下「提案」。</div>
+
+  <div class="compare">
+    <div>
+      <div class="cmp-label"><span class="pill err"><span class="dot" style="background:var(--err-dot)"></span>现状</span> 深色侧栏 + 渐变按钮 + 卡片投影 + 浅色状态字</div>
+      <div class="mock mock-before">
+        <div class="app">
+          <aside class="sb">
+            <div class="cap">内容生产</div>
+            <div class="sd"><span class="glyph"></span>工作台</div>
+            <div class="sd on"><span class="glyph" style="background:#6b93ff"></span>站点管理</div>
+            <div class="sd"><span class="glyph"></span>内容审核</div>
+            <div class="cap">增长</div>
+            <div class="sd"><span class="glyph g2"></span>GEO 战役</div>
+            <div class="sd"><span class="glyph g3"></span>引用探测</div>
+          </aside>
+          <div class="main2">
+            <div class="hbar"><span>工作台</span><span class="ms">搜索菜单…</span></div>
+            <div class="body">
+              <div style="display:flex;align-items:flex-start;">
+                <div>
+                  <h4 class="ptitle">站点管理</h4>
+                  <div class="psub">共 12 个站点 · 8 个已交付</div>
+                </div>
+                <div class="tools">
+                  <span class="btn ghost">导出</span>
+                  <span class="btn primary">新建站点</span>
+                </div>
+              </div>
+              <div class="kpis">
+                <div class="kpi"><b>12</b><span>站点总数</span></div>
+                <div class="kpi"><b>8</b><span>已交付</span></div>
+                <div class="kpi"><b>2</b><span>草稿</span></div>
+              </div>
+              <div class="tbl">
+                <div class="trow thead"><span>站点</span><span>租户</span><span>状态</span><span>最近更新</span></div>
+                <div class="trow"><span>青禾瑜伽<span class="sub"> · qinghe</span></span><span>青禾</span><span><span class="tag ok">已交付</span></span><span class="sub">12-15 18:20</span></div>
+                <div class="trow"><span>山茶花艺<span class="sub"> · shancha</span></span><span>山茶</span><span><span class="tag warn">待审核</span></span><span class="sub">12-15 10:02</span></div>
+                <div class="trow"><span>木白设计<span class="sub"> · mubai</span></span><span>木白</span><span><span class="tag err">生成失败</span></span><span class="sub">12-14 21:47</span></div>
+                <div class="trow"><span>南风手作<span class="sub"> · nanfeng</span></span><span>南风</span><span><span class="tag info">生成中</span></span><span class="sub">12-14 16:05</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="cmp-label"><span class="pill ok"><span class="dot" style="background:var(--ok-dot)"></span>提案</span> 单页一纸 · 单色导航 · 实心主按钮 · 点 + 词状态 · 发丝线分隔</div>
+      <div class="mock mock-after">
+        <div class="app">
+          <aside class="sb">
+            <div class="cap">内容生产</div>
+            <div class="sd"><span class="glyph"></span>工作台</div>
+            <div class="sd on"><span class="glyph"></span>站点管理</div>
+            <div class="sd"><span class="glyph"></span>内容审核</div>
+            <div class="cap">增长</div>
+            <div class="sd"><span class="glyph"></span>GEO 战役</div>
+            <div class="sd"><span class="glyph"></span>引用探测</div>
+          </aside>
+          <div class="main2">
+            <div class="hbar"><span>工作台</span><span class="ms"><span>搜索菜单…</span><span>⌘K</span></span></div>
+            <div class="body">
+              <div style="display:flex;align-items:flex-start;">
+                <div>
+                  <h4 class="ptitle">站点管理</h4>
+                  <div class="psub">共 12 个站点 · 8 个已交付</div>
+                </div>
+                <div class="tools">
+                  <span class="btn ghost">导出</span>
+                  <span class="btn primary focus">新建站点</span>
+                </div>
+              </div>
+              <div class="kpis">
+                <div class="kpi"><b>12</b><span>站点总数</span></div>
+                <div class="kpi"><b>8</b><span>已交付</span></div>
+                <div class="kpi"><b>2</b><span>草稿</span></div>
+              </div>
+              <div class="tbl">
+                <div class="trow thead"><span>站点</span><span>租户</span><span>状态</span><span>最近更新</span></div>
+                <div class="trow"><span>青禾瑜伽<span class="sub"> · qinghe</span></span><span>青禾</span><span><span class="tag ok"><span class="dot"></span>已交付</span></span><span class="sub">12-15 18:20</span></div>
+                <div class="trow"><span>山茶花艺<span class="sub"> · shancha</span></span><span>山茶</span><span><span class="tag warn"><span class="dot"></span>待审核</span></span><span class="sub">12-15 10:02</span></div>
+                <div class="trow"><span>木白设计<span class="sub"> · mubai</span></span><span>木白</span><span><span class="tag err"><span class="dot"></span>生成失败</span></span><span class="sub">12-14 21:47</span></div>
+                <div class="trow"><span>南风手作<span class="sub"> · nanfeng</span></span><span>南风</span><span><span class="tag info"><span class="dot"></span>生成中</span></span><span class="sub">12-14 16:05</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid g2" style="margin-top:14px;">
+    <div class="sheet pad">
+      <h3 style="margin:0 0 12px;font-size:14px;font-weight:600;">主按钮：去渐变、补焦点</h3>
+      <div class="grid" style="gap:12px;">
+        <div class="spec-row">
+          <span class="pill err" style="width:56px;justify-content:center;">现状</span>
+          <span class="btn-demo btn-old">保存</span>
+          <span class="btn-demo btn-old hover">悬停 3.25:1</span>
+          <span class="cap-note">左缘白字 3.75:1，悬停更浅</span>
+        </div>
+        <div class="spec-row">
+          <span class="pill ok" style="width:56px;justify-content:center;">提案</span>
+          <span class="btn-demo btn-new">保存</span>
+          <span class="btn-demo" style="background:#1a4ae0;color:#fff;">悬停 6.77:1</span>
+          <span class="btn-demo btn-new focus">键盘焦点</span>
+          <span class="cap-note">实心 5.23:1</span>
+        </div>
+      </div>
+    </div>
+    <div class="sheet pad">
+      <h3 style="margin:0 0 12px;font-size:14px;font-weight:600;">状态标签：加深文字，饱和色只做圆点</h3>
+      <div class="spec-row" style="margin-bottom:10px;">
+        <span class="pill err" style="width:56px;justify-content:center;">现状</span>
+        <span class="tag-demo" style="color:#52c41a;background:#f6ffed;border:1px solid #b7eb8f;">已交付 2.21:1</span>
+        <span class="tag-demo" style="color:#faad14;background:#fffbeb;border:1px solid #ffe58f;">待审核 1.83:1</span>
+        <span class="tag-demo" style="color:#ff4d4f;background:#fef2f2;border:1px solid #ffccc7;">失败 2.99:1</span>
+      </div>
+      <div class="spec-row">
+        <span class="pill ok" style="width:56px;justify-content:center;">提案</span>
+        <span class="tag-demo" style="color:#166534;"><span class="dot" style="background:#22c55e;"></span>已交付</span>
+        <span class="tag-demo" style="color:#a15c07;"><span class="dot" style="background:#f59e0b;"></span>待审核</span>
+        <span class="tag-demo" style="color:#b42318;"><span class="dot" style="background:#ef4444;"></span>失败</span>
+        <span class="cap-note">全部 ≥ 4.5:1，且不单靠颜色区分</span>
+      </div>
+    </div>
+  </div>
+</section>
+<section>
+  <div class="sec-head"><span class="sec-num">05</span><h2>落地顺序（确认后再动手）</h2></div>
+  <div class="sec-sub">原则：先修可访问性 → 再改外壳与材质 → 用两页做样板 → 最后批量推广。不改路由、权限、接口、组件 props 与业务文案。</div>
+  <div class="sheet pad">
+    <div class="phase">
+      <div class="phase-id">P0</div>
+      <div>
+        <h3>令牌纠偏 · 改一次全站受益</h3>
+        <p>把对比度、焦点环、减弱动态、占位符、主按钮渐变、数字等宽收进令牌和主题层，页面结构不动。四套皮肤一起对齐阈值。</p>
+        <div class="files">
+          <span class="chip-code">src/styles/admin-tokens.less</span>
+          <span class="chip-code">src/styles/theme.ts</span>
+          <span class="chip-code">src/styles/global.less</span>
+          <span class="chip-code">src/utils/statusTokens.ts</span>
+          <span class="chip-code">src/components/StatusTag.vue</span>
+        </div>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="phase-id">P1</div>
+      <div>
+        <h3>外壳 · 侧栏与顶栏更安静</h3>
+        <p>分组图标改单色、选中项才用主色、分组标题对比度达标；顶栏保持半透明毛玻璃但只在浮层意义下使用。方向见决策点 1。</p>
+        <div class="files">
+          <span class="chip-code">src/views/workspace/WorkspaceView.vue</span>
+          <span class="chip-code">src/navigation/menuGroupGlyphs.ts</span>
+        </div>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="phase-id">P2</div>
+      <div>
+        <h3>样板页 · 一页一纸</h3>
+        <p>在工作台和站点管理上完整落地「一页一纸」材质、操作层级、状态胶囊、等宽数字。你确认手感后，这套样式作为其余页的模板。</p>
+        <div class="files">
+          <span class="chip-code">src/views/workspace/DashboardView.vue</span>
+          <span class="chip-code">src/views/workspace/SitesView.vue</span>
+          <span class="chip-code">src/components/DataTable.vue</span>
+        </div>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="phase-id">P3</div>
+      <div>
+        <h3>推广与清理</h3>
+        <p>按样板页替换其余视图里自写的阴影、渐变与旧色值，统一走令牌；再决定是否做真正的深色外观。</p>
+        <div class="files">
+          <span class="chip-code">src/views/**</span>
+          <span class="chip-code">src/components/**</span>
+        </div>
+      </div>
+    </div>
+    <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:4px;font-size:13px;color:var(--ink-2);">
+      <b style="color:var(--ink);">每阶段验收：</b>① 四套皮肤关键文字对白底 / 页底 / 浅色状态底全部 ≥ 4.5:1；② 键盘 Tab 全程可见焦点；③ 开启「减弱动态」后无位移动画；④ 1024 / 1280 / 1440 宽度不溢出；⑤ 现有单测与构建通过。
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">06</span><h2>需要你决定的 3 件事</h2></div>
+  <div class="grid g3">
+    <div class="sheet decision">
+      <h3>1 · 外壳方向</h3>
+      <ul>
+        <li><b>A（推荐）</b> 保留深墨蓝侧栏，只修对比度 + 单色图标 + 材质。改动小、品牌延续。</li>
+        <li><b>B</b> 换浅色半透明侧栏，更靠 macOS 观感，但四套皮肤都要重做。</li>
+      </ul>
+      <span class="pill info rec">建议先做 A</span>
+    </div>
+    <div class="sheet decision">
+      <h3>2 · 皮肤策略</h3>
+      <ul>
+        <li><b>A（推荐先做）</b> 保留现有四套皮肤，全部对齐同一套合规令牌。</li>
+        <li><b>B</b> 收敛为「浅色 / 深色 / 跟随系统」三档，需要额外设计深色外观。</li>
+      </ul>
+      <span class="pill info rec">深色模式可放 P3 之后</span>
+    </div>
+    <div class="sheet decision">
+      <h3>3 · 样板页选哪两页</h3>
+      <ul>
+        <li><b>工作台 + 站点管理（推荐）</b>：覆盖看板与列表两种最常用的页型。</li>
+        <li>或换成你最常看的页面（如内容审核 / 关键词库）。</li>
+      </ul>
+      <span class="pill info rec">确认后只先改这两页</span>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">07</span><h2>依据与口径</h2></div>
+  <div class="sheet pad" style="font-size:13px;color:var(--ink-2);">
+    <p style="margin:0 0 8px;">对比度由现有令牌与提案色值按 WCAG 相对亮度公式计算；设计规则来自 apple-design 技能随附的 Apple HIG 页面（引用为「页面 › 小节」）：</p>
+    <div class="cite-list">
+      <div>· color.md › Inclusive color / Best practices / Color management —— 对比度、语义色与深浅外观</div>
+      <div>· accessibility.md › Vision —— 文字对比阈值（4.5:1 / 3:1）与不单靠颜色传达</div>
+      <div>· buttons.md › Style / Best practices —— 主操作醒目实心、焦点与角色区分</div>
+      <div>· sidebars.md › Best practices · icons.md › Best practices —— 侧栏层级、单色图标与选中强调</div>
+      <div>· materials.md › Standard materials · liquid-glass.md › The two layers —— 内容层与浮层分离</div>
+      <div>· layout.md › Visual hierarchy · typography.md › Ensuring legibility / Conveying hierarchy —— 留白、分组与数字对齐</div>
+      <div>· motion.md › Best practices —— 动效克制与减弱动态</div>
+      <div>· dark-mode.md › Best practices —— 深色外观（列为后续决策）</div>
+      <div>· lists-and-tables.md › Best practices / Style —— 表格层级与状态可读性</div>
+    </div>
+    <p style="margin:10px 0 0;color:var(--ink-3);font-size:12px;">本文档只提出设计方向与令牌方案，尚未修改任何业务代码。</p>
+  </div>
+</section>
+
+<footer>
+  后台界面 · Apple HIG 设计方向提案 · 2026-12-16 · 生成于 chinaGuideBackend-ui/docs
+</footer>
+</div>
+</body>
+</html>
