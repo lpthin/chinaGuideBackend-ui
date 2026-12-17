@@ -45,7 +45,7 @@ function titleOf(crumb: Item | undefined): string {
 
 <style scoped lang="less">
 .pb-breadcrumb {
-  padding: calc(14px * var(--portal-spacing-scale)) 0 0;
+  padding: calc(14px * var(--portal-spacing-scale)) 0;
 
   &__list {
     display: flex;
@@ -56,6 +56,8 @@ function titleOf(crumb: Item | undefined): string {
     padding: 0;
     list-style: none;
     font-size: calc(13px * var(--portal-font-scale));
+    // 13px 字号沿用全局 1.15 行高时行盒只有 14.95px，汉字下缘会溢出行盒被下一块盖住，这里显式给足行高
+    line-height: 1.6;
     color: var(--portal-color-muted);
   }
 
