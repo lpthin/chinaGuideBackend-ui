@@ -19,21 +19,21 @@
     </p>
 
     <!--
-      2026-12-19 重构：引用明细与流量来源收进同一块展示区，靠顶部分段切换。
-      原来是「汇总表 + 明细表 + 流量卡」三块上下堆，视觉上像两页拼在一起；
+      2026-12-19 重构：流量来源与引用明细收进同一块展示区，靠顶部分段切换。
+      流量来源排在首位（默认），回答「人从哪来」；引用明细排在其后，回答「AI 有没有提到我」。
       现在只有一张卡：头部切换口径，卡内按所选口径只展示一套内容。
     -->
     <section class="cite-panel">
       <header class="cite-panel__head">
         <a-radio-group v-model:value="view" button-style="solid" class="view-switch">
-          <a-radio-button value="citation">引用明细</a-radio-button>
           <a-radio-button value="traffic">流量来源</a-radio-button>
+          <a-radio-button value="citation">引用明细</a-radio-button>
         </a-radio-group>
         <span class="cite-panel__caption">
           {{
-            view === 'citation'
-              ? '按已发布对象统计；「查过，没提到」与「未覆盖」分开记'
-              : '人工浏览，与爬虫抓取不相加'
+            view === 'traffic'
+              ? '人工浏览，与爬虫抓取不相加'
+              : '按已发布对象统计；「查过，没提到」与「未覆盖」分开记'
           }}
         </span>
       </header>
@@ -140,6 +140,18 @@
         </template>
 
         <template v-else>
+          <!-- 流量来源首选一张横向条形图：来源桶少、中文名长、量级差得大，横条比饼图更容易读出谁多谁少 -->
+          <div v-if="!trafficError && trafficChartRows.length" class="traffic-chart">
+            <div class="traffic-chart__head">
+              <span class="traffic-chart__title">各来源浏览量与访客</span>
+              <span class="traffic-chart__hint">按浏览量从高到低；访客在来源内去重</span>
+            </div>
+            <div
+              ref="trafficChartRef"
+              class="traffic-chart__canvas"
+              :style="{ height: trafficChartHeight + 'px' }"
+            ></div>
+          </div>
           <data-table
             :data-source="traffic.buckets || []"
             :columns="trafficColumns"
@@ -192,8 +204,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import dayjs, { type Dayjs } from 'dayjs'
+import * as echarts from 'echarts'
 import { portalSitesApi } from '../../api/portalSites'
 import { contentSitesOf } from '../../utils/portalSites'
 import DataTable from '../../components/DataTable.vue'
@@ -201,6 +214,7 @@ import StateBlock from '../../components/StateBlock.vue'
 import { formatDateTime } from '../../utils/format'
 import { PH_DASH, PH_NOT_COVERED, PH_NOT_RUN } from '../../utils/display'
 import { logError } from '../../utils/errorLog'
+import { useAdminSkinStore } from '../../stores/adminSkin'
 import {
   citationApi,
   type CitationEvidence,
@@ -226,8 +240,8 @@ import PageTitle from '../../components/PageTitle.vue'
 const siteId = ref<number | null>(null)
 const sites = ref<Array<{ id: number; name: string }>>([])
 const dateRange = ref<[Dayjs, Dayjs]>([dayjs().subtract(89, 'day'), dayjs()])
-/** 展示区口径：引用明细 / 流量来源，同一张卡里切换，不再分成两块 */
-const view = ref<'citation' | 'traffic'>('citation')
+/** 展示区口径：流量来源（首位默认）/ 引用明细，同一张卡里切换，不再分成两块 */
+const view = ref<'citation' | 'traffic'>('traffic')
 const tab = ref('page')
 const loading = ref(false)
 const trafficLoading = ref(false)
@@ -263,6 +277,131 @@ const trafficColumns = [
   { title: '访客（来源内去重）', dataIndex: 'visitors', key: 'visitors', width: 150 },
   { title: '具体来路', key: 'domains' }
 ]
+
+/** 图表用的来源桶：按浏览量从高到低；全 0 的桶不画 */
+const trafficChartRows = computed(() =>
+  [...(traffic.value.buckets || [])]
+    .filter((bucket) => bucket.views > 0 || bucket.visitors > 0)
+    .sort((a, b) => b.views - a.views)
+)
+const trafficChartHeight = computed(() => Math.max(180, trafficChartRows.value.length * 58 + 56))
+
+const skinStore = useAdminSkinStore()
+const trafficChartRef = ref<HTMLElement>()
+let trafficChart: echarts.ECharts | null = null
+let trafficObserver: ResizeObserver | null = null
+
+/** 图表颜色从令牌读，换肤后跟着重画；令牌没加载时用兜底值 */
+function cssVar(name: string, fallback: string): string {
+  if (typeof document === 'undefined') return fallback
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return value || fallback
+}
+
+function withAlpha(hex: string, alpha: number): string {
+  const matched = /^#([0-9a-f]{6})$/i.exec(hex)
+  if (!matched) return hex
+  const n = parseInt(matched[1], 16)
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
+}
+
+function renderTrafficChart(): void {
+  const el = trafficChartRef.value
+  const rows = trafficChartRows.value
+  if (!el || !rows.length) return
+  // 容器可能因错误态/空态被卸载后重建，旧实例绑在旧节点上，这里换新
+  if (trafficChart && trafficChart.getDom() !== el) {
+    trafficObserver?.disconnect()
+    trafficObserver = null
+    trafficChart.dispose()
+    trafficChart = null
+  }
+  if (!trafficChart) {
+    trafficChart = echarts.init(el)
+    if (typeof ResizeObserver !== 'undefined') {
+      trafficObserver = new ResizeObserver(() => trafficChart?.resize())
+      trafficObserver.observe(el)
+    }
+  }
+  const cPrimary = cssVar('--admin-primary', '#245bff')
+  const cText = cssVar('--admin-text-secondary', '#8c8c8c')
+  const cTextPrimary = cssVar('--admin-text-primary', '#1a1a1a')
+  const cLine = cssVar('--admin-border-soft', '#f0f0f0')
+  const cSurface = cssVar('--admin-surface', '#ffffff')
+  const option: echarts.EChartsOption = {
+    animationDuration: 500,
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow', shadowStyle: { color: withAlpha(cPrimary, 0.06) } },
+      backgroundColor: cSurface,
+      borderColor: cLine,
+      borderWidth: 1,
+      textStyle: { color: cTextPrimary, fontSize: 12 },
+      padding: [10, 14],
+      extraCssText: 'box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08); border-radius: 8px;'
+    },
+    legend: {
+      data: ['浏览量', '访客'],
+      right: 0,
+      top: 0,
+      icon: 'circle',
+      itemWidth: 8,
+      itemHeight: 8,
+      itemGap: 16,
+      textStyle: { color: cText, fontSize: 12 }
+    },
+    grid: { left: 8, right: 24, top: 36, bottom: 4, containLabel: true },
+    xAxis: {
+      type: 'value',
+      minInterval: 1,
+      splitLine: { lineStyle: { color: cLine, type: 'dashed' } },
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: cText, fontSize: 12 }
+    },
+    yAxis: {
+      type: 'category',
+      inverse: true,
+      data: rows.map((row) => row.label),
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: cTextPrimary, fontSize: 12 }
+    },
+    series: [
+      {
+        name: '浏览量',
+        type: 'bar',
+        barWidth: 10,
+        barGap: '30%',
+        itemStyle: { color: cPrimary, borderRadius: [0, 4, 4, 0] },
+        data: rows.map((row) => row.views)
+      },
+      {
+        name: '访客',
+        type: 'bar',
+        barWidth: 10,
+        itemStyle: { color: withAlpha(cPrimary, 0.32), borderRadius: [0, 4, 4, 0] },
+        data: rows.map((row) => row.visitors)
+      }
+    ]
+  }
+  trafficChart.setOption(option, { notMerge: true })
+}
+
+watch(view, async (next) => {
+  if (next !== 'traffic') return
+  await nextTick()
+  renderTrafficChart()
+})
+// 换肤后图表跟着新令牌重画（图表颜色只在 renderTrafficChart 里读一次 CSS 变量）
+watch(() => skinStore.skin, () => nextTick(renderTrafficChart))
+
+onBeforeUnmount(() => {
+  trafficObserver?.disconnect()
+  trafficObserver = null
+  trafficChart?.dispose()
+  trafficChart = null
+})
 
 const siteOptions = computed(() => sites.value.map((site) => ({ value: site.id, label: site.name })))
 // 有哪几类对象、叫什么，全随后端词表（I-1）：这里只按「这批行里真出现了哪些类型」出 tab
@@ -338,6 +477,8 @@ async function loadTraffic(): Promise<void> {
   } finally {
     trafficLoading.value = false
   }
+  await nextTick()
+  renderTrafficChart()
 }
 
 async function openEvidence(record: CitationTargetStat): Promise<void> {
@@ -528,6 +669,40 @@ async function initPage(): Promise<void> {
   gap: 10px;
   padding-top: 14px;
   border-top: 1px dashed var(--admin-border-soft);
+}
+
+.traffic-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 10px;
+  background: var(--admin-surface-subtle);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-control);
+}
+
+.traffic-chart__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.traffic-chart__title {
+  color: var(--admin-text-primary);
+  font-size: var(--admin-font-size-dense);
+  font-weight: 600;
+}
+
+.traffic-chart__hint {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
+}
+
+.traffic-chart__canvas {
+  width: 100%;
+  min-width: 0;
 }
 
 .traffic-foot {
