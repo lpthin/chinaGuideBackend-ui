@@ -90,19 +90,47 @@ function onClick(): void {
     @click="onClick"
   >
     <svg class="robot-avatar__face" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-      <!-- 天线：只作识别，不承载信息 -->
-      <line x1="24" y1="4" x2="24" y2="9" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-      <circle cx="24" cy="4" r="2.5" fill="currentColor" />
-      <!-- 头 -->
-      <rect x="7" y="9" width="34" height="28" rx="10" fill="#ffffff" stroke="currentColor" stroke-width="2.5" />
-      <!-- 眼睛 -->
-      <circle cx="18" cy="22" r="3" fill="currentColor" />
-      <circle cx="30" cy="22" r="3" fill="currentColor" />
-      <!-- 嘴：待机是一条短横线 -->
-      <line x1="19" y1="30" x2="29" y2="30" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      <defs>
+        <linearGradient id="ra-head" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#ffffff" />
+          <stop offset="1" stop-color="#e4e9ff" />
+        </linearGradient>
+        <linearGradient id="ra-visor" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#141b3f" />
+          <stop offset="1" stop-color="#283474" />
+        </linearGradient>
+      </defs>
+      <!-- 天线：灯珠带一圈柔光 -->
+      <line x1="24" y1="10" x2="24" y2="6.6" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" />
+      <circle cx="24" cy="4.8" r="4.2" fill="#ffe27a" opacity="0.35" />
+      <circle cx="24" cy="4.8" r="2.6" fill="#ffe27a" />
       <!-- 两侧耳罩 -->
-      <rect x="3" y="18" width="4" height="10" rx="2" fill="currentColor" />
-      <rect x="41" y="18" width="4" height="10" rx="2" fill="currentColor" />
+      <rect x="3.6" y="19.5" width="5" height="11" rx="2.5" fill="#eef1ff" />
+      <rect x="4.9" y="21.6" width="1.6" height="6.8" rx="0.8" fill="#9aa8ff" />
+      <rect x="39.4" y="19.5" width="5" height="11" rx="2.5" fill="#eef1ff" />
+      <rect x="41.5" y="21.6" width="1.6" height="6.8" rx="0.8" fill="#9aa8ff" />
+      <!-- 头 -->
+      <rect x="7" y="10" width="34" height="27" rx="11" fill="url(#ra-head)" />
+      <!-- 面罩屏幕 -->
+      <rect x="11.5" y="15" width="25" height="15.5" rx="7.5" fill="url(#ra-visor)" />
+      <!-- 屏幕高光 -->
+      <path d="M15 17.4 Q19 15.9 25 15.9" fill="none" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round" opacity="0.22" />
+      <!-- 眼睛：圆角胶囊 + 高光点 -->
+      <g class="robot-avatar__eyes">
+        <rect x="16.2" y="19.6" width="4.4" height="5.4" rx="2.2" fill="#86f4ff" />
+        <circle cx="17.5" cy="21.2" r="0.9" fill="#ffffff" />
+        <rect x="27.4" y="19.6" width="4.4" height="5.4" rx="2.2" fill="#86f4ff" />
+        <circle cx="28.7" cy="21.2" r="0.9" fill="#ffffff" />
+      </g>
+      <!-- 嘴：微笑弧线 -->
+      <path d="M19.8 26.1 Q24 28.5 28.2 26.1" fill="none" stroke="#86f4ff" stroke-width="1.8" stroke-linecap="round" />
+      <!-- 腮红 -->
+      <circle cx="14" cy="29.4" r="1.6" fill="#ff9db5" opacity="0.6" />
+      <circle cx="34" cy="29.4" r="1.6" fill="#ff9db5" opacity="0.6" />
+      <!-- 背景星点 -->
+      <path d="M40.4 8.4 L41.2 10.5 L43.3 11.3 L41.2 12.1 L40.4 14.2 L39.6 12.1 L37.5 11.3 L39.6 10.5 Z" fill="#ffffff" opacity="0.9" />
+      <circle cx="8.2" cy="37.6" r="1.3" fill="#ffffff" opacity="0.55" />
+      <circle cx="39.4" cy="38.2" r="1" fill="#ffffff" opacity="0.5" />
     </svg>
     <span v-if="badge" class="robot-avatar__badge" :aria-label="ROBOT_COPY.badgeAria" role="img"></span>
   </button>
@@ -116,15 +144,23 @@ function onClick(): void {
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: #fff;
-  color: var(--admin-primary, #1890ff);
-  box-shadow: 0 4px 16px rgba(0, 21, 41, 0.16);
+  /* 2026-12-19 重做形象：靛紫→青蓝渐变球 + 面罩屏机器人，纯 SVG/CSS，不引外部插画 */
+  background:
+    radial-gradient(120% 120% at 22% 12%, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(145deg, #7d8bff 0%, #7458ff 52%, #2bb8ff 100%);
+  color: #fff;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.7),
+    0 8px 20px -4px rgba(88, 78, 255, 0.55),
+    0 2px 6px rgba(10, 20, 60, 0.18),
+    inset 0 1px 1px rgba(255, 255, 255, 0.55);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   /* 待机呼吸：幅度只有 2px，够让人知道它醒着，不至于像在抖 */
   animation: robot-breathe 4.2s ease-in-out infinite;
+  transition: box-shadow 0.2s ease, filter 0.2s ease;
   /* 拖动是 pointer 事件驱动的：不拦住触摸滚动，拖就没法做 */
   touch-action: none;
 }
@@ -132,37 +168,73 @@ function onClick(): void {
 .robot-avatar--dragging {
   animation: none;
   cursor: grabbing;
-  box-shadow: 0 10px 26px rgba(0, 21, 41, 0.28);
+  transform: scale(1.06);
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.85),
+    0 16px 32px -6px rgba(88, 78, 255, 0.7),
+    0 4px 10px rgba(10, 20, 60, 0.24),
+    inset 0 1px 1px rgba(255, 255, 255, 0.6);
 }
 
 .robot-avatar:hover {
-  box-shadow: 0 6px 20px rgba(0, 21, 41, 0.22);
+  filter: brightness(1.05);
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.85),
+    0 12px 26px -6px rgba(88, 78, 255, 0.7),
+    0 3px 8px rgba(10, 20, 60, 0.2),
+    inset 0 1px 1px rgba(255, 255, 255, 0.6);
 }
 
 .robot-avatar:focus-visible {
   outline: 2px solid var(--admin-primary, #1890ff);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
 .robot-avatar--speaking {
   animation-duration: 2.1s;
 }
 
+/* 说话时从球边扩散一圈青色声波 */
+.robot-avatar::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid rgba(134, 244, 255, 0);
+  pointer-events: none;
+}
+
+.robot-avatar--speaking::after {
+  border-color: rgba(134, 244, 255, 0.75);
+  animation: robot-ring 1.4s ease-out infinite;
+}
+
 .robot-avatar__face {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
+  position: relative;
+  z-index: 1;
+}
+
+/* 屏幕里的眼睛偶尔眨一下 */
+.robot-avatar__eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: robot-blink 5.2s ease-in-out infinite;
 }
 
 .robot-avatar__badge {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: 1px;
+  right: 1px;
   width: 10px;
   height: 10px;
   border-radius: 50%;
   background: #ff4d4f;
   border: 2px solid #fff;
   box-sizing: content-box;
+  box-shadow: 0 2px 6px rgba(255, 77, 79, 0.45);
+  z-index: 2;
 }
 
 @keyframes robot-breathe {
@@ -175,9 +247,33 @@ function onClick(): void {
   }
 }
 
+@keyframes robot-ring {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+}
+
+@keyframes robot-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.12);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .robot-avatar,
-  .robot-avatar--speaking {
+  .robot-avatar--speaking,
+  .robot-avatar--speaking::after,
+  .robot-avatar__eyes {
     animation: none;
   }
 }
