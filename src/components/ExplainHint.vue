@@ -61,7 +61,10 @@ const hovering = ref(false)
   top: 20px;
   left: 0;
   z-index: 20;
-  max-width: 420px;
+  /* 气泡挂在 .adm-hint 这个窄定位块里：不写 width 会被收缩到标签宽度、中文一字一行。
+     按内容定宽、再用 max-width 封顶换行。 */
+  width: max-content;
+  max-width: min(420px, 80vw);
   padding: 8px 10px;
   background: var(--admin-surface);
   border: 1px solid var(--admin-border-soft);

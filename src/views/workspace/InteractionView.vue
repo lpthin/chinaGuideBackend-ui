@@ -20,38 +20,41 @@
          前四张是「等我处理」里只数读者写的那一个数与队列 counts 里的待审/已对外/已驳回，
          后三张是补写异常三项（还在等时刻 / 到点没补 / 补写失败）——需要盯的都摆在页面上，不再另开总账抽屉。
          「只数读者写的」必须写出来——下面队列那一行数的是全部评论，两个数天生不一样，口径收进 ⓘ。 -->
-    <div class="interaction-head">
-      <div class="admin-kpi admin-kpi--primary">
-        <b class="interaction-head__value" data-kpi="pendingReaderComments">{{ statsCountValue('pendingReaderComments') }}</b>
-        <span class="interaction-head__label">等我处理的读者评论
-          <ExplainHint text="只数读者写的，不含系统补的" />
-        </span>
+    <div class="interaction-head-block">
+      <div class="interaction-head">
+        <div class="admin-kpi admin-kpi--primary">
+          <b class="interaction-head__value" data-kpi="pendingReaderComments">{{ statsCountValue('pendingReaderComments') }}</b>
+          <span class="interaction-head__label">等我处理的读者评论
+            <ExplainHint text="只数读者写的，不含系统补的" />
+          </span>
+        </div>
+        <div class="admin-kpi admin-kpi--wait">
+          <b class="interaction-head__value" data-kpi="pending">{{ queueCountValue('pending') }}</b>
+          <span class="interaction-head__label">待审（全部评论）</span>
+        </div>
+        <div class="admin-kpi admin-kpi--success">
+          <b class="interaction-head__value" data-kpi="approved">{{ queueCountValue('approved') }}</b>
+          <span class="interaction-head__label">已对外</span>
+        </div>
+        <div class="admin-kpi admin-kpi--fail">
+          <b class="interaction-head__value" data-kpi="rejected">{{ queueCountValue('rejected') }}</b>
+          <span class="interaction-head__label">已驳回</span>
+        </div>
+        <div class="admin-kpi admin-kpi--wait">
+          <b class="interaction-head__value" data-kpi="seedPending">{{ statsCountValue('seedPending') }}</b>
+          <span class="interaction-head__label">还在等时刻的补写计划</span>
+        </div>
+        <div class="admin-kpi">
+          <b class="interaction-head__value" data-kpi="seedSkipped">{{ statsCountValue('seedSkipped') }}</b>
+          <span class="interaction-head__label">到点没补（已说明原因）</span>
+        </div>
+        <div class="admin-kpi admin-kpi--fail">
+          <b class="interaction-head__value" data-kpi="seedFailed">{{ statsCountValue('seedFailed') }}</b>
+          <span class="interaction-head__label">补写失败</span>
+        </div>
       </div>
-      <div class="admin-kpi admin-kpi--wait">
-        <b class="interaction-head__value" data-kpi="pending">{{ queueCountValue('pending') }}</b>
-        <span class="interaction-head__label">待审（全部评论）</span>
-      </div>
-      <div class="admin-kpi admin-kpi--success">
-        <b class="interaction-head__value" data-kpi="approved">{{ queueCountValue('approved') }}</b>
-        <span class="interaction-head__label">已对外</span>
-      </div>
-      <div class="admin-kpi admin-kpi--fail">
-        <b class="interaction-head__value" data-kpi="rejected">{{ queueCountValue('rejected') }}</b>
-        <span class="interaction-head__label">已驳回</span>
-      </div>
-      <div class="admin-kpi admin-kpi--wait">
-        <b class="interaction-head__value" data-kpi="seedPending">{{ statsCountValue('seedPending') }}</b>
-        <span class="interaction-head__label">还在等时刻的补写计划</span>
-      </div>
-      <div class="admin-kpi">
-        <b class="interaction-head__value" data-kpi="seedSkipped">{{ statsCountValue('seedSkipped') }}</b>
-        <span class="interaction-head__label">到点没补（已说明原因）</span>
-      </div>
-      <div class="admin-kpi admin-kpi--fail">
-        <b class="interaction-head__value" data-kpi="seedFailed">{{ statsCountValue('seedFailed') }}</b>
-        <span class="interaction-head__label">补写失败</span>
-      </div>
-      <!-- 原来缀在读数行尾的括号注释收进这颗 ⓘ（批 2）；读数行本身仍整句挂载（见 style 块说明） -->
+      <!-- 原来缀在读数行尾的括号注释收进这颗 ⓘ（批 2）；读数行本身仍整句挂载（见 style 块说明）。
+           口径单独占一行，不跟数字卡挤同一个网格，否则会被压成一列竖字 -->
       <div v-if="queueCountLine" class="interaction-head__hint">
         <ExplainHint label="口径" :text="QUEUE_COUNT_PAREN" />
       </div>
@@ -722,21 +725,42 @@ onMounted(() => {
 }
 
 /* 页头收成七张数字卡（.admin-kpi）：主卡=读者写的待评，橙/绿/红=队列 counts 的待审/已对外/已驳回，
-   后三张=补写异常三项（还在等时刻 / 到点没补 / 补写失败） */
+   后三张=补写异常三项（还在等时刻 / 到点没补 / 补写失败）。
+   七张固定一排（minmax(0,1fr) 防止长标签把列撑宽），口径说明另起一行，不占网格里的第八格。 */
+.interaction-head-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .interaction-head {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: var(--admin-space-2);
 
   &__label {
     font-size: var(--admin-font-size-dense);
     color: var(--admin-text-secondary);
+    line-height: 1.4;
   }
 
   &__hint {
     display: flex;
     align-items: center;
-    min-height: 24px;
+    min-height: 20px;
+  }
+}
+
+/* 窄屏（平板 / 手机）七列太挤：退成四列再退两列，标签才不至于一个字一行 */
+@media (max-width: 900px) {
+  .interaction-head {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .interaction-head {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
