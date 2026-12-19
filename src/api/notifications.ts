@@ -69,6 +69,9 @@ export const notificationsApi = {
       params: { type: type?.trim() || undefined }
     }),
 
+  /** 取详情；后端在这一步会把未读自动标为已读 */
+  detail: (id: number) => http.get<NotificationRecord>(`/notifications/${id}`),
+
   read: (id: number) => http.post<NotificationRecord>(`/notifications/${id}/read`),
 
   /**

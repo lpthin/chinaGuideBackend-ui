@@ -28,10 +28,20 @@ vi.mock('../../../api/notifications', () => ({
   notificationsApi: {
     list: vi.fn(),
     unreadCount: vi.fn(),
+    detail: vi.fn(),
     read: vi.fn(),
     readAll: vi.fn()
   }
 }))
+
+const routerPush = vi.fn()
+vi.mock('vue-router', async importOriginal => {
+  const actual = await importOriginal<Record<string, any>>()
+  return {
+    ...actual,
+    useRouter: () => ({ push: routerPush })
+  }
+})
 
 const PASS_THROUGH = (name: string) => ({
   name,
@@ -96,6 +106,10 @@ async function mountView(options: Options = {}) {
   }
   vi.mocked(notificationsApi.readAll).mockResolvedValue(readAll as any)
   vi.mocked(notificationsApi.read).mockResolvedValue({} as any)
+  vi.mocked(notificationsApi.detail).mockImplementation(async (id: number) => {
+    const found = records.find(item => item.id === id) || record(id, 'read')
+    return { ...found, status: 'read' } as any
+  })
   const wrapper = mount(NotificationInboxView, {
     attachTo: document.body,
     global: {
@@ -107,7 +121,12 @@ async function mountView(options: Options = {}) {
         'a-form': PASS_THROUGH('AForm'),
         'a-form-item': PASS_THROUGH('AFormItem'),
         'a-space': PASS_THROUGH('ASpace'),
-        'a-table': TABLE_STUB
+        'a-table': TABLE_STUB,
+        'a-modal': {
+          name: 'AModal',
+          props: ['open', 'title', 'footer'],
+          template: '<div v-if="open" class="modal-stub"><h3>{{ title }}</h3><slot /></div>'
+        }
       }
     }
   })
@@ -132,6 +151,7 @@ function rows(wrapper: any) {
 beforeEach(() => {
   document.body.innerHTML = ''
   vi.clearAllMocks()
+  routerPush.mockReset()
 })
 
 describe('取到的是接口那一份，取不到就说取不到', () => {
@@ -231,6 +251,63 @@ describe('取到的是接口那一份，取不到就说取不到', () => {
     const wrapper = await mountView({ records: [record(1, 'unread'), record(2, 'unread')], total: 37 })
     const table = wrapper.findComponent(TABLE_STUB)
     expect(table.props('pagination')).toMatchObject({ current: 1, pageSize: 20, total: 37 })
+  })
+})
+
+describe('点开待办：弹窗展示详情、自动已读，并可跳到处理页面', () => {
+  it('点「查看」打开弹窗，后端详情接口自动已读，列表与未读数一起刷新', async () => {
+    const wrapper = await mountView({
+      records: [record(31, 'unread', { targetType: 'portal_health', type: 'health:patrol', siteId: 1146 })],
+      unread: 2
+    })
+    const viewButton = byText('查看')[0]
+    click(viewButton)
+    await flushPromises()
+
+    expect(notificationsApi.detail).toHaveBeenCalledWith(31)
+    expect(document.body.textContent).toContain('本轮新发现 3 条待处理问题 31')
+    expect(notificationsApi.list).toHaveBeenCalledTimes(2)
+    expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(2)
+  })
+
+  it('弹窗里的处理按钮按通知目标跳到对应页面，并带上站点', async () => {
+    await mountView({
+      records: [record(32, 'unread', { targetType: 'portal_health', type: 'health:patrol', siteId: 1146 })]
+    })
+    click(byText('查看')[0])
+    await flushPromises()
+    click(byText('去页面巡检处理')[0])
+    await flushPromises()
+
+    expect(routerPush).toHaveBeenCalledWith({
+      path: '/workspace/portal/health',
+      query: { siteId: '1146' }
+    })
+  })
+
+  it('品牌引用探测的通知跳到品牌引用探测页', async () => {
+    await mountView({
+      records: [record(33, 'unread', { targetType: 'portal_citation', type: 'citation:probe', siteId: 1200 })]
+    })
+    click(byText('查看')[0])
+    await flushPromises()
+    click(byText('去品牌引用探测查看')[0])
+    await flushPromises()
+
+    expect(routerPush).toHaveBeenCalledWith({
+      path: '/workspace/portal/citation-probes',
+      query: { siteId: '1200' }
+    })
+  })
+
+  it('没有目标页面的系统通知只展示内容，不给出无效的处理按钮', async () => {
+    await mountView({ records: [record(34, 'unread', { type: 'system', targetType: null })] })
+    click(byText('查看')[0])
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('本轮新发现 3 条待处理问题 34')
+    expect(byText('去页面巡检处理')).toHaveLength(0)
+    expect(byText('去品牌引用探测查看')).toHaveLength(0)
   })
 })
 

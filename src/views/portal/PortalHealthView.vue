@@ -278,6 +278,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
   HEALTH_AI_DRAFT,
@@ -360,10 +361,19 @@ async function onDraftChanged(draftId: number) {
   await load()
   expandedKeys.value = expandedKeys.value.length ? [...expandedKeys.value] : expandedKeys.value
 }
+const route = useRoute()
+
+/** 从待办通知跳过来时带着 siteId，直接按那个站点筛 */
+function querySiteId(): number | null {
+  const raw = Array.isArray(route.query.siteId) ? route.query.siteId[0] : route.query.siteId
+  const num = Number(raw)
+  return Number.isFinite(num) && num > 0 ? num : null
+}
+
 const filters = reactive<{ status: string | undefined; type: string | undefined; siteId: number | null }>({
   status: undefined,
   type: undefined,
-  siteId: null
+  siteId: querySiteId()
 })
 
 const columns = [

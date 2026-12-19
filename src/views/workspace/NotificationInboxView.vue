@@ -23,7 +23,7 @@
 
     <div class="admin-card">
     <DataTable :data-source="records" :columns="columns" :loading="loading" row-key="id"
-             :pagination="pagination" @change="onTableChange">
+             :pagination="pagination" :custom-row="customRow" @change="onTableChange">
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'type'">
           <span class="notification-inbox__type">{{ record.type }}</span>
@@ -41,9 +41,10 @@
           {{ record.siteId ?? '不绑站点' }}
         </template>
         <template v-else-if="column.key === 'action'">
-          <a-button size="small" :disabled="record.status !== UNREAD" @click="markRead(record)">
+          <a-button size="small" :disabled="record.status !== UNREAD" @click.stop="markRead(record)">
             标为已读
           </a-button>
+          <a-button size="small" type="link" @click.stop="openDetail(record)">查看</a-button>
         </template>
       </template>
       <template #emptyText>
@@ -65,11 +66,36 @@
       未读 {{ unread === null ? '没取到' : unread }} 条，{{ scopeText }}（未读数与列表分开取，任一失败都只说自己的那段）。
       <span v-if="markedAll !== null">刚把 {{ markedAll }} 条标为已读，{{ scopeText }}。</span>
     </p>
+
+    <a-modal
+      v-model:open="detailOpen"
+      :title="activeRecord?.title || '待办详情'"
+      :footer="null"
+      width="620px"
+      @cancel="detailOpen = false"
+    >
+      <div v-if="activeRecord" class="notification-detail">
+        <div class="notification-detail__meta">
+          <span>类型：<code>{{ activeRecord.type }}</code></span>
+          <span>站点：{{ activeRecord.siteId ?? '不绑站点' }}</span>
+          <span>时间：{{ activeRecord.createdAt || '后端没给时间' }}</span>
+          <span>状态：{{ statusText(activeRecord.status) }}</span>
+        </div>
+        <div class="notification-detail__content" :aria-busy="detailLoading">{{ activeRecord.content || activeRecord.title }}</div>
+        <div class="notification-detail__actions">
+          <a-button @click="detailOpen = false">关闭</a-button>
+          <a-button v-if="activeTarget" type="primary" @click="goSolve">
+            {{ activeTarget.action }}
+          </a-button>
+        </div>
+      </div>
+    </a-modal>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { describeHttpError } from '../../api/http'
 import { notificationsApi, type NotificationRecord } from '../../api/notifications'
@@ -104,6 +130,23 @@ import { useRobotNotices } from '../../composables/useRobotNotices'
 const UNREAD = 'unread'
 const READ = 'read'
 
+const router = useRouter()
+
+/** 通知目标 → 可去处理的页面；没有对应页面的系统通知只展示内容 */
+const TARGET_ROUTES: Record<string, { path: string; action: string }> = {
+  portal_health: { path: '/workspace/portal/health', action: '去页面巡检处理' },
+  portal_citation: { path: '/workspace/portal/citation-probes', action: '去品牌引用探测查看' }
+}
+const TYPE_ROUTES: Record<string, { path: string; action: string }> = {
+  'health:patrol': { path: '/workspace/portal/health', action: '去页面巡检处理' },
+  'citation:probe': { path: '/workspace/portal/citation-probes', action: '去品牌引用探测查看' }
+}
+
+function targetOf(record: NotificationRecord | null) {
+  if (!record) return null
+  return TARGET_ROUTES[record.targetType || ''] || TYPE_ROUTES[record.type] || null
+}
+
 const records = ref<NotificationRecord[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -125,6 +168,11 @@ const emptyLine = ref('')
 const emptyReason = ref<EmptyReason>(null)
 const markedAll = ref<number | null>(null)
 
+const detailOpen = ref(false)
+const detailLoading = ref(false)
+const activeRecord = ref<NotificationRecord | null>(null)
+const activeTarget = computed(() => targetOf(activeRecord.value))
+
 const statusOptions = [
   { value: '', label: '全部' },
   { value: UNREAD, label: '未读' },
@@ -137,7 +185,7 @@ const columns = [
   { title: '内容', dataIndex: 'content', key: 'content' },
   { title: '站点', dataIndex: 'siteId', key: 'siteId', width: 90 },
   { title: '状态', dataIndex: 'status', key: 'status', width: 90 },
-  { title: '操作', key: 'action', width: 110 }
+  { title: '操作', key: 'action', width: 170 }
 ]
 
 const pagination = computed(() => ({
@@ -213,6 +261,47 @@ async function markRead(record: NotificationRecord) {
   }
 }
 
+function customRow(record: NotificationRecord) {
+  return {
+    style: 'cursor: pointer',
+    onClick: () => {
+      void openDetail(record)
+    }
+  }
+}
+
+/**
+ * 打开详情弹窗：后端 GET /notifications/{id} 会把未读自动标为已读，
+ * 所以拿到详情后要把列表与未读数一起重取，屏幕上不能还留着「未读」。
+ */
+async function openDetail(record: NotificationRecord) {
+  activeRecord.value = record
+  detailOpen.value = true
+  detailLoading.value = true
+  try {
+    const fresh = await notificationsApi.detail(record.id)
+    if (fresh) activeRecord.value = fresh
+    if (record.status === UNREAD) {
+      await Promise.all([load(), loadUnread()])
+    }
+  } catch (err) {
+    message.warning(`详情没读完整：${describeHttpError(err)}`)
+  } finally {
+    detailLoading.value = false
+  }
+}
+
+function goSolve() {
+  const target = activeTarget.value
+  const record = activeRecord.value
+  if (!target || !record) return
+  detailOpen.value = false
+  const query: Record<string, string> = {}
+  if (record.siteId !== null && record.siteId !== undefined) query.siteId = String(record.siteId)
+  if (record.targetId !== null && record.targetId !== undefined) query.targetId = String(record.targetId)
+  void router.push({ path: target.path, query })
+}
+
 /** 后端回的是「改了几条」，界面就报几条：不写「已全部标记」这种把结果自己圆掉的话 */
 async function readAll() {
   readingAll.value = true
@@ -264,6 +353,40 @@ onMounted(() => {
     margin-top: 8px;
     color: var(--admin-text-secondary);
     font-size: var(--admin-font-size-caption);
+  }
+}
+
+.notification-detail {
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin-bottom: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
+
+    code {
+      font-family: Consolas, Monaco, monospace;
+    }
+  }
+
+  &__content {
+    padding: 12px 14px;
+    border: 1px solid var(--admin-border-soft);
+    border-radius: 10px;
+    background: var(--admin-fill-hover);
+    color: var(--admin-text-primary);
+    font-size: var(--admin-font-size-dense);
+    line-height: 1.75;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
   }
 }
 </style>

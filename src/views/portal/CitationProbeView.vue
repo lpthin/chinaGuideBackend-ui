@@ -297,6 +297,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { siteApi } from '../../api/workspace'
 import FilterBar from '../../components/FilterBar.vue'
@@ -333,6 +334,7 @@ import PageTitle from '../../components/PageTitle.vue'
 
 /** 状态的颜色与兜底文案在 utils/statusTokens.ts（run 域），中文词表到手时由 label 覆盖 */
 
+const route = useRoute()
 const siteId = ref<number | null>(null)
 const sites = ref<Array<{ id: number; name: string }>>([])
 const probes = ref<CitationProbe[]>([])
@@ -634,7 +636,11 @@ onMounted(async () => {
       id: site.id,
       name: site.status === 'candidate' ? `${site.name}（候选）` : site.name,
     }))
-    siteId.value = sites.value[0]?.id ?? null
+    // 从待办通知跳过来时带着 siteId，优先选那个站点，否则退回第一个
+    const raw = Array.isArray(route.query.siteId) ? route.query.siteId[0] : route.query.siteId
+    const wanted = Number(raw)
+    const matched = sites.value.find(site => site.id === wanted)
+    siteId.value = matched?.id ?? sites.value[0]?.id ?? null
   } catch {
     // 站点列表拿不到时整页只有一句话可说：没有站点就没有探测对象，不假装能加载
     message.warning('拿不到站点列表：先确认已登录且有可见站点')
