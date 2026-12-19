@@ -105,28 +105,23 @@
       <!-- 主内容区 -->
       <a-row :gutter="20">
         <!-- 左侧主内容 -->
-        <a-col :xs="24" :xl="20">
+        <a-col :xs="24" :xl="18">
           <a-card class="main-card" :bordered="false">
             <!-- 筛选与搜索区 -->
             <div class="filter-section">
-              <!-- 标题/搜索行/按钮组分家摆在两行、按钮没有贴右；统一并进 FilterBar：筛选靠左、动作靠右 -->
+              <!-- 筛选靠左、动作靠右，统一并进 FilterBar；不再单独占一行粗标题 -->
               <filter-bar>
-                <div class="filter-title">
-                  <FilterOutlined class="title-icon" />
-                  <span>筛选与搜索</span>
-                </div>
-
-                <!-- 搜索框 -->
+                <!-- 搜索框：与右侧动作按钮同高（默认 middle），窄屏时独占一行 -->
                 <div class="search-row">
                   <!-- 关键词命中即由 filteredArticles 响应式生效，无需再挂 @search 调空函数 -->
                   <a-input-search
                     v-model:value="filterForm.keyword"
                     placeholder="搜索文章标题或内容..."
-                    size="large"
                     enter-button
+                    allow-clear
                   >
                     <template #addonBefore>
-                      <a-select v-model:value="searchType" style="width: 100px">
+                      <a-select v-model:value="searchType" style="width: 92px">
                         <a-select-option value="title">标题</a-select-option>
                         <a-select-option value="content">内容</a-select-option>
                         <a-select-option value="all">全部</a-select-option>
@@ -137,11 +132,11 @@
 
                 <template #actions>
                   <a-space>
-                    <a-button size="small" @click="showAdvancedFilter = !showAdvancedFilter">
+                    <a-button @click="showAdvancedFilter = !showAdvancedFilter">
                       <template #icon><DownOutlined v-if="!showAdvancedFilter" /><UpOutlined v-else /></template>
                       {{ showAdvancedFilter ? '收起筛选' : '高级筛选' }}
                     </a-button>
-                    <a-button size="small" @click="resetFilter">
+                    <a-button @click="resetFilter">
                       <template #icon><ReloadOutlined /></template>
                       重置
                     </a-button>
@@ -149,9 +144,9 @@
                 </template>
               </filter-bar>
 
-              <!-- 状态快速标签 -->
+              <!-- 状态快速标签：统一纸面细框，颜色只落在图标字形上 -->
               <div v-if="requestedTenantId !== null" class="status-tags">
-                <span class="status-tags-label">状态（按已取的 {{ articles.length }} 篇统计）：</span>
+                <span class="status-tags-label">按已取的 {{ articles.length }} 篇统计：</span>
                 <a-space wrap size="small">
                   <a-tag
                     :class="{ 'status-tag-active': !filterForm.status }"
@@ -162,8 +157,7 @@
                   </a-tag>
                   <a-tag
                     :class="{ 'status-tag-active': filterForm.status === 'draft' }"
-                    color="default"
-                    class="status-tag"
+                    class="status-tag status-tag--draft"
                     @click="setQuickStatus('draft')"
                   >
                     <EditOutlined /> 草稿
@@ -171,8 +165,7 @@
                   </a-tag>
                   <a-tag
                     :class="{ 'status-tag-active': filterForm.status === 'pending_review' }"
-                    color="processing"
-                    class="status-tag"
+                    class="status-tag status-tag--pending_review"
                     @click="setQuickStatus('pending_review')"
                   >
                     <ClockCircleOutlined /> 待审核
@@ -180,8 +173,7 @@
                   </a-tag>
                   <a-tag
                     :class="{ 'status-tag-active': filterForm.status === 'published' }"
-                    color="success"
-                    class="status-tag"
+                    class="status-tag status-tag--published"
                     @click="setQuickStatus('published')"
                   >
                     <CheckCircleOutlined /> 已发布
@@ -189,8 +181,7 @@
                   </a-tag>
                   <a-tag
                     :class="{ 'status-tag-active': filterForm.status === 'offline' }"
-                    color="warning"
-                    class="status-tag"
+                    class="status-tag status-tag--offline"
                     @click="setQuickStatus('offline')"
                   >
                     <CloudDownloadOutlined /> 已下架
@@ -198,8 +189,7 @@
                   </a-tag>
                   <a-tag
                     :class="{ 'status-tag-active': filterForm.status === 'rejected' }"
-                    color="error"
-                    class="status-tag"
+                    class="status-tag status-tag--rejected"
                     @click="setQuickStatus('rejected')"
                   >
                     <CloseCircleOutlined /> 已驳回
@@ -587,7 +577,7 @@
         </a-col>
 
         <!-- 右侧快捷操作侧边栏 -->
-        <a-col :xs="24" :xl="4">
+        <a-col :xs="24" :xl="6">
           <div class="sidebar">
             <!-- 新建文章按钮 -->
             <a-button type="primary" size="large" block class="create-btn" :disabled="requestedTenantId === null" @click="showArticleEditor = true">
@@ -777,7 +767,6 @@ import {
   CalendarOutlined,
   FireOutlined,
   ArrowUpOutlined,
-  FilterOutlined,
   DownOutlined,
   UpOutlined,
   SaveOutlined,
@@ -1888,22 +1877,10 @@ onMounted(() => {
   margin-bottom: 16px;
 }
 
-.filter-title {
-  display: flex;
-  align-items: center;
-  font-size: var(--admin-font-size-title);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-
-  .title-icon {
-    margin-right: 8px;
-    color: var(--admin-primary);
-  }
-}
-
 .search-row {
-  flex: 1;
+  flex: 1 1 280px;
   min-width: 220px;
+  max-width: 560px;
   margin-bottom: 0;
 }
 
@@ -2255,7 +2232,7 @@ onMounted(() => {
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .create-btn {
@@ -2278,11 +2255,16 @@ onMounted(() => {
 
   :deep(.ant-card-head) {
     border-bottom: 1px solid var(--admin-border-soft);
-    min-height: 48px;
+    min-height: 44px;
+    padding: 0 14px;
   }
 
   :deep(.ant-card-head-title) {
-    padding: 12px 0;
+    padding: 10px 0;
+  }
+
+  :deep(.ant-card-body) {
+    padding: 12px 14px;
   }
 }
 
@@ -2301,8 +2283,8 @@ onMounted(() => {
 .quick-entry {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px;
+  gap: 10px;
+  padding: 8px 10px;
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.3s;
@@ -2312,13 +2294,13 @@ onMounted(() => {
   }
 
   .entry-icon {
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
     border-radius: 10px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 18px;
+    font-size: 16px;
     flex-shrink: 0;
 
     &.draft {
@@ -2342,29 +2324,34 @@ onMounted(() => {
     font-weight: 500;
     color: var(--admin-text-primary);
     margin-bottom: 2px;
+    white-space: nowrap;
   }
 
   .entry-count {
     font-size: var(--admin-font-size-caption);
     color: var(--admin-text-muted);
+    white-space: nowrap;
+    font-variant-numeric: var(--admin-font-nums);
   }
 
   .entry-arrow {
     color: var(--admin-text-muted);
     font-size: var(--admin-font-size-caption);
+    flex-shrink: 0;
   }
 }
 
 .recent-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 4px;
 }
 
 .recent-item {
   display: flex;
+  align-items: center;
   gap: 10px;
-  padding: 8px;
+  padding: 6px 8px;
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.3s;
@@ -2375,8 +2362,8 @@ onMounted(() => {
 }
 
 .recent-thumb {
-  width: 48px;
-  height: 36px;
+  width: 44px;
+  height: 34px;
   border-radius: 4px;
   overflow: hidden;
   flex-shrink: 0;
@@ -2552,18 +2539,9 @@ onMounted(() => {
   }
 }
 
-.filter-title {
-  font-family: var(--admin-font-serif);
-  font-weight: 600;
-
-  .title-icon {
-    color: var(--admin-text-muted);
-  }
-}
-
 /**
- * 状态快速标签原来没有样式，只是几颗彩色 a-tag；这里补成一行可点的批注：
- * 选中时边框落到主字色，不另铺底色（与译文校样条同一种「划线」语气）。
+ * 状态快速标签：一行可点的批注，统一细框不铺彩底，颜色只落在图标字形上；
+ * 选中时边框与字色落到主字色，与译文校样条同一种「划线」语气。
  */
 .status-tags {
   display: flex;
@@ -2580,12 +2558,48 @@ onMounted(() => {
 }
 
 .status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   margin-inline-end: 0;
   padding: 0 8px;
   font-size: var(--admin-font-size-caption);
   line-height: 22px;
   border-radius: 2px;
+  border-color: var(--admin-border-soft);
+  background: transparent;
+  color: var(--admin-text-secondary);
   cursor: pointer;
+  transition: border-color 0.2s, color 0.2s, background 0.2s;
+
+  &:hover {
+    color: var(--admin-text-primary);
+    border-color: var(--admin-text-muted);
+  }
+
+  :deep(.anticon) {
+    font-size: var(--admin-font-size-caption);
+  }
+}
+
+.status-tag--draft :deep(.anticon) {
+  color: var(--admin-text-muted);
+}
+
+.status-tag--pending_review :deep(.anticon) {
+  color: var(--admin-burn-text);
+}
+
+.status-tag--published :deep(.anticon) {
+  color: var(--admin-success-text);
+}
+
+.status-tag--offline :deep(.anticon) {
+  color: var(--admin-warning-text);
+}
+
+.status-tag--rejected :deep(.anticon) {
+  color: var(--admin-danger-text);
 }
 
 .status-tag-active {
