@@ -434,7 +434,8 @@ export const smartQAApi = {
     const params: Record<string, any> = { tenantId }
     if (siteId != null) params.siteId = siteId
     if (refresh) params.refresh = true
-    const res: any = await http.get('/knowledge/smart-qa/suggestions', { params })
+    // 首次需要等模型根据知识内容出题，耗时可能超过默认 30 秒，单独放宽超时
+    const res: any = await http.get('/knowledge/smart-qa/suggestions', { params, timeout: 120000 })
     const data = res?.data ?? res
     const list = data?.questions
     if (!Array.isArray(list)) return []
