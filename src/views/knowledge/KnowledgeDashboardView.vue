@@ -601,12 +601,18 @@ const initTrendChart = () => {
       trigger: 'axis'
     },
     legend: {
-      data: ['文档', '卡片']
+      data: ['文档', '卡片'],
+      top: 0,
+      left: 0,
+      itemWidth: 10,
+      itemHeight: 10,
+      itemGap: 16
     },
     grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
+      left: 8,
+      right: 12,
+      top: 36,
+      bottom: 4,
       containLabel: true
     },
     xAxis: {
@@ -676,7 +682,8 @@ const initCategoryChart = () => {
       {
         name: '分类分布',
         type: 'pie',
-        radius: ['40%', '70%'],
+        center: ['38%', '50%'],
+        radius: ['36%', '62%'],
         avoidLabelOverlap: false,
         itemStyle: {
           borderRadius: 10,

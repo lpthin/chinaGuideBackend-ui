@@ -477,8 +477,16 @@ function renderTrend(): void {
   const dates = trend.value.points.map((point) => point.date)
   chart.setOption({
     tooltip: { trigger: 'axis' },
-    legend: { data: ['人工浏览 PV', '独立访客', '服务端抓取', '其中 AI 抓取'] },
-    grid: { left: 45, right: 20, top: 40, bottom: 30 },
+    // 图例放顶部，避免压住底部日期轴或被卡片裁切
+    legend: {
+      data: ['人工浏览 PV', '独立访客', '服务端抓取', '其中 AI 抓取'],
+      top: 0,
+      left: 0,
+      itemWidth: 10,
+      itemHeight: 10,
+      itemGap: 16,
+    },
+    grid: { left: 8, right: 16, top: 40, bottom: 4, containLabel: true },
     xAxis: { type: 'category', data: dates },
     yAxis: { type: 'value', minInterval: 1 },
     series: [

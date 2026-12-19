@@ -502,13 +502,14 @@ function renderFunnelChart() {
   ].filter(d => d.value > 0)
   funnelChart.setOption({
     tooltip: { trigger: 'item', formatter: '{b}: {c} 个 ({d}%)' },
-    legend: { bottom: 0, textStyle: { fontSize: 12, color: '#595959' } },
+    // 图例移到顶部，给底部留白，避免文字贴边或被裁切
+    legend: { top: 0, left: 'center', textStyle: { fontSize: 12, color: '#595959' } },
     color: ['#ff4d4f', '#fa8c16', '#faad14', '#52c41a', '#13c2c2', '#1890ff', '#722ed1'],
     series: [{
       name: '转化漏斗分布',
       type: 'pie',
-      radius: ['40%', '68%'],
-      center: ['50%', '45%'],
+      radius: ['34%', '56%'],
+      center: ['50%', '58%'],
       avoidLabelOverlap: true,
       label: { show: true, fontSize: 12, formatter: '{b}\n{c}' },
       data,
