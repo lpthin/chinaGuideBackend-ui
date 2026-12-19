@@ -5,39 +5,51 @@
       <template #extra>
         <a-space wrap>
           <a-button id="interaction-open-config" @click="configOpen = true">互动设置</a-button>
-          <a-button id="interaction-open-stats" @click="statsOpen = true">互动总账</a-button>
           <a-button id="interaction-open-seed" @click="seedOpen = true">排产计划</a-button>
         </a-space>
       </template>
     </PageTitle>
 
-    <!-- 互动配置、总账、待审队列与排产计划都按客户分开：平台档（超管没选客户）不发请求、写口全灰。
+    <!-- 互动配置、待审队列、排产计划与补写异常指标都按客户分开：平台档（超管没选客户）不发请求、写口全灰。
          前置条件改成一行灰字，不占色块（SPEC-UI-11 B 类） -->
     <p v-if="isPlatformMode" class="scope-hint">
-      互动设置、互动总账、待审评论与排产计划都按客户分开：请先在右上角切到「客户」并选一家，再读、再改。平台档这里不发业务请求。
+      互动设置、待审评论、排产计划与补写异常指标都按客户分开：请先在右上角切到「客户」并选一家，再读、再改。平台档这里不发业务请求。
     </p>
 
-    <!-- 页头收成四张数字卡（批 2 UI 收敛，样式走 admin-tokens.less 的 .admin-kpi）：
-         第一张是「等我处理」里只数读者写的那一个数，后三张是队列 counts 里的待审/已对外/已驳回。
+    <!-- 页头收成七张数字卡（样式走 admin-tokens.less 的 .admin-kpi）：
+         前四张是「等我处理」里只数读者写的那一个数与队列 counts 里的待审/已对外/已驳回，
+         后三张是补写异常三项（还在等时刻 / 到点没补 / 补写失败）——需要盯的都摆在页面上，不再另开总账抽屉。
          「只数读者写的」必须写出来——下面队列那一行数的是全部评论，两个数天生不一样，口径收进 ⓘ。 -->
     <div class="interaction-head">
       <div class="admin-kpi admin-kpi--primary">
-        <b class="interaction-head__value">{{ pendingReaderValue }}</b>
+        <b class="interaction-head__value" data-kpi="pendingReaderComments">{{ statsCountValue('pendingReaderComments') }}</b>
         <span class="interaction-head__label">等我处理的读者评论
-          <ExplainHint text="只数读者写的，不含系统补的；十格全账在「互动总账」里" />
+          <ExplainHint text="只数读者写的，不含系统补的" />
         </span>
       </div>
       <div class="admin-kpi admin-kpi--wait">
-        <b>{{ queueCountValue('pending') }}</b>
+        <b class="interaction-head__value" data-kpi="pending">{{ queueCountValue('pending') }}</b>
         <span class="interaction-head__label">待审（全部评论）</span>
       </div>
       <div class="admin-kpi admin-kpi--success">
-        <b>{{ queueCountValue('approved') }}</b>
+        <b class="interaction-head__value" data-kpi="approved">{{ queueCountValue('approved') }}</b>
         <span class="interaction-head__label">已对外</span>
       </div>
       <div class="admin-kpi admin-kpi--fail">
-        <b>{{ queueCountValue('rejected') }}</b>
+        <b class="interaction-head__value" data-kpi="rejected">{{ queueCountValue('rejected') }}</b>
         <span class="interaction-head__label">已驳回</span>
+      </div>
+      <div class="admin-kpi admin-kpi--wait">
+        <b class="interaction-head__value" data-kpi="seedPending">{{ statsCountValue('seedPending') }}</b>
+        <span class="interaction-head__label">还在等时刻的补写计划</span>
+      </div>
+      <div class="admin-kpi">
+        <b class="interaction-head__value" data-kpi="seedSkipped">{{ statsCountValue('seedSkipped') }}</b>
+        <span class="interaction-head__label">到点没补（已说明原因）</span>
+      </div>
+      <div class="admin-kpi admin-kpi--fail">
+        <b class="interaction-head__value" data-kpi="seedFailed">{{ statsCountValue('seedFailed') }}</b>
+        <span class="interaction-head__label">补写失败</span>
       </div>
       <!-- 原来缀在读数行尾的括号注释收进这颗 ⓘ（批 2）；读数行本身仍整句挂载（见 style 块说明） -->
       <div v-if="queueCountLine" class="interaction-head__hint">
@@ -45,9 +57,8 @@
       </div>
     </div>
 
-    <!-- 这句实话是后端发的（`disclosure`）：开关开着系统会替你补评论、前台又不标 AI，
-         所以它必须留在首屏，不能只藏在设置抽屉里。界面不拼第二份中文。 -->
-    <a-alert v-if="disclosure" class="interaction-disclosure" type="warning" show-icon :message="disclosure" />
+    <!-- 读失败就老实说读失败：补写异常三格摆 —，不拿 0 冒充「真的没有」 -->
+    <p v-if="statsError" class="stats-error">补写异常指标没读到：{{ statsError }}</p>
 
     <!-- 待审评论这一块的壳走 Spec-Q 的 RecordListPage（B 型：第一条读数是「等我处理」）。
          这一屏不止一块，所以是 `section` 形：页头由上面那份 PageTitle 摆，这里只报这一块是谁。 -->
@@ -202,14 +213,6 @@
       @reload="loadConfig"
       @save="saveConfig"
     />
-    <interaction-stats-drawer
-      v-model:open="statsOpen"
-      :loading="statsLoading"
-      :error="statsError"
-      :platform-mode="isPlatformMode"
-      :stats="stats"
-      @reload="loadStats"
-    />
     <interaction-seed-plan-drawer
       v-model:open="seedOpen"
       :loading="seedLoading"
@@ -228,7 +231,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import RecordListPage from '../../components/RecordListPage.vue'
 import InteractionConfigDrawer from './interaction/InteractionConfigDrawer.vue'
-import InteractionStatsDrawer from './interaction/InteractionStatsDrawer.vue'
 import InteractionSeedPlanDrawer from './interaction/InteractionSeedPlanDrawer.vue'
 import InteractionCommentDrawer from './interaction/InteractionCommentDrawer.vue'
 import {
@@ -252,12 +254,13 @@ import { useRobotNotices } from '../../composables/useRobotNotices'
  * 后台「读者互动」（P9-C，G-08；Spec-R R1 重排）。
  *
  * 这一页最坏的形状是「开关开着，但补了多少、什么时候补、哪几条已经对外，租户一个都看不到」——
- * 那就是谎报。所以 `disclosure` 那句实话留在首屏，总账与排产计划收进页头按钮开的抽屉，
- * 而它们的话术全部来自后端，界面不拼第二份中文。
+ * 那就是谎报。所以 `disclosure` 那句实话交给引导机器人原样念出（后端发什么念什么），
+ * 需要盯的补写异常三项直接摆到页头数字卡，设置与排产计划收进页头按钮开的抽屉，
+ * 话术全部来自后端，界面不拼第二份中文。
  *
  * Spec-R 之前这一屏是「说明 + 设置卡 + 总账卡 + 队列 + 排产卡」五块叠着：现场量到 1440 那一档
  * 第一行评论在 1478px 处，首屏一行都看不见（证据 scratch/spec-r-interaction/out/measure.json）。
- * 现在队列是第一块，三块低频内容各由页头一颗按钮开抽屉；读写仍留在这一页，
+ * 现在队列是第一块，低频内容各由页头一颗按钮开抽屉；读写仍留在这一页，
  * 所以开关抽屉不会动到队列的筛选、页码与滚动位置。
  *
  * 另一条硬规矩跟「每日产出」那页一样：读失败就老实地说读失败，不回填默认值、不摆空表。
@@ -274,9 +277,8 @@ const requestedTenantId = computed(() => (authStore.isSuperAdmin ? authStore.sel
 const isPlatformMode = computed(() => requestedTenantId.value === null)
 
 const configOpen = ref(false)
-const statsOpen = ref(false)
 const seedOpen = ref(false)
-// 页首口径说明已搬进机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号
+// 页首口径说明与后端那句 disclosure 都交给机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号
 const robot = useRobotNotices()
 
 const configLoading = ref(false)
@@ -286,7 +288,6 @@ const config = ref<InteractionConfig | null>(null)
 const disclosure = computed(() => config.value?.disclosure ?? '')
 const lastEditedAt = computed(() => config.value?.updatedAt ?? null)
 
-const statsLoading = ref(false)
 const statsError = ref('')
 const stats = ref<InteractionStats | null>(null)
 
@@ -345,11 +346,14 @@ function pickStatus(value: string) {
   reloadQueue()
 }
 
-/** 页头留的那一格：后端 `stats.pendingReaderComments`，只数读者写的。平台档摆 —，与「读回来是 0」分开 */
-const pendingReaderValue = computed(() => {
-  if (isPlatformMode.value) return '—'
-  return formatNumber(stats.value?.pendingReaderComments ?? 0)
-})
+/**
+ * 页头数字卡里来自 stats 的那几格（等我处理的读者评论 + 补写异常三项）：
+ * 平台档、读失败、还没回来都摆 —，与「读回来是 0」分开，不编一个 0 顶上。
+ */
+function statsCountValue(key: keyof InteractionStats): string {
+  if (isPlatformMode.value || statsError.value || !stats.value) return '—'
+  return formatNumber(stats.value[key] ?? 0)
+}
 
 /** 原来缀在读数行尾的括号注释（批 2 收进口径 ⓘ）：整句原文不变，界面只把它从行尾挪进 tooltip */
 const QUEUE_COUNT_PAREN = '（这四个数按这一家全部评论分开数，读者写的和系统补的都在内，不随下面的状态筛选变）'
@@ -451,11 +455,33 @@ function statusColor(status: string) {
   return 'default'
 }
 
+/**
+ * 把后端那句 disclosure 原样交给引导机器人念（合规那句话不写死在前端）：
+ * 配置回来后用它的原文当气泡首句，全文进详细说明；同 key 再投一次会顺带刷新页头问号里的全文。
+ * 平台档 / 配置没读到时回落到页面说明卡那句，不编第二份开关口径。
+ */
+function announceIntro() {
+  const card = ROBOT_PAGE_CARDS['page.interaction.intro']
+  const line = disclosure.value || card.text
+  robot.announce(
+    {
+      key: 'page.interaction.intro',
+      category: 'scope',
+      text: line,
+      detail: disclosure.value ? `${disclosure.value}\n\n${card.detail}` : card.detail,
+      once: 'session'
+    },
+    { ready: true }
+  )
+}
+
 async function loadConfig() {
   // 配置按客户分开存：平台档没有「这一家」，这一发不发（开关与保存口由 isPlatformMode 全灰）
   if (isPlatformMode.value) {
+    config.value = null
     configError.value = ''
     configLoading.value = false
+    announceIntro()
     return
   }
   configLoading.value = true
@@ -468,6 +494,7 @@ async function loadConfig() {
     configError.value = error?.message || '配置读取失败'
   } finally {
     configLoading.value = false
+    announceIntro()
   }
 }
 
@@ -480,6 +507,7 @@ async function saveConfig(form: InteractionConfigForm) {
   try {
     // 保存后不关抽屉，并且把后端回的那份值回显进去——否则用户不知道存没存上
     config.value = await interactionApi.saveConfig(form, requestedTenantId.value ?? undefined)
+    announceIntro()
     message.success('设置已保存')
   } catch (error: any) {
     // 区间与取值的判据在后端一处，这里原样念那句中文
@@ -490,22 +518,18 @@ async function saveConfig(form: InteractionConfigForm) {
 }
 
 async function loadStats() {
-  // 总账按客户算：平台档没有「这一家」，这一发不发（十格由抽屉摆 `—`）
+  // 统计按客户算：平台档没有「这一家」，这一发不发（页头那几格摆 `—`）
   if (isPlatformMode.value) {
     stats.value = null
     statsError.value = ''
-    statsLoading.value = false
     return
   }
-  statsLoading.value = true
   try {
     stats.value = await interactionApi.stats(requestedTenantId.value ?? undefined)
     statsError.value = ''
   } catch (error: any) {
     stats.value = null
-    statsError.value = error?.message || '总账读取失败'
-  } finally {
-    statsLoading.value = false
+    statsError.value = error?.message || '统计读取失败'
   }
 }
 
@@ -662,7 +686,7 @@ async function loadSeedTasks() {
   }
 }
 
-// 顶栏切客户不会重挂这一屏：配置 / 总账 / 队列 / 排产都是那一家的，切过去要跟着换
+// 顶栏切客户不会重挂这一屏：配置 / 统计 / 队列 / 排产都是那一家的，切过去要跟着换
 watch(requestedTenantId, () => {
   loadConfig()
   loadStats()
@@ -671,11 +695,7 @@ watch(requestedTenantId, () => {
 })
 
 onMounted(() => {
-  const card = ROBOT_PAGE_CARDS['page.interaction.intro']
-  robot.announce(
-    { key: 'page.interaction.intro', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
-    { ready: true }
-  )
+  // 机器人那条说明等配置回来再投（loadConfig 里带后端 disclosure 原文）
   loadConfig()
   loadStats()
   loadQueue()
@@ -684,7 +704,7 @@ onMounted(() => {
 </script>
 
 <style scoped lang="less">
-/* 这一屏是「页头 + 一格数 + 一句实话 + 队列」，块与块的间距只在这一处定 */
+/* 这一屏是「页头 + 七张数字卡 + 队列」，块与块的间距只在这一处定 */
 .interaction-page {
   width: 100%;
   padding: var(--admin-space-1) 0;
@@ -701,7 +721,8 @@ onMounted(() => {
   line-height: 20px;
 }
 
-/* 页头收成四张数字卡（.admin-kpi）：主卡=读者写的待评，橙/绿/红=队列 counts 的待审/已对外/已驳回 */
+/* 页头收成七张数字卡（.admin-kpi）：主卡=读者写的待评，橙/绿/红=队列 counts 的待审/已对外/已驳回，
+   后三张=补写异常三项（还在等时刻 / 到点没补 / 补写失败） */
 .interaction-head {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -723,6 +744,14 @@ onMounted(() => {
    textContent 取整句核对后端 counts（SPEC-Q §4.1），视觉上由数字卡 + 口径 ⓘ 接管 */
 .interaction-page :deep(.record-list-page__count) {
   display: none;
+}
+
+/* 统计读失败那一句：小字一行，不占色块 */
+.stats-error {
+  margin: 0;
+  color: var(--admin-danger-text);
+  font-size: var(--admin-font-size-dense);
+  line-height: 20px;
 }
 
 .muted {

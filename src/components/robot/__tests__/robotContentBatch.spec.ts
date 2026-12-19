@@ -216,8 +216,12 @@ describe('第三批「运营与互动」B 类提示条已处置', () => {
     })
   }
 
-  it('互动页的 AI 补评论披露仍留在首屏（合规那句话不搬走）', () => {
-    expect(source('workspace/InteractionView.vue')).toContain('interaction-disclosure')
+  it('互动页的 AI 补评论披露收进机器人原样念（合规那句话不搬走），首屏不再挂黄条', () => {
+    const text = source('workspace/InteractionView.vue')
+
+    expect(text).not.toContain('interaction-disclosure')
+    expect(text).toContain("ROBOT_PAGE_CARDS['page.interaction.intro']")
+    expect(text).toContain('disclosure.value')
   })
 })
 

@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import { Button, Checkbox, InputNumber, RadioGroup, Switch, message } from 'ant-design-vue'
 import InteractionView from '../InteractionView.vue'
 import { interactionApi, type InteractionConfig, type InteractionSeedTask } from '../../../api/interaction'
 import { JUMP_BACK_NOTICE } from '../../../utils/emptyPage'
+import { robotCenter } from '../../../components/robot/robotCenter'
 
 // 这一屏一次 mount 要铺三块卡 + 最多 51 行队列，本机满负载时单条会顶到默认 5s。
 // 只放宽机械耗时，断言口径一条不动（先用 20000 复跑过 58/58，失败集合随负载漂移）。
@@ -313,8 +314,30 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+/** 页头七张数字卡（主卡 + 队列三格 + 补写异常三格）当前摆出来的读数 */
+function headValues(wrapper: any): string[] {
+  return wrapper.findAll('.interaction-head__value').map((n: any) => n.text().trim())
+}
+
+function headValueOf(wrapper: any, key: string): string {
+  return wrapper.find(`[data-kpi="${key}"]`).text().trim()
+}
+
+function introAnnouncements(spy: { mock: { calls: any[][] } }): any[] {
+  return spy.mock.calls.map(([input]) => input).filter(input => input.key === 'page.interaction.intro')
+}
+
+function lastIntro(spy: { mock: { calls: any[][] } }): any {
+  const list = introAnnouncements(spy)
+  return list[list.length - 1]
+}
+
 describe('平台档与选客户两档', () => {
-  it('平台档：配置、总账、队列、排产四处都不发请求，十格摆 —，开关与保存口全灰', async () => {
+  it('平台档：配置、统计、队列、排产四处都不发请求，页头七格摆 —，开关与保存口全灰', async () => {
     const wrapper = await mountView({ superAdmin: true })
 
     expect(interactionApi.config).not.toHaveBeenCalled()
@@ -322,7 +345,7 @@ describe('平台档与选客户两档', () => {
     expect(interactionApi.comments).not.toHaveBeenCalled()
     expect(interactionApi.seedTasks).not.toHaveBeenCalled()
 
-    expect(wrapper.findAll('.stat-cell__value').map(n => n.text().trim())).toEqual(Array(10).fill('—'))
+    expect(headValues(wrapper)).toEqual(Array(7).fill('—'))
     expect(wrapper.text()).toContain('请先在右上角切到「客户」并选一家')
     expect(byId(wrapper, '#interaction-ai-comment').disabled).toBe(true)
     expect(wrapper.find('#interaction-save-config').attributes('disabled')).toBeDefined()
@@ -338,7 +361,7 @@ describe('平台档与选客户两档', () => {
     expect(interactionApi.stats).toHaveBeenLastCalledWith(558)
     expect(interactionApi.comments).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }), 558)
     expect(interactionApi.seedTasks).toHaveBeenLastCalledWith(20, 558)
-    expect(wrapper.findAll('.stat-cell__value').map(n => n.text().trim())).not.toContain('—')
+    expect(headValues(wrapper)).not.toContain('—')
   })
 })
 
@@ -353,18 +376,23 @@ describe('配置卡', () => {
     expect(byId(wrapper, '#interaction-like-max').value).toBe('28')
   })
 
-  it('披露那句话原样念后端那一份，一个字都不改', async () => {
-    const wrapper = await mountView()
+  it('后端 disclosure 交给机器人原样念，一个字都不改', async () => {
+    const spy = vi.spyOn(robotCenter, 'announce')
+    await mountView()
 
-    expect(wrapper.text()).toContain(DISCLOSURE_TEXT)
+    const intro = lastIntro(spy)
+    expect(intro?.text).toBe(DISCLOSURE_TEXT)
+    expect(intro?.detail).toContain(DISCLOSURE_TEXT)
   })
 
-  it('两个开关都关时念的是后端那句「全部来自真人」', async () => {
-    const wrapper = await mountView({
+  it('两个开关都关时机器人念的是后端那句「全部来自真人」', async () => {
+    const spy = vi.spyOn(robotCenter, 'announce')
+    await mountView({
       cfg: config({ aiCommentEnabled: 0, virtualLikeEnabled: 0, disclosure: '两个开关都关着：前台显示的评论与点赞数全部来自真人。' })
     })
 
-    expect(wrapper.text()).toContain('两个开关都关着：前台显示的评论与点赞数全部来自真人。')
+    const intro = lastIntro(spy)
+    expect(intro?.text).toBe('两个开关都关着：前台显示的评论与点赞数全部来自真人。')
   })
 
   it('配置读失败：表单不渲染，也不回填一套看着像存过的默认值', async () => {
@@ -585,22 +613,35 @@ describe('待审队列的读数（B 型第一条是「等我处理」）', () =>
   })
 })
 
-describe('总账与排产计划', () => {
-  it('真实与系统补的分开数，各是一格', async () => {
-    const wrapper = await mountView()
-    const text = wrapper.find('.stat-grid').text()
+describe('补写异常与排产计划', () => {
+  it('补写异常三项摆在页头数字卡，各读 stats 的 seedPending / seedSkipped / seedFailed', async () => {
+    const wrapper = await mountView({
+      statsPayload: {
+        readerComments: 9, approvedReaderComments: 5, pendingReaderComments: 2, seededComments: 4,
+        virtualLikes: 61, readerLikes: 12, seedPending: 6, seedDone: 4, seedSkipped: 3, seedFailed: 2
+      }
+    })
+    const head = wrapper.find('.interaction-head')
 
-    expect(text).toContain('真人点的赞')
-    expect(text).toContain('系统补写的赞')
-    expect(text).toContain('61')
-    expect(text).toContain('12')
+    expect(head.text()).toContain('还在等时刻的补写计划')
+    expect(head.text()).toContain('到点没补（已说明原因）')
+    expect(head.text()).toContain('补写失败')
+    expect(headValueOf(wrapper, 'seedPending')).toBe('6')
+    expect(headValueOf(wrapper, 'seedSkipped')).toBe('3')
+    expect(headValueOf(wrapper, 'seedFailed')).toBe('2')
+    // 不再有「互动总账」抽屉与按钮
+    expect(wrapper.find('#interaction-open-stats').exists()).toBe(false)
+    expect(wrapper.find('.stat-grid').exists()).toBe(false)
   })
 
-  it('总账读失败说的是那句错，不摆一排零', async () => {
+  it('统计读失败说的是那句错，来自统计的几格摆 —，不摆一排零', async () => {
     const wrapper = await mountView({ statsError: '总账接口 500' })
 
-    expect(wrapper.text()).toContain('总账接口 500')
-    expect(wrapper.find('.stat-grid').exists()).toBe(false)
+    expect(wrapper.text()).toContain('补写异常指标没读到：总账接口 500')
+    expect(headValueOf(wrapper, 'pendingReaderComments')).toBe('—')
+    expect(headValueOf(wrapper, 'seedPending')).toBe('—')
+    expect(headValueOf(wrapper, 'seedSkipped')).toBe('—')
+    expect(headValueOf(wrapper, 'seedFailed')).toBe('—')
   })
 
   it('排产计划把随机时刻与「到点没补」那句原因一起念出来', async () => {
@@ -796,33 +837,32 @@ describe('Spec-R R1：三块低频内容进抽屉，队列排第一', () => {
     return drawers(wrapper).find((d: any) => d.props('title') === title)!
   }
 
-  it('页头三颗按钮各开一个抽屉，标题与摆放宽度对得上方案', async () => {
+  it('页头两颗按钮各开一个抽屉，标题与摆放宽度对得上方案；总账按钮与抽屉已删', async () => {
     const wrapper = await mountView()
     const lowFrequency = () => drawers(wrapper).filter((d: any) => d.props('title') !== '这一条评论')
 
     expect(lowFrequency().map((d: any) => d.props('title'))).toEqual([
-      '读者互动设置', '这一家的互动总账', '示例评论的排产计划'
+      '读者互动设置', '示例评论的排产计划'
     ])
-    expect(lowFrequency().map((d: any) => d.props('width'))).toEqual([560, 560, 720])
+    expect(lowFrequency().map((d: any) => d.props('width'))).toEqual([560, 720])
     expect(lowFrequency().every((d: any) => d.props('placement') === 'right')).toBe(true)
     expect(lowFrequency().every((d: any) => d.props('open') === false)).toBe(true)
+    expect(wrapper.find('#interaction-open-stats').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('互动总账')
 
     await wrapper.find('#interaction-open-config').trigger('click')
-    expect(lowFrequency().map((d: any) => d.props('open'))).toEqual([true, false, false])
-
-    await wrapper.find('#interaction-open-stats').trigger('click')
-    expect(lowFrequency().map((d: any) => d.props('open'))).toEqual([true, true, false])
+    expect(lowFrequency().map((d: any) => d.props('open'))).toEqual([true, false])
 
     await wrapper.find('#interaction-open-seed').trigger('click')
-    expect(lowFrequency().map((d: any) => d.props('open'))).toEqual([true, true, true])
+    expect(lowFrequency().map((d: any) => d.props('open'))).toEqual([true, true])
   })
 
-  it('设置表单、十格总账、排产表都在抽屉里，不在页面流里', async () => {
+  it('设置表单、排产表都在抽屉里，不在页面流里', async () => {
     const wrapper = await mountView()
 
     expect(wrapper.find('#interaction-ai-comment').element.closest('.drawer-stub')).not.toBeNull()
-    expect(wrapper.find('.stat-grid').element.closest('.drawer-stub')).not.toBeNull()
     expect(wrapper.findAll('.table-stub')[1].element.closest('.drawer-stub')).not.toBeNull()
+    expect(wrapper.find('.stat-grid').exists()).toBe(false)
   })
 
   it('队列排在三个抽屉前面：打开这一屏第一块就是待审评论', async () => {
@@ -854,13 +894,13 @@ describe('Spec-R R1：三块低频内容进抽屉，队列排第一', () => {
     expect(wrapper.find('.interaction-head__value').text()).toBe('—')
   })
 
-  it('后端那句 disclosure 留在首屏，不只藏在设置抽屉里', async () => {
+  it('后端那句 disclosure 收到机器人里，首屏不再挂黄色提示条', async () => {
+    const spy = vi.spyOn(robotCenter, 'announce')
     const wrapper = await mountView()
-    const alert = wrapper.find('.interaction-disclosure')
 
-    expect(alert.exists()).toBe(true)
-    expect(alert.text()).toContain(DISCLOSURE_TEXT)
-    expect(alert.element.closest('.drawer-stub')).toBeNull()
+    expect(wrapper.find('.interaction-disclosure').exists()).toBe(false)
+    expect(wrapper.find('.interaction-head').text()).not.toContain(DISCLOSURE_TEXT)
+    expect(lastIntro(spy)?.text).toBe(DISCLOSURE_TEXT)
   })
 
   it('开关抽屉不动队列：不多发一发请求，筛选与页码一个字不变', async () => {
@@ -869,7 +909,6 @@ describe('Spec-R R1：三块低频内容进抽屉，队列排第一', () => {
     const activeChip = () => wrapper.find('#interaction-status-filter .status-chip--active').text().replace(/\s+/g, '')
 
     await wrapper.find('#interaction-open-config').trigger('click')
-    await wrapper.find('#interaction-open-stats').trigger('click')
     await wrapper.find('#interaction-open-seed').trigger('click')
     await flushPromises()
     drawerByTitle(wrapper, '读者互动设置').vm.$emit('update:open', false)
