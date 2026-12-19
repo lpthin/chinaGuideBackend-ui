@@ -399,25 +399,25 @@ export const routes: RouteRecordRaw[] = [
         path: 'content-studio',
         name: 'workspace-content-studio',
         component: ContentStudioView,
-        meta: { title: '写稿工作台', desc: '找选题、写文章、自动写稿，一条流水线', icon: 'ai' }
+        meta: { title: '写稿工作台', desc: '找选题、写文章、自动写稿，一条流水线', icon: 'ai', requiredPermission: 'content:output:view' }
       },
       {
         path: 'article-templates',
         name: 'workspace-article-templates',
         component: ArticleTemplateManageView,
-        meta: { title: '软文模板', icon: 'file-text' }
+        meta: { title: '软文模板', icon: 'file-text', requiredPermission: 'article:manage' }
       },
       {
         path: 'review',
         name: 'workspace-review',
         component: ReviewPanel,
-        meta: { title: '审核管理', icon: 'audit' }
+        meta: { title: '审核管理', icon: 'audit', requiredPermission: 'article:review' }
       },
       {
         path: 'publish',
         name: 'workspace-publish',
         component: PublishCenterView,
-        meta: { title: '发布中心', icon: 'upload' }
+        meta: { title: '发布中心', icon: 'upload', requiredPermission: 'site:publish' }
       },
       {
         // 发布队列已合并进发布中心，保留旧地址可达
@@ -464,49 +464,49 @@ export const routes: RouteRecordRaw[] = [
         name: 'workspace-knowledge-dashboard',
         component: KnowledgeDashboardView,
         // 拍板⑦：看数的屏统一叫「总览」；整站有三张总览，项名带上所属域才分得开
-        meta: { title: '知识总览', desc: '知识库的数据总览：资料、卡片与图谱的量', icon: 'dashboard' }
+        meta: { title: '知识总览', desc: '知识库的数据总览：资料、卡片与图谱的量', icon: 'dashboard', requiredPermission: 'knowledge:view' }
       },
       {
         path: 'knowledge/documents',
         name: 'workspace-knowledge-documents',
         component: KnowledgeDocumentView,
-        meta: { title: '资料库', icon: 'folder' }
+        meta: { title: '资料库', icon: 'folder', requiredPermission: 'knowledge:view' }
       },
       {
         path: 'knowledge/graph',
         name: 'workspace-knowledge-graph',
         component: KnowledgeGraphView,
-        meta: { title: '知识图谱', icon: 'apartment' }
+        meta: { title: '知识图谱', icon: 'apartment', requiredPermission: 'knowledge:view' }
       },
       {
         path: 'knowledge/categories',
         name: 'workspace-knowledge-categories',
         component: KnowledgeCategoryView,
-        meta: { title: '知识分类', icon: 'category' }
+        meta: { title: '知识分类', icon: 'category', requiredPermission: 'knowledge:view' }
       },
       {
         path: 'knowledge/cards',
         name: 'workspace-knowledge-cards',
         component: KnowledgeCardListView,
-        meta: { title: '知识卡片', icon: 'card' }
+        meta: { title: '知识卡片', icon: 'card', requiredPermission: 'knowledge:view' }
       },
       {
         path: 'knowledge/cards/:id',
         name: 'workspace-knowledge-card-detail',
         component: KnowledgeCardDetailView,
-        meta: { title: '卡片详情', hidden: true }
+        meta: { title: '卡片详情', hidden: true, requiredPermission: 'knowledge:view' }
       },
       {
         path: 'knowledge/cards/edit/:id?',
         name: 'workspace-knowledge-card-edit',
         component: KnowledgeCardEditView,
-        meta: { title: '编辑卡片', hidden: true }
+        meta: { title: '编辑卡片', hidden: true, requiredPermission: 'knowledge:view' }
       },
       {
         path: 'knowledge/tags',
         name: 'workspace-knowledge-tags',
         component: KnowledgeTagView,
-        meta: { title: '标签管理', icon: 'tag' }
+        meta: { title: '标签管理', icon: 'tag', requiredPermission: 'knowledge:view' }
       },
 
       // ===== 💼 内容案例（与「运营管理 > 客户案例」是两张表，Spec-H C-3：一个词只指一个东西）=====
@@ -1043,7 +1043,9 @@ export const routes: RouteRecordRaw[] = [
         path: 'geoseo/dashboard',
         name: 'workspace-geoseo-dashboard',
         component: GeoSeoDashboardView,
-        meta: { title: 'GEO 总览', icon: 'dashboard', requiredPermission: 'geo:overview:view' }
+        // 2026-12：V264 把 VIEWER 手里的 geo:overview:view 收回，只留 SUPER_ADMIN；
+        // 路由再补一道 requiresSuperAdmin，权限码被误授给其他角色时也进不来。
+        meta: { title: 'GEO 总览', icon: 'dashboard', requiredPermission: 'geo:overview:view', requiresSuperAdmin: true }
       },
       // 可抓取性体检（Spec-F §8、§10-7，P5）：闸的码与后端 GeoCrawlabilityController 一一对应——
       // 路由挂读码 seo:audit:view（V153 已补授 SITE_ADMIN），「跑一次」那一码 seo:audit:run
@@ -1147,7 +1149,7 @@ export const routes: RouteRecordRaw[] = [
         path: 'operation/dashboard',
         name: 'workspace-operation-dashboard',
         component: OperationDashboardView,
-        meta: { title: '运营总览', icon: 'chart' }
+        meta: { title: '运营总览', icon: 'chart', requiredPermission: 'analytics:view' }
       },
       {
         path: 'operation/customers',
@@ -1165,7 +1167,7 @@ export const routes: RouteRecordRaw[] = [
         path: 'operation/reports',
         name: 'workspace-operation-reports',
         component: DataReportView,
-        meta: { title: '数据报表', icon: 'report' }
+        meta: { title: '数据报表', icon: 'report', requiredPermission: 'analytics:view' }
       },
 
       // ===== 👤 用户中心 =====

@@ -34,6 +34,18 @@ vi.mock('../../../api/notifications', () => ({
   }
 }))
 
+/** 当前登录态：默认按超管（持有两枚平台权限码）跑，个别用例再改成租户管理员 */
+const authState = {
+  isSuperAdmin: true,
+  permissions: ['portal:build:health', 'portal:build:citation', 'analytics:view'] as string[],
+  hasPermission(code: string) {
+    return authState.permissions.includes(code)
+  }
+}
+vi.mock('../../../stores/auth', () => ({
+  useAuthStore: () => authState
+}))
+
 const routerPush = vi.fn()
 vi.mock('vue-router', async importOriginal => {
   const actual = await importOriginal<Record<string, any>>()
@@ -152,6 +164,8 @@ beforeEach(() => {
   document.body.innerHTML = ''
   vi.clearAllMocks()
   routerPush.mockReset()
+  authState.isSuperAdmin = true
+  authState.permissions = ['portal:build:health', 'portal:build:citation', 'analytics:view']
 })
 
 describe('取到的是接口那一份，取不到就说取不到', () => {
@@ -298,6 +312,36 @@ describe('点开待办：弹窗展示详情、自动已读，并可跳到处理�
       path: '/workspace/portal/citation-probes',
       query: { siteId: '1200' }
     })
+  })
+
+  it('租户管理员看品牌引用探测通知：跳到租户侧「引用与来源」，不跳超管专属页', async () => {
+    authState.isSuperAdmin = false
+    authState.permissions = ['analytics:view']
+    await mountView({
+      records: [record(35, 'unread', { targetType: 'portal_citation', type: 'citation:probe', siteId: 1200 })]
+    })
+    click(byText('查看')[0])
+    await flushPromises()
+    click(byText('去引用与来源查看')[0])
+    await flushPromises()
+
+    expect(routerPush).toHaveBeenCalledWith({
+      path: '/workspace/portal/citations',
+      query: { siteId: '1200' }
+    })
+  })
+
+  it('租户管理员看页面巡检通知：不给出点了必 403 的按钮，并说明原因', async () => {
+    authState.isSuperAdmin = false
+    authState.permissions = ['analytics:view', 'site:publish']
+    await mountView({
+      records: [record(36, 'unread', { targetType: 'portal_health', type: 'health:patrol', siteId: 1146 })]
+    })
+    click(byText('查看')[0])
+    await flushPromises()
+
+    expect(byText('去页面巡检处理')).toHaveLength(0)
+    expect(document.body.textContent).toContain('当前账号没有处理权限')
   })
 
   it('没有目标页面的系统通知只展示内容，不给出无效的处理按钮', async () => {

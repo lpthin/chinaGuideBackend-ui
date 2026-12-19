@@ -82,6 +82,9 @@
           <span>状态：{{ statusText(activeRecord.status) }}</span>
         </div>
         <div class="notification-detail__content" :aria-busy="detailLoading">{{ activeRecord.content || activeRecord.title }}</div>
+        <p v-if="activeUnreachable" class="notification-detail__hint">
+          这条通知对应平台侧页面，当前账号没有处理权限，请转交平台管理员处理。
+        </p>
         <div class="notification-detail__actions">
           <a-button @click="detailOpen = false">关闭</a-button>
           <a-button v-if="activeTarget" type="primary" @click="goSolve">
@@ -111,6 +114,7 @@ import {
 import PageTitle from '../../components/PageTitle.vue'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
+import { useAuthStore } from '../../stores/auth'
 
 /**
  * 站内待办（Spec §13.3-6 的最后一公里；超级管理员与持 notification:view 的租户管理员都能看，后端按登录态收口）。
@@ -131,20 +135,41 @@ const UNREAD = 'unread'
 const READ = 'read'
 
 const router = useRouter()
+const authStore = useAuthStore()
 
-/** 通知目标 → 可去处理的页面；没有对应页面的系统通知只展示内容 */
-const TARGET_ROUTES: Record<string, { path: string; action: string }> = {
-  portal_health: { path: '/workspace/portal/health', action: '去页面巡检处理' },
-  portal_citation: { path: '/workspace/portal/citation-probes', action: '去品牌引用探测查看' }
-}
-const TYPE_ROUTES: Record<string, { path: string; action: string }> = {
-  'health:patrol': { path: '/workspace/portal/health', action: '去页面巡检处理' },
-  'citation:probe': { path: '/workspace/portal/citation-probes', action: '去品牌引用探测查看' }
+/**
+ * 通知目标 → 可去处理的页面。
+ *
+ * 跳转目标要按当前账号的权限选：以前写死成平台侧页面（页面巡检 / 品牌引用探测），
+ * 租户管理员点了会被路由守卫挡住——能看通知、却去不了处理的地方。
+ * - 页面巡检只对超管开放（路由 requiresSuperAdmin + portal:build:health）；
+ * - 品牌引用探测要 portal:build:citation（仅超管）；租户有 analytics:view 时去租户侧的「引用与来源」。
+ * 没有任何可去页面时不显示处理按钮，并在弹窗里说明原因。
+ */
+const PLATFORM_HEALTH = { path: '/workspace/portal/health', action: '去页面巡检处理' }
+const PLATFORM_CITATION = { path: '/workspace/portal/citation-probes', action: '去品牌引用探测查看' }
+const TENANT_CITATION = { path: '/workspace/portal/citations', action: '去引用与来源查看' }
+
+const HEALTH_TARGETS = new Set(['portal_health', 'health:patrol'])
+const CITATION_TARGETS = new Set(['portal_citation', 'citation:probe'])
+
+function targetKind(record: NotificationRecord): 'health' | 'citation' | null {
+  if (HEALTH_TARGETS.has(record.targetType || '') || HEALTH_TARGETS.has(record.type)) return 'health'
+  if (CITATION_TARGETS.has(record.targetType || '') || CITATION_TARGETS.has(record.type)) return 'citation'
+  return null
 }
 
 function targetOf(record: NotificationRecord | null) {
   if (!record) return null
-  return TARGET_ROUTES[record.targetType || ''] || TYPE_ROUTES[record.type] || null
+  const kind = targetKind(record)
+  if (kind === 'health') {
+    return authStore.isSuperAdmin && authStore.hasPermission('portal:build:health') ? PLATFORM_HEALTH : null
+  }
+  if (kind === 'citation') {
+    if (authStore.isSuperAdmin || authStore.hasPermission('portal:build:citation')) return PLATFORM_CITATION
+    return authStore.hasPermission('analytics:view') ? TENANT_CITATION : null
+  }
+  return null
 }
 
 const records = ref<NotificationRecord[]>([])
@@ -172,6 +197,11 @@ const detailOpen = ref(false)
 const detailLoading = ref(false)
 const activeRecord = ref<NotificationRecord | null>(null)
 const activeTarget = computed(() => targetOf(activeRecord.value))
+/** 通知本身对应某个处理页，但当前账号没有去那里的权限：不显示按钮，改为说明原因 */
+const activeUnreachable = computed(() => {
+  const record = activeRecord.value
+  return !!record && !activeTarget.value && targetKind(record) !== null
+})
 
 const statusOptions = [
   { value: '', label: '全部' },
@@ -380,6 +410,12 @@ onMounted(() => {
     line-height: 1.75;
     white-space: pre-wrap;
     word-break: break-word;
+  }
+
+  &__hint {
+    margin: 12px 0 0;
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
   }
 
   &__actions {
