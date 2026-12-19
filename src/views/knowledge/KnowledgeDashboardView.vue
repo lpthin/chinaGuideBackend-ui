@@ -994,13 +994,18 @@ onUnmounted(() => {
     margin-bottom: 16px;
   }
 
-  /* 站点档位只摆一行，别把四张卡挤下去 */
+  /* 站点档位收成一条浅底细框条，只占一行，别把四张卡挤下去 */
   .scope-bar {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: 8px 12px;
     margin-bottom: 16px;
+    padding: 8px 12px;
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card);
+    box-shadow: var(--admin-shadow-soft);
 
     .scope-text {
       font-size: var(--admin-font-size-dense);
@@ -1012,6 +1017,10 @@ onUnmounted(() => {
       color: var(--admin-text-muted);
     }
   }
+
+  .stats-row {
+    margin-bottom: 16px;
+  }
 }
 
 .card-sub {
@@ -1019,6 +1028,30 @@ onUnmounted(() => {
   font-size: var(--admin-font-size-caption);
   font-weight: 400;
   color: var(--admin-text-muted);
+}
+
+/* 三张内容卡共用一套卡头/卡身留白，标题里的范围小字允许换行，长客户名不撑破卡头 */
+.chart-card,
+.activity-card,
+.status-card {
+  height: 100%;
+
+  :deep(.ant-card-head) {
+    min-height: 48px;
+  }
+
+  :deep(.ant-card-head-title) {
+    padding: 12px 0;
+    font-weight: 600;
+    white-space: normal;
+    line-height: 1.5;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  :deep(.ant-card-body) {
+    padding: 16px 20px;
+  }
 }
 
 .chart-state,
@@ -1034,25 +1067,38 @@ onUnmounted(() => {
 }
 
 .stat-card {
-  .ant-card-body {
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-card);
+  box-shadow: var(--admin-shadow-soft);
+  transition: box-shadow 0.2s, border-color 0.2s;
+
+  &:hover {
+    border-color: var(--admin-primary-line);
+    box-shadow: var(--admin-shadow-hover);
+  }
+
+  /* a-card 的卡身在子组件里，scoped 选择器必须穿过 :deep 才落得到 */
+  :deep(.ant-card-body) {
     display: flex;
     align-items: center;
-    gap: 16px;
-    padding: 20px;
+    gap: 14px;
+    padding: 18px 20px;
   }
 
   .stat-icon {
-    width: 56px;
-    height: 56px;
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
     border-radius: 12px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 24px;
+    font-size: 22px;
   }
 
   .stat-info {
     flex: 1;
+    min-width: 0;
 
     .stat-value {
       font-size: var(--admin-font-size-display);
@@ -1066,6 +1112,9 @@ onUnmounted(() => {
       font-size: var(--admin-font-size-dense);
       color: var(--admin-text-muted);
       margin-top: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
   }
 }
@@ -1087,14 +1136,19 @@ onUnmounted(() => {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 200px;
+    height: 300px;
   }
 }
 
 .activity-card {
+  :deep(.ant-timeline) {
+    padding-top: 4px;
+  }
+
   .activity-item {
     .activity-title {
       font-size: var(--admin-font-size-body);
+      font-weight: 500;
       color: var(--admin-text-primary);
     }
 
@@ -1118,13 +1172,15 @@ onUnmounted(() => {
       display: flex;
       align-items: center;
       gap: 12px;
-      padding: 16px;
+      padding: 14px 16px;
       background: var(--admin-surface-subtle);
-      border-radius: 8px;
+      border: 1px solid var(--admin-border-soft);
+      border-radius: 10px;
 
       .status-icon {
-        width: 48px;
-        height: 48px;
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
         border-radius: 10px;
         display: flex;
         align-items: center;
@@ -1150,9 +1206,12 @@ onUnmounted(() => {
       }
 
       .status-info {
+        min-width: 0;
+
         .status-value {
           font-size: var(--admin-font-size-display);
           font-weight: 600;
+          line-height: 1.2;
           color: var(--admin-text-primary);
           font-variant-numeric: var(--admin-font-nums);
         }
@@ -1169,21 +1228,44 @@ onUnmounted(() => {
   min-height: 420px;
   height: 100%;
 
-  .ant-btn {
-    height: 52px;
+  :deep(.ant-card-body) {
+    padding: 16px 20px;
+  }
+
+  :deep(.ant-space) {
+    width: 100%;
+  }
+
+  :deep(.ant-space-item) {
+    width: 100%;
+  }
+
+  :deep(.ant-btn) {
+    height: 48px;
+    border-radius: 10px;
+    font-weight: 500;
   }
 }
 
 .qa-card {
   display: flex;
   flex-direction: column;
-  min-height: 420px;
-  height: 100%;
+  height: 420px;
+
+  /* 卡身撑满卡高并排成竖列，历史区才会自己滚、输入条才贴底 */
+  :deep(.ant-card-body) {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 16px 20px;
+  }
 
   .qa-history {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
-    margin-bottom: 16px;
+    margin-bottom: 12px;
     padding-right: 8px;
 
     .qa-item {
@@ -1219,7 +1301,7 @@ onUnmounted(() => {
           .qa-references {
             margin-top: 10px;
             padding-top: 10px;
-            border-top: 1px dashed #b7eb8f;
+            border-top: 1px dashed var(--admin-border-soft);
             font-size: var(--admin-font-size-caption);
 
             .qa-references-title {
@@ -1243,7 +1325,7 @@ onUnmounted(() => {
 
               .qa-reference-index {
                 margin-right: 4px;
-                color: #73d13d;
+                color: var(--admin-text-muted);
               }
             }
           }
@@ -1265,20 +1347,44 @@ onUnmounted(() => {
 
   .qa-empty {
     flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    padding: 12px 0;
+    text-align: center;
     color: var(--admin-text-muted);
 
     .empty-icon {
-      font-size: 48px;
-      margin-bottom: 16px;
-      opacity: 0.5;
+      font-size: 44px;
+      margin-bottom: 12px;
+      color: var(--admin-primary);
+      opacity: 0.35;
     }
 
     p {
       margin: 0;
+      font-size: var(--admin-font-size-dense);
+    }
+  }
+
+  /* 输入条原来完全没有样式：补成贴底一行，输入框占满、停止按钮不挤 */
+  .qa-input-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--admin-border-soft);
+
+    :deep(.ant-input-search) {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .qa-stop-btn {
+      flex-shrink: 0;
+      height: 32px;
     }
   }
 }
