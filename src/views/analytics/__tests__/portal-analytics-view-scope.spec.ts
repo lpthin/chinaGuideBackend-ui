@@ -85,7 +85,7 @@ const PASS_THROUGH = (name: string) => ({
 })
 
 const STUBS = {
-  PageTitle: { name: 'PageTitle', template: '<h1 class="page-title-stub"></h1>' },
+  PageTitle: { name: 'PageTitle', template: '<h1 class="page-title-stub"><slot name="extra" /></h1>' },
   DataTable: {
     name: 'DataTable',
     props: ['dataSource'],

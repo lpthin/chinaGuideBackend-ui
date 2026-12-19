@@ -1,145 +1,187 @@
 <template>
   <div class="portal-analytics-page">
-    <PageTitle />
-    <!--
-      两块口径的说明已搬进引导机器人（SPEC-UI-11 R-5）：首访讲一句，全文留在页头问号里。
-      留下的这一条是平台档的前置条件——它挡着读数，属于「不解释就不能读」的那一类，不交给机器人。
-    -->
-    <p v-if="missingTenant" class="scope-hint">
-      访问统计按站点记、站内再按语言分：请先在右上角切到「客户」并选一家，再读。平台档这里不发业务请求。
-    </p>
+    <PageTitle description="门户访问与抓取情况">
+      <template #extra>
+        <div class="header-tools">
+          <a-select
+            v-if="scopes.multiSite"
+            v-model:value="siteFilter"
+            :options="siteOptions"
+            class="header-select site-select"
+            aria-label="统计站点"
+            @change="handleSiteChange"
+          />
+          <a-select
+            v-if="showLocaleFilter"
+            v-model:value="localeFilter"
+            :options="localeOptions"
+            :disabled="allSites"
+            class="header-select locale-select"
+            aria-label="统计语言"
+            @change="handleLocaleChange"
+          />
+          <a-range-picker v-model:value="dateRange" :allow-clear="false" class="range-picker" />
+          <a-button
+            type="text"
+            class="refresh-link"
+            :loading="loading"
+            :disabled="loading"
+            @click="loadAll"
+          >
+            刷新
+          </a-button>
+        </div>
+      </template>
+    </PageTitle>
 
-    <a-form layout="inline" class="filter-bar">
-      <a-form-item v-if="scopes.multiSite" label="站点">
-        <a-select
-          v-model:value="siteFilter"
-          :options="siteOptions"
-          style="width: 220px"
-          @change="handleSiteChange"
-        />
-      </a-form-item>
-      <a-form-item v-if="showLocaleFilter" label="语言">
-        <a-select
-          v-model:value="localeFilter"
-          :options="localeOptions"
-          :disabled="allSites"
-          style="width: 160px"
-          @change="handleLocaleChange"
-        />
-      </a-form-item>
-      <a-form-item label="统计区间">
-        <a-range-picker v-model:value="dateRange" :allow-clear="false" style="width: 260px" />
-      </a-form-item>
-      <a-form-item label="Top 页面">
-        <a-select v-model:value="topSize" style="width: 110px" :options="TOP_OPTIONS" />
-      </a-form-item>
-      <a-form-item class="toolbar-fill" />
-      <a-form-item class="toolbar-actions">
-        <a-button type="primary" :loading="loading" :disabled="loading" @click="loadAll">刷新</a-button>
-      </a-form-item>
-    </a-form>
-
-    <a-spin :spinning="loading">
-      <state-block v-if="loadError" state="error" :detail="loadError" class="block-card" />
-      <a-card title="门户人工浏览（埋点）" :bordered="false" class="block-card">
-        <template #extra>
-          <span class="block-hint">数据来自访客浏览器上报，爬虫不执行脚本，不会计入这里</span>
-        </template>
-        <a-row :gutter="16">
-          <a-col :span="6">
-            <a-statistic title="页面浏览量 PV" :value="missingTenant ? '—' : overview.pageviews" />
-          </a-col>
-          <a-col :span="6">
-            <a-statistic :title="uvTitle" :value="missingTenant ? '—' : overview.uniqueVisitors" />
-          </a-col>
-          <a-col :span="6">
-            <a-statistic title="平均停留时长" :value="avgDurationText" />
-          </a-col>
-          <a-col :span="6">
-            <a-statistic title="有时长上报的页面数" :value="missingTenant ? '—' : overview.durationEvents" />
-          </a-col>
-        </a-row>
-        <p v-if="allSites" class="stat-hint">
+    <div class="analytics-content">
+      <!--
+        两块口径的说明已搬进引导机器人（SPEC-UI-11 R-5）：首访讲一句，全文留在页头问号里。
+        留下的这一条是平台档的前置条件——它挡着读数，属于「不解释就不能读」的那一类，不交给机器人。
+      -->
+      <p v-if="missingTenant" class="scope-hint">
+        访问统计按站点记、站内再按语言分：请先在右上角切到「客户」并选一家，再读。平台档这里不发业务请求。
+      </p>
+      <div v-else class="scope-row">
+        <span class="scope-text">统计范围：{{ scopeText }}</span>
+        <span v-if="allSites" class="stat-hint-inline">
           PV 与 Top 页面按站相加；UV 是跨站去重后的合计，各站 UV 之和会 ≥ 合计。
-        </p>
-        <p v-else-if="localeFilter" class="stat-hint">
+        </span>
+        <span v-else-if="localeFilter" class="stat-hint-inline">
           分语言 UV 是各自去重，不能相加成总 UV。
-        </p>
+        </span>
+      </div>
+
+      <a-spin :spinning="loading">
+        <state-block v-if="loadError" state="error" :detail="loadError" class="block-card" />
+
+        <!-- 指标：一行纯文字，上下细线，不再拆成四张卡 -->
+        <div class="kpis">
+          <div class="kpi">
+            <a-statistic title="页面浏览量 PV" :value="missingTenant ? '—' : overview.pageviews" />
+          </div>
+          <div class="kpi">
+            <a-statistic :title="uvTitle" :value="missingTenant ? '—' : overview.uniqueVisitors" />
+          </div>
+          <div class="kpi">
+            <a-statistic title="平均停留时长" :value="avgDurationText" />
+          </div>
+          <div class="kpi">
+            <a-statistic title="有时长上报的页面数" :value="missingTenant ? '—' : overview.durationEvents" />
+          </div>
+          <span class="kpi-note">数据来自访客浏览器上报，爬虫不执行脚本，不会计入这里</span>
+        </div>
+
         <state-block
           v-if="!missingTenant && overview.empty"
           state="empty"
           class="empty-hint"
           :title="`该范围（${scopeText}）在所选区间没有采到埋点数据（不等于 0 次浏览）：请确认门户已被访问，且访客侧埋点脚本已随本次发布上线`"
         />
-        <data-table
-          v-else-if="!missingTenant"
-          class="inner-table"
-          :columns="pageColumns"
-          :data-source="pages.pages"
-          :row-key="pageRowKey"
-          size="small"
-          :scroll="{ x: 'max-content' }"
-        >
-          <!-- 第一行中文名、第二行小字原始路径：客户看得懂，运维还能对着日志核对 -->
-          <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'pageName'">
-              <div class="page-cell">
-                <div class="page-cell__name" :title="pageNameOf(record)">{{ pageNameOf(record) }}</div>
-                <div class="page-cell__path" :title="record.pageUrl">{{ record.pageUrl }}</div>
+
+        <!-- 趋势：整页主角，只留这一张图 -->
+        <section class="panel-card trend-card">
+          <div class="panel-head">
+            <h3>按天趋势</h3>
+            <span class="card-sub">四条线来自两套采集口径，不做合计；语言筛选只影响人工浏览与页面首包两条线</span>
+          </div>
+          <div v-show="!missingTenant && !trend.empty" ref="trendRef" class="trend-chart" />
+          <div v-if="missingTenant" class="chart-placeholder">选择客户后查看按天趋势</div>
+          <state-block
+            v-else-if="trend.empty"
+            class="empty-hint"
+            state="empty"
+            :title="`该范围（${scopeText}）在所选区间没有任何可绘制的数据`"
+          />
+        </section>
+
+        <!-- 明细：热门页面与 AI 抓取收进同一张卡，用页签切换，不再上下堆三块 -->
+        <section class="panel-card detail-card">
+          <div class="panel-head detail-head">
+            <div class="tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="activePanel === 'pages'"
+                :class="['tab', { active: activePanel === 'pages' }]"
+                @click="activePanel = 'pages'"
+              >
+                热门页面
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="activePanel === 'bots'"
+                :class="['tab', { active: activePanel === 'bots' }]"
+                @click="activePanel = 'bots'"
+              >
+                AI 抓取与爬虫
+              </button>
+            </div>
+            <div v-if="activePanel === 'pages'" class="panel-tools">
+              <span class="tool-label">Top 页面</span>
+              <a-select v-model:value="topSize" class="top-select" :options="TOP_OPTIONS" />
+            </div>
+            <span v-else class="card-sub">按站点统计；SEO 文件与门户 API 抓取不受语言筛选影响</span>
+          </div>
+
+          <div v-show="activePanel === 'pages'" class="tab-pane">
+            <data-table
+              v-if="!missingTenant && !overview.empty"
+              class="inner-table"
+              :columns="pageColumns"
+              :data-source="pages.pages"
+              :row-key="pageRowKey"
+              size="small"
+              :scroll="{ x: 'max-content' }"
+            >
+              <!-- 第一行中文名、第二行小字原始路径：客户看得懂，运维还能对着日志核对 -->
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'pageName'">
+                  <div class="page-cell">
+                    <div class="page-cell__name" :title="pageNameOf(record)">{{ pageNameOf(record) }}</div>
+                    <div class="page-cell__path" :title="record.pageUrl">{{ record.pageUrl }}</div>
+                  </div>
+                </template>
+                <template v-else-if="column.key === 'siteName'">{{ record.siteName || '—' }}</template>
+                <template v-else-if="column.key === 'locale'">{{ localeText(record) }}</template>
+                <template v-else-if="column.key === 'pageType'">{{ pageTypeLabel(record.pageType) }}</template>
+                <template v-else-if="column.key === 'count'">{{ record.count }}</template>
+                <template v-else-if="column.key === 'visitors'">{{ record.visitors }}</template>
+              </template>
+            </data-table>
+            <p v-if="!missingTenant && !overview.empty" class="stat-hint">
+              页面名取自站点里的页面标题与文章标题；第二行是原始路径，用于和技术核对。
+            </p>
+          </div>
+
+          <div v-show="activePanel === 'bots'" class="tab-pane">
+            <state-block
+              v-if="!missingTenant && botSummary.empty"
+              state="empty"
+              :title="`该范围（${scopeText}）内没有识别到爬虫抓取（SEO 文件、门户接口与页面首包都没有机器人请求）`"
+            />
+            <div v-else-if="!missingTenant" class="bot-grid">
+              <div v-for="slice in botSummary.slices" :key="slice.botCategory" class="bot-slice">
+                <div class="bot-slice-head">
+                  <span class="bot-name">{{ botCategoryLabel(slice.botCategory) }}</span>
+                  <b class="bot-hits">{{ slice.hits }}<em>次</em></b>
+                </div>
+                <ul class="top-list">
+                  <li v-for="item in slice.topPages" :key="item.pageUrl">
+                    <span class="top-url">{{ item.pageUrl }}</span>
+                    <span class="top-count">{{ item.count }} 次</span>
+                  </li>
+                </ul>
               </div>
-            </template>
-            <template v-else-if="column.key === 'siteName'">{{ record.siteName || '—' }}</template>
-            <template v-else-if="column.key === 'locale'">{{ localeText(record) }}</template>
-            <template v-else-if="column.key === 'pageType'">{{ pageTypeLabel(record.pageType) }}</template>
-            <template v-else-if="column.key === 'count'">{{ record.count }}</template>
-            <template v-else-if="column.key === 'visitors'">{{ record.visitors }}</template>
-          </template>
-        </data-table>
-        <p v-if="!missingTenant && !overview.empty" class="stat-hint">
-          页面名取自站点里的页面标题与文章标题；第二行是原始路径，用于和技术核对。
-        </p>
-      </a-card>
-
-      <a-card title="AI 抓取与爬虫（服务端识别）" :bordered="false" class="block-card">
-        <template #extra>
-          <span class="block-hint">按站点统计；SEO 文件与门户 API 抓取不受语言筛选影响</span>
-        </template>
-        <state-block
-          v-if="!missingTenant && botSummary.empty"
-          state="empty"
-          :title="`该范围（${scopeText}）内没有识别到爬虫抓取（SEO 文件、门户接口与页面首包都没有机器人请求）`"
-        />
-        <a-row v-else-if="!missingTenant" :gutter="16">
-          <a-col v-for="slice in botSummary.slices" :key="slice.botCategory" :span="8">
-            <a-card size="small" :title="botCategoryLabel(slice.botCategory)" class="slice-card">
-              <a-statistic :value="slice.hits" suffix="次" />
-              <ul class="top-list">
-                <li v-for="item in slice.topPages" :key="item.pageUrl">
-                  <span class="top-url">{{ item.pageUrl }}</span>
-                  <span class="top-count">{{ item.count }} 次</span>
-                </li>
-              </ul>
-            </a-card>
-          </a-col>
-        </a-row>
-        <p v-if="!missingTenant && botSummary.scope?.localeIgnored" class="stat-hint">
-          语言筛选对抓取不生效：{{ botSummary.scope.localeIgnoreReason }}
-        </p>
-      </a-card>
-
-      <a-card title="按天趋势" :bordered="false" class="block-card">
-        <template #extra>
-          <span class="block-hint">四条线来自两套采集口径，不做合计；语言筛选只影响人工浏览与页面首包两条线</span>
-        </template>
-        <div v-show="!missingTenant && !trend.empty" ref="trendRef" class="trend-chart" />
-        <state-block
-          v-if="!missingTenant && trend.empty"
-          class="empty-hint"
-          state="empty"
-          :title="`该范围（${scopeText}）在所选区间没有任何可绘制的数据`"
-        />
-      </a-card>
-    </a-spin>
+            </div>
+            <p v-if="!missingTenant && botSummary.scope?.localeIgnored" class="stat-hint">
+              语言筛选对抓取不生效：{{ botSummary.scope.localeIgnoreReason }}
+            </p>
+          </div>
+        </section>
+      </a-spin>
+    </div>
   </div>
 </template>
 
@@ -183,6 +225,8 @@ const dateRange = ref<[Dayjs, Dayjs]>([
   dayjs(),
 ])
 const topSize = ref(10)
+/** 明细区页签：热门页面 / AI 抓取与爬虫，合并成一张卡 */
+const activePanel = ref<'pages' | 'bots'>('pages')
 
 const emptyScopes = (): AnalyticsScopes => ({
   sites: [],
@@ -496,61 +540,320 @@ watch(() => authStore.selectedTenantId, async () => {
 })
 </script>
 
-<style scoped>
+<style lang="less" scoped>
 .portal-analytics-page {
+  background-image: radial-gradient(
+    900px 420px at 50% -8%,
+    color-mix(in srgb, var(--admin-primary) 6%, transparent),
+    transparent 70%
+  );
+
+  :deep(.page-title) {
+    max-width: 1200px;
+    margin: 0 auto 6px;
+  }
+
+  :deep(.page-title__text) {
+    font-family: var(--admin-font-serif);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+
+  :deep(.page-title__desc) {
+    margin-top: 2px;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
+  }
+}
+
+/* 顶栏右侧：站点 / 语言 / 区间 / 刷新，收成一行小工具，不再单独占一条筛选栏 */
+.header-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  :deep(.header-select) {
+    width: 170px;
+  }
+
+  :deep(.header-select .ant-select-selector) {
+    height: 28px !important;
+    padding: 0 24px 0 10px !important;
+    border-radius: 99px !important;
+    border-color: var(--admin-border-soft) !important;
+    background: var(--admin-surface) !important;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
+  }
+
+  :deep(.header-select .ant-select-selection-item) {
+    line-height: 26px !important;
+    font-size: var(--admin-font-size-caption);
+  }
+
+  :deep(.range-picker) {
+    width: 230px;
+    height: 28px;
+    border-radius: 99px;
+    border-color: var(--admin-border-soft);
+    background: var(--admin-surface);
+    font-size: var(--admin-font-size-caption);
+  }
+
+  :deep(.range-picker .ant-picker-input > input) {
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-secondary);
+  }
+
+  :deep(.refresh-link) {
+    height: 28px;
+    padding: 0 6px;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
+    background: transparent;
+    border: none;
+    box-shadow: none;
+
+    &:hover:not(:disabled) {
+      color: var(--admin-text-primary);
+      background: var(--admin-fill-hover);
+    }
+  }
+}
+
+.analytics-content {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.filter-bar {
-  row-gap: 12px;
-}
-
-.toolbar-fill {
-  flex: 1;
-}
-
-.toolbar-actions {
-  margin-right: 0;
-}
-
-.block-card {
-  margin-bottom: 16px;
+  gap: 14px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 4px 0 8px;
 }
 
 /* 平台档的前置条件：一行小字，不占一张告警条的版面 */
 .scope-hint {
-  margin: 0 0 12px;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-secondary, rgba(0, 0, 0, 0.55));
+  margin: 0;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
 }
 
-.block-hint {
-  color: var(--admin-text-muted);
+.scope-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
+}
+
+.scope-text {
+  color: var(--admin-text-secondary);
+}
+
+.stat-hint-inline {
+  font-size: 11px;
+  color: var(--admin-text-muted);
+}
+
+.block-card {
+  margin-bottom: 12px;
+}
+
+/* 指标：一行纯文字，上下细线，不是卡片 */
+.kpis {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--admin-border-soft);
+  border-bottom: 1px solid var(--admin-border-soft);
+}
+
+.kpi {
+  padding: 0 24px;
+  border-right: 1px solid var(--admin-border-soft);
+
+  &:first-child {
+    padding-left: 0;
+  }
+
+  :deep(.ant-statistic-title) {
+    margin-bottom: 2px;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
+    white-space: nowrap;
+  }
+
+  :deep(.ant-statistic-content) {
+    font-family: var(--admin-font-serif);
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.3px;
+    color: var(--admin-text-primary);
+    font-variant-numeric: var(--admin-font-nums);
+  }
+}
+
+.kpi-note {
+  margin-left: auto;
+  padding-left: 16px;
+  font-size: 11px;
+  color: var(--admin-text-muted);
+}
+
+.empty-hint {
+  margin-top: 12px;
+}
+
+.panel-card {
+  padding: 16px 18px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 14px;
+  background: var(--admin-surface);
+}
+
+.trend-card {
+  margin-top: 14px;
+}
+
+.detail-card {
+  margin-top: 14px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+
+  h3 {
+    margin: 0;
+    font-family: var(--admin-font-serif);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--admin-text-primary);
+  }
+}
+
+.card-sub {
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
+}
+
+.trend-chart {
+  height: 260px;
+}
+
+.chart-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 260px;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.tab {
+  padding: 5px 12px;
+  border: none;
+  border-radius: 99px;
+  background: transparent;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-muted);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--admin-text-primary);
+    background: var(--admin-fill-hover);
+  }
+
+  &.active {
+    font-weight: 600;
+    color: var(--admin-primary);
+    background: color-mix(in srgb, var(--admin-primary) 10%, transparent);
+  }
+}
+
+.panel-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tool-label {
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
+  white-space: nowrap;
+}
+
+:deep(.top-select) {
+  width: 100px;
 }
 
 .stat-hint {
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   color: var(--admin-text-muted);
   font-size: var(--admin-font-size-caption);
 }
 
 .inner-table {
-  margin-top: 16px;
+  margin-top: 4px;
 }
 
-.empty-hint {
-  margin-top: 16px;
+.bot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
 
-.slice-card {
-  margin-bottom: 16px;
+.bot-slice {
+  padding: 12px 14px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 10px;
+}
+
+.bot-slice-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bot-name {
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
+}
+
+.bot-hits {
+  font-family: var(--admin-font-serif);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--admin-text-primary);
+  font-variant-numeric: var(--admin-font-nums);
+
+  em {
+    margin-left: 2px;
+    font-style: normal;
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--admin-text-muted);
+  }
 }
 
 .top-list {
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -598,7 +901,9 @@ watch(() => authStore.selectedTenantId, async () => {
   color: var(--admin-text-muted);
 }
 
-.trend-chart {
-  height: 280px;
+@media (max-width: 900px) {
+  .bot-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
