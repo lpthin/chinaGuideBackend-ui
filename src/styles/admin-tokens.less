@@ -370,3 +370,583 @@ html[data-admin-skin='stone'] {
   --admin-shell-sidebar-active-ring: transparent;
   --admin-shell-sidebar-input-bg: #f4f7f6;
 }
+
+/**
+ * 2026-12-19 三套品牌设计语言肤（Stripe / Linear / Notion）。
+ *
+ * 沿用上面四套的规矩：只换 html[data-admin-skin] 上的整族令牌，不碰页面结构。
+ * 三套的主色与 styles/theme.ts 的 ADMIN_SKIN_THEME_TOKENS 同值（antd 组件由 ConfigProvider 下发，
+ * 这里喂页面自有样式，两处必须同色）；Linear 走 antd 深色算法，所以连功能色也整套换成深底可读档。
+ * 顺序：必须排在 :root 与旧三肤之后（theme.spec.ts 盯 --admin-warning-text / --admin-danger-text 首次出现）。
+ */
+
+/* ── Stripe：靛紫 #533afd + 深海军蓝侧栏 + 内容区渐变网格 ── */
+html[data-admin-skin='stripe'] {
+  --admin-page-bg: #f6f9fc;
+  --admin-surface: #ffffff;
+  --admin-surface-subtle: #f6f9fc;
+  --admin-table-header-bg: #f6f9fc;
+  --admin-text-primary: #0a2540;
+  --admin-text-secondary: #425466;
+  --admin-text-muted: #6b7c93;
+  --admin-border-soft: #e3e8ee;
+  --admin-fill-hover: #f6f9fc;
+  --admin-shadow-soft: 0 1px 2px rgba(10, 37, 64, 0.04), 0 8px 24px rgba(0, 55, 112, 0.08);
+  --admin-shadow-hover: 0 2px 6px rgba(10, 37, 64, 0.06), 0 16px 32px rgba(0, 55, 112, 0.12);
+  --admin-radius-card: 16px;
+
+  --admin-primary: #533afd;
+  --admin-primary-2: #6f56ff;
+  --admin-primary-soft: #efecff;
+  --admin-primary-line: #ddd6ff;
+  --admin-primary-glow: rgba(83, 58, 253, 0.3);
+  --admin-ai-text: #6a4bff;
+  --admin-ai-bg: #f1edff;
+  --admin-success-text: #0e9f6e;
+  --admin-warning-text: #d97706;
+  --admin-danger-text: #df1b41;
+
+  --admin-shell-header-bg: rgba(255, 255, 255, 0.86);
+  --admin-shell-sidebar-bg: linear-gradient(180deg, #0a2540 0%, #0d2c55 55%, #122a6b 100%);
+  --admin-shell-sidebar-text: rgba(214, 226, 244, 0.74);
+  --admin-shell-sidebar-title: rgba(144, 166, 198, 0.62);
+  --admin-shell-sidebar-brand: #f6f9fc;
+  --admin-shell-sidebar-icon: rgba(168, 190, 222, 0.78);
+  --admin-shell-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --admin-shell-sidebar-border: rgba(255, 255, 255, 0.08);
+  --admin-shell-sidebar-active-bg: rgba(83, 58, 253, 0.32);
+  --admin-shell-sidebar-active-line: #8b7bff;
+  --admin-shell-sidebar-active-text: #ffffff;
+  --admin-shell-sidebar-active-ring: rgba(139, 123, 255, 0.25);
+  --admin-shell-sidebar-input-bg: rgba(255, 255, 255, 0.06);
+}
+
+/* 内容区：奶油 / 薰衣草 / 靛紫三团渐变网格铺在浅底上，卡片才「浮」得起来 */
+html[data-admin-skin='stripe'] .workspace-content {
+  background:
+    radial-gradient(60% 42% at 12% 0%, rgba(255, 232, 212, 0.55) 0%, transparent 60%),
+    radial-gradient(52% 38% at 88% 0%, rgba(221, 214, 255, 0.6) 0%, transparent 62%),
+    radial-gradient(46% 36% at 52% 100%, rgba(201, 244, 230, 0.4) 0%, transparent 60%),
+    var(--admin-page-bg);
+}
+
+html[data-admin-skin='stripe'] .sidebar-brand__mark {
+  box-shadow: 0 8px 18px -8px rgba(83, 58, 253, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+/* 主按钮：胶囊形 + 靛紫实底 + 柔和光晕 */
+html[data-admin-skin='stripe'] .ant-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled) {
+  background: var(--admin-primary);
+  border: none;
+  border-radius: 9999px;
+  box-shadow: 0 6px 16px -10px var(--admin-primary-glow);
+}
+html[data-admin-skin='stripe'] .ant-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled):hover {
+  background: var(--admin-primary-2);
+  box-shadow: 0 8px 20px -10px var(--admin-primary-glow);
+}
+
+/* 待办卡：深蓝渐变块压住右下角，白色药丸按钮做唯一亮点 */
+html[data-admin-skin='stripe'] .todo-card {
+  background: linear-gradient(155deg, #0a2540 0%, #113264 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 14px 30px -18px rgba(10, 37, 64, 0.55);
+  color: #ffffff;
+}
+html[data-admin-skin='stripe'] .todo-card .card-title {
+  color: #ffffff;
+}
+html[data-admin-skin='stripe'] .todo-card .card-caption {
+  color: rgba(255, 255, 255, 0.62);
+}
+html[data-admin-skin='stripe'] .todo-card .todo-main {
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+html[data-admin-skin='stripe'] .todo-card .todo-num {
+  color: #ffffff;
+}
+html[data-admin-skin='stripe'] .todo-card .todo-meta {
+  color: rgba(255, 255, 255, 0.78);
+}
+html[data-admin-skin='stripe'] .todo-card .todo-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled),
+html[data-admin-skin='stripe'] .todo-card .todo-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled):hover {
+  background: #ffffff !important;
+  color: #0a2540 !important;
+  border: none !important;
+  border-radius: 9999px !important;
+  box-shadow: none !important;
+}
+html[data-admin-skin='stripe'] .todo-card .todo-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled):hover {
+  background: #f6f9fc !important;
+}
+html[data-admin-skin='stripe'] .todo-card .todo-link {
+  color: #ffffff;
+}
+html[data-admin-skin='stripe'] .todo-card .todo-link + .todo-link {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+html[data-admin-skin='stripe'] .todo-card .todo-link .anticon {
+  color: rgba(255, 255, 255, 0.62);
+}
+html[data-admin-skin='stripe'] .todo-card .todo-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+html[data-admin-skin='stripe'] .todo-card .todo-link:hover .anticon {
+  color: #ffffff;
+}
+
+/* 指标砖：彩条挪到顶部 2px，图标收进浅底圆角方块 */
+html[data-admin-skin='stripe'] .stat-tile {
+  border-left-width: 1px;
+  border-left-color: var(--admin-border-soft);
+  border-top: 2px solid var(--tile-color);
+  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+html[data-admin-skin='stripe'] .stat-tile:hover {
+  box-shadow: var(--admin-shadow-hover);
+  transform: translateY(-1px);
+}
+html[data-admin-skin='stripe'] .stat-tile .st-head .st-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--admin-surface-subtle);
+  justify-content: center;
+}
+
+/* ── Linear：近黑画布 #010102 + 靛蓝 #5e6ad2 + 顶部高光线 ── */
+html[data-admin-skin='linear'] {
+  --admin-page-bg: #010102;
+  --admin-surface: #0f1011;
+  --admin-surface-subtle: #141516;
+  --admin-table-header-bg: #141516;
+  --admin-text-primary: #f7f8f8;
+  --admin-text-secondary: #d0d6e0;
+  --admin-text-muted: #8a8f98;
+  --admin-border-soft: #23252a;
+  --admin-fill-hover: #18191a;
+  --admin-shadow-soft: none;
+  --admin-shadow-hover: none;
+  --admin-radius-card: 12px;
+  --admin-radius-control: 6px;
+
+  --admin-primary: #5e6ad2;
+  --admin-primary-2: #6e7ae0;
+  --admin-primary-soft: rgba(94, 106, 210, 0.16);
+  --admin-primary-line: rgba(94, 106, 210, 0.4);
+  --admin-primary-glow: rgba(94, 106, 210, 0.35);
+  --admin-ai-text: #828fff;
+  --admin-ai-bg: rgba(130, 143, 255, 0.14);
+  --admin-success-text: #27a644;
+  --admin-success-bg: rgba(39, 166, 68, 0.14);
+  --admin-warning-text: #f2c94c;
+  --admin-danger-text: #ff6369;
+  --admin-wait-bg: rgba(242, 201, 76, 0.12);
+  --admin-fail-bg: rgba(255, 99, 105, 0.12);
+  --admin-run-bg: rgba(94, 106, 210, 0.14);
+  --admin-info-bg: rgba(94, 106, 210, 0.14);
+  --admin-info-line: rgba(94, 106, 210, 0.4);
+  --admin-burn-text: #f2994a;
+
+  --admin-shell-header-bg: rgba(15, 16, 17, 0.9);
+  --admin-shell-sidebar-bg: #0f1011;
+  --admin-shell-sidebar-text: #8a8f98;
+  --admin-shell-sidebar-title: #62666d;
+  --admin-shell-sidebar-brand: #f7f8f8;
+  --admin-shell-sidebar-icon: #8a8f98;
+  --admin-shell-sidebar-hover: #18191a;
+  --admin-shell-sidebar-border: #23252a;
+  --admin-shell-sidebar-active-bg: #18191a;
+  --admin-shell-sidebar-active-line: #5e6ad2;
+  --admin-shell-sidebar-active-text: #f7f8f8;
+  --admin-shell-sidebar-active-ring: transparent;
+  --admin-shell-sidebar-input-bg: #141516;
+}
+
+html[data-admin-skin='linear'] .sidebar-brand__mark {
+  background: linear-gradient(135deg, #6e7ae0, #5e6ad2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* 选中项只留左侧 2px 靛蓝竖条，不做整块填色 */
+html[data-admin-skin='linear'] .side-menu .ant-menu-item-selected {
+  box-shadow: inset 2px 0 0 var(--admin-shell-sidebar-active-line) !important;
+}
+
+/* 主按钮：平坦靛蓝，去掉渐变与投影（Linear 的按钮就是一块色） */
+html[data-admin-skin='linear'] .ant-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled) {
+  background: var(--admin-primary);
+  border: none;
+  box-shadow: none;
+}
+html[data-admin-skin='linear'] .ant-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled):hover {
+  background: var(--admin-primary-2);
+  box-shadow: none;
+}
+
+/* 数字带：顶边一条薰衣草高光线，暗底上只有这一处亮边 */
+html[data-admin-skin='linear'] .metric-band {
+  background:
+    linear-gradient(90deg, transparent, rgba(94, 106, 210, 0.55), transparent) top / 100% 1px no-repeat,
+    var(--admin-surface);
+  border-color: var(--admin-border-soft);
+}
+html[data-admin-skin='linear'] .metric-band .hero-metrics .hm b {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+html[data-admin-skin='linear'] .todo-card .todo-num {
+  color: var(--admin-text-primary);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+html[data-admin-skin='linear'] .todo-card .todo-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled) {
+  background: var(--admin-primary) !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+html[data-admin-skin='linear'] .todo-card .todo-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled):hover {
+  background: var(--admin-primary-2) !important;
+}
+html[data-admin-skin='linear'] .todo-card .todo-link:hover {
+  background: var(--admin-surface-subtle);
+  color: var(--admin-ai-text);
+}
+html[data-admin-skin='linear'] .todo-card .todo-link:hover .anticon {
+  color: var(--admin-ai-text);
+}
+
+/* 指标砖：去掉左彩条，图标收进深一档的圆角方块 */
+html[data-admin-skin='linear'] .stat-tile {
+  border-left-width: 1px;
+  border-left-color: var(--admin-border-soft);
+}
+html[data-admin-skin='linear'] .stat-tile .st-head .st-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--admin-surface-subtle);
+  justify-content: center;
+}
+html[data-admin-skin='linear'] .stat-tile .st-value .st-num {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+html[data-admin-skin='linear'] .prod-line .pb-seg {
+  background: var(--admin-surface-subtle);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+html[data-admin-skin='linear'] .prod-line .pb-seg:hover {
+  background: var(--admin-fill-hover);
+}
+html[data-admin-skin='linear'] .prod-line .pl-arrow {
+  color: var(--admin-ai-text);
+}
+
+/* 机器人气泡自身写死了 #fff 底，深色肤下不跟着令牌走会变成白底浅字 */
+html[data-admin-skin='linear'] .robot-bubble {
+  background: var(--admin-surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+html[data-admin-skin='linear'] .robot-bubble .robot-bubble__action:not(.robot-bubble__action--primary) {
+  background: var(--admin-surface-subtle);
+}
+
+/* ── Notion：白画布 + 暖灰侧栏 #f6f5f4 + 深蓝粉彩块 ── */
+html[data-admin-skin='notion'] {
+  --admin-page-bg: #ffffff;
+  --admin-surface: #ffffff;
+  --admin-surface-subtle: #fafaf9;
+  --admin-table-header-bg: #f6f5f4;
+  --admin-text-primary: #37352f;
+  --admin-text-secondary: #5d5b54;
+  --admin-text-muted: #a4a097;
+  --admin-border-soft: #e5e3df;
+  --admin-fill-hover: #f6f5f4;
+  --admin-shadow-soft: 0 1px 2px rgba(15, 15, 15, 0.03);
+  --admin-shadow-hover: 0 2px 6px rgba(15, 15, 15, 0.06);
+  --admin-radius-card: 12px;
+
+  --admin-primary: #5645d4;
+  --admin-primary-2: #6a5ae0;
+  --admin-primary-soft: #eeebfb;
+  --admin-primary-line: #ddd6f5;
+  --admin-primary-glow: rgba(86, 69, 212, 0.26);
+  --admin-ai-text: #7a5af8;
+  --admin-ai-bg: #f1edff;
+  --admin-success-text: #1aae39;
+  --admin-success-bg: #eaf8ee;
+  --admin-warning-text: #dd5b00;
+  --admin-danger-text: #e03131;
+  --admin-wait-bg: #fef7d6;
+  --admin-fail-bg: #fdecec;
+  --admin-run-bg: #eeebfb;
+  --admin-info-bg: #eeebfb;
+  --admin-info-line: #ddd6f5;
+  --admin-burn-text: #e07c24;
+
+  --admin-shell-header-bg: rgba(255, 255, 255, 0.92);
+  --admin-shell-sidebar-bg: #f6f5f4;
+  --admin-shell-sidebar-text: #5d5b54;
+  --admin-shell-sidebar-title: #a4a097;
+  --admin-shell-sidebar-brand: #1a1a1a;
+  --admin-shell-sidebar-icon: #787671;
+  --admin-shell-sidebar-hover: #ede9e4;
+  --admin-shell-sidebar-border: #e5e3df;
+  --admin-shell-sidebar-active-bg: #ffffff;
+  --admin-shell-sidebar-active-line: transparent;
+  --admin-shell-sidebar-active-text: #1a1a1a;
+  --admin-shell-sidebar-active-ring: #e5e3df;
+  --admin-shell-sidebar-input-bg: #ffffff;
+}
+
+html[data-admin-skin='notion'] .sidebar-brand__mark {
+  box-shadow: 0 6px 14px -8px rgba(86, 69, 212, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+/* 侧栏选中项做成「浮起的一张白卡」，靠细描边和微投影，不靠色条 */
+html[data-admin-skin='notion'] .side-menu .ant-menu-item-selected {
+  box-shadow: inset 0 0 0 1px var(--admin-shell-sidebar-active-ring), 0 1px 2px rgba(15, 15, 15, 0.06) !important;
+}
+
+/* 主按钮：平坦紫，不加渐变投影 */
+html[data-admin-skin='notion'] .ant-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled) {
+  background: var(--admin-primary);
+  border: none;
+  box-shadow: none;
+}
+html[data-admin-skin='notion'] .ant-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled):hover {
+  background: var(--admin-primary-2);
+  box-shadow: none;
+}
+
+/* 数字带：深蓝大块 + 右侧粉彩散点，白字压深底 */
+html[data-admin-skin='notion'] .metric-band {
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 94% 46%, #ffe8d4 0 4px, transparent 4.5px),
+    radial-gradient(circle at 97% 58%, #fde0ec 0 3px, transparent 3.5px),
+    radial-gradient(circle at 95.5% 70%, #d9f3e1 0 3.5px, transparent 4px),
+    radial-gradient(circle at 98% 82%, #dcecfa 0 3px, transparent 3.5px),
+    radial-gradient(circle at 94.5% 90%, #fef7d6 0 4px, transparent 4.5px),
+    radial-gradient(circle at 97% 38%, #e6e0f5 0 3px, transparent 3.5px),
+    radial-gradient(circle at 93.5% 62%, #ffe8d4 0 2.5px, transparent 3px),
+    radial-gradient(circle at 96.5% 94%, #fde0ec 0 2.5px, transparent 3px),
+    radial-gradient(60% 90% at 90% 55%, rgba(86, 69, 212, 0.38) 0%, transparent 70%),
+    linear-gradient(135deg, #0a1530 0%, #101d3f 100%);
+  box-shadow: 0 14px 30px -20px rgba(10, 21, 48, 0.55);
+}
+html[data-admin-skin='notion'] .metric-band .mb-title {
+  color: #ffffff;
+}
+html[data-admin-skin='notion'] .metric-band .mb-title .mb-range {
+  color: #a4a097;
+}
+html[data-admin-skin='notion'] .metric-band .mb-title .mb-scope {
+  color: rgba(255, 255, 255, 0.72);
+}
+html[data-admin-skin='notion'] .metric-band .mb-site-select .ant-select-selector {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+}
+html[data-admin-skin='notion'] .metric-band .mb-site-select .ant-select-selection-item {
+  color: #ffffff;
+}
+html[data-admin-skin='notion'] .metric-band .mb-site-select .ant-select-arrow {
+  color: rgba(255, 255, 255, 0.7);
+}
+html[data-admin-skin='notion'] .metric-band .hero-metrics .hm + .hm {
+  border-left-color: rgba(255, 255, 255, 0.12);
+}
+html[data-admin-skin='notion'] .metric-band .hero-metrics .hm b {
+  color: #ffffff;
+}
+html[data-admin-skin='notion'] .metric-band .hero-metrics .hm span {
+  color: #a4a097;
+}
+html[data-admin-skin='notion'] .metric-band .hero-metrics .hm--ai b {
+  color: #f5d75e;
+}
+html[data-admin-skin='notion'] .metric-band .chart-toggle .ant-radio-button-wrapper {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.82);
+}
+html[data-admin-skin='notion'] .metric-band .chart-toggle .ant-radio-button-wrapper:not(.ant-radio-button-wrapper-checked):hover {
+  color: #ffffff;
+}
+html[data-admin-skin='notion'] .metric-band .chart-toggle .ant-radio-button-wrapper-checked {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #0a1530;
+}
+
+/* 待办卡：桃色块 + 三列白底圆角链接 */
+html[data-admin-skin='notion'] .todo-card {
+  background: #ffe8d4;
+  border-color: #f5d7bb;
+  box-shadow: 0 1px 2px rgba(15, 15, 15, 0.03);
+}
+html[data-admin-skin='notion'] .todo-card .card-title {
+  color: #1a1a1a;
+}
+html[data-admin-skin='notion'] .todo-card .card-caption {
+  color: #8a6a4a;
+}
+html[data-admin-skin='notion'] .todo-card .todo-main {
+  border-bottom-color: rgba(160, 110, 70, 0.2);
+}
+html[data-admin-skin='notion'] .todo-card .todo-num {
+  color: #1a1a1a;
+}
+html[data-admin-skin='notion'] .todo-card .todo-meta {
+  color: #5d4a3a;
+}
+html[data-admin-skin='notion'] .todo-card .todo-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled) {
+  background: var(--admin-primary) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 2px 8px -4px var(--admin-primary-glow) !important;
+  color: #ffffff !important;
+}
+html[data-admin-skin='notion'] .todo-card .todo-btn.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled):hover {
+  background: var(--admin-primary-2) !important;
+}
+html[data-admin-skin='notion'] .todo-card .todo-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 12px;
+}
+html[data-admin-skin='notion'] .todo-card .todo-link {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(160, 110, 70, 0.16);
+  border-radius: 10px;
+  padding: 9px 8px;
+  gap: 4px;
+  font-size: var(--admin-font-size-caption);
+  font-weight: 500;
+  white-space: nowrap;
+  color: #37352f;
+}
+html[data-admin-skin='notion'] .todo-card .todo-link > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-admin-skin='notion'] .todo-card .todo-link .anticon {
+  flex: none;
+}
+html[data-admin-skin='notion'] .todo-card .todo-link + .todo-link {
+  border-top: 1px solid rgba(160, 110, 70, 0.16);
+}
+html[data-admin-skin='notion'] .todo-card .todo-link:hover {
+  background: #ffffff;
+  color: var(--admin-primary);
+}
+html[data-admin-skin='notion'] .todo-card .todo-link:hover .anticon {
+  color: var(--admin-primary);
+}
+
+/* 指标砖：五块粉彩（薰衣草 / 天空蓝 / 玫瑰 / 淡黄 / 薄荷），图标白底方块 */
+html[data-admin-skin='notion'] .stat-tile {
+  border: 1px solid transparent;
+  box-shadow: none;
+  transition: filter 0.18s ease, transform 0.18s ease;
+}
+html[data-admin-skin='notion'] .stat-tile:hover {
+  background: inherit;
+  filter: brightness(0.98);
+  transform: translateY(-1px);
+}
+html[data-admin-skin='notion'] .stat-tile--citation {
+  background: #e6e0f5;
+}
+html[data-admin-skin='notion'] .stat-tile--citation:hover {
+  background: #e6e0f5;
+}
+html[data-admin-skin='notion'] .stat-tile--bot {
+  background: #dcecfa;
+}
+html[data-admin-skin='notion'] .stat-tile--bot:hover {
+  background: #dcecfa;
+}
+html[data-admin-skin='notion'] .stat-tile--today {
+  background: #fde0ec;
+}
+html[data-admin-skin='notion'] .stat-tile--today:hover {
+  background: #fde0ec;
+}
+html[data-admin-skin='notion'] .stat-tile--geo {
+  background: #fef7d6;
+}
+html[data-admin-skin='notion'] .stat-tile--geo:hover {
+  background: #fef7d6;
+}
+html[data-admin-skin='notion'] .stat-tile--seo {
+  background: #d9f3e1;
+}
+html[data-admin-skin='notion'] .stat-tile--seo:hover {
+  background: #d9f3e1;
+}
+html[data-admin-skin='notion'] .stat-tile .st-head .st-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.78);
+  justify-content: center;
+}
+html[data-admin-skin='notion'] .stat-tile .st-head .st-label {
+  color: #37352f;
+}
+html[data-admin-skin='notion'] .stat-tile .st-head .st-note,
+html[data-admin-skin='notion'] .stat-tile .st-arrow {
+  color: rgba(55, 53, 47, 0.55);
+}
+html[data-admin-skin='notion'] .stat-tile .st-value .st-num {
+  color: #1a1a1a;
+}
+html[data-admin-skin='notion'] .stat-tile .st-value .st-unit,
+html[data-admin-skin='notion'] .stat-tile .st-value .st-plain {
+  color: #5d5b54;
+}
+html[data-admin-skin='notion'] .stat-tile .st-sub {
+  color: #5d5b54;
+}
+html[data-admin-skin='notion'] .stat-tile .st-loading i {
+  background: rgba(255, 255, 255, 0.6);
+}
+/* SEO 判据点：圆点改药丸短条 */
+html[data-admin-skin='notion'] .stat-tile .seo-dots .seo-dot {
+  width: 14px;
+  height: 4px;
+  border-radius: 9999px;
+  background: #c8c4be;
+}
+html[data-admin-skin='notion'] .stat-tile .seo-dots .seo-dot:hover {
+  transform: none;
+}
+html[data-admin-skin='notion'] .stat-tile .seo-dots .seo-dot--pass {
+  background: #1aae39;
+}
+
+/* 内容生产线：浅灰圆角段 + 主色箭头 */
+html[data-admin-skin='notion'] .prod-line .pb-seg {
+  background: #fafaf9;
+  border: 1px solid #ede9e4;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+html[data-admin-skin='notion'] .prod-line .pb-seg:hover {
+  background: #f6f5f4;
+}
+html[data-admin-skin='notion'] .prod-line .pl-arrow {
+  color: var(--admin-primary);
+}

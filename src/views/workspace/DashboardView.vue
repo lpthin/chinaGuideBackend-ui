@@ -312,6 +312,7 @@ import { geoCrawlabilityApi, type CrawlabilitySnapshot } from '../../api/geoCraw
 import { geoCampaignApi, type GeoLatestReport } from '../../api/geoCampaign'
 import { describeHttpError } from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
+import { useAdminSkinStore } from '../../stores/adminSkin'
 import type { DashboardStats } from '../../types/workspace'
 import { formatDateTime, formatMoney } from '@/utils/format'
 import { logError } from '../../utils/errorLog'
@@ -320,6 +321,7 @@ import PlatformOverview from './PlatformOverview.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
+const skinStore = useAdminSkinStore()
 
 interface Card<T> { loading: boolean; error: string | null; data: T | null; denied: boolean }
 const newCard = <T>(): Card<T> => reactive({ loading: false, error: null, data: null, denied: false })
@@ -642,6 +644,8 @@ async function refreshAll() {
 }
 
 watch(() => auth.selectedTenantId, refreshAll)
+// 换肤后趋势图跟着新令牌重画：图表颜色只在 renderTrendChart 里读一次 CSS 变量
+watch(() => skinStore.skin, () => nextTick(renderTrendChart))
 
 onMounted(() => {
   refreshAll()

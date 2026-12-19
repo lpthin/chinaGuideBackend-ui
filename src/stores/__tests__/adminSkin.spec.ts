@@ -26,6 +26,18 @@ describe('adminSkin store', () => {
     expect(useAdminSkinStore().skin).toBe('xuan')
   })
 
+  it('三套品牌肤（Stripe / Linear / Notion）可切换并持久化', () => {
+    for (const skin of ['stripe', 'linear', 'notion'] as const) {
+      const store = useAdminSkinStore()
+      store.setSkin(skin)
+      expect(store.skin).toBe(skin)
+      expect(localStorage.getItem('cg-admin-skin')).toBe(skin)
+      expect(document.documentElement.dataset.adminSkin).toBe(skin)
+    }
+    setActivePinia(createPinia())
+    expect(useAdminSkinStore().skin).toBe('notion')
+  })
+
   it('存量非法值回落到默认霜白', () => {
     localStorage.setItem('cg-admin-skin', 'purple')
     const store = useAdminSkinStore()

@@ -1,8 +1,8 @@
 // 应用入口 - 挂载到 #app
-import { createApp, h } from 'vue'
+import { computed, createApp, h } from 'vue'
 import { createPinia } from 'pinia'
 import { createHead } from '@unhead/vue/client'
-import Antd, { ConfigProvider } from 'ant-design-vue'
+import Antd, { ConfigProvider, theme as antdTheme } from 'ant-design-vue'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import 'ant-design-vue/dist/reset.css'
 import dayjs from 'dayjs'
@@ -13,7 +13,8 @@ import App from './App.vue'
 import { router } from './router'
 import { useAdminSkinStore } from './stores/adminSkin'
 import { setupPortalTracking } from './portal/usePortalTrack'
-import { ADMIN_THEME_TOKEN } from './styles/theme'
+import { ADMIN_SKIN_THEME_TOKENS, ADMIN_THEME_TOKEN, type AdminSkinThemeToken } from './styles/theme'
+import type { AdminSkin } from './stores/adminSkin'
 import { logError } from './utils/errorLog'
 import { notifyChunkLoadFailure, setupChunkLoadGuard } from './utils/chunkLoad'
 import { getErrorMetrics, getErrorMetricsByPage } from './utils/errorMetrics'
@@ -52,8 +53,20 @@ const head = createHead()
 // 不在每个页面各抄一份 locale（那等于把同一件事交给 20 个视图各记一次）。
 const app = createApp({
   name: 'Root',
-  render: () =>
-    h(ConfigProvider, { theme: { token: { ...ADMIN_THEME_TOKEN } }, locale: zhCN }, () => h(App)),
+  setup() {
+    // 2026-12-19 三套品牌肤：主色 / 圆角跟着所选皮肤下发给 antd，Linear 走深色算法；
+    // 旧四套肤没有覆盖项，仍是 ADMIN_THEME_TOKEN 的默认值
+    const skinStore = useAdminSkinStore()
+    const themeConfig = computed(() => {
+      const skin = skinStore.skin
+      const override = (ADMIN_SKIN_THEME_TOKENS as Partial<Record<AdminSkin, AdminSkinThemeToken>>)[skin]
+      return {
+        algorithm: skin === 'linear' ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+        token: { ...ADMIN_THEME_TOKEN, ...(override || {}) },
+      }
+    })
+    return () => h(ConfigProvider, { theme: themeConfig.value, locale: zhCN }, () => h(App))
+  },
 })
 // 渲染异常的最后一道留痕（SPEC-UI-9 H1-1）：被 RouteErrorBoundary 接住的不会再走到这里，
 // 走到这里说明兜底本身也失败了——控制台之外至少还有一条带页面代号的记录。

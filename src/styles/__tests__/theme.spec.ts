@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ADMIN_THEME_TOKEN } from '../theme'
+import { ADMIN_SKIN_THEME_TOKENS, ADMIN_THEME_TOKEN } from '../theme'
 
 /**
  * 主题单源的守卫（Spec-F §9.2-1，浏览器 UI 验收 P6-J 之后补的）。
@@ -124,10 +124,25 @@ describe('后台主题单源（styles/theme.ts）', () => {
     }
   })
 
-  it('main.ts 得真的把这份 token 挂进 ConfigProvider', () => {
+  it('main.ts 得真的把这份 token 挂进 ConfigProvider，并按所选皮肤下发覆盖', () => {
     const main = sourceOf('src/main.ts')
     expect(main).toContain('ADMIN_THEME_TOKEN')
-    expect(main).toMatch(/theme\s*:\s*\{[\s\S]{0,80}token\s*:\s*\{\s*\.\.\.ADMIN_THEME_TOKEN\s*\}/)
+    expect(main).toContain('ADMIN_SKIN_THEME_TOKENS')
+    expect(main).toMatch(/token\s*:\s*\{\s*\.\.\.ADMIN_THEME_TOKEN/)
+    expect(main).toMatch(/theme\s*:\s*themeConfig\.value/)
+  })
+
+  it('三套品牌肤（Stripe / Linear / Notion）：antd 覆盖 token 的 info 并到主色，且与 less 令牌同值', () => {
+    // 与上一档同理：antd 的 colorInfo 不跟 colorPrimary 走，覆盖项里漏了它就是「同一屏两支主色」；
+    // less 那边的 --admin-primary 与这里必须同值，否则按钮一块色、页面自绘另一块色。
+    const less = sourceOf('src/styles/admin-tokens.less').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const skin of ['stripe', 'linear', 'notion'] as const) {
+      const token = ADMIN_SKIN_THEME_TOKENS[skin]
+      expect(token.colorPrimary, `${skin} 缺 colorPrimary`).toBeTruthy()
+      expect(token.colorInfo).toBe(token.colorPrimary)
+      const block = (less.match(new RegExp(`html\\[data-admin-skin='${skin}'\\]\\s*\\{([\\s\\S]*?)\\n\\}`)) || [])[1] ?? ''
+      expect(block, `${skin} 的令牌块没找到`).toContain(`--admin-primary: ${token.colorPrimary};`)
+    }
   })
 
   it('机会面板选中态那两格走主色的色板，不再抄 antd 默认那支蓝', () => {

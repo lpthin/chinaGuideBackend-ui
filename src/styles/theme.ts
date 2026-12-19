@@ -46,6 +46,72 @@ export const ADMIN_THEME_TOKEN = {
 
 export type AdminThemeToken = typeof ADMIN_THEME_TOKEN
 
+/**
+ * 三套品牌设计语言皮肤（2026-12-19）的 antd 令牌覆盖。
+ * 与 admin-tokens.less 里 html[data-admin-skin='stripe' | 'linear' | 'notion'] 的主色同一支：
+ * less 那族喂页面自己写的样式，这里喂 antd 组件（按钮 / 单选框 / 分页 / 链接），两处必须同值，
+ * 否则又会出现「同一屏两支主色」。其它四套旧肤仍沿用 ADMIN_THEME_TOKEN 的默认值。
+ */
+export type AdminSkinName = 'stripe' | 'linear' | 'notion'
+
+export interface AdminSkinThemeToken {
+  colorPrimary?: string
+  colorInfo?: string
+  colorLink?: string
+  colorSuccess?: string
+  colorWarning?: string
+  colorError?: string
+  colorText?: string
+  colorTextSecondary?: string
+  colorTextTertiary?: string
+  colorTextPlaceholder?: string
+  colorBgContainer?: string
+  colorBgElevated?: string
+  colorBorder?: string
+  colorBorderSecondary?: string
+  borderRadius?: number
+}
+
+export const ADMIN_SKIN_THEME_TOKENS: Record<AdminSkinName, AdminSkinThemeToken> = {
+  stripe: {
+    colorPrimary: '#533afd',
+    colorInfo: '#533afd',
+    colorLink: '#533afd',
+    colorSuccess: '#0e9f6e',
+    colorWarning: '#d97706',
+    colorError: '#df1b41',
+    colorTextPlaceholder: '#8792a2',
+    borderRadius: 8,
+  },
+  linear: {
+    colorPrimary: '#5e6ad2',
+    colorInfo: '#5e6ad2',
+    colorLink: '#828fff',
+    colorSuccess: '#27a644',
+    colorWarning: '#f2c94c',
+    colorError: '#ff6369',
+    colorText: '#f7f8f8',
+    colorTextSecondary: '#d0d6e0',
+    colorTextTertiary: '#8a8f98',
+    colorTextPlaceholder: '#62666d',
+    colorBgContainer: '#0f1011',
+    colorBgElevated: '#141516',
+    colorBorder: '#23252a',
+    colorBorderSecondary: '#23252a',
+    borderRadius: 6,
+  },
+  notion: {
+    colorPrimary: '#5645d4',
+    colorInfo: '#5645d4',
+    colorLink: '#5645d4',
+    colorSuccess: '#1aae39',
+    colorWarning: '#dd5b00',
+    colorError: '#e03131',
+    colorTextPlaceholder: '#a4a097',
+    borderRadius: 8,
+  },
+}
+
 /** 间距只允许 8 的倍数（Spec-F §9.5）。less 侧同名变量见 styles/admin-tokens.less。 */
 export const SPACING = {
   xs: 8,
