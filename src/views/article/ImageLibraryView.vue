@@ -333,19 +333,15 @@
       </a-upload-dragger>
       <div style="margin-top: 16px">
         <a-form layout="vertical">
-          <a-form-item label="分类">
-            <a-select
+          <a-form-item label="分类" extra="可选已有分类，也可直接输入新分类名">
+            <a-auto-complete
               v-model:value="uploadCategory"
+              :options="categoryOptions"
               style="width: 100%"
-              placeholder="选择分类"
-              allowClear
-              show-search
+              placeholder="选择已有分类，或输入新分类"
+              allow-clear
               :filter-option="filterCategoryOption"
-            >
-              <a-select-option v-for="cat in categories" :key="cat.category" :value="cat.category">
-                {{ cat.category }}
-              </a-select-option>
-            </a-select>
+            />
           </a-form-item>
         </a-form>
       </div>
@@ -491,6 +487,11 @@ async function loadCategories() {
 }
 
 const categoryCount = computed(() => categories.value.length)
+
+/** 上传弹窗的分类下拉：已有分类作候选，也允许直接敲新名字（素材分类没有独立字典表） */
+const categoryOptions = computed(() =>
+  categories.value.map(cat => ({ value: cat.category }))
+)
 
 // GEN-17/Q6：分类聚合（旧 /workspace/media/projects 并入素材库）
 const projects = ref<ImageLibraryProject[]>([])
@@ -640,8 +641,9 @@ async function handleUploadOk() {
         formData.append('files', fileItem.originFileObj)
       }
     })
-    if (uploadCategory.value) {
-      formData.append('category', uploadCategory.value)
+    const category = uploadCategory.value.trim()
+    if (category) {
+      formData.append('category', category)
     }
     formData.append('tenantId', String(requestedTenantId.value))
 
