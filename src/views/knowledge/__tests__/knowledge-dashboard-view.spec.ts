@@ -37,7 +37,7 @@ vi.mock('../../../api/knowledge', () => ({
   knowledgeStatsApi: { getStats: vi.fn(), getTrend: vi.fn() },
   knowledgeCategoryApi: { stats: vi.fn() },
   knowledgeDocumentApi: { list: vi.fn() },
-  smartQAApi: { streamQA: vi.fn() }
+  smartQAApi: { streamQA: vi.fn(), suggestions: vi.fn() }
 }))
 
 // 站点档位与访问统计页共用同一个口；这间屋子里把清单喂死，不真发请求
@@ -194,6 +194,12 @@ function mockAllOk() {
       }
     ]
   } as any)
+  // 后端按客户内容生成的主题型提问示例
+  vi.mocked(smartQAApi.suggestions).mockResolvedValue([
+    '种牙前需要做哪些检查？',
+    '种牙后怎么护理？',
+    '种牙能用多久？'
+  ])
 }
 
 function cardValues(wrapper: ReturnType<typeof mountView>): string[] {
@@ -522,10 +528,14 @@ describe('问答入口跟着租户状态开合', () => {
     const wrapper = mountView()
     await flushPromises()
 
+    expect(smartQAApi.suggestions).toHaveBeenCalledWith(15, null, false)
     const examples = wrapper.findAll('.qa-example')
     expect(examples).toHaveLength(4)
-    // 示例问题必须落在这家客户真实内容上（分类名「种牙」或文档《简介.txt》）
-    examples.forEach(node => expect(node.text()).toMatch(/种牙|简介\.txt/))
+    // 示例问题要问内容主题，不能是「问文件」：不许出现文件名或文档标题
+    examples.forEach(node => {
+      expect(node.text()).toContain('种牙')
+      expect(node.text()).not.toContain('简介.txt')
+    })
     const question = examples[0].text()
     await examples[0].trigger('click')
     await flushPromises()

@@ -370,8 +370,6 @@ interface Activity {
 const trendData = ref<TrendItem[]>([])
 const categories = ref<CategoryItem[]>([])
 const activities = ref<Activity[]>([])
-/** 当前客户最近文档的标题，用来生成贴合这一家内容的示例问题 */
-const documentTitles = ref<string[]>([])
 
 const parseStats = reactive({
   total: null as number | null,
@@ -438,7 +436,7 @@ const resetAll = () => {
   activityState.value = 'idle'
   activityError.value = ''
   activityEmptyLine.value = ''
-  documentTitles.value = []
+  qaSuggestionPool.value = []
   qaExamples.value = []
   knowledgeScopes.value = emptyKnowledgeScopes()
   siteFilter.value = 0
@@ -556,15 +554,12 @@ const loadActivities = async (tenantId: number, siteId?: number) => {
     const res: any = await knowledgeDocumentApi.list({
       tenantId,
       page: 1,
-      size: 10,
+      size: 5,
       ...(siteId != null ? { siteId } : {})
     } as any)
     const result = res?.data ?? res
     const records = result?.records || []
-    documentTitles.value = records
-      .map((doc: any) => String(doc.title || doc.originalName || doc.fileName || '').trim())
-      .filter(Boolean)
-    activities.value = records.slice(0, 5).map((doc: any) => {
+    activities.value = records.map((doc: any) => {
       const status = doc.parseStatus || doc.status || 'pending'
       return {
         id: doc.id,
@@ -579,7 +574,6 @@ const loadActivities = async (tenantId: number, siteId?: number) => {
       activityEmptyLine.value = result?.emptyLine || ''
     }
     activityState.value = 'ok'
-    refreshQaExamples()
   } catch (error) {
     logError('knowledge/knowledge-dashboard-view', '加载活动数据失败:', error)
     activities.value = []
@@ -748,10 +742,11 @@ const qaHint = computed(
 const qaDisabled = computed(() => qaLoading.value || qaBlockedLine.value !== '')
 
 /**
- * 示例问题：只从这一家客户真实的内容里出题（分类名 + 最近文档标题），
- * 不再摆一池跟客户无关的通用问题；每次进入页面换一组。
+ * 示例问题：由后端按这一家客户知识库的真实内容生成「主题型」问题（不围绕某份文件/文件名），
+ * 接口没回来或没配模型时，用这一家的分类名兜底；每次进入页面换一组。
  */
 const QA_EXAMPLE_COUNT = 4
+const qaSuggestionPool = ref<string[]>([])
 
 function shuffleList<T>(list: T[]): T[] {
   const arr = [...list]
@@ -762,31 +757,21 @@ function shuffleList<T>(list: T[]): T[] {
   return arr
 }
 
-function shortenTitle(text: string, max = 24): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text
-}
-
-function buildQaCandidates(categoryNames: string[], docTitles: string[]): string[] {
-  const categoryQuestions = shuffleList(
+function buildCategoryQuestions(categoryNames: string[]): string[] {
+  return shuffleList(
     Array.from(new Set(categoryNames.map(name => name.trim()).filter(Boolean))).flatMap(name => [
       `「${name}」相关的资料里有哪些要点？`,
       `关于「${name}」，知识库里是怎么说的？`,
-      `请总结一下「${name}」的核心内容`
+      `请总结一下「${name}」的核心内容`,
+      `「${name}」有哪些需要注意的地方？`
     ])
   )
-  const docQuestions = shuffleList(
-    Array.from(new Set(docTitles.map(title => shortenTitle(title.trim())).filter(Boolean))).flatMap(
-      title => [`请总结一下《${title}》的主要内容`, `《${title}》里有哪些关键信息？`]
-    )
-  )
-  // 分类题与文档题交替排，保证抽出来的几条既能问到主题、也能问到具体文档
-  const ordered: string[] = []
-  const maxLen = Math.max(categoryQuestions.length, docQuestions.length)
-  for (let i = 0; i < maxLen; i++) {
-    if (categoryQuestions[i]) ordered.push(categoryQuestions[i])
-    if (docQuestions[i]) ordered.push(docQuestions[i])
-  }
-  return ordered
+}
+
+function buildQaCandidates(aiQuestions: string[], categoryNames: string[]): string[] {
+  // 模型按内容生成的题优先，分类题补位
+  const ai = shuffleList(aiQuestions.map(question => question.trim()).filter(Boolean))
+  return [...ai, ...buildCategoryQuestions(categoryNames)]
 }
 
 function sameQuestionSet(a: string[], b: string[]): boolean {
@@ -828,10 +813,33 @@ function refreshQaExamples() {
     return
   }
   const candidates = buildQaCandidates(
-    categories.value.map(item => item.name),
-    documentTitles.value
+    qaSuggestionPool.value,
+    categories.value.map(item => item.name)
   )
   qaExamples.value = pickQaExamples(tenantId, candidates)
+}
+
+/** 拉取按客户内容生成的示例问题池；不阻塞主数据渲染，失败就用分类题兜底 */
+async function loadQaSuggestionPool(force = false) {
+  const tenantId = requestedTenantId.value
+  const siteId = siteFilter.value > 0 ? siteFilter.value : null
+  if (tenantId === null || dashboardState.value !== 'ok') {
+    qaSuggestionPool.value = []
+    refreshQaExamples()
+    return
+  }
+  try {
+    const list = await smartQAApi.suggestions(tenantId, siteId, force)
+    // 切换客户/站点后旧请求才回来就丢掉，别把上一家的题安到这一家头上
+    const currentSiteId = siteFilter.value > 0 ? siteFilter.value : null
+    if (requestedTenantId.value !== tenantId || currentSiteId !== siteId) return
+    qaSuggestionPool.value = Array.isArray(list) ? list : []
+  } catch (error) {
+    logError('knowledge/knowledge-dashboard-view', '生成提问示例失败:', error)
+    if (requestedTenantId.value !== tenantId) return
+    qaSuggestionPool.value = []
+  }
+  refreshQaExamples()
 }
 
 const qaPlaceholder = computed(() =>
@@ -882,13 +890,14 @@ const handleSiteChange = async () => {
       loadTrend(tenantId, siteIdParam.value),
       loadActivities(tenantId, siteIdParam.value)
     ])
+    void loadQaSuggestionPool()
   } finally {
     loading.value = false
   }
 }
 
 // 加载全部数据
-const loadAll = async () => {
+const loadAll = async (forceSuggestions = false) => {
   const tenantId = requestedTenantId.value
   resetAll()
   if (tenantId === null) return
@@ -905,6 +914,7 @@ const loadAll = async () => {
       loadCategories(tenantId),
       loadActivities(tenantId, siteIdParam.value)
     ])
+    void loadQaSuggestionPool(forceSuggestions)
   } finally {
     loading.value = false
   }
@@ -917,7 +927,7 @@ const refreshData = async () => {
     return
   }
   message.loading({ content: '正在刷新数据...', key: 'refresh' })
-  await loadAll()
+  await loadAll(true)
   if (dashboardState.value === 'unreadable') {
     message.warning({ content: '这一家读不到，屏幕上的数不能当真', key: 'refresh' })
     return
@@ -1260,13 +1270,13 @@ onUnmounted(() => {
 
   /* 中央问答：整页主角 */
   .qa-stage {
-    flex: 1;
+    flex: 1 0 auto;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     min-height: 300px;
-    padding: 24px 0 8px;
+    padding: 24px 0 16px;
     text-align: center;
   }
 

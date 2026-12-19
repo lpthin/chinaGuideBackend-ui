@@ -427,6 +427,20 @@ export const smartQAApi = {
       clearIdleTimer()
       abortController.abort()
     }
+  },
+
+  /** 按当前客户知识库内容生成提问示例（主题型问题，不针对具体文件） */
+  suggestions: async (tenantId: number, siteId?: number | null, refresh = false): Promise<string[]> => {
+    const params: Record<string, any> = { tenantId }
+    if (siteId != null) params.siteId = siteId
+    if (refresh) params.refresh = true
+    const res: any = await http.get('/knowledge/smart-qa/suggestions', { params })
+    const data = res?.data ?? res
+    const list = data?.questions
+    if (!Array.isArray(list)) return []
+    return list
+      .map((item: any) => (typeof item === 'string' ? item.trim() : ''))
+      .filter((item: string) => item.length > 0)
   }
 }
 
