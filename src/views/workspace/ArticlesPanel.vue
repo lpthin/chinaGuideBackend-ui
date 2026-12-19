@@ -111,23 +111,21 @@
             <div class="filter-section">
               <!-- 筛选靠左、动作靠右，统一并进 FilterBar；不再单独占一行粗标题 -->
               <filter-bar>
-                <!-- 搜索框：与右侧动作按钮同高（默认 middle），窄屏时独占一行 -->
+                <!-- 搜索框：类型下拉与输入框分开留缝，关键词命中即由 filteredArticles 响应式生效 -->
                 <div class="search-row">
-                  <!-- 关键词命中即由 filteredArticles 响应式生效，无需再挂 @search 调空函数 -->
-                  <a-input-search
+                  <a-select v-model:value="searchType" class="search-type">
+                    <a-select-option value="title">标题</a-select-option>
+                    <a-select-option value="content">内容</a-select-option>
+                    <a-select-option value="all">全部</a-select-option>
+                  </a-select>
+                  <a-input
                     v-model:value="filterForm.keyword"
+                    class="search-input"
                     placeholder="搜索文章标题或内容..."
-                    enter-button
                     allow-clear
                   >
-                    <template #addonBefore>
-                      <a-select v-model:value="searchType" style="width: 92px">
-                        <a-select-option value="title">标题</a-select-option>
-                        <a-select-option value="content">内容</a-select-option>
-                        <a-select-option value="all">全部</a-select-option>
-                      </a-select>
-                    </template>
-                  </a-input-search>
+                    <template #prefix><SearchOutlined /></template>
+                  </a-input>
                 </div>
 
                 <template #actions>
@@ -767,6 +765,7 @@ import {
   CalendarOutlined,
   FireOutlined,
   ArrowUpOutlined,
+  SearchOutlined,
   DownOutlined,
   UpOutlined,
   SaveOutlined,
@@ -1878,10 +1877,23 @@ onMounted(() => {
 }
 
 .search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex: 1 1 280px;
   min-width: 220px;
   max-width: 560px;
   margin-bottom: 0;
+
+  .search-type {
+    width: 92px;
+    flex-shrink: 0;
+  }
+
+  .search-input {
+    flex: 1;
+    min-width: 0;
+  }
 }
 
 .advanced-filter {
