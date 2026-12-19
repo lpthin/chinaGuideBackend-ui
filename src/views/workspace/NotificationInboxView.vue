@@ -87,7 +87,7 @@ import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
 /**
- * 超管待办（Spec §13.3-6 的最后一公里）。
+ * 站内待办（Spec §13.3-6 的最后一公里；超级管理员与持 notification:view 的租户管理员都能看，后端按登录态收口）。
  *
  * 三个判定只跟着接口走：
  * 1. 行数据、未读数、「全部标为已读」改了几条，全部来自 `/api/notifications`；

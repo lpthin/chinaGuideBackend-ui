@@ -67,6 +67,18 @@ const TENANT = {
 }
 
 describe('菜单从路由单源生成', () => {
+  it('租户管理员持 notification:view 时能看见待办通知入口，不再被当成超管专属', () => {
+    const notifications = leaves.find(leaf => leaf.routeName === 'workspace-notifications')
+    expect(notifications, '路由表里缺待办通知').toBeTruthy()
+    expect(notifications!.superAdminOnly).toBe(false)
+    expect(notifications!.permission).toBe('notification:view')
+    expect(leafVisible(notifications!, {
+      isSuperAdmin: false,
+      hasPermission: code => code === 'notification:view',
+      openContentEntries: ALL_OPEN
+    })).toBe(true)
+  })
+
   it('每一条分组都真的存在于组表，且一个路由只属于一个组', () => {
     const groupKeys = new Set(MENU_GROUPS.map(group => group.key))
     Object.entries(MENU_GROUP_BY_ROUTE).forEach(([routeName, group]) => {

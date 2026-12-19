@@ -85,17 +85,20 @@ export async function collectRobotSignals(
 
   const signals: RobotSignal[] = []
 
-  const unread = await safe(deps.unreadTodos)
-  if (unread !== null && unread > 0) {
-    const card = ROBOT_SIGNAL_CARDS['signal.todo.unread']
-    signals.push({
-      key: 'signal.todo.unread',
-      category: 'task',
-      priority: 'p1',
-      text: card.text(unread),
-      detail: card.detail,
-      to: '/workspace/notifications'
-    })
+  // 待办通知页挂 notification:view：没有这枚码的账号连未读数都不读，避免弹一条点了会被守卫挡回首页的消息
+  if (context.isSuperAdmin || context.hasPermission('notification:view')) {
+    const unread = await safe(deps.unreadTodos)
+    if (unread !== null && unread > 0) {
+      const card = ROBOT_SIGNAL_CARDS['signal.todo.unread']
+      signals.push({
+        key: 'signal.todo.unread',
+        category: 'task',
+        priority: 'p1',
+        text: card.text(unread),
+        detail: card.detail,
+        to: '/workspace/notifications'
+      })
+    }
   }
 
   if (context.hasPermission('portal:build:health')) {

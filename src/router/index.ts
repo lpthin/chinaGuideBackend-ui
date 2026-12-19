@@ -1296,7 +1296,9 @@ export const routes: RouteRecordRaw[] = [
       { path: 'alert/rules', redirect: { path: '/workspace/alert/center', query: { tab: 'rules' } } },
       { path: 'alert/records', redirect: { path: '/workspace/alert/center', query: { tab: 'records' } } },
       { path: 'alert/channels', redirect: { path: '/workspace/alert/center', query: { tab: 'channels' } } },
-      // 站内待办：巡检闭环写的那一条要有地方看得见（Spec §13.3-6），否则「通知超管」只落到库里
+      // 站内待办：巡检闭环、引用探测与公开页留资写进来的行要有地方看得见（Spec §13.3-6）。
+      // 后端 /api/notifications 按登录态收口：超管没选客户时看全平台、租户账号只看本租户；
+      // 机器人待办信号也按同一枚权限码放行，所以这里跟着挂 notification:view，租户管理员点「去看」进得来。
       {
         path: 'notifications',
         name: 'workspace-notifications',
@@ -1304,7 +1306,7 @@ export const routes: RouteRecordRaw[] = [
         meta: {
           title: '待办通知',
           icon: 'notification',
-          requiresSuperAdmin: true
+          requiredPermission: 'notification:view'
         }
       },
       {

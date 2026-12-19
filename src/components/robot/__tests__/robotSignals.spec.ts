@@ -122,17 +122,32 @@ describe('信号源只报条数与去处', () => {
     expect(announced).toHaveLength(2)
   })
 
-  it('没有权限的格子不发请求', async () => {
+  it('没有权限的格子不发请求（待办未读数也按 notification:view 闸门）', async () => {
     const { center, announced } = fakeCenter()
     const deps = okDeps({
+      unreadTodos: vi.fn(okDeps().unreadTodos),
       openHealthFindings: vi.fn(okDeps().openHealthFindings),
       lastCitation: vi.fn(okDeps().lastCitation)
     })
-    await collectRobotSignals(center, { ...CONTEXT, hasPermission: () => false }, deps)
+    const signals = await collectRobotSignals(center, { ...CONTEXT, hasPermission: () => false }, deps)
 
-    expect(announced.map(item => item.key)).toEqual(['signal.todo.unread'])
+    expect(signals).toEqual([])
+    expect(announced).toEqual([])
+    expect(deps.unreadTodos).not.toHaveBeenCalled()
     expect(deps.openHealthFindings).not.toHaveBeenCalled()
     expect(deps.lastCitation).not.toHaveBeenCalled()
+  })
+
+  it('只持有 notification:view 的租户管理员能收到待办信号', async () => {
+    const { center, announced } = fakeCenter()
+    const signals = await collectRobotSignals(
+      center,
+      { ...CONTEXT, hasPermission: code => code === 'notification:view' },
+      okDeps()
+    )
+
+    expect(signals.map(signal => signal.key)).toEqual(['signal.todo.unread'])
+    expect(announced.map(item => item.key)).toEqual(['signal.todo.unread'])
   })
 })
 

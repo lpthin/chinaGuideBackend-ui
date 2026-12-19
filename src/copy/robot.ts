@@ -490,7 +490,7 @@ export const ROBOT_SIGNAL_CARDS = {
     text: (count: number) => `有 ${count} 条待办没看`,
     detail:
       '待办来自巡检闭环与公开页留资，按登录态过滤：超级管理员没选客户时看到全平台的，' +
-      '客户账号只看自己那一份。机器人只报条数，正文在「系统与告警 → 待办」里看。'
+      '客户账号只看自己那一份。机器人只报条数，正文在「待办通知」里看。'
   },
   'signal.health.open': {
     text: (count: number) => `${count} 处页面问题待处理`,
