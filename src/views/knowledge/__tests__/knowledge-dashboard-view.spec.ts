@@ -523,7 +523,9 @@ describe('问答入口跟着租户状态开合', () => {
     await flushPromises()
 
     const examples = wrapper.findAll('.qa-example')
-    expect(examples.length).toBeGreaterThan(0)
+    expect(examples).toHaveLength(4)
+    // 示例问题必须落在这家客户真实内容上（分类名「种牙」或文档《简介.txt》）
+    examples.forEach(node => expect(node.text()).toMatch(/种牙|简介\.txt/))
     const question = examples[0].text()
     await examples[0].trigger('click')
     await flushPromises()
