@@ -127,10 +127,10 @@ describe('WorkspaceView 侧边菜单', () => {
     localStorage.removeItem('nav_open_groups')
     localStorage.removeItem('nav_sider_collapsed')
     ;(portalSectionsApi.list as any).mockResolvedValue([
-      { key: 'news', contentEntry: 'article', enabled: true },
-      { key: 'cases', contentEntry: 'case', enabled: true },
-      { key: 'about', contentEntry: 'company', enabled: true },
-      { key: 'jobs', contentEntry: 'job', enabled: true }
+      { key: 'news', contentEntry: 'article', enabled: true, hasPublishedPage: true },
+      { key: 'cases', contentEntry: 'case', enabled: true, hasPublishedPage: true },
+      { key: 'about', contentEntry: 'company', enabled: true, hasPublishedPage: true },
+      { key: 'jobs', contentEntry: 'job', enabled: true, hasPublishedPage: true }
     ])
   })
 
@@ -237,7 +237,7 @@ describe('WorkspaceView 侧边菜单', () => {
 
   it('栏目没开通时，招聘管理从菜单里退场（词表驱动，不是前端常量）', async () => {
     ;(portalSectionsApi.list as any).mockResolvedValue([
-      { key: 'news', contentEntry: 'article', enabled: true }
+      { key: 'news', contentEntry: 'article', enabled: true, hasPublishedPage: true }
     ])
     const wrapper = mountView({ username: 'siteadmin', roles: ['SITE_ADMIN'], permissions: TENANT_CODES })
     await flushPromises()
@@ -249,6 +249,27 @@ describe('WorkspaceView 侧边菜单', () => {
     // 2026-11 导航收口（7 颗 → 3 颗）：热词库已收进「写稿工作台」的页内 tab，菜单里只剩合并后的入口
     expect(items).not.toContain('热词库')
     expect(items).toContain('写稿工作台')
+  })
+
+  it('栏目开关开着但本站没有已发布页时，招聘管理同样不显示（开着 ≠ 真开通）', async () => {
+    // 新站默认六栏全开，但招聘页一直没发布：租户点进招聘管理也是空的，菜单里不该摆这一项
+    ;(portalSectionsApi.list as any).mockResolvedValue([
+      { key: 'news', contentEntry: 'article', enabled: true, hasPublishedPage: true },
+      { key: 'jobs', contentEntry: 'job', enabled: true, hasPublishedPage: false }
+    ])
+    const wrapper = mountView({ username: 'siteadmin', roles: ['SITE_ADMIN'], permissions: TENANT_CODES })
+    await flushPromises()
+    const items = wrapper.findAll('.menu-item-stub').map(node => node.text().trim())
+    expect(items).not.toContain('招聘管理')
+    expect(items).toContain('文章列表')
+    expect(items).toContain('站点资料')
+  })
+
+  it('栏目开着且本站已有已发布页时，招聘管理正常显示', async () => {
+    const wrapper = mountView({ username: 'siteadmin', roles: ['SITE_ADMIN'], permissions: TENANT_CODES })
+    await flushPromises()
+    const items = wrapper.findAll('.menu-item-stub').map(node => node.text().trim())
+    expect(items).toContain('招聘管理')
   })
 
   it('每一项只渲染一次，且渲染出来的项数等于可见叶子数（视图不再手抄第二份清单）', async () => {

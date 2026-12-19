@@ -22,6 +22,8 @@ export interface SectionState {
   navVisible: boolean;
   navSort: number;
   landingPageId: number | null;
+  /** 本站这一栏目眼下有没有已发布页（后端实时查页面表）；开着但页没发布不算真开通 */
+  hasPublishedPage: boolean;
 }
 
 /**

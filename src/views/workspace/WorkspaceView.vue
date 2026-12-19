@@ -320,11 +320,15 @@ const auth = useAuthStore()
  */
 const openContentEntries = ref<Set<string> | null>(null)
 
+/**
+ * 「开通」要两条同时成立：栏目开关开着，且本站这一栏目确有已发布页（后端实时算，不看会过期的
+ * landing_page_id）。新站默认六栏全开，但页没发布时租户点进内容入口是空的——这不算开通，菜单里不摆。
+ */
 async function loadSectionEntries() {
   try {
     const states = await portalSectionsApi.list()
     openContentEntries.value = new Set(
-      states.filter(state => state.enabled).map(state => state.contentEntry))
+      states.filter(state => state.enabled && state.hasPublishedPage).map(state => state.contentEntry))
   } catch {
     openContentEntries.value = null
   }
