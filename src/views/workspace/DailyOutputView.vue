@@ -47,14 +47,33 @@
         </a-form-item>
 
         <a-form-item label="每天几点起跑">
-          <a-input
-            id="daily-output-run-time"
-            v-model:value="form.runTime"
-            :disabled="!canManage || isPlatformMode"
-            style="width: 160px"
-            placeholder="HH:mm"
-          />
-          <span class="field-hint">24 小时制 HH:mm。开通时按客户排在 02:00~05:45 的错峰格里，之后可以自己改。</span>
+          <div class="run-times">
+            <div v-for="(time, index) in form.runTimes" :key="index" class="run-time-row">
+              <a-input
+                :id="index === 0 ? 'daily-output-run-time' : `daily-output-run-time-${index}`"
+                v-model:value="form.runTimes[index]"
+                :disabled="!canManage || isPlatformMode"
+                style="width: 160px"
+                placeholder="HH:mm"
+              />
+              <a-button
+                v-if="form.runTimes.length > 1"
+                :disabled="!canManage || isPlatformMode"
+                :data-remove-run-time="index"
+                @click="removeRunTime(index)"
+              >删除</a-button>
+            </div>
+            <a-button
+              id="daily-output-add-run-time"
+              :disabled="!canManage || isPlatformMode || form.runTimes.length >= MAX_RUN_TIMES"
+              @click="addRunTime"
+            >添加时间点</a-button>
+          </div>
+          <span class="field-hint">
+            24 小时制 HH:mm，可以设多个时间点（最多 {{ MAX_RUN_TIMES }} 个，且不超过每天总篇数）。
+            每天总篇数按时间点分摊、余数给靠前的时间点：例如 5 篇设 3 个时间点 → 2 / 2 / 1 篇。
+            开通时按客户排在 02:00~05:45 的错峰格里，之后可以自己改。
+          </span>
         </a-form-item>
 
         <a-form-item label="每天产出几篇">
@@ -116,14 +135,17 @@
         :data-source="runs"
         :loading="runsLoading"
         :pagination="false"
-        row-key="runDate"
+        :row-key="runRowKey"
         size="small"
       >
         <template #emptyText>
           <div class="empty-runs">还没有留痕：这一家到点跑过一次之后才会有记录。</div>
         </template>
         <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'status'">
+          <template v-if="column.key === 'runTime'">
+            {{ record.runTime || '—' }}
+          </template>
+          <template v-else-if="column.key === 'status'">
             <a-tag :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
           </template>
           <template v-else-if="column.key === 'count'">
@@ -176,6 +198,8 @@ const authStore = useAuthStore()
 const robot = useRobotNotices()
 
 const MANAGE_CODE = 'content:output:manage'
+/** 与后端 TenantDailyOutputConfig.MAX_RUN_TIMES 同一口径：一天最多 12 个起跑时间点 */
+const MAX_RUN_TIMES = 12
 
 const loading = ref(false)
 const saving = ref(false)
@@ -183,7 +207,7 @@ const runsLoading = ref(false)
 
 const form = reactive({
   enabled: 0,
-  runTime: '',
+  runTimes: [''] as string[],
   dailyCount: 5,
   publishMode: 'review'
 })
@@ -209,6 +233,7 @@ const latestRead = useTenantReadGuard(tenantScope)
 
 const runColumns = [
   { title: '日期', dataIndex: 'runDate', key: 'runDate', width: 120 },
+  { title: '起跑时刻', key: 'runTime', width: 100 },
   { title: '状态', key: 'status', width: 110 },
   { title: '成稿 / 计划', key: 'count', width: 180 },
   { title: '说明', key: 'detail' },
@@ -237,9 +262,34 @@ function statusColor(status: string) {
   return 'blue'
 }
 
+/** 同一天多个时间点各一行留痕，行键必须带时刻，不能只用日期 */
+function runRowKey(record: DailyOutputRun) {
+  return `${record.runDate}-${record.runTime ?? ''}`
+}
+
+/** 后端 runTimes 是逗号串；空串时回退旧字段 runTime，再空留一行空输入给界面 */
+function parseRunTimes(cfg: DailyOutputConfig): string[] {
+  const times = (cfg.runTimes ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+  if (times.length > 0) return times
+  return cfg.runTime ? [cfg.runTime] : ['']
+}
+
+function addRunTime() {
+  if (form.runTimes.length >= MAX_RUN_TIMES) return
+  form.runTimes.push('')
+}
+
+function removeRunTime(index: number) {
+  if (form.runTimes.length <= 1) return
+  form.runTimes.splice(index, 1)
+}
+
 function applyConfig(cfg: DailyOutputConfig) {
   form.enabled = cfg.enabled ?? 0
-  form.runTime = cfg.runTime ?? ''
+  form.runTimes = parseRunTimes(cfg)
   form.dailyCount = cfg.dailyCount ?? 5
   form.publishMode = cfg.publishMode ?? 'review'
   lastEditedAt.value = cfg.updatedAt ?? null
@@ -248,7 +298,7 @@ function applyConfig(cfg: DailyOutputConfig) {
 /** 切到平台档或换一家时先把上一家的读数清掉，免得旧值和「还没读」混在一起 */
 function clearReadState() {
   form.enabled = 0
-  form.runTime = ''
+  form.runTimes = ['']
   form.dailyCount = 5
   form.publishMode = 'review'
   lastEditedAt.value = null
@@ -288,7 +338,15 @@ async function save() {
   const savingTenant = tenantScope.value
   saving.value = true
   try {
-    const saved = await dailyOutputApi.save({ ...form }, tenantId.value)
+    const saved = await dailyOutputApi.save(
+      {
+        enabled: form.enabled,
+        runTimes: [...form.runTimes],
+        dailyCount: form.dailyCount,
+        publishMode: form.publishMode
+      },
+      tenantId.value
+    )
     // 中途换了客户：这一发的回包属于上一家，不能拿它盖住新客户的表单
     if (tenantScope.value !== savingTenant) return
     if (saved) applyConfig(saved)
@@ -389,6 +447,19 @@ watch(
 
 .config-form {
   max-width: 720px;
+}
+
+.run-times {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.run-time-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .field-hint {

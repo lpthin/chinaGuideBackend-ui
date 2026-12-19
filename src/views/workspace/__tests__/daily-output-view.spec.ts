@@ -66,7 +66,7 @@ const TABLE_STUB = {
   template: `
     <div class="table-stub">
       <div v-if="!dataSource.length" class="empty-slot"><slot name="emptyText" /></div>
-      <div v-for="record in dataSource" :key="record.runDate" class="row">
+      <div v-for="record in dataSource" :key="record.runDate + '-' + (record.runTime || '')" class="row">
         <template v-for="column in columns" :key="column.key">
           <slot name="bodyCell" :column="column" :record="record" />
         </template>
@@ -82,6 +82,7 @@ function config(overrides: Partial<DailyOutputConfig> = {}): DailyOutputConfig {
     id: 1,
     tenantId: 15,
     enabled: 1,
+    runTimes: '03:15',
     runTime: '03:15',
     dailyCount: 7,
     publishMode: 'auto_publish',
@@ -94,6 +95,7 @@ function config(overrides: Partial<DailyOutputConfig> = {}): DailyOutputConfig {
 function run(overrides: Partial<DailyOutputRun> = {}): DailyOutputRun {
   return {
     runDate: '2026-10-05',
+    runTime: '03:15',
     status: 'DONE',
     planned: 7,
     produced: 7,
@@ -245,7 +247,7 @@ describe('改得动的那一半按权限码摆', () => {
     await flushPromises()
 
     expect(dailyOutputApi.save).toHaveBeenCalledWith(
-      { enabled: 1, runTime: '04:30', dailyCount: 7, publishMode: 'auto_publish' },
+      { enabled: 1, runTimes: ['04:30'], dailyCount: 7, publishMode: 'auto_publish' },
       undefined
     )
     expect(message.success).toHaveBeenCalled()
@@ -264,7 +266,7 @@ describe('改得动的那一半按权限码摆', () => {
 
   it('保存成功后拿接口那份回显，不自己数', async () => {
     vi.mocked(dailyOutputApi.save).mockResolvedValueOnce(
-      config({ runTime: '02:00', dailyCount: 3, updatedAt: '2026-10-05T09:00:00' }) as any
+      config({ runTimes: '02:00', runTime: '02:00', dailyCount: 3, updatedAt: '2026-10-05T09:00:00' }) as any
     )
     const wrapper = await mountView()
 
@@ -310,6 +312,47 @@ describe('平台档（超管没选客户）', () => {
     expect(dailyOutputApi.runs).toHaveBeenCalledTimes(1)
     expect(byId(wrapper, '#daily-output-run-time').value).toBe('03:15')
     expect(wrapper.findAll('.platform-dash')).toHaveLength(0)
+  })
+
+  it('多个起跑时间点各占一行，添加与删除后按界面这一份提交', async () => {
+    const wrapper = await mountView({
+      cfg: config({ runTimes: '05:30,12:00,18:00', runTime: '05:30' })
+    })
+
+    expect(byId(wrapper, '#daily-output-run-time').value).toBe('05:30')
+    expect(byId(wrapper, '#daily-output-run-time-1').value).toBe('12:00')
+    expect(byId(wrapper, '#daily-output-run-time-2').value).toBe('18:00')
+
+    await wrapper.find('#daily-output-add-run-time').trigger('click')
+    expect(wrapper.findAll('.run-time-row')).toHaveLength(4)
+    await wrapper.find('#daily-output-run-time-3').setValue('21:00')
+
+    await wrapper.find('[data-remove-run-time="1"]').trigger('click')
+    expect(wrapper.findAll('.run-time-row')).toHaveLength(3)
+    expect(byId(wrapper, '#daily-output-run-time-1').value).toBe('18:00')
+
+    await wrapper.find('#daily-output-save').trigger('click')
+    await flushPromises()
+    expect(dailyOutputApi.save).toHaveBeenCalledWith(
+      { enabled: 1, runTimes: ['05:30', '18:00', '21:00'], dailyCount: 7, publishMode: 'auto_publish' },
+      undefined
+    )
+  })
+
+  it('留痕同一天多轮各占一行，并标出各自起跑时刻', async () => {
+    const wrapper = await mountView({
+      runs: [
+        run({ runTime: '05:30', planned: 2, produced: 2 }),
+        run({ runTime: '18:00', planned: 1, produced: 1 })
+      ]
+    })
+
+    const rows = wrapper.findAll('.row')
+    expect(rows).toHaveLength(2)
+    expect(rows[0].text()).toContain('05:30')
+    expect(rows[1].text()).toContain('18:00')
+    expect(wrapper.text()).toContain('2 / 2 篇')
+    expect(wrapper.text()).toContain('1 / 1 篇')
   })
 
   it('切回平台档之后，上一家晚到的回包不许落回表单', async () => {

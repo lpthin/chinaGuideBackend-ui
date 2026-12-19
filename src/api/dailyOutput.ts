@@ -6,8 +6,8 @@ export type DailyOutputPublishMode = 'review' | 'auto_publish'
 /**
  * 「每天自动产出」的两口，对应后端 `DailyOutputController`（P9-B）。
  *
- * 这一页只有四项可填，而且一项都不许界面自己发明第五项：开关、每天几点、每天几篇、产出之后怎么办。
- * 判据（1~20、HH:mm、发布方式只有两档）全在后端 `DailyOutputService.saveConfig` 一处，
+ * 这一页只有四项可填，而且一项都不许界面自己发明第五项：开关、每天哪几个时刻起跑、每天几篇、产出之后怎么办。
+ * 判据（1~20、HH:mm、时间点个数不超过每天篇数且最多 12 个、发布方式只有两档）全在后端 `DailyOutputService.saveConfig` 一处，
  * 界面上的 min/max 只是「别让人白点一次」的提前提示——存不存得下以接口返回为准，
  * 后端拒绝时回的那句中文原样念出来，不在前端抄第二份话术。
  *
@@ -19,7 +19,12 @@ export interface DailyOutputConfig {
   tenantId: number
   /** 1 = 开，0 = 关。后端只存这两个数，别的形状它不认 */
   enabled: number
-  /** HH:mm 24 小时制（后端会补齐「3:00 → 03:00」，因为起跑是按字符串相等比对的） */
+  /**
+   * 每天起跑时间点，逗号分隔的 HH:mm（后端已排序去重）。
+   * dailyCount 是当天总篇数，按这些时间点分摊、余数给靠前的时间点（5 篇 3 个点 → 2/2/1）。
+   */
+  runTimes?: string
+  /** 第一个起跑时间点（HH:mm）；保留给只认单时刻的旧读法，写入时与 runTimes 同步 */
   runTime: string
   dailyCount: number
   publishMode: DailyOutputPublishMode | string
@@ -28,9 +33,11 @@ export interface DailyOutputConfig {
   updatedAt: string | null
 }
 
-/** 一天的留痕。null 在这里全都有含义：`skipReason` 为 null 是「没有被闸拦」，不是「不知道」 */
+/** 一轮的留痕（同一天多个时间点各一行）。null 在这里全都有含义：`skipReason` 为 null 是「没有被闸拦」，不是「不知道」 */
 export interface DailyOutputRun {
   runDate: string
+  /** 这一轮的起跑时刻（HH:mm）；旧留痕迁移时按配置第一个时间点回填 */
+  runTime?: string
   status: string
   planned: number | null
   produced: number | null
@@ -43,7 +50,8 @@ export interface DailyOutputRun {
 
 export interface DailyOutputForm {
   enabled?: number
-  runTime?: string
+  /** 每天起跑时间点列表（HH:mm）；后端兼容旧的 runTime 单时刻入参 */
+  runTimes?: string[]
   dailyCount?: number
   publishMode?: string
 }
@@ -57,7 +65,10 @@ export interface DailyOutputBlocker {
 /** 到点前的就绪判读：与「开始那一轮」同一套判据，不排产、不写留痕 */
 export interface DailyOutputReadiness {
   enabled: boolean
+  /** 第一个起跑时间点，保留兼容 */
   runTime: string | null
+  /** 全部起跑时间点（HH:mm，排序去重） */
+  runTimes: string[]
   dailyCount: number
   publishMode: string
   delivered: boolean
