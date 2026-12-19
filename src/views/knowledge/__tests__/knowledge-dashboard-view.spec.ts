@@ -516,6 +516,36 @@ describe('问答入口跟着租户状态开合', () => {
     expect(wrapper.findComponent({ name: 'AInputSearch' }).props('loading')).toBe(false)
     expect(wrapper.text()).toContain('已停止生成')
   })
+
+  it('首屏给出示例问题，点一下直接发问', async () => {
+    vi.mocked(smartQAApi.streamQA).mockImplementation(() => vi.fn())
+    const wrapper = mountView()
+    await flushPromises()
+
+    const examples = wrapper.findAll('.qa-example')
+    expect(examples.length).toBeGreaterThan(0)
+    const question = examples[0].text()
+    await examples[0].trigger('click')
+    await flushPromises()
+
+    expect(smartQAApi.streamQA).toHaveBeenCalledWith(15, question, 5, expect.anything())
+    expect(wrapper.find('.qa-question').text()).toContain(question)
+  })
+
+  it('每次进入页面换一组示例问题', async () => {
+    const first = mountView()
+    await flushPromises()
+    const firstSet = first.findAll('.qa-example').map(node => node.text())
+    first.unmount()
+
+    const second = mountView()
+    await flushPromises()
+    const secondSet = second.findAll('.qa-example').map(node => node.text())
+    second.unmount()
+
+    expect(firstSet.length).toBeGreaterThan(0)
+    expect(secondSet.join('|')).not.toBe(firstSet.join('|'))
+  })
 })
 
 describe('站点档位：文档跟站，分块/实体/分类保持客户级', () => {

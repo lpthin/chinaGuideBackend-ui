@@ -2,10 +2,28 @@
   <div class="knowledge-dashboard-container admin-page">
     <PageTitle description="企业知识资产管理与数据分析">
       <template #extra>
-        <a-button type="primary" :loading="loading" :disabled="loading" @click="refreshData">
-          <template #icon><ReloadOutlined /></template>
-          刷新
-        </a-button>
+        <div class="page-actions">
+          <a-button type="primary" @click="goToUpload">
+            <template #icon><CloudUploadOutlined /></template>
+            上传文档
+          </a-button>
+          <a-button @click="goToDocuments">
+            <template #icon><FileSearchOutlined /></template>
+            资料库
+          </a-button>
+          <a-button @click="goToGraph">
+            <template #icon><ShareAltOutlined /></template>
+            知识图谱
+          </a-button>
+          <a-button @click="goToCards">
+            <template #icon><FileTextOutlined /></template>
+            知识卡片
+          </a-button>
+          <a-button :loading="loading" :disabled="loading" @click="refreshData">
+            <template #icon><ReloadOutlined /></template>
+            刷新
+          </a-button>
+        </div>
       </template>
     </PageTitle>
 
@@ -45,61 +63,135 @@
         <span v-if="siteFilter > 0" class="scope-note">只统计归到该站的文档；未标注站点的存量文档不计入。</span>
       </div>
 
-      <a-row :gutter="[16, 16]" class="stats-row">
-        <a-col :xs="24" :sm="12" :md="6" v-for="stat in statsCards" :key="stat.key">
-          <a-card class="stat-card" hoverable :bordered="false">
-            <div class="stat-icon" :style="{ background: stat.bg, color: stat.tone }">
-              <component :is="stat.icon" />
-            </div>
-            <div class="stat-info">
-              <div class="stat-value">{{ countText(stat.value) }}</div>
-              <div class="stat-label">{{ stat.label }}</div>
-            </div>
-          </a-card>
-        </a-col>
-      </a-row>
+      <!-- 资产数字收成一条横带，不再四张卡各占一块 -->
+      <div class="kpi-strip">
+        <div v-for="stat in statsCards" :key="stat.key" class="kpi-item">
+          <div class="kpi-label">
+            <span class="kpi-dot" :style="{ background: stat.tone }"></span>
+            <span>{{ stat.label }}</span>
+          </div>
+          <div class="stat-value">{{ countText(stat.value) }}</div>
+        </div>
+        <div class="kpi-item">
+          <div class="kpi-label">
+            <span class="kpi-dot chunks"></span>
+            <span>知识分块</span>
+          </div>
+          <div class="kpi-value">{{ countText(parseStats.chunks) }}</div>
+        </div>
+      </div>
 
-      <a-row :gutter="16">
-        <a-col :xs="24" :md="16">
-          <a-card class="chart-card">
-            <template #title>增长趋势<span class="card-sub">近 7 天（含今天）· 文档：{{ knowledgeScopeText }} · 卡片：客户级</span></template>
+      <!-- 问答是这一屏的主角 -->
+      <section class="qa-stage">
+        <div class="qa-intro">
+          <h2 class="qa-title">今天想从知识库里找什么？</h2>
+          <p class="qa-sub">回答只引用当前客户的知识内容，并标注来源</p>
+        </div>
+
+        <div v-if="qaHistory.length === 0 && !qaLoading" class="qa-empty">
+          <div class="empty-icon">
+            <MessageOutlined />
+          </div>
+          <p>{{ qaHint }}</p>
+        </div>
+        <div v-else class="qa-history" ref="qaHistoryRef">
+          <div v-for="(item, index) in qaHistory" :key="index" class="qa-item">
+            <div class="qa-question">
+              <UserOutlined class="qa-avatar" />
+              <span>{{ item.question }}</span>
+            </div>
+            <div class="qa-answer">
+              <RobotOutlined class="qa-avatar ai" />
+              <div class="qa-answer-content">
+                <span class="qa-answer-text">{{ item.answer }}</span>
+                <div v-if="item.references && item.references.length > 0" class="qa-references">
+                  <div class="qa-references-title">
+                    <FileTextOutlined /> 引用来源
+                  </div>
+                  <div
+                    v-for="(ref, refIndex) in item.references"
+                    :key="refIndex"
+                    class="qa-reference-item"
+                  >
+                    <span class="qa-reference-index">[{{ refIndex + 1 }}]</span>
+                    <span class="qa-reference-title">{{ ref.title }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="qa-input-wrapper">
+          <a-input-search
+            v-model:value="currentQuestion"
+            :placeholder="qaPlaceholder"
+            enter-button="提问"
+            size="large"
+            @search="askQuestion"
+            :loading="qaLoading"
+            :disabled="qaDisabled"
+          />
+          <a-button v-if="qaLoading" size="small" danger class="qa-stop-btn" @click="stopQA">
+            停止生成
+          </a-button>
+        </div>
+
+        <!-- 示例问题：每次进入页面随机换一组，点一下直接问 -->
+        <div v-if="qaExamples.length > 0 && !qaBlockedLine" class="qa-examples">
+          <span class="qa-examples-label">试试这样问</span>
+          <button
+            v-for="(example, index) in qaExamples"
+            :key="index"
+            type="button"
+            class="qa-example"
+            :disabled="qaLoading"
+            @click="askExample(example)"
+          >
+            {{ example }}
+          </button>
+        </div>
+      </section>
+
+      <!-- 最近活动压成底部一条动态，数据分析默认收起 -->
+      <footer class="activity-card">
+        <span class="activity-label">最近活动</span>
+        <div v-if="activityNotice" class="activity-state">{{ activityNotice }}</div>
+        <div v-else-if="activities.length > 0" class="activity-ticker">
+          <span v-for="activity in activities" :key="activity.id" class="ticker-item">
+            <b>{{ activity.userName }}</b> {{ activity.title }} · {{ formatTime(activity.time) }}
+          </span>
+        </div>
+        <span v-else class="activity-empty">最近没有新动态</span>
+        <button type="button" class="analytics-toggle" @click="toggleAnalytics">
+          {{ showAnalytics ? '收起数据分析' : '趋势与分类分析' }}
+          <span class="toggle-arrow" :class="{ open: showAnalytics }">▾</span>
+        </button>
+      </footer>
+
+      <!-- 趋势 / 分类 / 处理状态：点开再看，首屏不用往下划 -->
+      <section v-show="showAnalytics" class="analytics-panel">
+        <div class="analytics-grid">
+          <div class="panel-card chart-card">
+            <div class="panel-head">
+              <h3>增长趋势<span class="card-sub">近 7 天（含今天）· 文档：{{ knowledgeScopeText }} · 卡片：客户级</span></h3>
+            </div>
             <div v-if="trendNotice" class="chart-empty chart-state">{{ trendNotice }}</div>
             <div v-else-if="trendData.length > 0" ref="trendChartRef" class="chart-container"></div>
             <a-empty v-else :description="trendEmptyText" class="chart-empty" />
-          </a-card>
-        </a-col>
-        <a-col :xs="24" :md="8">
-          <a-card class="chart-card">
-            <template #title>分类分布<span class="card-sub">客户级</span></template>
+          </div>
+          <div class="panel-card chart-card">
+            <div class="panel-head">
+              <h3>分类分布<span class="card-sub">客户级</span></h3>
+            </div>
             <div v-if="pieNotice" class="chart-empty chart-state">{{ pieNotice }}</div>
             <div v-else-if="categories.length > 0" ref="categoryChartRef" class="chart-container pie-chart"></div>
             <a-empty v-else description="这一家还没有分过类的知识内容" class="chart-empty" />
-          </a-card>
-        </a-col>
-      </a-row>
-
-      <a-row :gutter="16" style="margin-top: 16px">
-        <a-col :xs="24" :md="12">
-          <a-card class="activity-card">
-            <template #title>最近活动<span class="card-sub">{{ knowledgeScopeText }}</span></template>
-            <div v-if="activityNotice" class="activity-state">{{ activityNotice }}</div>
-            <a-empty v-else-if="activities.length === 0" description="这一家还没有上传过资料" />
-            <a-timeline v-else>
-              <a-timeline-item v-for="activity in activities" :key="activity.id" :color="getActivityColor(activity.type)">
-                <div class="activity-item">
-                  <div class="activity-title">{{ activity.title }}</div>
-                  <div class="activity-meta">
-                    <span>{{ activity.userName }}</span>
-                    <span>{{ formatTime(activity.time) }}</span>
-                  </div>
-                </div>
-              </a-timeline-item>
-            </a-timeline>
-          </a-card>
-        </a-col>
-        <a-col :xs="24" :md="12">
-          <a-card class="status-card">
-            <template #title>处理状态概览<span class="card-sub">文档三项：{{ knowledgeScopeText }} · 知识分块：客户级</span></template>
+          </div>
+          <div class="panel-card status-card">
+            <div class="panel-head">
+              <h3>处理状态概览<span class="card-sub">文档三项：{{ knowledgeScopeText }} · 知识分块：客户级</span></h3>
+            </div>
             <div class="status-grid">
               <div class="status-item">
                 <div class="status-icon parsing">
@@ -138,85 +230,9 @@
                 </div>
               </div>
             </div>
-          </a-card>
-        </a-col>
-      </a-row>
-
-      <a-row :gutter="16" style="margin-top: 16px" align="stretch">
-        <a-col :xs="24" :md="12">
-          <a-card title="快捷操作" class="quick-actions-card">
-            <a-space direction="vertical" style="width: 100%">
-              <a-button type="primary" block size="large" @click="goToUpload">
-                <template #icon><CloudUploadOutlined /></template>
-                上传文档
-              </a-button>
-              <a-button block size="large" @click="goToDocuments">
-                <template #icon><FileSearchOutlined /></template>
-                资料库
-              </a-button>
-              <a-button block size="large" @click="goToGraph">
-                <template #icon><ShareAltOutlined /></template>
-                知识图谱
-              </a-button>
-              <a-button block size="large" @click="goToCards">
-                <template #icon><FileTextOutlined /></template>
-                知识卡片
-              </a-button>
-            </a-space>
-          </a-card>
-        </a-col>
-        <a-col :xs="24" :md="12">
-          <a-card title="AI智能问答" class="qa-card">
-            <div class="qa-history" ref="qaHistoryRef">
-              <div v-for="(item, index) in qaHistory" :key="index" class="qa-item">
-                <div class="qa-question">
-                  <UserOutlined class="qa-avatar" />
-                  <span>{{ item.question }}</span>
-                </div>
-                <div class="qa-answer">
-                  <RobotOutlined class="qa-avatar ai" />
-                  <div class="qa-answer-content">
-                    <span class="qa-answer-text">{{ item.answer }}</span>
-                    <div v-if="item.references && item.references.length > 0" class="qa-references">
-                      <div class="qa-references-title">
-                        <FileTextOutlined /> 引用来源
-                      </div>
-                      <div
-                        v-for="(ref, refIndex) in item.references"
-                        :key="refIndex"
-                        class="qa-reference-item"
-                      >
-                        <span class="qa-reference-index">[{{ refIndex + 1 }}]</span>
-                        <span class="qa-reference-title">{{ ref.title }}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="qa-empty" v-if="qaHistory.length === 0 && !qaLoading">
-              <div class="empty-icon">
-                <MessageOutlined />
-              </div>
-              <p>{{ qaHint }}</p>
-            </div>
-            <div class="qa-input-wrapper">
-              <a-input-search
-                v-model:value="currentQuestion"
-                placeholder="输入您的问题..."
-                enter-button="提问"
-                size="large"
-                @search="askQuestion"
-                :loading="qaLoading"
-                :disabled="qaDisabled"
-              />
-              <a-button v-if="qaLoading" size="small" danger class="qa-stop-btn" @click="stopQA">
-                停止生成
-              </a-button>
-            </div>
-          </a-card>
-        </a-col>
-      </a-row>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 </template>
@@ -483,6 +499,8 @@ const loadTrend = async (tenantId: number, siteId?: number) => {
       return
     }
 
+    // 分析区收起时容器没有尺寸，等展开时再初始化图表
+    if (!showAnalytics.value) return
     await nextTick()
     initTrendChart()
   } catch (error) {
@@ -518,6 +536,7 @@ const loadCategories = async (tenantId: number) => {
       return
     }
 
+    if (!showAnalytics.value) return
     await nextTick()
     initCategoryChart()
   } catch (error) {
@@ -569,7 +588,7 @@ const loadActivities = async (tenantId: number, siteId?: number) => {
 
 // 初始化趋势图
 const initTrendChart = () => {
-  if (!trendChartRef.value) return
+  if (!showAnalytics.value || !trendChartRef.value) return
 
   if (trendChart) {
     trendChart.dispose()
@@ -635,7 +654,7 @@ const initTrendChart = () => {
 
 // 初始化分类饼图
 const initCategoryChart = () => {
-  if (!categoryChartRef.value) return
+  if (!showAnalytics.value || !categoryChartRef.value) return
 
   if (categoryChart) {
     categoryChart.dispose()
@@ -723,6 +742,63 @@ const qaBlockedLine = computed(() => {
 
 const qaHint = computed(() => qaBlockedLine.value || '开始提问，AI将基于知识库为您解答')
 const qaDisabled = computed(() => qaLoading.value || qaBlockedLine.value !== '')
+
+/** 示例问题池：每次进入页面随机抽一组，避免新用户不知道能问什么 */
+const QA_EXAMPLE_POOL = [
+  '最近上传了哪些文档？',
+  '知识库里最新的资料是什么？',
+  '退换货政策是怎么规定的？',
+  '有哪些合同模板可以直接使用？',
+  '新员工入职培训包含哪些内容？',
+  '产品的核心参数和卖点有哪些？',
+  '售后服务包含哪些保障范围？',
+  '报销流程和审批要求是什么？',
+  '经销商合作的返利政策怎么约定？',
+  '请总结一下产品资料里的常见问题'
+]
+const QA_EXAMPLE_COUNT = 4
+
+function pickQaExamples(): string[] {
+  const pool = [...QA_EXAMPLE_POOL]
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[pool[i], pool[j]] = [pool[j], pool[i]]
+  }
+  let picked = pool.slice(0, QA_EXAMPLE_COUNT)
+  try {
+    // 和上一次进页面发的那组完全一样就换后半池，保证每次进来看到的不重复
+    const last = sessionStorage.getItem('knowledge-qa-examples-last')
+    if (last === picked.join('|')) {
+      picked = pool.slice(QA_EXAMPLE_COUNT, QA_EXAMPLE_COUNT * 2)
+    }
+    sessionStorage.setItem('knowledge-qa-examples-last', picked.join('|'))
+  } catch {
+    // 存储不可用时忽略，随机结果照常用
+  }
+  return picked
+}
+
+const qaExamples = ref<string[]>(pickQaExamples())
+const qaPlaceholder = computed(() =>
+  qaExamples.value.length > 0 ? `输入您的问题，例如：${qaExamples.value[0]}` : '输入您的问题...'
+)
+
+const askExample = (question: string) => {
+  if (qaDisabled.value) return
+  currentQuestion.value = question
+  askQuestion()
+}
+
+/** 数据分析区默认收起，保持首屏只有问答主角，不让人一进来就得往下划 */
+const showAnalytics = ref(false)
+
+const toggleAnalytics = async () => {
+  showAnalytics.value = !showAnalytics.value
+  if (!showAnalytics.value) return
+  await nextTick()
+  if (trendData.value.length > 0) initTrendChart()
+  if (categories.value.length > 0) initCategoryChart()
+}
 
 /** 取站点范围清单：只影响「统计范围」那一档，取不到就退回客户全量，别拦住整页 */
 const loadKnowledgeScopes = async (tenantId: number) => {
@@ -967,45 +1043,44 @@ onUnmounted(() => {
 </script>
 
 <style lang="less" scoped>
-/* 留白归外壳（.workspace-area 给一次 32px）：admin-page 在这里只负责页底色，不再叠第二层 padding
-   （同 components/PageShell.vue 的做法）；内容留白仍由下面 .dashboard-content 自己给 */
-.knowledge-dashboard-container.admin-page {
-  padding: 0;
-}
-
 .knowledge-dashboard-container {
+  padding: 0;
+
   .dashboard-content {
-    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100vh - 150px);
+    padding: 20px 24px 24px;
   }
 
-  /* 前置条件这一条是状态不是解释文字（SPEC-UI-11 B 类），保留常驻；套上信息底色让它有出处 */
+  /* 页头右侧：快捷入口和刷新并成一行 */
+  .page-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
   .scope-hint {
-    margin-bottom: 16px;
+    margin: 0 0 10px;
     padding: 8px 12px;
-    background: var(--admin-info-bg);
-    border: 1px solid var(--admin-info-line);
-    border-radius: var(--admin-radius-card);
-    color: var(--admin-text-secondary);
     font-size: var(--admin-font-size-dense);
-    line-height: 20px;
+    color: var(--admin-text-secondary);
+    background: var(--admin-surface-subtle);
+    border: 1px solid var(--admin-border-soft);
+    border-radius: 8px;
   }
 
   .scope-alert {
-    margin-bottom: 16px;
+    margin-bottom: 12px;
   }
 
-  /* 站点档位收成一条浅底细框条，只占一行，别把四张卡挤下去 */
   .scope-bar {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 8px 12px;
-    margin-bottom: 16px;
-    padding: 8px 12px;
-    background: var(--admin-surface);
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card);
-    box-shadow: var(--admin-shadow-soft);
+    margin-bottom: 12px;
 
     .scope-text {
       font-size: var(--admin-font-size-dense);
@@ -1018,349 +1093,114 @@ onUnmounted(() => {
     }
   }
 
-  .stats-row {
-    margin-bottom: 16px;
-  }
-}
-
-.card-sub {
-  margin-left: 8px;
-  font-size: var(--admin-font-size-caption);
-  font-weight: 400;
-  color: var(--admin-text-muted);
-}
-
-/* 三张内容卡共用一套卡头/卡身留白，标题里的范围小字允许换行，长客户名不撑破卡头 */
-.chart-card,
-.activity-card,
-.status-card {
-  height: 100%;
-
-  :deep(.ant-card-head) {
-    min-height: 48px;
-  }
-
-  :deep(.ant-card-head-title) {
-    padding: 12px 0;
-    font-weight: 600;
-    white-space: normal;
-    line-height: 1.5;
-    overflow: visible;
-    text-overflow: clip;
-  }
-
-  :deep(.ant-card-body) {
-    padding: 16px 20px;
-  }
-}
-
-.chart-state,
-.activity-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 160px;
-  padding: 16px;
-  color: var(--admin-text-muted);
-  text-align: center;
-  line-height: 1.6;
-}
-
-.stat-card {
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
-  transition: box-shadow 0.2s, border-color 0.2s;
-
-  &:hover {
-    border-color: var(--admin-primary-line);
-    box-shadow: var(--admin-shadow-hover);
-  }
-
-  /* a-card 的卡身在子组件里，scoped 选择器必须穿过 :deep 才落得到 */
-  :deep(.ant-card-body) {
+  /* 资产横带：五项数字挤在一条里，替代原来的四张统计卡 + 处理状态卡 */
+  .kpi-strip {
     display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 18px 20px;
+    align-items: stretch;
+    margin-bottom: 4px;
+    padding: 14px 4px;
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card);
+    box-shadow: var(--admin-shadow-soft);
   }
 
-  .stat-icon {
-    width: 52px;
-    height: 52px;
-    flex-shrink: 0;
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 22px;
-  }
-
-  .stat-info {
+  .kpi-item {
     flex: 1;
     min-width: 0;
+    padding: 0 18px;
+    border-right: 1px solid var(--admin-border-soft);
 
-    .stat-value {
-      font-size: var(--admin-font-size-display);
-      font-weight: 700;
-      color: var(--admin-text-primary);
-      line-height: 1.2;
-      font-variant-numeric: var(--admin-font-nums);
-    }
-
-    .stat-label {
-      font-size: var(--admin-font-size-dense);
-      color: var(--admin-text-muted);
-      margin-top: 4px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-  }
-}
-
-.chart-card {
-  height: 100%;
-
-  .chart-container {
-    height: 300px;
-    width: 100%;
-
-    &.pie-chart {
-      height: 280px;
+    &:last-child {
+      border-right: none;
     }
   }
 
-  .chart-empty {
+  .kpi-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .kpi-dot {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: 2px;
+
+    &.chunks {
+      background: var(--admin-burn-text);
+    }
+  }
+
+  .stat-value,
+  .kpi-value {
+    margin-top: 2px;
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.5px;
+    color: var(--admin-text-primary);
+    font-variant-numeric: var(--admin-font-nums);
+  }
+
+  /* 问答主角区 */
+  .qa-stage {
+    flex: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 300px;
-  }
-}
-
-.activity-card {
-  :deep(.ant-timeline) {
-    padding-top: 4px;
+    min-height: 300px;
+    padding: 12px 0 4px;
   }
 
-  .activity-item {
-    .activity-title {
-      font-size: var(--admin-font-size-body);
-      font-weight: 500;
-      color: var(--admin-text-primary);
-    }
-
-    .activity-meta {
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-muted);
-      margin-top: 4px;
-      display: flex;
-      gap: 12px;
-    }
-  }
-}
-
-.status-card {
-  .status-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-
-    .status-item {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 14px 16px;
-      background: var(--admin-surface-subtle);
-      border: 1px solid var(--admin-border-soft);
-      border-radius: 10px;
-
-      .status-icon {
-        width: 44px;
-        height: 44px;
-        flex-shrink: 0;
-        border-radius: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 20px;
-
-        &.parsing {
-          background: var(--admin-primary-soft);
-          color: var(--admin-primary);
-        }
-        &.success {
-          background: var(--admin-success-bg);
-          color: var(--admin-success-text);
-        }
-        &.vectorized {
-          background: var(--admin-ai-bg);
-          color: var(--admin-ai-text);
-        }
-        &.storage {
-          background: var(--admin-wait-bg);
-          color: var(--admin-burn-text);
-        }
-      }
-
-      .status-info {
-        min-width: 0;
-
-        .status-value {
-          font-size: var(--admin-font-size-display);
-          font-weight: 600;
-          line-height: 1.2;
-          color: var(--admin-text-primary);
-          font-variant-numeric: var(--admin-font-nums);
-        }
-        .status-label {
-          font-size: var(--admin-font-size-caption);
-          color: var(--admin-text-muted);
-        }
-      }
-    }
-  }
-}
-
-.quick-actions-card {
-  min-height: 420px;
-  height: 100%;
-
-  :deep(.ant-card-body) {
-    padding: 16px 20px;
+  .qa-intro {
+    text-align: center;
+    margin-bottom: 14px;
   }
 
-  :deep(.ant-space) {
-    width: 100%;
+  .qa-title {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    line-height: 1.3;
+    color: var(--admin-text-primary);
   }
 
-  :deep(.ant-space-item) {
-    width: 100%;
-  }
-
-  :deep(.ant-btn) {
-    height: 48px;
-    border-radius: 10px;
-    font-weight: 500;
-  }
-}
-
-.qa-card {
-  display: flex;
-  flex-direction: column;
-  height: 420px;
-
-  /* 卡身撑满卡高并排成竖列，历史区才会自己滚、输入条才贴底 */
-  :deep(.ant-card-body) {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    padding: 16px 20px;
-  }
-
-  .qa-history {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    margin-bottom: 12px;
-    padding-right: 8px;
-
-    .qa-item {
-      margin-bottom: 16px;
-
-      .qa-question,
-      .qa-answer {
-        display: flex;
-        align-items: flex-start;
-        gap: 8px;
-        padding: 8px 12px;
-        border-radius: 8px;
-        font-size: var(--admin-font-size-dense);
-        line-height: 1.6;
-      }
-
-      .qa-question {
-        background: var(--admin-primary-soft);
-        margin-bottom: 4px;
-      }
-
-      .qa-answer {
-        background: var(--admin-success-bg);
-
-        .qa-answer-content {
-          flex: 1;
-
-          .qa-answer-text {
-            white-space: pre-wrap;
-            word-break: break-word;
-          }
-
-          .qa-references {
-            margin-top: 10px;
-            padding-top: 10px;
-            border-top: 1px dashed var(--admin-border-soft);
-            font-size: var(--admin-font-size-caption);
-
-            .qa-references-title {
-              font-weight: 600;
-              color: var(--admin-success-text);
-              margin-bottom: 6px;
-              display: flex;
-              align-items: center;
-              gap: 4px;
-            }
-
-            .qa-reference-item {
-              color: var(--admin-success-text);
-              margin-bottom: 4px;
-              cursor: pointer;
-
-              &:hover {
-                color: var(--admin-success-text);
-                text-decoration: underline;
-              }
-
-              .qa-reference-index {
-                margin-right: 4px;
-                color: var(--admin-text-muted);
-              }
-            }
-          }
-        }
-      }
-
-      .qa-avatar {
-        font-size: 16px;
-        margin-top: 2px;
-        color: var(--admin-primary);
-        flex-shrink: 0;
-
-        &.ai {
-          color: var(--admin-success-text);
-        }
-      }
-    }
+  .qa-sub {
+    margin: 6px 0 0;
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-muted);
   }
 
   .qa-empty {
-    flex: 1;
-    min-height: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 12px 0;
+    padding: 6px 0 2px;
     text-align: center;
     color: var(--admin-text-muted);
 
     .empty-icon {
-      font-size: 44px;
-      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      margin-bottom: 8px;
+      font-size: 20px;
       color: var(--admin-primary);
-      opacity: 0.35;
+      background: var(--admin-primary-soft);
+      border: 1px solid var(--admin-primary-line);
+      border-radius: 12px;
     }
 
     p {
@@ -1369,22 +1209,436 @@ onUnmounted(() => {
     }
   }
 
-  /* 输入条原来完全没有样式：补成贴底一行，输入框占满、停止按钮不挤 */
+  .qa-history {
+    width: 100%;
+    max-width: 760px;
+    max-height: 36vh;
+    overflow-y: auto;
+    padding: 4px 6px 4px 0;
+    text-align: left;
+  }
+
+  .qa-item {
+    margin-bottom: 14px;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  .qa-question {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 6px;
+    width: fit-content;
+    max-width: 92%;
+    margin-left: auto;
+    padding: 7px 12px;
+    font-size: var(--admin-font-size-dense);
+    line-height: 1.6;
+    color: var(--admin-text-primary);
+    background: var(--admin-primary-soft);
+    border: 1px solid var(--admin-primary-line);
+    border-radius: 10px 10px 2px 10px;
+
+    .qa-avatar {
+      margin-top: 3px;
+      color: var(--admin-primary);
+    }
+  }
+
+  .qa-answer {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 10px 12px;
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-soft);
+    border-radius: 10px;
+    box-shadow: var(--admin-shadow-soft);
+
+    .qa-avatar {
+      margin-top: 2px;
+      color: var(--admin-ai-text);
+
+      &.ai {
+        color: var(--admin-ai-text);
+      }
+    }
+  }
+
+  .qa-answer-content {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .qa-answer-text {
+    display: block;
+    font-size: var(--admin-font-size-dense);
+    line-height: 1.7;
+    color: var(--admin-text-primary);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .qa-references {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--admin-border-soft);
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
+  }
+
+  .qa-references-title {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 4px;
+    color: var(--admin-ai-text);
+  }
+
+  .qa-reference-item {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    line-height: 1.7;
+
+    .qa-reference-index {
+      color: var(--admin-text-muted);
+    }
+
+    .qa-reference-title {
+      color: var(--admin-primary);
+    }
+  }
+
   .qa-input-wrapper {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding-top: 12px;
-    border-top: 1px solid var(--admin-border-soft);
+    width: 100%;
+    max-width: 760px;
+    margin-top: 16px;
 
     :deep(.ant-input-search) {
       flex: 1;
       min-width: 0;
     }
 
+    :deep(.ant-input-search .ant-input) {
+      height: 44px;
+    }
+
+    :deep(.ant-input-search .ant-input-group-addon .ant-btn) {
+      height: 44px;
+      padding: 0 22px;
+      font-weight: 500;
+    }
+
     .qa-stop-btn {
       flex-shrink: 0;
-      height: 32px;
+    }
+  }
+
+  /* 示例问题：点一下直接问 */
+  .qa-examples {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    max-width: 760px;
+    margin-top: 12px;
+  }
+
+  .qa-examples-label {
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
+  }
+
+  .qa-example {
+    padding: 5px 12px;
+    font: inherit;
+    font-size: var(--admin-font-size-caption);
+    line-height: 1.5;
+    color: var(--admin-text-secondary);
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-soft);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: color 0.2s, border-color 0.2s, background 0.2s;
+
+    &:hover:not(:disabled) {
+      color: var(--admin-primary);
+      background: var(--admin-primary-soft);
+      border-color: var(--admin-primary-line);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  /* 底部动态条 */
+  .activity-card {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--admin-border-soft);
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
+    min-width: 0;
+  }
+
+  .activity-label {
+    flex-shrink: 0;
+    font-weight: 600;
+    color: var(--admin-text-secondary);
+  }
+
+  .activity-state {
+    flex: 1;
+    min-width: 0;
+    color: var(--admin-text-muted);
+  }
+
+  .activity-empty {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .activity-ticker {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    gap: 24px;
+    overflow: hidden;
+    white-space: nowrap;
+
+    .ticker-item {
+      overflow: hidden;
+      text-overflow: ellipsis;
+
+      b {
+        margin-right: 4px;
+        font-weight: 500;
+        color: var(--admin-text-secondary);
+      }
+    }
+  }
+
+  .analytics-toggle {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    font: inherit;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-primary);
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--admin-primary-soft);
+    }
+
+    .toggle-arrow {
+      display: inline-block;
+      transition: transform 0.2s;
+
+      &.open {
+        transform: rotate(180deg);
+      }
+    }
+  }
+
+  /* 数据分析区：默认收起，点开才出现 */
+  .analytics-panel {
+    margin-top: 14px;
+  }
+
+  .analytics-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1fr;
+    gap: 14px;
+  }
+
+  .panel-card {
+    min-width: 0;
+    padding: 14px 18px;
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card);
+    box-shadow: var(--admin-shadow-soft);
+  }
+
+  .panel-head h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    margin: 0 0 10px;
+    font-size: var(--admin-font-size-body);
+    font-weight: 600;
+    color: var(--admin-text-primary);
+  }
+
+  .card-sub {
+    font-size: var(--admin-font-size-caption);
+    font-weight: 400;
+    color: var(--admin-text-muted);
+  }
+
+  .chart-container {
+    width: 100%;
+    height: 260px;
+
+    &.pie-chart {
+      height: 260px;
+    }
+  }
+
+  .chart-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 260px;
+    padding: 0;
+  }
+
+  .chart-state {
+    min-height: 160px;
+    padding: 16px;
+    font-size: var(--admin-font-size-dense);
+    line-height: 1.6;
+    color: var(--admin-text-muted);
+    text-align: center;
+  }
+
+  .status-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+
+    .status-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      background: var(--admin-surface-subtle);
+      border: 1px solid var(--admin-border-soft);
+      border-radius: 10px;
+    }
+
+    .status-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      flex-shrink: 0;
+      font-size: 16px;
+      border-radius: 8px;
+
+      &.parsing {
+        color: var(--admin-primary);
+        background: var(--admin-primary-soft);
+      }
+
+      &.success {
+        color: var(--admin-success-text);
+        background: var(--admin-success-bg);
+      }
+
+      &.vectorized {
+        color: var(--admin-ai-text);
+        background: var(--admin-ai-bg);
+      }
+
+      &.storage {
+        color: var(--admin-burn-text);
+        background: var(--admin-wait-bg);
+      }
+    }
+
+    .status-info {
+      min-width: 0;
+    }
+
+    .status-value {
+      font-size: var(--admin-font-size-body);
+      font-weight: 600;
+      line-height: 1.2;
+      color: var(--admin-text-primary);
+      font-variant-numeric: var(--admin-font-nums);
+    }
+
+    .status-label {
+      margin-top: 1px;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-muted);
+    }
+  }
+}
+
+@media (max-width: 1100px) {
+  .knowledge-dashboard-container {
+    .analytics-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .status-card {
+      grid-column: 1 / -1;
+    }
+
+    .status-grid {
+      grid-template-columns: 1fr 1fr !important;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .knowledge-dashboard-container {
+    .dashboard-content {
+      min-height: 0;
+      padding: 16px;
+    }
+
+    .kpi-strip {
+      flex-wrap: wrap;
+      gap: 12px 0;
+    }
+
+    .kpi-item {
+      flex: 1 1 33%;
+      border-right: none;
+    }
+
+    .qa-title {
+      font-size: 22px;
+    }
+
+    .qa-history {
+      max-height: 42vh;
+    }
+
+    .analytics-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .status-grid {
+      grid-template-columns: 1fr !important;
     }
   }
 }
