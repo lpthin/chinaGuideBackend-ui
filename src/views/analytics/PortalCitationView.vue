@@ -1,7 +1,7 @@
 <template>
   <div class="portal-citation-page">
     <PageTitle />
-    <a-form layout="inline" class="portal-citation-page__filter">
+    <a-form layout="inline" class="filter-bar">
       <a-form-item label="站点">
         <a-select v-model:value="siteId" style="width: 220px" :options="siteOptions" @change="loadAll" />
       </a-form-item>
@@ -9,7 +9,7 @@
         <a-range-picker v-model:value="dateRange" :allow-clear="false" @change="loadAll" />
       </a-form-item>
       <a-form-item class="toolbar-actions">
-        <a-button :loading="loading" :disabled="loading" @click="loadAll">刷新</a-button>
+        <a-button type="primary" :loading="loading" :disabled="loading" @click="loadAll">刷新</a-button>
       </a-form-item>
     </a-form>
 
@@ -18,108 +18,153 @@
       {{ summary.lastProbeNotice || '这个区间还没有跑过品牌引用探测：引用数为 0 表示「没查过」，不是「没人提」。' }}
     </p>
 
-    <!-- 窄屏验收（Spec-F §9 移动 375）：这份汇总原来是写死的 4 列，375px 下整张表被撑到 456px、
-         而 a-descriptions 外层没有滚动条 ⇒ 后面几格的数字在手机上根本看不见。
-         这里改走 antd 自己的响应式列数（对象形），一屏一格，不新增组件、不改字段。 -->
-    <a-descriptions
-      v-if="summary"
-      :column="{ xs: 1, sm: 1, md: 2, lg: 4, xl: 4, xxl: 4 }"
-      size="small"
-      bordered
-      style="margin-bottom: 16px"
-    >
-      <a-descriptions-item label="探测轮数">{{ summary.probeCount }}</a-descriptions-item>
-      <a-descriptions-item label="外呼 / 提到我们（独立探测）">
-        {{ summary.callCount }} / {{ summary.citedCallCount }}
-      </a-descriptions-item>
-      <a-descriptions-item v-if="summary.campaignCallCount > 0" label="GEO 战役外呼（单列）">
-        {{ summary.campaignCallCount }} / {{ summary.campaignCitedCallCount }}
-        <span class="portal-citation-page__muted">来源：AEO 战役，不进引用率</span>
-      </a-descriptions-item>
-      <a-descriptions-item label="问过几家模型">{{ summary.distinctModels }}</a-descriptions-item>
-      <a-descriptions-item label="最近一轮">
-        {{ summary.lastProbedAt ? formatDateTime(summary.lastProbedAt) : PH_NOT_RUN }}
-        <span v-if="summary.lastProbeStatus">（{{ statusLabel(summary.lastProbeStatus) }}）</span>
-      </a-descriptions-item>
-      <a-descriptions-item label="被引用的页面">{{ summary.citedPageCount }} / 已发布页 {{ typeCount('page') }}</a-descriptions-item>
-      <a-descriptions-item label="被引用的文章">{{ summary.citedArticleCount }} / 已发布文 {{ typeCount('article') }}</a-descriptions-item>
-      <a-descriptions-item label="被引用的案例">{{ summary.citedCaseCount }} / 已发布案例 {{ typeCount('case') }}</a-descriptions-item>
-      <a-descriptions-item label="问过 / 应判定">
-        {{ summary.coveredTargets }} / {{ summary.totalTargets }}
-        <span class="portal-citation-page__muted">（差值是发布得比最后一轮晚、还没进过探测的对象）</span>
-      </a-descriptions-item>
-      <a-descriptions-item label="最近一轮说明">{{ summary.lastProbeNotice || PH_DASH }}</a-descriptions-item>
-    </a-descriptions>
+    <!--
+      2026-12-19 重构：引用明细与流量来源收进同一块展示区，靠顶部分段切换。
+      原来是「汇总表 + 明细表 + 流量卡」三块上下堆，视觉上像两页拼在一起；
+      现在只有一张卡：头部切换口径，卡内按所选口径只展示一套内容。
+    -->
+    <section class="cite-panel">
+      <header class="cite-panel__head">
+        <a-radio-group v-model:value="view" button-style="solid" class="view-switch">
+          <a-radio-button value="citation">引用明细</a-radio-button>
+          <a-radio-button value="traffic">流量来源</a-radio-button>
+        </a-radio-group>
+        <span class="cite-panel__caption">
+          {{
+            view === 'citation'
+              ? '按已发布对象统计；「查过，没提到」与「未覆盖」分开记'
+              : '人工浏览，与爬虫抓取不相加'
+          }}
+        </span>
+      </header>
 
-    <a-radio-group v-model:value="tab" button-style="solid" style="margin-bottom: 12px">
-      <a-radio-button v-for="key in targetTabs" :key="key" :value="key">
-        {{ typeLabel(key) }}（{{ typeCount(key) }}）
-      </a-radio-button>
-    </a-radio-group>
+      <div class="cite-panel__body">
+        <state-block v-if="loadError" state="error" :detail="loadError">
+          <a-button @click="initPage">重试</a-button>
+        </state-block>
 
-    <state-block v-if="loadError" state="error" :detail="loadError">
-      <a-button @click="initPage">重试</a-button>
-    </state-block>
-    <state-block v-else-if="!loading && visibleTargets.length === 0" state="empty" :title="targetEmptyTitle" />
-    <data-table
-      v-else
-      :data-source="visibleTargets"
-      :columns="targetColumns"
-      :loading="loading"
-      :pagination="{ pageSize: 20 }"
-      row-key="rowKey"
-      size="middle"
-      style="margin-bottom: 16px"
-    >
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'label'">
-          <div>{{ record.label || PH_DASH }}</div>
-          <div class="portal-citation-page__muted">{{ record.url || PH_DASH }}</div>
+        <template v-else-if="view === 'citation'">
+          <!-- 汇总：4 格主数字 + 一行覆盖明细；窄屏按 auto-fit 自动折行，不再写死 4 列 -->
+          <div v-if="summary" class="summary">
+            <div class="summary-grid">
+              <div class="summary-tile">
+                <span class="summary-tile__label">探测轮数</span>
+                <span class="summary-tile__value">{{ summary.probeCount }}</span>
+              </div>
+              <div class="summary-tile">
+                <span class="summary-tile__label">外呼 / 提到我们</span>
+                <span class="summary-tile__value">
+                  {{ summary.callCount }}<i>/</i>{{ summary.citedCallCount }}
+                </span>
+                <span class="summary-tile__sub">独立探测</span>
+              </div>
+              <div class="summary-tile">
+                <span class="summary-tile__label">问过几家模型</span>
+                <span class="summary-tile__value">{{ summary.distinctModels }}</span>
+              </div>
+              <div class="summary-tile">
+                <span class="summary-tile__label">最近一轮</span>
+                <span class="summary-tile__value summary-tile__value--time">
+                  {{ summary.lastProbedAt ? formatDateTime(summary.lastProbedAt) : PH_NOT_RUN }}
+                </span>
+                <span v-if="summary.lastProbeStatus" class="summary-tile__sub">
+                  {{ statusLabel(summary.lastProbeStatus) }}
+                </span>
+              </div>
+            </div>
+
+            <div class="summary-meta">
+              <span class="summary-meta__item">
+                被引用的页面 <b>{{ summary.citedPageCount }} / 已发布页 {{ typeCount('page') }}</b>
+              </span>
+              <span class="summary-meta__item">
+                被引用的文章 <b>{{ summary.citedArticleCount }} / 已发布文 {{ typeCount('article') }}</b>
+              </span>
+              <span class="summary-meta__item">
+                被引用的案例 <b>{{ summary.citedCaseCount }} / 已发布案例 {{ typeCount('case') }}</b>
+              </span>
+              <span class="summary-meta__item">
+                问过 / 应判定 <b>{{ summary.coveredTargets }} / {{ summary.totalTargets }}</b>
+                <span class="summary-meta__hint">（差值是发布得比最后一轮晚、还没进过探测的对象）</span>
+              </span>
+              <span v-if="summary.campaignCallCount > 0" class="summary-meta__item">
+                GEO 战役外呼（单列） <b>{{ summary.campaignCallCount }} / {{ summary.campaignCitedCallCount }}</b>
+                <span class="summary-meta__hint">来源：AEO 战役，不进引用率</span>
+              </span>
+            </div>
+
+            <p class="summary-note">最近一轮说明：{{ summary.lastProbeNotice || PH_DASH }}</p>
+          </div>
+
+          <div class="type-bar">
+            <a-radio-group v-model:value="tab" button-style="solid">
+              <a-radio-button v-for="key in targetTabs" :key="key" :value="key">
+                {{ typeLabel(key) }}（{{ typeCount(key) }}）
+              </a-radio-button>
+            </a-radio-group>
+          </div>
+
+          <state-block v-if="!loading && visibleTargets.length === 0" state="empty" :title="targetEmptyTitle" />
+          <data-table
+            v-else
+            :data-source="visibleTargets"
+            :columns="targetColumns"
+            :loading="loading"
+            :pagination="{ pageSize: 20 }"
+            row-key="rowKey"
+            size="middle"
+          >
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'label'">
+                <div>{{ record.label || PH_DASH }}</div>
+                <div class="portal-citation-page__muted">{{ record.url || PH_DASH }}</div>
+              </template>
+              <template v-else-if="column.key === 'citeCount'">
+                <a-tag v-if="record.citeCount > 0" color="green">{{ record.citeCount }} 次</a-tag>
+                <a-tag v-else-if="record.probeCount > 0">查过，没提到</a-tag>
+                <a-tag v-else>{{ PH_NOT_COVERED }}</a-tag>
+              </template>
+              <template v-else-if="column.key === 'strength'">
+                <div>{{ record.lastMatchLabel || matchKindLabel(record.lastMatchKind) || PH_DASH }}</div>
+                <div class="portal-citation-page__muted">
+                  {{ record.lastProbedAt ? formatDateTime(record.lastProbedAt) : '这个区间内没有查过它' }}
+                </div>
+              </template>
+              <template v-else-if="column.key === 'op'">
+                <a-button size="small" type="link" :disabled="!record.citeCount" @click="openEvidence(record)">
+                  看证据
+                </a-button>
+              </template>
+            </template>
+          </data-table>
         </template>
-        <template v-else-if="column.key === 'citeCount'">
-          <a-tag v-if="record.citeCount > 0" color="green">{{ record.citeCount }} 次</a-tag>
-          <a-tag v-else-if="record.probeCount > 0">查过，没提到</a-tag>
-          <a-tag v-else>{{ PH_NOT_COVERED }}</a-tag>
-        </template>
-        <template v-else-if="column.key === 'strength'">
-          <div>{{ record.lastMatchLabel || matchKindLabel(record.lastMatchKind) || PH_DASH }}</div>
-          <div class="portal-citation-page__muted">
-            {{ record.lastProbedAt ? formatDateTime(record.lastProbedAt) : '这个区间内没有查过它' }}
+
+        <template v-else>
+          <data-table
+            :data-source="traffic.buckets || []"
+            :columns="trafficColumns"
+            :loading="trafficLoading"
+            :error="trafficError"
+            :retry="loadTraffic"
+            row-key="key"
+            size="middle"
+          >
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'domains'">
+                <a-space wrap>
+                  <a-tag v-for="domain in record.topDomains" :key="domain">{{ domain }}</a-tag>
+                </a-space>
+              </template>
+            </template>
+          </data-table>
+          <a-alert v-if="traffic.notice" type="warning" show-icon :message="traffic.notice" />
+          <div v-if="traffic.totalViews" class="traffic-foot">
+            {{ traffic.from }} ~ {{ traffic.to }} 合计 {{ traffic.totalViews }} 次浏览。
+            「直接访问」里也包含从聊天工具里复制网址打开的那一类——那种访问没有 referer，界面如实合并显示。
           </div>
         </template>
-        <template v-else-if="column.key === 'op'">
-          <a-button size="small" type="link" :disabled="!record.citeCount" @click="openEvidence(record)">
-            看证据
-          </a-button>
-        </template>
-      </template>
-    </data-table>
-
-    <!-- 初始化那一发失败时整页都在错误块里：这张卡不能再念「调整筛选条件」——那是在替读失败谎报「没有数据」 -->
-    <a-card v-if="!loadError" size="small" title="流量来源（人工浏览，与爬虫抓取不相加）">
-      <data-table
-        :data-source="traffic.buckets || []"
-        :columns="trafficColumns"
-        :loading="trafficLoading"
-        :error="trafficError"
-        :retry="loadTraffic"
-        row-key="key"
-        size="middle"
-      >
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'domains'">
-            <a-space wrap>
-              <a-tag v-for="domain in record.topDomains" :key="domain">{{ domain }}</a-tag>
-            </a-space>
-          </template>
-        </template>
-      </data-table>
-      <a-alert v-if="traffic.notice" type="warning" show-icon style="margin-top: 12px" :message="traffic.notice" />
-      <div v-if="traffic.totalViews" class="portal-citation-page__muted" style="margin-top: 8px">
-        {{ traffic.from }} ~ {{ traffic.to }} 合计 {{ traffic.totalViews }} 次浏览。
-        「直接访问」里也包含从聊天工具里复制网址打开的那一类——那种访问没有 referer，界面如实合并显示。
       </div>
-    </a-card>
+    </section>
 
     <a-drawer v-model:open="evidenceOpen" :title="evidenceTitle" width="820" placement="right">
       <a-spin :spinning="evidenceLoading">
@@ -181,6 +226,8 @@ import PageTitle from '../../components/PageTitle.vue'
 const siteId = ref<number | null>(null)
 const sites = ref<Array<{ id: number; name: string }>>([])
 const dateRange = ref<[Dayjs, Dayjs]>([dayjs().subtract(89, 'day'), dayjs()])
+/** 展示区口径：引用明细 / 流量来源，同一张卡里切换，不再分成两块 */
+const view = ref<'citation' | 'traffic'>('citation')
 const tab = ref('page')
 const loading = ref(false)
 const trafficLoading = ref(false)
@@ -337,34 +384,179 @@ async function initPage(): Promise<void> {
 </script>
 
 <style scoped>
+.portal-citation-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.filter-bar {
+  row-gap: 12px;
+}
+
+.toolbar-actions {
+  margin-left: auto;
+}
+
 /* 空区间口径：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
-  margin-bottom: 12px;
+  margin: 0;
   color: var(--admin-text-muted);
   font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
-.portal-citation-page__filter {
-  margin-bottom: 12px;
+/* 唯一展示区：一张卡里装下概览与两套明细，口径靠头部切换 */
+.cite-panel {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-card);
+  box-shadow: var(--admin-shadow-soft);
+  overflow: hidden;
 }
+
+.cite-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--admin-border-soft);
+}
+
+.cite-panel__caption {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
+  line-height: 20px;
+  text-align: right;
+}
+
+.cite-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 20px 20px;
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.summary-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--admin-surface-subtle);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-control);
+}
+
+.summary-tile__label {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
+  line-height: 18px;
+}
+
+.summary-tile__value {
+  color: var(--admin-text-primary);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 30px;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-tile__value i {
+  margin: 0 4px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--admin-text-muted);
+}
+
+.summary-tile__value--time {
+  font-size: 16px;
+  line-height: 30px;
+  white-space: nowrap;
+}
+
+.summary-tile__sub {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
+  line-height: 18px;
+}
+
+.summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
+  line-height: 20px;
+}
+
+.summary-meta__item b {
+  color: var(--admin-text-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-meta__hint {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
+}
+
+.summary-note {
+  margin: 0;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
+  line-height: 20px;
+}
+
+.type-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--admin-border-soft);
+}
+
+.traffic-foot {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
+  line-height: 20px;
+}
+
 .portal-citation-page__muted {
   color: var(--admin-text-muted);
   font-size: var(--admin-font-size-caption);
 }
+
 .portal-citation-page__evidence {
   padding: 12px 0;
   border-bottom: 1px solid var(--admin-border-soft);
 }
+
 .portal-citation-page__head {
   display: flex;
   gap: 8px;
   align-items: center;
   margin-bottom: 6px;
 }
+
 .portal-citation-page__question {
   margin-bottom: 6px;
 }
+
 .portal-citation-page__snippet {
   margin-bottom: 6px;
   padding: 8px 10px;
@@ -372,7 +564,24 @@ async function initPage(): Promise<void> {
   border-radius: 4px;
   line-height: 1.7;
 }
-.toolbar-actions {
-  margin-left: auto;
+
+@media (max-width: 640px) {
+  .cite-panel__head {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 12px 14px;
+  }
+
+  .cite-panel__caption {
+    text-align: left;
+  }
+
+  .cite-panel__body {
+    padding: 12px 14px 16px;
+  }
+
+  .summary-tile__value {
+    font-size: 20px;
+  }
 }
 </style>
