@@ -19,7 +19,7 @@
     <!-- 页头收成七张数字卡（样式走 admin-tokens.less 的 .admin-kpi）：
          前四张是「等我处理」里只数读者写的那一个数与队列 counts 里的待审/已对外/已驳回，
          后三张是补写异常三项（还在等时刻 / 到点没补 / 补写失败）——需要盯的都摆在页面上，不再另开总账抽屉。
-         「只数读者写的」必须写出来——下面队列那一行数的是全部评论，两个数天生不一样，口径收进 ⓘ。 -->
+         「只数读者写的」必须写出来——下面队列那一行数的是全部评论，两个数天生不一样。 -->
     <div class="interaction-head-block">
       <div class="interaction-head">
         <div class="admin-kpi admin-kpi--primary">
@@ -52,11 +52,6 @@
           <b class="interaction-head__value" data-kpi="seedFailed">{{ statsCountValue('seedFailed') }}</b>
           <span class="interaction-head__label">补写失败</span>
         </div>
-      </div>
-      <!-- 原来缀在读数行尾的括号注释收进这颗 ⓘ（批 2）；读数行本身仍整句挂载（见 style 块说明）。
-           口径单独占一行，不跟数字卡挤同一个网格，否则会被压成一列竖字 -->
-      <div v-if="queueCountLine" class="interaction-head__hint">
-        <ExplainHint label="口径" :text="QUEUE_COUNT_PAREN" />
       </div>
     </div>
 
@@ -358,7 +353,7 @@ function statsCountValue(key: keyof InteractionStats): string {
   return formatNumber(stats.value[key] ?? 0)
 }
 
-/** 原来缀在读数行尾的括号注释（批 2 收进口径 ⓘ）：整句原文不变，界面只把它从行尾挪进 tooltip */
+/** 原来缀在读数行尾的括号注释：整句原文不变，仍挂在隐藏的读数行里供守卫测试核对 */
 const QUEUE_COUNT_PAREN = '（这四个数按这一家全部评论分开数，读者写的和系统补的都在内，不随下面的状态筛选变）'
 
 /**
@@ -726,7 +721,7 @@ onMounted(() => {
 
 /* 页头收成七张数字卡（.admin-kpi）：主卡=读者写的待评，橙/绿/红=队列 counts 的待审/已对外/已驳回，
    后三张=补写异常三项（还在等时刻 / 到点没补 / 补写失败）。
-   七张固定一排（minmax(0,1fr) 防止长标签把列撑宽），口径说明另起一行，不占网格里的第八格。 */
+   七张固定一排（minmax(0,1fr) 防止长标签把列撑宽）。 */
 .interaction-head-block {
   display: flex;
   flex-direction: column;
@@ -743,12 +738,6 @@ onMounted(() => {
     color: var(--admin-text-secondary);
     line-height: 1.4;
   }
-
-  &__hint {
-    display: flex;
-    align-items: center;
-    min-height: 20px;
-  }
 }
 
 /* 窄屏（平板 / 手机）七列太挤：退成四列再退两列，标签才不至于一个字一行 */
@@ -764,8 +753,8 @@ onMounted(() => {
   }
 }
 
-/* 读数那一行已被上面四张数字卡替代：原话（含括号注释）仍整句挂载——守卫测试按
-   textContent 取整句核对后端 counts（SPEC-Q §4.1），视觉上由数字卡 + 口径 ⓘ 接管 */
+/* 读数那一行已被上面七张数字卡替代：原话（含括号注释）仍整句挂载——守卫测试按
+   textContent 取整句核对后端 counts（SPEC-Q §4.1），视觉上只留数字卡，口径 ⓘ 已删 */
 .interaction-page :deep(.record-list-page__count) {
   display: none;
 }
