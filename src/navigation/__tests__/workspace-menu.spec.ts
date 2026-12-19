@@ -653,8 +653,10 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // ⇒ 平台段 37 → 36，总数 70 → 69；租户段不变。地址与守卫都不变（prompts 改 redirect）。
     // 2026-12-14 再切一刀：GEO/SEO 独立成组时，GEO 总览从租户段「效果与经营」迁到平台段
     // 「搜索可见度」⇒ 租户 33 → 32、平台 36 → 37，总数 69 不变（这是迁组，不是摘页）。
-    expect(grouped).toHaveLength(69)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(32)
+    // 2026-12-19 删掉「知识搜索」栏目：资料库 / 知识卡片 / 知识分类 / 知识图谱 / 标签各自已带搜索，
+    // 独立搜索页入口与路由一并下线 ⇒ 租户段 32 → 31，总数 69 → 68；平台段不变。
+    expect(grouped).toHaveLength(68)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(31)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(37)
   })
 

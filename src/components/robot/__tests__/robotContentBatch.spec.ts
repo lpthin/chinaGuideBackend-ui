@@ -27,7 +27,6 @@ const sources = import.meta.glob(
     '../../../views/knowledge/KnowledgeDashboardView.vue',
     '../../../views/knowledge/KnowledgeDocumentView.vue',
     '../../../views/knowledge/KnowledgeGraphView.vue',
-    '../../../views/knowledge/KnowledgeSearchView.vue',
     '../../../views/knowledge/KnowledgeTagView.vue',
     '../../../views/portal/AssembleJobView.vue',
     '../../../views/portal/BlockShowcaseView.vue',
@@ -96,7 +95,6 @@ const KNOWLEDGE_PAGES = [
   'knowledge/KnowledgeDashboardView.vue',
   'knowledge/KnowledgeDocumentView.vue',
   'knowledge/KnowledgeGraphView.vue',
-  'knowledge/KnowledgeSearchView.vue',
   'knowledge/KnowledgeTagView.vue'
 ]
 

@@ -39,7 +39,6 @@ const KnowledgeCardListView = () => import('../views/knowledge/KnowledgeCardList
 const KnowledgeCardDetailView = () => import('../views/knowledge/KnowledgeCardDetailView.vue')
 const KnowledgeCardEditView = () => import('../views/knowledge/KnowledgeCardEditView.vue')
 const KnowledgeTagView = () => import('../views/knowledge/KnowledgeTagView.vue')
-const KnowledgeSearchView = () => import('../views/knowledge/KnowledgeSearchView.vue')
 
 // ✍️ 文章系统模块
 const ArticleDetailView = () => import('../views/article/ArticleDetailView.vue')
@@ -466,12 +465,6 @@ export const routes: RouteRecordRaw[] = [
         component: KnowledgeDashboardView,
         // 拍板⑦：看数的屏统一叫「总览」；整站有三张总览，项名带上所属域才分得开
         meta: { title: '知识总览', desc: '知识库的数据总览：资料、卡片与图谱的量', icon: 'dashboard' }
-      },
-      {
-        path: 'knowledge/search',
-        name: 'workspace-knowledge-search',
-        component: KnowledgeSearchView,
-        meta: { title: '知识搜索', icon: 'search' }
       },
       {
         path: 'knowledge/documents',

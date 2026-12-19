@@ -165,7 +165,6 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-knowledge-categories': 'knowledge',
   'workspace-knowledge-tags': 'knowledge',
   'workspace-knowledge-graph': 'knowledge',
-  'workspace-knowledge-search': 'knowledge',
   // ===== 站点内容组拆成三组（Spec-Q Q1 拆 3 组 + Q8 归组，§4.3）=====
   // 2026-12 导航收口（方案 B）：站点内容从 8 项收成 3 项。
   // 横幅作为「内容工作台」内容概览的第一行（首页首屏），点去维护跳独立的横幅管理页；展示内容/门店/企业信息/法务并进「站点资料」的四个 tab；
