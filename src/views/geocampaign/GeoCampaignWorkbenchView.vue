@@ -16,7 +16,6 @@ import PageShell from '../../components/PageShell.vue'
 import FilterBar from '../../components/FilterBar.vue'
 import DataTable from '../../components/DataTable.vue'
 import StateBlock from '../../components/StateBlock.vue'
-import TokenBasisNote from '../../components/TokenBasisNote.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import MeasuredCount from '../geobrand/MeasuredCount.vue'
 import { geoCampaignApi, geoRunIsInFlight, type GeoCampaign, type GeoVocabulary } from '../../api/geoCampaign'
@@ -162,7 +161,7 @@ onMounted(async () => {
 <template>
   <PageShell
     title="GEO 诊断工作台"
-    subtitle="一个品牌一轮一轮地问：这里看计划与最近几轮的账，跑新一轮去向导第⑤步看价"
+    subtitle="查看诊断计划与最近几轮结果"
   >
     <template #actions>
       <a-button type="primary" @click="goWizard()">进入诊断向导</a-button>
@@ -171,9 +170,7 @@ onMounted(async () => {
     <StateBlock
       v-if="!profiles.length"
       state="empty"
-      title="这一步还没有品牌档案，所以也没有诊断计划"
-      detail="诊断问的是「AI 怎么看你这一家」，它需要知道你是谁：品牌名、品牌词、跟谁比、问哪两类题。"
-      next="按下面的按钮进向导，第①步存好档案就能往下走"
+      title="还没有品牌档案"
     >
       <a-button type="primary" @click="goWizard()">从第①步开始</a-button>
     </StateBlock>
@@ -188,7 +185,7 @@ onMounted(async () => {
       </FilterBar>
 
       <section v-if="recentRuns.length" class="geo-workbench__recent">
-        <h4 class="geo-workbench__recent-title">最近 3 轮（各计划的最新一轮）</h4>
+        <h4 class="geo-workbench__recent-title">最近 3 轮</h4>
         <div class="geo-workbench__recent-cards">
           <div v-for="item in recentRuns" :key="item.run.id" class="geo-workbench__recent-card">
             <div class="geo-workbench__recent-head">
@@ -240,7 +237,7 @@ onMounted(async () => {
               {{ (record as GeoCampaign).repeatTimes }} 次
               <span class="geo-workbench__shape-estimate">
                 预估提问 {{ (record as GeoCampaign).costEstimateCalls }} 次 /
-                {{ (record as GeoCampaign).costEstimateTokens }} Token（判定另算，进第⑤步看两段）
+                {{ (record as GeoCampaign).costEstimateTokens }} Token（判定另算）
               </span>
             </span>
           </template>
@@ -265,14 +262,6 @@ onMounted(async () => {
           </template>
         </template>
       </DataTable>
-
-      <!-- 「形状」那一列里那个预估 token 是字数除以 4 这把尺的下界；后端随每一行发回来这句话，界面只念一次 -->
-      <TokenBasisNote :text="campaigns[0]?.tokenBasis" />
-
-      <p class="geo-workbench__note">
-        这里没有「GEO 总分」那一格：多个模型的答案加权成一个数，就是把三种脾气压成一个假答案。
-        要看的是分平台的提及率与覆盖率，它们在每一轮报告里，每个数旁边都带着自己的分母。
-      </p>
     </template>
   </PageShell>
 </template>
@@ -345,12 +334,6 @@ onMounted(async () => {
   &__run {
     font-size: var(--admin-font-size-caption);
     color: var(--admin-text-secondary);
-  }
-
-  &__note {
-    margin: 16px 0 0;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
   }
 }
 </style>

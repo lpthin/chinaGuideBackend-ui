@@ -41,9 +41,9 @@ function onTabChange(key: string | number) {
 }
 
 const TABS = [
+  { key: 'campaign', label: '诊断工作台', icon: BarChartOutlined, component: GeoCampaignWorkbenchView },
   { key: 'brand', label: '品牌档案', icon: IdcardOutlined, component: GeoBrandProfileView },
-  { key: 'wizard', label: '诊断向导', icon: AimOutlined, component: GeoBrandDiagnosisWizardView },
-  { key: 'campaign', label: '诊断工作台', icon: BarChartOutlined, component: GeoCampaignWorkbenchView }
+  { key: 'wizard', label: '诊断向导', icon: AimOutlined, component: GeoBrandDiagnosisWizardView }
 ]
 </script>
 

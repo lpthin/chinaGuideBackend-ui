@@ -183,7 +183,7 @@ describe('没有档案 = 第①步的入口，不是一页空白', () => {
   it('档案为空：整页给「从第①步开始」，并且不发计划请求', async () => {
     vi.mocked(geoBrandApi.listProfiles).mockResolvedValue({ records: [], total: 0, page: 1, size: 100 } as never)
     const wrapper = await mountView([])
-    expect(wrapper.text()).toContain('这一步还没有品牌档案')
+    expect(wrapper.text()).toContain('还没有品牌档案')
     expect(wrapper.text()).toContain('从第①步开始')
     expect(geoCampaignApi.listCampaigns).not.toHaveBeenCalled()
     await buttonsByText(wrapper, '从第①步开始')[0].trigger('click')
@@ -252,8 +252,8 @@ describe('计划表：只报形状、确认态与最近一轮', () => {
   it('整页没有总分格：列标题与正文里都不出现合并得分那一类', async () => {
     const wrapper = await mountView()
     expect(wrapper.text()).not.toMatch(/综合得分|加权平均|GEO 总分[：:]/)
-    // 这一句自查本身是页面上的实话
-    expect(wrapper.text()).toContain('这里没有「GEO 总分」那一格')
+    // 解释性长文案已经精简掉
+    expect(wrapper.find('.geo-workbench__note').exists()).toBe(false)
   })
 
   it('没跑过的计划说「还没跑过一轮」，不显示 0 轮', async () => {
@@ -278,7 +278,8 @@ describe('最近 3 轮：每个计划只报它自己那一条', () => {
     expect(cards[0].text()).toContain('诊断中')
     expect(cards[0].find('.progress-stub').attributes('data-percent')).toBe('30')
     expect(cards[1].text()).toContain('牙科一期 · 轮次 88')
-    expect(wrapper.text()).toContain('最近 3 轮（各计划的最新一轮）')
+    expect(wrapper.text()).toContain('最近 3 轮')
+    expect(wrapper.text()).not.toContain('（各计划的最新一轮）')
   })
 
   it('四个计划也只摆最近三条：卡位写死，别把这一排长成第二张表', async () => {
