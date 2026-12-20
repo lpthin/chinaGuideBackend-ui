@@ -35,63 +35,66 @@
     </PageTitle>
 
     <div class="analytics-content">
-      <!--
-        两块口径的说明已搬进引导机器人（SPEC-UI-11 R-5）：首访讲一句，全文留在页头问号里。
-        留下的这一条是平台档的前置条件——它挡着读数，属于「不解释就不能读」的那一类，不交给机器人。
-      -->
-      <p v-if="missingTenant" class="scope-hint">
+      <!-- 平台档的前置条件：挡着读数，留在屏上；口径全文在页头问号（ROBOT_PAGE_CARDS） -->
+      <p v-if="missingTenant" class="scope-banner">
+        <span class="scope-banner__dot"></span>
         经营大盘按站点记、站内再按语言分：请先在右上角切到「客户」并选一家，再读。平台档这里不发业务请求。
       </p>
-      <div v-else class="scope-row">
-        <span class="scope-text">统计范围：{{ scopeText }}</span>
-        <span v-if="allSites" class="stat-hint-inline">
-          PV 与 Top 页面按站相加；UV 是跨站去重后的合计，各站 UV 之和会 ≥ 合计。
-        </span>
-        <span v-else-if="localeFilter" class="stat-hint-inline">
-          分语言 UV 是各自去重，不能相加成总 UV。
-        </span>
+      <div v-else class="scope-bar">
+        <div class="scope-bar__main">
+          <span class="scope-bar__dot"></span>
+          <span class="scope-bar__label">统计范围</span>
+          <span class="scope-bar__value">{{ scopeText }}</span>
+        </div>
+        <span v-if="allSites" class="scope-bar__note">PV 与 Top 页面按站相加；UV 是跨站去重后的合计</span>
+        <span v-else-if="localeFilter" class="scope-bar__note">分语言 UV 各自去重，不能相加</span>
       </div>
 
       <a-spin :spinning="loading">
         <state-block v-if="loadError" state="error" :detail="loadError" class="block-card" />
 
-        <!-- 指标：一行纯文字，上下细线，不再拆成四张卡 -->
-        <div class="kpis">
-          <div class="kpi">
+        <!-- 核心指标：四张等宽指标卡 -->
+        <div class="kpi-grid">
+          <div class="kpi-card kpi-card--hero">
             <a-statistic title="页面浏览量 PV" :value="missingTenant ? '—' : overview.pageviews" />
           </div>
-          <div class="kpi">
+          <div class="kpi-card">
             <a-statistic :title="uvTitle" :value="missingTenant ? '—' : overview.uniqueVisitors" />
           </div>
-          <div class="kpi">
+          <div class="kpi-card">
             <a-statistic title="平均停留时长" :value="avgDurationText" />
           </div>
-          <div class="kpi">
+          <div class="kpi-card">
             <a-statistic title="有时长上报的页面数" :value="missingTenant ? '—' : overview.durationEvents" />
           </div>
-          <span class="kpi-note">数据来自访客浏览器上报，爬虫不执行脚本，不会计入这里</span>
         </div>
 
         <state-block
           v-if="!missingTenant && overview.empty"
           state="empty"
           class="empty-hint"
-          :title="`该范围（${scopeText}）在所选区间没有采到埋点数据（不等于 0 次浏览）：请确认门户已被访问，且访客侧埋点脚本已随本次发布上线`"
+          :title="`该范围（${scopeText}）在所选区间暂无埋点上报：请确认门户已被访问，且埋点脚本已随本次发布上线`"
         />
 
-        <!-- 趋势：整页主角，只留这一张图 -->
+        <!-- 趋势：整页唯一主角图 -->
         <section class="panel-card trend-card">
           <div class="panel-head">
-            <h3>按天趋势</h3>
-            <span class="card-sub">四条线来自两套采集口径，不做合计；语言筛选只影响人工浏览与页面首包两条线</span>
+            <div class="panel-title">
+              <h3>按天趋势</h3>
+              <span
+                class="info-dot"
+                title="数据来自访客浏览器上报，爬虫不执行脚本，不会计入人工浏览；四条线来自两套采集口径，不做合计"
+              >?</span>
+            </div>
+            <span class="card-sub">人工浏览与服务端抓取分线展示</span>
           </div>
           <div v-show="!missingTenant && !trend.empty" ref="trendRef" class="trend-chart" />
           <div v-if="missingTenant" class="chart-placeholder">选择客户后查看按天趋势</div>
           <state-block
             v-else-if="trend.empty"
-            class="empty-hint"
             state="empty"
-            :title="`该范围（${scopeText}）在所选区间没有任何可绘制的数据`"
+            class="empty-hint"
+            :title="`该范围（${scopeText}）在所选区间没有可绘制的数据`"
           />
         </section>
 
@@ -128,11 +131,11 @@
               </button>
             </div>
             <div v-if="activePanel === 'pages'" class="panel-tools">
-              <span class="tool-label">Top 页面</span>
+              <span class="tool-label">显示</span>
               <a-select v-model:value="topSize" class="top-select" :options="TOP_OPTIONS" />
             </div>
-            <span v-else-if="activePanel === 'categories'" class="card-sub">已挂栏目的文章按栏目分布，不受日期与语言筛选影响</span>
-            <span v-else class="card-sub">按站点统计；SEO 文件与门户 API 抓取不受语言筛选影响</span>
+            <span v-else-if="activePanel === 'categories'" class="card-sub">按已挂栏目的文章统计</span>
+            <span v-else class="card-sub">SEO 文件与门户接口抓取不受语言筛选影响</span>
           </div>
 
           <div v-show="activePanel === 'pages'" class="tab-pane">
@@ -160,9 +163,6 @@
                 <template v-else-if="column.key === 'visitors'">{{ record.visitors }}</template>
               </template>
             </data-table>
-            <p v-if="!missingTenant && !overview.empty" class="stat-hint">
-              页面名取自站点里的页面标题与文章标题；第二行是原始路径，用于和技术核对。
-            </p>
           </div>
 
           <div v-show="activePanel === 'categories'" class="tab-pane">
@@ -191,7 +191,7 @@
             <state-block
               v-if="!missingTenant && botSummary.empty"
               state="empty"
-              :title="`该范围（${scopeText}）内没有识别到爬虫抓取（SEO 文件、门户接口与页面首包都没有机器人请求）`"
+              :title="`该范围（${scopeText}）内没有识别到爬虫抓取`"
             />
             <div v-else-if="!missingTenant" class="bot-grid">
               <div v-for="slice in botSummary.slices" :key="slice.botCategory" class="bot-slice">
@@ -648,6 +648,7 @@ watch(() => authStore.selectedTenantId, async () => {
 
 <style lang="less" scoped>
 .portal-analytics-page {
+  min-height: 100%;
   background-image: radial-gradient(
     900px 420px at 50% -8%,
     color-mix(in srgb, var(--admin-primary) 6%, transparent),
@@ -656,7 +657,7 @@ watch(() => authStore.selectedTenantId, async () => {
 
   :deep(.page-title) {
     max-width: 1200px;
-    margin: 0 auto 6px;
+    margin: 0 auto 10px;
   }
 
   :deep(.page-title__text) {
@@ -733,184 +734,152 @@ watch(() => authStore.selectedTenantId, async () => {
 .analytics-content {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   max-width: 1200px;
   margin: 0 auto;
-  padding: 4px 0 8px;
+  padding: 4px 0 16px;
 }
 
-/* 栏目分布页签：沿用原运营总览的饼图 */
-.category-body {
+/* 统计范围：一条轻量工具条，范围在左、口径提醒在右，不再和指标挤在一起 */
+.scope-bar {
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 12px 0 8px;
-  min-height: 200px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 9px 14px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 12px;
+  background: var(--admin-surface);
 }
 
-.pie-chart {
-  width: 120px;
-  height: 120px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--admin-border-soft);
+.scope-bar__main {
   display: flex;
   align-items: center;
-  justify-content: center;
-  position: relative;
-
-  &::before {
-    content: '';
-    position: absolute;
-    width: 80px;
-    height: 80px;
-    background: var(--admin-surface);
-    border-radius: 50%;
-  }
-}
-
-.pie-center {
-  position: relative;
-  z-index: 1;
-  text-align: center;
-}
-
-.pie-total {
-  font-size: var(--admin-font-size-display);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-}
-
-.pie-label {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-}
-
-.pie-legend {
-  flex: 1;
+  gap: 8px;
   min-width: 0;
 }
 
-.legend-item {
-  display: flex;
-  align-items: center;
-  margin-bottom: 10px;
-  font-size: var(--admin-font-size-body);
-
-  &:last-child {
-    margin-bottom: 0;
-  }
+.scope-bar__dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--admin-primary);
 }
 
-.legend-color {
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  margin-right: 8px;
+.scope-bar__label {
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
+  white-space: nowrap;
 }
 
-.legend-name {
-  flex: 1;
-  color: var(--admin-text-secondary);
+.scope-bar__value {
+  font-size: var(--admin-font-size-dense);
+  font-weight: 600;
+  color: var(--admin-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.legend-value {
-  font-weight: 500;
-  color: var(--admin-text-primary);
-}
-
-/* 平台档的前置条件：一行小字，不占一张告警条的版面 */
-.scope-hint {
-  margin: 0;
-  font-size: var(--admin-font-size-caption);
+.scope-bar__note {
+  font-size: 11px;
   color: var(--admin-text-muted);
 }
 
-.scope-row {
+/* 平台档的前置条件：挡着读数，单独一条提示条 */
+.scope-banner {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 16px;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--admin-primary) 18%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--admin-primary) 5%, var(--admin-surface));
   font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-}
-
-.scope-text {
   color: var(--admin-text-secondary);
 }
 
-.stat-hint-inline {
-  font-size: 11px;
-  color: var(--admin-text-muted);
+.scope-banner__dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--admin-primary);
 }
 
 .block-card {
   margin-bottom: 12px;
 }
 
-/* 指标：一行纯文字，上下细线，不是卡片 */
-.kpis {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 10px 0 12px;
-  border-top: 1px solid var(--admin-border-soft);
-  border-bottom: 1px solid var(--admin-border-soft);
+/* 核心指标：四张等宽卡，首卡（PV）做主视觉 */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
 }
 
-.kpi {
-  padding: 0 24px;
-  border-right: 1px solid var(--admin-border-soft);
-
-  &:first-child {
-    padding-left: 0;
-  }
+.kpi-card {
+  position: relative;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 16px;
+  background: var(--admin-surface);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+  overflow: hidden;
 
   :deep(.ant-statistic-title) {
-    margin-bottom: 2px;
+    margin-bottom: 8px;
     font-size: var(--admin-font-size-caption);
+    line-height: 1.4;
     color: var(--admin-text-muted);
-    white-space: nowrap;
   }
 
   :deep(.ant-statistic-content) {
     font-family: var(--admin-font-serif);
-    font-size: 21px;
+    font-size: 26px;
     font-weight: 700;
-    line-height: 1.2;
+    line-height: 1.15;
     letter-spacing: -0.3px;
     color: var(--admin-text-primary);
     font-variant-numeric: var(--admin-font-nums);
   }
-}
 
-.kpi-note {
-  margin-left: auto;
-  padding-left: 16px;
-  font-size: 11px;
-  color: var(--admin-text-muted);
+  &--hero {
+    border-color: color-mix(in srgb, var(--admin-primary) 24%, var(--admin-border-soft));
+    background:
+      linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--admin-primary) 8%, transparent),
+        transparent 62%
+      ),
+      var(--admin-surface);
+
+    :deep(.ant-statistic-content) {
+      font-size: 32px;
+      color: var(--admin-primary);
+    }
+  }
 }
 
 .empty-hint {
   margin-top: 12px;
 }
 
+/* 卡片：趋势与明细共用一套圆角白卡 */
 .panel-card {
-  padding: 16px 18px;
+  padding: 18px 20px;
   border: 1px solid var(--admin-border-soft);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--admin-surface);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
 }
 
-.trend-card {
-  margin-top: 14px;
-}
-
+.trend-card,
 .detail-card {
-  margin-top: 14px;
+  margin-top: 0;
 }
 
 .panel-head {
@@ -919,7 +888,7 @@ watch(() => authStore.selectedTenantId, async () => {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 12px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 
   h3 {
     margin: 0;
@@ -930,47 +899,79 @@ watch(() => authStore.selectedTenantId, async () => {
   }
 }
 
+.panel-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 口径提示收在一个小问号里，点开看，不摊在卡面上 */
+.info-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 50%;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--admin-text-muted);
+  cursor: help;
+  user-select: none;
+
+  &:hover {
+    color: var(--admin-text-primary);
+    border-color: var(--admin-text-muted);
+  }
+}
+
 .card-sub {
   font-size: var(--admin-font-size-caption);
   color: var(--admin-text-muted);
 }
 
 .trend-chart {
-  height: 260px;
+  height: 300px;
 }
 
 .chart-placeholder {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 260px;
+  height: 220px;
   font-size: var(--admin-font-size-caption);
   color: var(--admin-text-muted);
 }
 
+/* 明细页签：分段控件样式 */
 .tabs {
-  display: flex;
-  gap: 4px;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--admin-text-primary) 4%, transparent);
 }
 
 .tab {
-  padding: 5px 12px;
+  padding: 5px 14px;
   border: none;
   border-radius: 99px;
   background: transparent;
   font-size: var(--admin-font-size-dense);
   color: var(--admin-text-muted);
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
 
   &:hover {
     color: var(--admin-text-primary);
-    background: var(--admin-fill-hover);
   }
 
   &.active {
     font-weight: 600;
     color: var(--admin-primary);
-    background: color-mix(in srgb, var(--admin-primary) 10%, transparent);
+    background: var(--admin-surface);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
   }
 }
 
@@ -996,20 +997,117 @@ watch(() => authStore.selectedTenantId, async () => {
   font-size: var(--admin-font-size-caption);
 }
 
-.inner-table {
-  margin-top: 4px;
+.tab-pane {
+  padding-top: 6px;
 }
 
+.inner-table {
+  margin-top: 2px;
+}
+
+/* 栏目分布：沿用原运营总览的饼图 */
+.category-body {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 18px 8px 14px;
+  min-height: 220px;
+}
+
+.pie-chart {
+  width: 156px;
+  height: 156px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--admin-border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    width: 104px;
+    height: 104px;
+    background: var(--admin-surface);
+    border-radius: 50%;
+  }
+}
+
+.pie-center {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+}
+
+.pie-total {
+  font-family: var(--admin-font-serif);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--admin-text-primary);
+  font-variant-numeric: var(--admin-font-nums);
+}
+
+.pie-label {
+  margin-top: 2px;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
+}
+
+.pie-legend {
+  flex: 1;
+  min-width: 0;
+  max-width: 420px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: var(--admin-font-size-body);
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.legend-color {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 10px;
+  flex: none;
+}
+
+.legend-name {
+  flex: 1;
+  color: var(--admin-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legend-value {
+  font-weight: 600;
+  color: var(--admin-text-primary);
+  font-variant-numeric: var(--admin-font-nums);
+}
+
+/* AI 抓取与爬虫：三列卡片，数字优先 */
 .bot-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
+  padding-top: 4px;
 }
 
 .bot-slice {
-  padding: 12px 14px;
+  padding: 14px 16px;
   border: 1px solid var(--admin-border-soft);
-  border-radius: 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--admin-text-primary) 2%, var(--admin-surface));
 }
 
 .bot-slice-head {
@@ -1021,12 +1119,13 @@ watch(() => authStore.selectedTenantId, async () => {
 
 .bot-name {
   font-size: var(--admin-font-size-dense);
+  font-weight: 600;
   color: var(--admin-text-secondary);
 }
 
 .bot-hits {
   font-family: var(--admin-font-serif);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1.2;
   color: var(--admin-text-primary);
@@ -1042,7 +1141,7 @@ watch(() => authStore.selectedTenantId, async () => {
 }
 
 .top-list {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -1052,7 +1151,7 @@ watch(() => authStore.selectedTenantId, async () => {
   justify-content: space-between;
   gap: 8px;
   font-size: var(--admin-font-size-caption);
-  line-height: 22px;
+  line-height: 24px;
 }
 
 .top-url {
@@ -1090,9 +1189,21 @@ watch(() => authStore.selectedTenantId, async () => {
   color: var(--admin-text-muted);
 }
 
+@media (max-width: 1024px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 900px) {
   .bot-grid {
     grid-template-columns: 1fr;
+  }
+
+  .category-body {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
   }
 }
 </style>
