@@ -526,7 +526,7 @@ describe('WorkspaceView 侧边菜单', () => {
     // 命中面跟着档走：「品牌引用探测」在平台段，租户档搜不到它
     expect(items).toHaveLength(1)
     // 判据的后半句：每一项都带着它属于哪一组（不然命中两条看不出来源）
-    expect(items).toContain('引用与来源效果与经营')
+    expect(items).toContain('引用与来源AI 增长')
     expect(items.every(text => text.includes('引用'))).toBe(true)
     // 「只剩」：两段树这时一项都不该在（组、组标题、段标题全部退场）
     expect(wrapper.findAll('.ant-submenu-stub')).toHaveLength(0)

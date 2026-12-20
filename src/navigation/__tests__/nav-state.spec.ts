@@ -182,7 +182,7 @@ describe('navState 菜单搜索', () => {
     expect(hits.map(hit => hit.key)).toEqual(['portal/citations', 'portal/citation-probes'])
     expect(hits.map(hit => hit.reason)).toEqual(['item', 'item'])
     // 组名跟着出来，用户才知道这两条各在哪一组（一个租户看、一个超管看）
-    expect(hits.map(hit => hit.groupLabel)).toEqual(['效果与经营', '搜索可见度'])
+    expect(hits.map(hit => hit.groupLabel)).toEqual(['AI 增长', '搜索可见度'])
     expect(hits.map(hit => hit.domain)).toEqual(['tenant', 'platform'])
   })
 

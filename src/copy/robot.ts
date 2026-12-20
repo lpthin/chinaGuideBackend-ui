@@ -64,7 +64,7 @@ export const ROBOT_MODULE_CARDS: Record<string, RobotModuleCard> = {
       '改了栏目或页面之后要重新生成，访客才会看到新版本。'
   },
   'site-effect': {
-    title: '效果与经营',
+    title: 'AI 增长',
     text: '这里看流量、引用与 GEO 体检',
     detail:
       '经营大盘、引用情况、体检结果与客户经营。不同卡片的统计口径可能不同，' +
@@ -89,7 +89,7 @@ export const ROBOT_MODULE_CARDS: Record<string, RobotModuleCard> = {
     text: '这里跑引用探测、看 GEO 大盘',
     detail:
       'GEO 与 SEO 的生产侧：品牌引用探测负责跑轮次、收证据，GEO 总览看全客户大盘。' +
-      '效果数字不在这里——客户在自己站内的「效果与经营」看引用、体检与诊断报告。'
+      '效果数字不在这里——客户在自己站内的「AI 增长」看引用、体检与诊断报告。'
   },
   'build-quality': {
     title: '平台质量',

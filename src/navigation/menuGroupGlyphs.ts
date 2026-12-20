@@ -51,7 +51,7 @@ export const MENU_GROUP_GLYPHS: Record<string, string> = {
     '<path d="M6.5 15h6" stroke="#c7d2fe" stroke-width="1.6" stroke-linecap="round"/>' +
     '<circle cx="15" cy="15" r="1.7" fill="#f59e0b"/>' +
     '<circle cx="16" cy="9" r="1.7" fill="#f472b6"/>',
-  // 效果与经营：双色柱 + 琥珀趋势线
+  // AI 增长（原「效果与经营」）：双色柱 + 琥珀趋势线
   'site-effect':
     '<rect x="4.5" y="12.5" width="3.6" height="7" rx="1" fill="#86efac"/>' +
     '<rect x="10.2" y="8.5" width="3.6" height="11" rx="1" fill="#16a34a"/>' +

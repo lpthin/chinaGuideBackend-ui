@@ -106,6 +106,10 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // ===== 客户日常（7 组 32 项）=====
   { key: 'content', label: 'AI 写稿', domain: 'tenant', icon: 'funnel', hint: '从热词到发布的一条流水线' },
   { key: 'article', label: '文章与素材', domain: 'tenant', icon: 'file-text', hint: '文章、模板与素材库' },
+  // 2026-12-21 拍板：原「效果与经营」改名「AI 增长」（更贴 AI 业务、不像传统报表），
+  // 并从租户段末尾挪到「知识库」上方——先写稿/看效果，再翻资料库。
+  // 组 key 仍是 site-effect（路由归组、折叠状态、图标都按 key 走，不随显示名变动）。
+  { key: 'site-effect', label: 'AI 增长', domain: 'tenant', icon: 'chart', hint: 'AI 时代的流量、引用与经营：经营大盘、诊断工作台、引用与来源、客户管理与数据报表' },
   { key: 'knowledge', label: '知识库', domain: 'tenant', icon: 'book', hint: 'AI 写作与答疑的资料来源' },
   // Spec-Q Q1/Q8（§4.3）：原来 12 项全塞在「站点内容」一组里，「外面进来的东西要处理」
   // 与「我站点上摆出去的东西」与「把站点搭起来改设置」三件事共用一个名字，翻到第三屏才找到招聘。
@@ -117,7 +121,6 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // 企业信息（租户自己的内容底稿）已挪去「站点内容」，租户要填的东西不该锁在超管专属的组里。
   // 2026-12-11 W-10：超管切客户档时这一组仍摆出来（页面搭建必须点得到），组内超管专属项照旧退场。
   { key: 'site-setup', label: '搭建与设置', domain: 'tenant', superAdminOnly: true, icon: 'template', hint: '门户上线、站点设置、页面搭建：站点怎么搭起来、参数定在哪里（仅超级管理员可见）' },
-  { key: 'site-effect', label: '效果与经营', domain: 'tenant', icon: 'chart', hint: '流量、引用、GEO 体检与客户经营' },
   // ===== 平台管理（7 组 36 项）=====
   // 「站点与客户」是**真实依赖**：建站点之前必须先有客户（后端 TenantGuard.requireTenantId
   // 没有租户就直接拒），栏目又是挂在站点上的，所以「新建站点」向导也归这一组。
@@ -196,7 +199,7 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   // 同一视图两种分支的先例是上面的「门户上线」：一项入口按谁能用它归组，不按名字像不像建站归组
   // （Spec-C §2.1 记过「建站项与租户内容混排」的老病，把它留在 build 组才是复发）。
   'workspace-portal-pages': 'site-setup',
-  // 效果与经营（原「效果与引用」7 项 + 原「运营管理」4 项：都是看结果、跟客户）
+  // AI 增长（原「效果与经营」：原「效果与引用」7 项 + 原「运营管理」4 项，都是看结果、跟客户）
   'workspace-portal-analytics': 'site-effect',
   'workspace-portal-citations': 'site-effect',
   // 2026-12-14：GEO 总览迁到平台段的「搜索可见度」——它的口径是跨租户汇总、只授 SUPER_ADMIN，
