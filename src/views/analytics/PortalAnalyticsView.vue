@@ -95,38 +95,7 @@
           />
         </section>
 
-        <!-- 栏目分布与热门页面左右并排：栏目分布在左，明细在右；窄屏再上下堆 -->
-        <div class="detail-grid">
-        <!-- 栏目分布：原来运营总览里的内容指标，放到热门页面左侧 -->
-        <section class="panel-card category-card">
-          <div class="panel-head">
-            <h3>栏目分布</h3>
-            <span class="card-sub">已挂栏目的文章按栏目分布</span>
-          </div>
-          <div class="category-body">
-            <div v-if="missingTenant" class="chart-placeholder">选择客户后查看栏目分布</div>
-            <state-block v-else-if="categoryError" state="error" :detail="categoryError" />
-            <div v-else-if="categoryLoading && !categoryData.length" class="chart-placeholder">加载中…</div>
-            <div v-else-if="!categoryData.length" class="chart-placeholder">这一家还没有发布过带栏目的文章</div>
-            <template v-else>
-              <div class="pie-chart" :style="{ background: pieGradient }">
-                <div class="pie-center">
-                  <div class="pie-total">{{ categoryTotal }}</div>
-                  <div class="pie-label">已挂栏目的文章</div>
-                </div>
-              </div>
-              <div class="pie-legend">
-                <div v-for="item in categoryData" :key="item.name" class="legend-item">
-                  <span class="legend-color" :style="{ background: item.color }"></span>
-                  <span class="legend-name">{{ item.name }}</span>
-                  <span class="legend-value">{{ item.value }}</span>
-                </div>
-              </div>
-            </template>
-          </div>
-        </section>
-
-        <!-- 明细：热门页面与 AI 抓取收进同一张卡，用页签切换，不再上下堆三块 -->
+        <!-- 明细：热门页面、栏目分布与 AI 抓取收进同一张卡，用页签切换 -->
         <section class="panel-card detail-card">
           <div class="panel-head detail-head">
             <div class="tabs" role="tablist">
@@ -142,6 +111,15 @@
               <button
                 type="button"
                 role="tab"
+                :aria-selected="activePanel === 'categories'"
+                :class="['tab', { active: activePanel === 'categories' }]"
+                @click="activePanel = 'categories'"
+              >
+                栏目分布
+              </button>
+              <button
+                type="button"
+                role="tab"
                 :aria-selected="activePanel === 'bots'"
                 :class="['tab', { active: activePanel === 'bots' }]"
                 @click="activePanel = 'bots'"
@@ -153,6 +131,7 @@
               <span class="tool-label">Top 页面</span>
               <a-select v-model:value="topSize" class="top-select" :options="TOP_OPTIONS" />
             </div>
+            <span v-else-if="activePanel === 'categories'" class="card-sub">已挂栏目的文章按栏目分布，不受日期与语言筛选影响</span>
             <span v-else class="card-sub">按站点统计；SEO 文件与门户 API 抓取不受语言筛选影响</span>
           </div>
 
@@ -186,6 +165,28 @@
             </p>
           </div>
 
+          <div v-show="activePanel === 'categories'" class="tab-pane">
+            <div v-if="missingTenant" class="chart-placeholder">选择客户后查看栏目分布</div>
+            <state-block v-else-if="categoryError" state="error" :detail="categoryError" />
+            <div v-else-if="categoryLoading && !categoryData.length" class="chart-placeholder">加载中…</div>
+            <div v-else-if="!categoryData.length" class="chart-placeholder">这一家还没有发布过带栏目的文章</div>
+            <div v-else class="category-body">
+              <div class="pie-chart" :style="{ background: pieGradient }">
+                <div class="pie-center">
+                  <div class="pie-total">{{ categoryTotal }}</div>
+                  <div class="pie-label">已挂栏目的文章</div>
+                </div>
+              </div>
+              <div class="pie-legend">
+                <div v-for="item in categoryData" :key="item.name" class="legend-item">
+                  <span class="legend-color" :style="{ background: item.color }"></span>
+                  <span class="legend-name">{{ item.name }}</span>
+                  <span class="legend-value">{{ item.value }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div v-show="activePanel === 'bots'" class="tab-pane">
             <state-block
               v-if="!missingTenant && botSummary.empty"
@@ -211,7 +212,6 @@
             </p>
           </div>
         </section>
-        </div>
       </a-spin>
     </div>
   </div>
@@ -259,8 +259,8 @@ const dateRange = ref<[Dayjs, Dayjs]>([
   dayjs(),
 ])
 const topSize = ref(10)
-/** 明细区页签：热门页面 / AI 抓取与爬虫，合并成一张卡 */
-const activePanel = ref<'pages' | 'bots'>('pages')
+/** 明细区页签：热门页面 / 栏目分布 / AI 抓取与爬虫，合并成一张卡 */
+const activePanel = ref<'pages' | 'categories' | 'bots'>('pages')
 
 const emptyScopes = (): AnalyticsScopes => ({
   sites: [],
@@ -475,10 +475,11 @@ async function loadCategory(): Promise<void> {
   }
   categoryLoading.value = true
   try {
+    // 栏目分布看的是「已挂栏目的文章」这一内容存量，不随访问日期区间变化；只按客户与站点过滤
     const res = await operationApi.getCategoryDistribution(
       tenantId,
-      dateRange.value[0]?.format('YYYY-MM-DD'),
-      dateRange.value[1]?.format('YYYY-MM-DD'),
+      undefined,
+      undefined,
       siteFilter.value > 0 ? siteFilter.value : undefined,
     )
     if (seq !== categorySeq) return
@@ -738,27 +739,13 @@ watch(() => authStore.selectedTenantId, async () => {
   padding: 4px 0 8px;
 }
 
-/* 栏目分布（左）与热门页面/AI 抓取（右）并排 */
-.detail-grid {
-  display: grid;
-  grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.6fr);
-  gap: 14px;
-  align-items: start;
-}
-
-@media (max-width: 1024px) {
-  .detail-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* 栏目分布：沿用原运营总览的饼图，卡片高度跟随内容 */
+/* 栏目分布页签：沿用原运营总览的饼图 */
 .category-body {
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 8px 0 4px;
-  min-height: 180px;
+  padding: 12px 0 8px;
+  min-height: 200px;
 }
 
 .pie-chart {

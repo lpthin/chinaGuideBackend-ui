@@ -227,7 +227,7 @@ describe('栏目分布并入访问统计页', () => {
     expect(wrapper.text()).not.toContain('内容经营')
   })
 
-  it('栏目分布排在热门页面之前，按当前客户、日期区间与站点取数', async () => {
+  it('栏目分布和热门页面、AI 抓取做成同一排 tab，按客户与站点取数且不受日期区间限制', async () => {
     vi.mocked(operationApi.getCategoryDistribution).mockResolvedValue([
       { categoryId: 1, categoryName: '种牙', count: 3 },
       { categoryId: 2, categoryName: '正畸', count: 1 }
@@ -239,16 +239,23 @@ describe('栏目分布并入访问统计页', () => {
     await flushPromises()
     await flushPromises()
 
-    const html = wrapper.html()
-    expect(html.indexOf('栏目分布')).toBeGreaterThan(-1)
-    expect(html.indexOf('栏目分布')).toBeLessThan(html.indexOf('热门页面'))
+    const tabs = wrapper.findAll('.detail-card .tabs .tab')
+    expect(tabs.map(node => node.text())).toEqual(['热门页面', '栏目分布', 'AI 抓取与爬虫'])
+    expect(tabs[0].classes()).toContain('active')
+    expect(tabs[1].classes()).not.toContain('active')
+
+    const categoryPane = wrapper.findAll('.detail-card .tab-pane')[1]
+    expect(categoryPane.attributes('style') || '').toContain('display: none')
+    await tabs[1].trigger('click')
+    expect(tabs[1].classes()).toContain('active')
+    expect(categoryPane.attributes('style') || '').not.toContain('display: none')
 
     const calls = vi.mocked(operationApi.getCategoryDistribution).mock.calls
     expect(calls.length).toBeGreaterThan(0)
     const [tenantId, startDate, endDate, siteId] = calls[calls.length - 1]
     expect(tenantId).toBe(558)
-    expect(startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    expect(endDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(startDate).toBeUndefined()
+    expect(endDate).toBeUndefined()
     expect(siteId).toBe(SITE_MAIN.id)
 
     expect(wrapper.find('.pie-total').text()).toBe('4')
