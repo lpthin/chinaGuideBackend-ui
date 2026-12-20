@@ -63,6 +63,12 @@ export const customerCaseApi = {
   list: (params: CustomerCaseQuery) =>
     http.get<PageResult<CustomerCase>>('/operation/cases', { params }),
 
+  // 热门标签：来自已发布的客户案例，供文章编辑页的标签联想使用
+  hotTags: (tenantId: number, limit: number = 10) =>
+    http.get<{ id: string; name: string; count: number }[]>('/operation/cases/tags/hot', {
+      params: { tenantId, limit }
+    }),
+
   // 获取全量统计（非当前页汇总）
   statistics: (tenantId?: number | null) =>
     http.get<CustomerCaseStatistics>('/operation/cases/statistics', {

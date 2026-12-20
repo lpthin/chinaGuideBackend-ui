@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 /**
- * P4 第一批（内容与文章 · 1a：AI 写稿 + 文章与案例）的静态约定（SPEC-UI-11 R-6）。
+ * P4 第一批（内容与文章 · 1a：AI 写稿 + 文章与素材）的静态约定（SPEC-UI-11 R-6）。
  *
  * 与 `robotPilotPages.spec.ts` 同一路数：直接读源文件，钉住两件事——
  * 1) B 类的「选客户」前置条件不许再以常驻 `a-alert` 出现，只能是一行内联小字；
@@ -18,8 +18,6 @@ const sources = import.meta.glob(
     '../../../views/article/ImageLibraryView.vue',
     '../../../views/article/ArticleEditView.vue',
     '../../../views/article/ArticleDetailView.vue',
-    '../../../views/case/CaseListView.vue',
-    '../../../views/case/CaseDetailDrawer.vue',
     '../../../views/knowledge/KnowledgeCardListView.vue',
     '../../../views/knowledge/KnowledgeCardEditView.vue',
     '../../../views/knowledge/KnowledgeCardDetailView.vue',
@@ -81,9 +79,7 @@ const INLINE_PAGES = [
   'workspace/DailyOutputView.vue',
   'article/ImageLibraryView.vue',
   'article/ArticleEditView.vue',
-  'article/ArticleDetailView.vue',
-  'case/CaseListView.vue',
-  'case/CaseDetailDrawer.vue'
+  'article/ArticleDetailView.vue'
 ]
 
 /** 1b：知识库里同一个「选客户」形状的页面 */

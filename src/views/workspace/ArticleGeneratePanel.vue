@@ -652,7 +652,7 @@ import { articleApi, dashboardApi, keywordApi, clusterApi } from '../../api'
 import { knowledgeDocumentApi } from '../../api/knowledge'
 import { ParseStatus, type KnowledgeDocument } from '../../types/knowledge'
 import { portalPagesApi } from '../../api/portalPages'
-import { caseApi } from '../../api/case'
+import { customerCaseApi } from '../../api/operation'
 import { articleTemplateApi } from '../../api/articleTemplate'
 import { describeHttpError } from '../../api/http'
 import { formatDate } from '../../utils/format'
@@ -1756,7 +1756,7 @@ async function loadCases() {
     return
   }
   try {
-    const res = await caseApi.list({ page: 1, size: 10 } as any) as any
+    const res = await customerCaseApi.list({ page: 1, size: 10, status: 'PUBLISHED' } as any) as any
     const records = res?.records || res?.data?.records || []
     casesList.value = records.map((c: any) => ({
       id: c.id, title: c.title || c.customerName || '',

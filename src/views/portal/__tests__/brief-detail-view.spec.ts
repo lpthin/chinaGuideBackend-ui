@@ -796,7 +796,7 @@ describe('④ 转正交棒：回执里的交棒清单原样上屏（D5-3）', ()
     handoverItems: [
       { key: 'showcase', label: '展示内容', url: '/workspace/portal/showcase?siteId=31', urlRelative: true,
         notice: '团队、里程碑、客户标志、数据、评价、资质、常见问题这七类里的示意条目（标题带「示例｜」），请逐条换成真实资料，不需要的直接删' },
-      { key: 'case', label: '案例', url: 'https://admin.test/workspace/case/list?siteId=31', urlRelative: false,
+      { key: 'case', label: '案例', url: 'https://admin.test/workspace/operation/cases?siteId=31', urlRelative: false,
         notice: 'AI 生成的演示案例：不写客户名称与效果数字，交付后可替换' },
       { key: 'company', label: '公司信息', url: '/workspace/portal/company?siteId=31', urlRelative: true,
         notice: '「关于我们」「联系我们」两栏读的那些字段还要人填' }
@@ -827,7 +827,7 @@ describe('④ 转正交棒：回执里的交棒清单原样上屏（D5-3）', ()
     expect(items).toHaveLength(3)
     expect(items.map(node => node.find('a').attributes('href'))).toEqual([
       '/workspace/portal/showcase?siteId=31',
-      'https://admin.test/workspace/case/list?siteId=31',
+      'https://admin.test/workspace/operation/cases?siteId=31',
       '/workspace/portal/company?siteId=31'
     ])
     // 相对路径的两条各挂一句「要拼后台域名」，绝对路径那条不挂（说了就是谎报）

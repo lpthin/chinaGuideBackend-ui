@@ -62,7 +62,7 @@ export interface LaunchReadings {
 export const LAUNCH_LINK_ROUTES = {
   company: 'workspace-portal-company',
   articles: 'workspace-articles',
-  cases: 'workspace-case-list',
+  cases: 'workspace-operation-cases',
   analytics: 'workspace-portal-analytics',
   support: 'workspace-portal-support',
 } as const
@@ -276,7 +276,7 @@ function readersStep(readings: LaunchReadings): ChecklistStep {
   const base = { key: 'readers', title: '访客实际能看到的内容' }
   const links = [
     { label: '去文章列表', to: { name: LAUNCH_LINK_ROUTES.articles } },
-    { label: '去内容案例', to: { name: LAUNCH_LINK_ROUTES.cases } },
+    { label: '去客户案例', to: { name: LAUNCH_LINK_ROUTES.cases } },
   ]
   // 站点停用（或任何不对公众开放的取值）时公开口整站 404，这一格不该去发那两发探测——
   // 直接说「站点没上线」：这不是「读取失败」，也不是「门户上没有内容」

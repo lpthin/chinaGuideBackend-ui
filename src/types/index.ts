@@ -1,6 +1,5 @@
 // 类型统一导出
 export * from './knowledge'
-export * from './case'
 export * from './billing'
 export * from './article'
 export * from './portal'

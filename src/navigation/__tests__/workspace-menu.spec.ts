@@ -5,6 +5,7 @@ import {
   MENU_EXCLUDED,
   MENU_GROUPS,
   MENU_GROUP_BY_ROUTE,
+  MENU_ITEM_ORDER,
   bottomMenuLeaf,
   buildMenuSections,
   collectMenuLeaves,
@@ -59,7 +60,7 @@ const SUPER = {
  * `operation:case:view` 是 M-P37 拍板 1 新加的：这一族接口在此之前一支权限注解都没有，
  * V191 把读码发给 SITE_ADMIN ⇒ 客户案例这颗对租户照旧在，但它从此有一道闸。
  */
-const TENANT_CODES = ['portal:siteinfo:manage', 'portal:page:manage', 'media:manage', 'analytics:view', 'portal:ticket:submit', 'case:manage', 'operation:case:view']
+const TENANT_CODES = ['portal:siteinfo:manage', 'portal:page:manage', 'media:manage', 'analytics:view', 'portal:ticket:submit', 'operation:case:view']
 const TENANT = {
   isSuperAdmin: false,
   hasPermission: (code: string) => TENANT_CODES.includes(code),
@@ -660,8 +661,10 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // ⇒ 租户段 31 → 30，总数 68 → 67；平台段不变。
     // 2026-12-20 同日「可抓取性体检」收编进「诊断工作台 → SEO 诊断台」的「抓取与索引」页签：
     // 旧地址改无名 redirect，菜单再摘一颗 ⇒ 租户段 30 → 29，总数 67 → 66；平台段不变。
-    expect(grouped).toHaveLength(66)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(29)
+    // 2026-12-20 删掉旧「内容案例」（case_info 平行表，门户不读）：路由改无名 redirect 并迁入客户案例
+    // ⇒ 租户段 29 → 28，总数 66 → 65；平台段不变。
+    expect(grouped).toHaveLength(65)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(28)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(37)
   })
 
@@ -671,13 +674,23 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
    * 判据用「这一组里正好是哪几颗」而不是数量：数量相同但装错了桶（比如把站内信留在站点内容里）
    * 正是当初要拆组要治的病。
    */
-  it('站点内容收口成 3 项：内容工作台、站点资料、招聘管理（其余进了页内 tab）；W-05 新增发布前体检', () => {
-    const labelsOf = (key: string) => itemsOf(key).map(leaf => leaf.label)
-    // 组内上下顺序跟着路由表声明顺序（buildMenuSections 不另排序），这里念的是界面上真读到的顺序
+  it('站点内容收口成 4 项：内容工作台、站点资料、客户案例、招聘管理（其余进了页内 tab）；发布前体检垫底', () => {
+    const labelsOf = (key: string) => {
+      const declared = MENU_ITEM_ORDER[key] ?? []
+      return [...itemsOf(key)]
+        .sort((left, right) => {
+          const li = declared.indexOf(left.routeName)
+          const ri = declared.indexOf(right.routeName)
+          return (li < 0 ? declared.length : li) - (ri < 0 ? declared.length : ri)
+        })
+        .map(leaf => leaf.label)
+    }
+    // grouped 是路由声明顺序，界面上的组内顺序以 MENU_ITEM_ORDER 为准（sortGroupItems），这里按后者念
     // 2026-12 方案 B：横幅是「内容工作台」内容概览的第一行（首页首屏），点去维护跳独立页；展示内容/门店/企业信息/法务并进
     // 「站点资料」的四个 tab；栏目页从工作台的内容位卡片进入。菜单只留三段入口。
-    // W-05：发布前体检追加在最后，组内顺序仍跟路由声明顺序。
-    expect(labelsOf('site-content')).toEqual(['内容工作台', '站点资料', '招聘管理', '发布前体检'])
+    // 2026-12-20：客户案例（operation_case，门户案例栏唯一数据源）从「效果与经营」迁入本组，紧挨站点资料。
+    // W-05：发布前体检仍是最后一项（超管专属，租户视角整体退场）。
+    expect(labelsOf('site-content')).toEqual(['内容工作台', '站点资料', '客户案例', '招聘管理', '发布前体检'])
     // 2026-12-16：发布前体检收归超管 —— 租户视角整条退场（租户自己的上线缺口看工作台顶上那条完成度带），
     // 超管切客户档也退场（视角切过去看到的东西要与租户管理员一模一样）
     const readiness = grouped.find(leaf => leaf.routeName === 'workspace-portal-readiness')
@@ -732,7 +745,7 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // H-4 把品牌档案/诊断向导/诊断工作台三颗收成一颗「诊断工作台」，所以只保留 workspace-geo-diagnostic
     const renamed = ['workspace-content-studio', 'workspace-portal-site-info',
       'workspace-system-prompt', 'workspace-geo-diagnostic',
-      'workspace-knowledge-dashboard', 'workspace-case-list', 'workspace-operation-cases']
+      'workspace-knowledge-dashboard', 'workspace-operation-cases']
     renamed.forEach(routeName => {
       const leaf = grouped.find(item => item.routeName === routeName)
       expect(leaf, `${routeName} 不在菜单里了`).toBeTruthy()
@@ -909,14 +922,16 @@ describe('Spec-H P3 / H-4：GEO 诊断工作台三收一', () => {
     expect(childNames).toContain('workspace-geo-diagnostic')
   })
 
-  it('效果与经营组从 11 降到 6（−5：诊断三收一 −2，GEO 总览迁平台段 −1，运营总览并入经营大盘 −1，可抓取性体检收编进 SEO 诊断台 −1）', () => {
+  it('效果与经营组从 11 降到 5（−6：诊断三收一 −2，GEO 总览迁平台段 −1，运营总览并入经营大盘 −1，可抓取性体检收编进 SEO 诊断台 −1，客户案例迁入站点内容 −1）', () => {
     const siteEffectItems = grouped.filter(leaf => leaf.group === 'site-effect')
-    expect(siteEffectItems).toHaveLength(6)
+    expect(siteEffectItems).toHaveLength(5)
     const labels = siteEffectItems.map(leaf => leaf.label)
     expect(labels).not.toContain('GEO 总览')
     expect(labels).not.toContain('运营总览')
     // 2026-12-20：可抓取性体检收编进「诊断工作台 → SEO 诊断台」，不再单占菜单项
     expect(labels).not.toContain('可抓取性体检')
+    // 2026-12-20：客户案例迁去「站点内容」——它维护的是门户访客读到的内容，不是经营分析
+    expect(labels).not.toContain('客户案例')
     expect(labels).toContain('诊断工作台')
     expect(labels).not.toContain('品牌档案')
     expect(labels).not.toContain('诊断向导')
@@ -930,7 +945,7 @@ describe('Spec-H P3 / H-4：GEO 诊断工作台三收一', () => {
     const group = sections.flatMap(section => section.groups).find(item => item.def.key === 'site-effect')
     expect(group, '效果与经营组不在菜单里').toBeTruthy()
     const labels = group!.items.map(item => item.label)
-    expect(labels).toHaveLength(6)
+    expect(labels).toHaveLength(5)
     expect(labels[0]).toBe('经营大盘')
     expect(group!.items[1].routeName).toBe('workspace-geo-diagnostic')
     expect(labels[1]).toBe('诊断工作台')

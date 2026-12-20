@@ -333,7 +333,7 @@ describe('每一步的「去哪儿补」', () => {
     vi.mocked(portalVisibilityApi.publishedArticles).mockResolvedValue({ total: 0 } as any)
     const wrapper = await mountView()
     expect(linkLabels(wrapper, 'readers').map(item => item.route))
-      .toEqual(['workspace-articles', 'workspace-case-list'])
+      .toEqual(['workspace-articles', 'workspace-operation-cases'])
   })
 
   it('读挂了的那一格把「怎么重新读取」放在补之前：这一屏页头确实有那颗「刷新」', async () => {

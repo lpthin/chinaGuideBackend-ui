@@ -53,8 +53,8 @@ const ROUTES_FIXTURE = [{
   name: 'workspace',
   path: '/workspace',
   children: [
-    { path: 'articles', name: 'workspace-articles', meta: { title: '文章与案例' } },
-    { path: 'case', name: 'workspace-case-list', meta: { title: '客户案例' } },
+    { path: 'articles', name: 'workspace-articles', meta: { title: '文章管理' } },
+    { path: 'operation/cases', name: 'workspace-operation-cases', meta: { title: '客户案例' } },
     { path: 'portal/jobs', name: 'workspace-portal-jobs', meta: { title: '招聘' } },
     { path: 'portal/company', name: 'workspace-portal-company', meta: { title: '企业信息' } },
   ],

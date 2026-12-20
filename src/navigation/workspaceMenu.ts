@@ -105,13 +105,13 @@ export interface MenuGroupDef {
 export const MENU_GROUPS: MenuGroupDef[] = [
   // ===== 客户日常（7 组 32 项）=====
   { key: 'content', label: 'AI 写稿', domain: 'tenant', icon: 'funnel', hint: '从热词到发布的一条流水线' },
-  { key: 'article', label: '文章与案例', domain: 'tenant', icon: 'file-text', hint: '文章、模板、素材库与案例' },
+  { key: 'article', label: '文章与素材', domain: 'tenant', icon: 'file-text', hint: '文章、模板与素材库' },
   { key: 'knowledge', label: '知识库', domain: 'tenant', icon: 'book', hint: 'AI 写作与答疑的资料来源' },
   // Spec-Q Q1/Q8（§4.3）：原来 12 项全塞在「站点内容」一组里，「外面进来的东西要处理」
   // 与「我站点上摆出去的东西」与「把站点搭起来改设置」三件事共用一个名字，翻到第三屏才找到招聘。
   // 组名按 Spec-H §4.2 规则 1 不许超 5 个字（`workspace-menu.spec.ts:497` 钉着），
   // 所以 §4.3 表里那句「站点搭建与设置」在这里是「搭建与设置」。
-  { key: 'site-content', label: '站点内容', domain: 'tenant', icon: 'global', hint: '你站点上访客看得见的东西：内容工作台（首页横幅与栏目页入口）、站点资料（展示内容、门店、企业信息、法务）与招聘管理' },
+  { key: 'site-content', label: '站点内容', domain: 'tenant', icon: 'global', hint: '你站点上访客看得见的东西：内容工作台（首页横幅与栏目页入口）、站点资料（展示内容、门店、企业信息、法务）、客户案例与招聘管理' },
   { key: 'visitor-interaction', label: '访客互动', domain: 'tenant', icon: 'message', hint: '访客写进来的话：留言与线索、文章底下的评论点赞、站内信' },
   // 2026-11-11 拍板：这一组收的是建站参数与上线闸口，整组只给超级管理员看；
   // 企业信息（租户自己的内容底稿）已挪去「站点内容」，租户要填的东西不该锁在超管专属的组里。
@@ -151,13 +151,13 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-content-studio': 'content',
   'workspace-review': 'content',
   'workspace-publish': 'content',
-  // 文章与案例（原「文章管理」4 项 + 原「客户案例」那个单项组 C-1，案例并入内容对象）
+  // 文章与素材（2026-12-20：旧的「内容案例」是门户不读的平行表，整体下线；
+  // 门户真正的案例数据源是 operation_case，已归入「站点内容 → 客户案例」）
   'workspace-articles': 'article',
   // 2026-11-16「页面即栏目」：文章分类这份副本已整体下线——`category` 表与 `article.category_id`
   // 都已删除（V218），租户侧的分类页、路由与接口一并移除；栏目只在「站点内容 → 栏目页」维护。
   'workspace-article-templates': 'article',
   'workspace-media-library': 'article',
-  'workspace-case-list': 'article',
   // 知识库
   'workspace-knowledge-dashboard': 'knowledge',
   'workspace-knowledge-documents': 'knowledge',
@@ -172,6 +172,9 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   // 这一组回答的是「我站点上摆出去的东西」：租户自己填、访客在门户上读。
   'workspace-portal-content': 'site-content',
   'workspace-portal-materials': 'site-content',
+  // 客户案例（operation_case）是门户「案例」栏与案例详情页的唯一数据源，属于「访客在站上读到的内容」；
+  // 2026-12-20 从「效果与经营」迁来，与内容工作台/站点资料同组维护。
+  'workspace-operation-cases': 'site-content',
   'workspace-portal-jobs': 'site-content',
   // 发布前体检（W-05；2026-12-16 收归超管）：回答的是「这站能不能发」，扫的是建站阻塞项，
   // 两个修复动作也都在 build 码上 —— 租户档整条退场（路由 meta.requiresSuperAdmin），
@@ -204,7 +207,6 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   // GEO 诊断工作台（Spec-H P3 / H-4）：品牌档案/诊断向导/诊断工作台三颗收成一颗，页内三 tab
   'workspace-geo-diagnostic': 'site-effect',
   // 原「运营总览」已并入经营大盘（原访问统计）页（栏目分布提前到热门页面前），旧地址在 router 里重定向，不再占菜单项
-  'workspace-operation-cases': 'site-effect',
   'workspace-operation-reports': 'site-effect',
   'workspace-operation-customers': 'site-effect',
   // 新建站点（Spec-M §7.1 / M-P4：五步向导，回答「没找到入口」）。
@@ -308,15 +310,23 @@ export const MENU_ITEM_ORDER: Record<string, string[]> = {
     'workspace-portal-presets',
     'workspace-portal-recipes'
   ],
+  // 站点内容：内容工作台 → 站点资料 → 客户案例 → 招聘管理 → 发布前体检。
+  // 客户案例 2026-12-20 迁入本组，紧挨站点资料（同属访客在站上看到的内容）。
+  'site-content': [
+    'workspace-portal-content',
+    'workspace-portal-materials',
+    'workspace-operation-cases',
+    'workspace-portal-jobs',
+    'workspace-portal-readiness'
+  ],
   // 效果与经营：经营大盘看结果，诊断工作台紧跟其后（2026-12-20 拍板：诊断工作台放第二位；
-  // 同日「可抓取性体检」收编进诊断工作台的 SEO 诊断台页签，不再占菜单格），
-  // 其余保持路由声明顺序——引用与来源 → 客户管理 → 客户案例 → 数据报表。
+  // 同日「可抓取性体检」收编进诊断工作台的 SEO 诊断台页签，客户案例迁去「站点内容」），
+  // 其余保持路由声明顺序——引用与来源 → 客户管理 → 数据报表。
   'site-effect': [
     'workspace-portal-analytics',
     'workspace-geo-diagnostic',
     'workspace-portal-citations',
     'workspace-operation-customers',
-    'workspace-operation-cases',
     'workspace-operation-reports'
   ],
   // 搜索可见度：先产能（跑一轮探测），再大盘（看整体现在什么样）。

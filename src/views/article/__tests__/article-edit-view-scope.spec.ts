@@ -5,7 +5,7 @@ import { Button } from 'ant-design-vue'
 import ArticleEditView from '../ArticleEditView.vue'
 import { articleApi } from '../../../api/workspace'
 import { portalPagesApi } from '../../../api/portalPages'
-import { caseTagApi } from '../../../api/case'
+import { customerCaseApi } from '../../../api/operation'
 
 /**
  * 文章编辑这一屏的两种档（M-P106 拍板 Q1 的 B 类）：文章按客户存。
@@ -43,8 +43,8 @@ vi.mock('../../../api/portalPages', () => ({
   portalPagesApi: { list: vi.fn() }
 }))
 
-vi.mock('../../../api/case', () => ({
-  caseTagApi: { hot: vi.fn() }
+vi.mock('../../../api/operation', () => ({
+  customerCaseApi: { hotTags: vi.fn(), list: vi.fn() }
 }))
 
 vi.mock('../../../api/ai-model', () => ({
@@ -151,7 +151,7 @@ beforeEach(() => {
   vi.mocked(portalPagesApi.list).mockResolvedValue([
     { id: 7, title: '企业动态', slug: 'company-news', pageKind: 'column' }
   ] as any)
-  vi.mocked(caseTagApi.hot).mockResolvedValue([
+  vi.mocked(customerCaseApi.hotTags).mockResolvedValue([
     { name: '出海' }
   ] as any)
   vi.mocked(articleApi.update).mockResolvedValue({} as any)
@@ -164,7 +164,7 @@ describe('文章编辑 · 平台档与选客户两档', () => {
 
     expect(articleApi.get).not.toHaveBeenCalled()
     expect(portalPagesApi.list).not.toHaveBeenCalled()
-    expect(caseTagApi.hot).not.toHaveBeenCalled()
+    expect(customerCaseApi.hotTags).not.toHaveBeenCalled()
 
     const text = wrapper.text()
     expect(text).toContain('当前没有选定客户')
@@ -183,7 +183,7 @@ describe('文章编辑 · 平台档与选客户两档', () => {
 
     expect(articleApi.get).toHaveBeenLastCalledWith(12, 558)
     expect(portalPagesApi.list).toHaveBeenLastCalledWith({ status: 'published', pageKind: 'column' })
-    expect(caseTagApi.hot).toHaveBeenLastCalledWith(558, 10)
+    expect(customerCaseApi.hotTags).toHaveBeenLastCalledWith(558, 10)
     expect(wrapper.text()).toContain('编号 558 的客户')
 
     const save = findButton(wrapper, '保存草稿')

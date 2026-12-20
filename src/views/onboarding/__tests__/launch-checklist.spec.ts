@@ -252,7 +252,7 @@ describe('第 4 步 · 访客实际能看到的内容', () => {
     const step = stepByKey('readers', { visibility: { articles: null, cases: null }, visibilityError: '门户列表口挂了' })
     expect(step?.gap).toContain('门户列表口挂了')
     const names = step?.links?.map(link => String((link.to as { name?: string })?.name))
-    expect(names).toEqual(expect.arrayContaining(['workspace-articles', 'workspace-case-list']))
+    expect(names).toEqual(expect.arrayContaining(['workspace-articles', 'workspace-operation-cases']))
   })
 })
 

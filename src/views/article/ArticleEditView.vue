@@ -447,7 +447,7 @@ import {
 import { articleApi, publishApi, reviewApi } from '../../api/workspace'
 import { confirmStaleBeforePublish } from '../../composables/confirmStalePublish'
 import { portalPagesApi } from '../../api/portalPages'
-import { caseTagApi } from '../../api/case'
+import { customerCaseApi } from '../../api/operation'
 import { aiGenerateApi } from '../../api/ai-model'
 import { marked } from 'marked'
 import { articleStatusMeta, type ArticleStatus } from '../../utils/contentStatus'
@@ -592,7 +592,7 @@ async function loadHotTags() {
     return
   }
   try {
-    const res = await caseTagApi.hot(tenantId, 10) as any
+    const res = await customerCaseApi.hotTags(tenantId, 10) as any
     const list = Array.isArray(res) ? res : (res?.data || [])
     hotTags.value = list.map((t: any) => t.name || t)
   } catch (e) {

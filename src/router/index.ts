@@ -51,9 +51,6 @@ const ImageLibraryView = () => import('../views/article/ImageLibraryView.vue')
 // 与 GEO 向导里那列「核心词」（人给 AI 出的题定锚点用的）不是同一个东西，一个词只指一个东西。
 const ContentStudioView = () => import('../views/workspace/ContentStudioView.vue')
 
-// 💼 案例管理模块
-const CaseListView = () => import('../views/case/CaseListView.vue')
-
 // 💰 计费系统模块
 const BillingView = () => import('../views/billing/BillingView.vue')
 const BillingStatsView = () => import('../views/billing/BillingStatsView.vue')
@@ -423,13 +420,13 @@ export const routes: RouteRecordRaw[] = [
         redirect: { name: 'workspace-publish' }
       },
 
-      // ===== ✍️ 文章与案例 =====
+      // ===== ✍️ 文章与素材 =====
       {
         path: 'articles',
         name: 'workspace-articles',
         component: ArticlesPanel,
         // Spec-H C-2：这一项以前也叫「文章管理」，而它上面那个组标题同样叫「文章管理」，
-        // 菜单里连着两行同一句话（面包屑还为此打过补丁）。组改名「文章与案例」，这一项改叫「文章列表」。
+        // 菜单里连着两行同一句话（面包屑还为此打过补丁）。组改名「文章与素材」，这一项改叫「文章列表」。
         meta: { title: '文章列表', icon: 'article' }
       },
       {
@@ -507,15 +504,9 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '标签管理', icon: 'tag', requiredPermission: 'knowledge:view' }
       },
 
-      // ===== 💼 内容案例（与「运营管理 > 客户案例」是两张表，Spec-H C-3：一个词只指一个东西）=====
-      {
-        path: 'case/list',
-        name: 'workspace-case-list',
-        component: CaseListView,
-        // 原名「案例列表」，而它的组叫「客户案例」，组里另一处又有一项叫「客户案例」——
-        // 同一个词指两个东西。现在这一项点名它是门户访客看的那些案例（case 表）。
-        meta: { title: '内容案例', desc: '门户访客看到的案例（case 表）；运营侧那条叫「客户案例」', icon: 'file-text' }
-      },
+      // 旧「内容案例」已下线（V268）：它与「客户案例」是两张平行表，但门户只读 operation_case，
+      // 旧表里全是演示与 E2E 残留。地址留 redirect 保持收藏夹可达，落到「站点内容 → 客户案例」。
+      { path: 'case/list', redirect: to => ({ path: '/workspace/operation/cases', query: to.query }) },
 
       // ===== 💰 计费系统 =====
       {
@@ -1160,7 +1151,7 @@ export const routes: RouteRecordRaw[] = [
         path: 'operation/cases',
         name: 'workspace-operation-cases',
         component: CaseManageView,
-        meta: { title: '客户案例', desc: '运营侧跟进的客户案例（operation_case 表），不是门户访客看的那张 case 表', icon: 'case', requiredPermission: 'operation:case:view' }
+        meta: { title: '客户案例', desc: '门户「案例」栏与客户案例页面的唯一数据源（operation_case 表）', icon: 'case', requiredPermission: 'operation:case:view' }
       },
       {
         path: 'operation/reports',

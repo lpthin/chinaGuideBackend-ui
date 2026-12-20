@@ -29,11 +29,11 @@ export const ROBOT_MODULE_CARDS: Record<string, RobotModuleCard> = {
       '并确认 AI 配置里模型可用；生成会消耗额度，每次都由你手动点。'
   },
   article: {
-    title: '文章与案例',
-    text: '文章、分类、模板、素材与案例都在这一组',
+    title: '文章与素材',
+    text: '文章、模板与素材库都在这一组',
     detail:
-      '「文章」是已发布与草稿的正文；分类决定门户栏目归属；模板是生成时的骨架；' +
-      '素材库管图片；案例是给客户看的成品展示。改分类后门户要重新生成才会变。'
+      '「文章」是已发布与草稿的正文；模板是生成时的骨架；素材库管图片。' +
+      '改分类后门户要重新生成才会变。'
   },
   knowledge: {
     title: '知识库',
@@ -46,7 +46,7 @@ export const ROBOT_MODULE_CARDS: Record<string, RobotModuleCard> = {
     title: '站点内容',
     text: '这里管访客在门户上看得见的东西',
     detail:
-      '横幅、展示内容、门店、招聘——都是直接摆到访客页上的素材。' +
+      '横幅、展示内容、门店、客户案例、招聘——都是直接摆到访客页上的素材。' +
       '保存只改后台，还要到「搭建与设置」里生成或发布，门户上才会变。'
   },
   'visitor-interaction': {

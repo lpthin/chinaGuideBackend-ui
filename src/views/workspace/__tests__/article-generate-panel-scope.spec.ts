@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { Button } from 'ant-design-vue'
 import { articleApi, dashboardApi, keywordApi, clusterApi } from '../../../api'
-import { caseApi } from '../../../api/case'
+import { customerCaseApi } from '../../../api/operation'
 import { useAuthStore } from '../../../stores/auth'
 
 /**
@@ -24,7 +24,7 @@ vi.mock('../../../api', () => ({
   clusterApi: { list: vi.fn(), get: vi.fn(), generateSuggestions: vi.fn() },
 }))
 
-vi.mock('../../../api/case', () => ({ caseApi: { list: vi.fn() } }))
+vi.mock('../../../api/operation', () => ({ customerCaseApi: { list: vi.fn() } }))
 vi.mock('../../../api/articleTemplate', () => ({ articleTemplateApi: { create: vi.fn() } }))
 vi.mock('echarts', () => ({
   init: vi.fn(() => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn() })),
@@ -82,7 +82,7 @@ beforeEach(() => {
   ;(dashboardApi.getStats as any).mockResolvedValue({ totalArticles: 9, draftCount: 3, publishedCount: 5, pendingReview: 1 })
   ;(keywordApi.list as any).mockResolvedValue({ records: [] })
   ;(clusterApi.list as any).mockResolvedValue({ records: [] })
-  ;(caseApi.list as any).mockResolvedValue({ records: [] })
+  ;(customerCaseApi.list as any).mockResolvedValue({ records: [] })
   ;(articleApi.getGenerationTasks as any).mockResolvedValue([])
 })
 
@@ -94,7 +94,7 @@ describe('超管没选客户时这一屏一口不发', () => {
     expect(dashboardApi.getStats).not.toHaveBeenCalled()
     expect(keywordApi.list).not.toHaveBeenCalled()
     expect(clusterApi.list).not.toHaveBeenCalled()
-    expect(caseApi.list).not.toHaveBeenCalled()
+    expect(customerCaseApi.list).not.toHaveBeenCalled()
     expect(articleApi.getGenerationTasks).not.toHaveBeenCalled()
     expect(statValues(wrapper)).toEqual(['—', '—', '—', '—'])
     expect(wrapper.find('.scope-hint').text()).toContain('当前没有选定客户')

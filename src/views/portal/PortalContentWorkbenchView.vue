@@ -404,7 +404,7 @@ function launchLevelColor(level: ChecklistLevel): string {
 /** contentEntry → 维护这一栏目内容的页面。值是后端词表给的，不是我们自己数栏目 */
 const MAINTAIN_ROUTES: Record<string, string> = {
   article: 'workspace-articles',
-  case: 'workspace-case-list',
+  case: 'workspace-operation-cases',
   job: 'workspace-portal-jobs',
   // 企业信息已并进「站点资料」的企业信息 tab（2026-12 收口），不再指向单列的旧页
   company: 'workspace-portal-materials',

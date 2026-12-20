@@ -323,7 +323,7 @@ const resourceMap: Record<string, string> = {
   'admin/sites': '站点清单',
   article: '文章列表',
   articles: '文章列表',
-  cases: '内容案例',
+  cases: '客户案例',
   knowledge: '知识库',
   billing: '计费管理',
   user: '个人中心'
