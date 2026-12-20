@@ -1,6 +1,6 @@
 import http from './http'
 
-/** SEO 诊断台返回结构（与后端 SeoDiagnosticService / SeoHealthScore / SeoAccessService 一一对应） */
+/** GEO 诊断台返回结构（与后端 SeoDiagnosticService / SeoHealthScore / SeoAccessService 一一对应） */
 
 export interface SeoRule {
   code: string

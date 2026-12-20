@@ -547,7 +547,7 @@ describe('选中态与面包屑', () => {
     const geoFamily = grouped.filter(leaf =>
       /^(workspace-geoseo-|workspace-geo-)/.test(leaf.routeName) || leaf.routeName === 'workspace-portal-citations')
     // H-4 把品牌档案/诊断向导/诊断工作台三颗收成一颗「诊断工作台」，所以从 ≥6 降到 ≥4；
-    // 可抓取性体检收编进 SEO 诊断台（独立菜单项摘掉）后再从 ≥4 降到 ≥3
+    // 可抓取性体检收编进 GEO 诊断台（独立菜单项摘掉）后再从 ≥4 降到 ≥3
     expect(geoFamily.length).toBeGreaterThanOrEqual(3)
     geoFamily.forEach(leaf => {
       // 这一族一项都不靠「没写权限要求 = 人人可见」兜底：
@@ -569,7 +569,7 @@ describe('选中态与面包屑', () => {
     // H-4 后诊断工作台是 workspace-geo-diagnostic（读码 geo:brand:view）
     const diagnostic = grouped.find(leaf => leaf.routeName === 'workspace-geo-diagnostic')!
     expect(leafVisible(diagnostic, siteAdmin)).toBe(true)
-    // 2026-12-20：可抓取性体检收编进诊断工作台的 SEO 诊断台页签，不再单占菜单项
+    // 2026-12-20：可抓取性体检收编进诊断工作台的 GEO 诊断台页签，不再单占菜单项
     expect(grouped.find(leaf => leaf.routeName === 'workspace-geoseo-crawlability')).toBeUndefined()
     // 超管进得去这一页（菜单是藏入口，不是把页拆了）
     expect(dashboard && leafVisible(dashboard, SUPER)).toBe(true)
@@ -658,7 +658,7 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // 独立搜索页入口与路由一并下线 ⇒ 租户段 32 → 31，总数 69 → 68；平台段不变。
     // 2026-12-20 「运营总览」并入访问统计页（栏目分布提前到热门页面前）：旧地址改 redirect，菜单摘掉一颗
     // ⇒ 租户段 31 → 30，总数 68 → 67；平台段不变。
-    // 2026-12-20 同日「可抓取性体检」收编进「诊断工作台 → SEO 诊断台」的「抓取与索引」页签：
+    // 2026-12-20 同日「可抓取性体检」收编进「诊断工作台 → GEO 诊断台」的「抓取与索引」页签：
     // 旧地址改无名 redirect，菜单再摘一颗 ⇒ 租户段 30 → 29，总数 67 → 66；平台段不变。
     expect(grouped).toHaveLength(66)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(29)
@@ -909,13 +909,13 @@ describe('Spec-H P3 / H-4：GEO 诊断工作台三收一', () => {
     expect(childNames).toContain('workspace-geo-diagnostic')
   })
 
-  it('效果与经营组从 11 降到 6（−5：诊断三收一 −2，GEO 总览迁平台段 −1，运营总览并入经营大盘 −1，可抓取性体检收编进 SEO 诊断台 −1）', () => {
+  it('效果与经营组从 11 降到 6（−5：诊断三收一 −2，GEO 总览迁平台段 −1，运营总览并入经营大盘 −1，可抓取性体检收编进 GEO 诊断台 −1）', () => {
     const siteEffectItems = grouped.filter(leaf => leaf.group === 'site-effect')
     expect(siteEffectItems).toHaveLength(6)
     const labels = siteEffectItems.map(leaf => leaf.label)
     expect(labels).not.toContain('GEO 总览')
     expect(labels).not.toContain('运营总览')
-    // 2026-12-20：可抓取性体检收编进「诊断工作台 → SEO 诊断台」，不再单占菜单项
+    // 2026-12-20：可抓取性体检收编进「诊断工作台 → GEO 诊断台」，不再单占菜单项
     expect(labels).not.toContain('可抓取性体检')
     expect(labels).toContain('诊断工作台')
     expect(labels).not.toContain('品牌档案')

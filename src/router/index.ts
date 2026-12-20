@@ -1045,9 +1045,9 @@ export const routes: RouteRecordRaw[] = [
         // 路由再补一道 requiresSuperAdmin，权限码被误授给其他角色时也进不来。
         meta: { title: 'GEO 总览', icon: 'dashboard', requiredPermission: 'geo:overview:view', requiresSuperAdmin: true }
       },
-      // 可抓取性体检（Spec-F §8、§10-7，P5）：2026-12-20 收编进「诊断工作台 → SEO 诊断台」的
+      // 可抓取性体检（Spec-F §8、§10-7，P5）：2026-12-20 收编进「诊断工作台 → GEO 诊断台」的
       // 「抓取与索引」页签（组件仍是 GeoCrawlabilityView，以 embedded 方式内嵌，后端读码照旧
-      // seo:audit:view、「跑一次」seo:audit:run）。旧地址改成无名 redirect，落到 SEO 诊断台并
+      // seo:audit:view、「跑一次」seo:audit:run）。旧地址改成无名 redirect，落到 GEO 诊断台并
       // 定位到抓取与索引段——收藏夹与文档链接不断，菜单里不再单占一颗。
       {
         path: 'geoseo/crawlability',

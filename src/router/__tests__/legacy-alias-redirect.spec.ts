@@ -9,7 +9,7 @@ import { routes } from '../index'
  * 被解析成根级 `/alert/center`，那条路径上没有路由，兜底的 `/:pathMatch(.*)*`
  * 把它接住画成「页面未找到」（实测整页只有 41 个字符，容器页一个字都没进来）。
  * 目标路径写全 `/workspace/…` 才会落到本该落的那一页，`?tab=` 也由页内读取。
- * 2026-12-20：可抓取性体检收编进 SEO 诊断台，`geoseo/crawlability` 也走同一条规则。
+ * 2026-12-20：可抓取性体检收编进 GEO 诊断台，`geoseo/crawlability` 也走同一条规则。
  */
 
 const CHILDREN = routes.find(r => r.path === '/workspace')!.children ?? []
