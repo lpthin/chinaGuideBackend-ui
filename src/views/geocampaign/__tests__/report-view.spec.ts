@@ -895,3 +895,79 @@ describe('机会问题那一卡挂上了（§10-6 的入口）', () => {
     expect(note).not.toContain('下一期')
   })
 })
+
+describe('重构后的信息架构：结论 → 指标卡 → 五步诊断 → 行动 → 附录', () => {
+  it('首屏一句话结论只拼已落库的数字，不含总分、排名或跨平台平均', async () => {
+    const wrapper = await mountView()
+    const summary = wrapper.find('.geo-report__summary-text').text()
+    expect(summary).toBe(
+      '本轮在 2 个平台取到 30 次回答，AI 品牌提及率 20.0%–40.0%，推荐率 6.7%–26.7%，内容覆盖 3/5 道推荐问题（60.0%）。',
+    )
+    expect(summary).not.toMatch(/总分|排名|综合得分|加权平均/)
+  })
+
+  it('四张核心指标卡按「提及 → 推荐 → 覆盖 → SOV」排序，并锚到对应详情区', async () => {
+    const wrapper = await mountView()
+    const tiles = wrapper.findAll('.geo-report__kpi')
+    expect(tiles.map((tile: any) => tile.attributes('data-kpi'))).toEqual(['mention', 'recommend', 'coverage', 'sov'])
+    expect(tiles.map((tile: any) => tile.attributes('href'))).toEqual([
+      '#geo-mention', '#geo-recommend', '#geo-coverage', '#geo-sov',
+    ])
+    expect(tiles[0].text()).toContain('20.0%–40.0%')
+    expect(tiles[1].text()).toContain('6.7%–26.7%')
+    expect(tiles[2].text()).toContain('60.0%')
+    expect(tiles[3].text()).toContain('60.0%')
+    for (const id of ['geo-mention', 'geo-recommend', 'geo-sentiment', 'geo-coverage', 'geo-sov']) {
+      expect(wrapper.find(`#${id}`).exists()).toBe(true)
+    }
+  })
+
+  it('五个详情区按漏斗顺序讲同一个故事', async () => {
+    const wrapper = await mountView()
+    const titles = wrapper.findAll('.geo-report__step-title').map((node: any) => node.text())
+    expect(titles).toEqual([
+      'AI 有没有提到你？',
+      '提到之后，AI 会不会推荐你？',
+      '提到你时，AI 是怎么评价的？',
+      '你的内容够不够回答这些问题？',
+      '你和竞品在怎么分蛋糕？',
+    ])
+  })
+
+  it('缺回答、判定失败、判定留空时，首屏先给出数据完整性提示', async () => {
+    const wrapper = await mountView({
+      failedCallCount: 3,
+      notMeasuredJudgments: 2,
+      run: { ...report().run, judgeState: 'FAILED', judgeStateLabel: '判定失败' },
+    })
+    const integrity = wrapper.find('.geo-report__integrity').text()
+    expect(integrity).toContain('有 3 次回答未取到')
+    expect(integrity).toContain('上一轮语义判定失败')
+    expect(integrity).toContain('另有 2 条判定没过四道校验')
+  })
+
+  it('运行说明与口径说明默认收在折叠区里，不占首屏阅读动线', async () => {
+    const wrapper = await mountView()
+    const appendix = wrapper.find('details#geo-appendix')
+    const glossary = wrapper.find('details#geo-glossary')
+    expect(appendix.exists()).toBe(true)
+    expect(glossary.exists()).toBe(true)
+    expect(appendix.attributes('open')).toBeUndefined()
+    expect(glossary.attributes('open')).toBeUndefined()
+    expect(glossary.text()).toContain('这里刻意没有一个「总分」格')
+    expect(appendix.text()).toContain('本轮数字落库于')
+  })
+
+  it('还没判定时，结论句说明推荐率与情感暂未生成，而不是把它们写成 0%', async () => {
+    const wrapper = await mountView({
+      recommendRate: [],
+      sentimentShare: [],
+      run: { ...report().run, judgeState: 'PENDING', judgeStateLabel: '未判定' },
+    })
+    const summary = wrapper.find('.geo-report__summary-text').text()
+    expect(summary).toContain('语义判定还没完成')
+    expect(summary).not.toContain('推荐率 0')
+    expect(cardOf(wrapper, 'recommend').text()).toContain('这一轮还没有推荐率行')
+    expect(cardOf(wrapper, 'sentiment').text()).toContain('这一轮还没有情感行')
+  })
+})
