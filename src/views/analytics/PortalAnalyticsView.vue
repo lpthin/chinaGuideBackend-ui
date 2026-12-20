@@ -1,8 +1,8 @@
 <template>
   <div class="portal-analytics-page">
-    <PageTitle description="门户流量与内容经营">
+    <PageTitle description="门户访问与抓取情况">
       <template #extra>
-        <div v-if="activeTab === 'flow'" class="header-tools">
+        <div class="header-tools">
           <a-select
             v-if="scopes.multiSite"
             v-model:value="siteFilter"
@@ -35,29 +35,6 @@
     </PageTitle>
 
     <div class="analytics-content">
-      <!-- 合并运营总览后页内分两个 tab：流量分析沿用原访问统计，内容经营承接原运营总览的内容与用户指标 -->
-      <div class="page-tabs" role="tablist" aria-label="数据分区">
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === 'flow'"
-          :class="['tab', { active: activeTab === 'flow' }]"
-          @click="switchTab('flow')"
-        >
-          流量分析
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === 'content'"
-          :class="['tab', { active: activeTab === 'content' }]"
-          @click="switchTab('content')"
-        >
-          内容经营
-        </button>
-      </div>
-
-      <div v-show="activeTab === 'flow'" class="tab-pane">
       <!--
         两块口径的说明已搬进引导机器人（SPEC-UI-11 R-5）：首访讲一句，全文留在页头问号里。
         留下的这一条是平台档的前置条件——它挡着读数，属于「不解释就不能读」的那一类，不交给机器人。
@@ -116,6 +93,35 @@
             state="empty"
             :title="`该范围（${scopeText}）在所选区间没有任何可绘制的数据`"
           />
+        </section>
+
+        <!-- 栏目分布：原来运营总览里的内容指标，放到热门页面前面 -->
+        <section class="panel-card category-card">
+          <div class="panel-head">
+            <h3>栏目分布</h3>
+            <span class="card-sub">已挂栏目的文章按栏目分布</span>
+          </div>
+          <div class="category-body">
+            <div v-if="missingTenant" class="chart-placeholder">选择客户后查看栏目分布</div>
+            <state-block v-else-if="categoryError" state="error" :detail="categoryError" />
+            <div v-else-if="categoryLoading && !categoryData.length" class="chart-placeholder">加载中…</div>
+            <div v-else-if="!categoryData.length" class="chart-placeholder">这一家还没有发布过带栏目的文章</div>
+            <template v-else>
+              <div class="pie-chart" :style="{ background: pieGradient }">
+                <div class="pie-center">
+                  <div class="pie-total">{{ categoryTotal }}</div>
+                  <div class="pie-label">已挂栏目的文章</div>
+                </div>
+              </div>
+              <div class="pie-legend">
+                <div v-for="item in categoryData" :key="item.name" class="legend-item">
+                  <span class="legend-color" :style="{ background: item.color }"></span>
+                  <span class="legend-name">{{ item.name }}</span>
+                  <span class="legend-value">{{ item.value }}</span>
+                </div>
+              </div>
+            </template>
+          </div>
         </section>
 
         <!-- 明细：热门页面与 AI 抓取收进同一张卡，用页签切换，不再上下堆三块 -->
@@ -204,20 +210,17 @@
           </div>
         </section>
       </a-spin>
-      </div>
-
-      <OperationDashboardView v-if="activeTab === 'content'" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useAuthStore } from '../../stores/auth'
-import OperationDashboardView from '../operation/OperationDashboardView.vue'
+import { operationApi } from '../../api/operation'
+import type { CategoryDistributionItem } from '../../types/operation'
 import DataTable from '../../components/DataTable.vue'
 import StateBlock from '../../components/StateBlock.vue'
 import { logError } from '../../utils/errorLog'
@@ -238,22 +241,6 @@ import { useRobotNotices } from '../../composables/useRobotNotices'
 
 const authStore = useAuthStore()
 const robot = useRobotNotices()
-const route = useRoute()
-const router = useRouter()
-
-/** 页内两个分区：流量分析（原访问统计）/ 内容经营（原运营总览）；地址用 ?tab=content 记住当前档 */
-const activeTab = computed<'flow' | 'content'>(() =>
-  route.query.tab === 'content' ? 'content' : 'flow',
-)
-function switchTab(tab: 'flow' | 'content'): void {
-  if (activeTab.value === tab) return
-  router.replace({
-    path: route.path,
-    query: tab === 'content' ? { tab: 'content' } : {},
-  })
-}
-/** 统计范围是否已成功加载过：切回流量 tab 时才需要重新拉数，首次进入内容 tab 不发流量请求 */
-let scopesLoaded = false
 
 const TOP_OPTIONS = [
   { label: '前 10', value: 10 },
@@ -302,6 +289,30 @@ const trendRef = ref<HTMLDivElement>()
 let chart: echarts.ECharts | null = null
 /** 请求序号：站点/客户切换时丢弃还在路上的旧回包，避免旧范围的数字盖在新范围上 */
 let requestSeq = 0
+
+/** 栏目分布：按客户/站点/日期取已挂栏目的文章数，失败不清空其它卡片 */
+const categoryLoading = ref(false)
+const categoryError = ref<string | null>(null)
+const categoryData = ref<{ name: string; value: number; color: string }[]>([])
+let categorySeq = 0
+const chartColors = [
+  '#1890ff', '#52c41a', '#faad14', '#722ed1',
+  '#eb2f96', '#13c2c2', '#fa8c16', '#2f54eb',
+]
+
+const categoryTotal = computed(() => categoryData.value.reduce((sum, item) => sum + item.value, 0))
+const pieGradient = computed(() => {
+  const total = categoryTotal.value
+  if (total <= 0) return ''
+  let passed = 0
+  const stops = categoryData.value.map((item) => {
+    const from = (passed / total) * 360
+    passed += item.value
+    const to = (passed / total) * 360
+    return `${item.color} ${from}deg ${to}deg`
+  })
+  return `conic-gradient(${stops.join(', ')})`
+})
 
 const missingTenant = computed(
   () => authStore.isSuperAdmin && authStore.selectedTenantId === null,
@@ -415,6 +426,10 @@ const avgDurationText = computed(() => {
 })
 
 function resetData(): void {
+  categorySeq++
+  categoryData.value = []
+  categoryError.value = null
+  categoryLoading.value = false
   overview.value = { ...overview.value, pageviews: 0, uniqueVisitors: 0, durationEvents: 0, avgDurationMs: null, empty: true, scope: emptyScope() }
   pages.value = { from: '', to: '', pages: [], empty: true, scope: emptyScope() }
   botSummary.value = { from: '', to: '', slices: [], empty: true, scope: emptyScope() }
@@ -438,12 +453,44 @@ async function loadScopes(): Promise<boolean> {
     const result = await analyticsApi.scopes({ tenantId: authStore.selectedTenantId ?? undefined })
     scopes.value = result
     applyDefaultScope(result)
-    scopesLoaded = true
     return true
   } catch (error: any) {
     loadError.value = error?.message || '统计范围加载失败'
     logError('portal-analytics-scopes', error)
     return false
+  }
+}
+
+async function loadCategory(): Promise<void> {
+  const seq = ++categorySeq
+  const tenantId = authStore.selectedTenantId
+  categoryError.value = null
+  if (missingTenant.value || !tenantId) {
+    categoryData.value = []
+    categoryLoading.value = false
+    return
+  }
+  categoryLoading.value = true
+  try {
+    const res = await operationApi.getCategoryDistribution(
+      tenantId,
+      dateRange.value[0]?.format('YYYY-MM-DD'),
+      dateRange.value[1]?.format('YYYY-MM-DD'),
+      siteFilter.value > 0 ? siteFilter.value : undefined,
+    )
+    if (seq !== categorySeq) return
+    categoryData.value = (res || []).map((item: CategoryDistributionItem, index: number) => ({
+      name: item.categoryName,
+      value: item.count,
+      color: chartColors[index % chartColors.length],
+    }))
+  } catch (error: any) {
+    if (seq !== categorySeq) return
+    categoryData.value = []
+    categoryError.value = error?.message || '栏目分布加载失败'
+    logError('portal-analytics-category', error)
+  } finally {
+    if (seq === categorySeq) categoryLoading.value = false
   }
 }
 
@@ -455,6 +502,7 @@ async function loadAll(): Promise<void> {
   const seq = ++requestSeq
   loading.value = true
   loadError.value = null
+  void loadCategory()
   try {
     const [overviewResult, pagesResult, botResult, trendResult] = await Promise.all([
       analyticsApi.overview(rangeParams.value),
@@ -570,7 +618,7 @@ onMounted(() => {
     { key: 'analytics.scope', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
     { ready: true },
   )
-  if (activeTab.value === 'flow') bootstrap()
+  bootstrap()
   window.addEventListener('resize', handleResize)
 })
 
@@ -582,30 +630,15 @@ onBeforeUnmount(() => {
 
 watch(dateRange, () => loadAll())
 watch(topSize, () => loadHuman())
-watch(activeTab, async (tab) => {
-  if (tab !== 'flow') return
-  if (missingTenant.value) {
-    resetData()
-    return
-  }
-  if (!scopesLoaded) {
-    await bootstrap()
-    return
-  }
-  await loadAll()
-  await nextTick()
-  chart?.resize()
-})
 watch(() => authStore.selectedTenantId, async () => {
   requestSeq++
-  scopesLoaded = false
   loading.value = false
   scopes.value = emptyScopes()
   siteFilter.value = 0
   localeFilter.value = ''
   loadError.value = null
   resetData()
-  if (activeTab.value === 'flow') await bootstrap()
+  await bootstrap()
 })
 </script>
 
@@ -702,15 +735,87 @@ watch(() => authStore.selectedTenantId, async () => {
   padding: 4px 0 8px;
 }
 
-/* 页级分区：流量分析 / 内容经营，样式沿用明细卡里的小胶囊，尺寸放大到页面级 */
-.page-tabs {
+/* 栏目分布：沿用原运营总览的饼图，卡片宽度跟随整页 */
+.category-body {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 24px;
+  padding: 8px 0 4px;
+  min-height: 180px;
 }
 
-.page-tabs .tab {
-  padding: 7px 16px;
+.pie-chart {
+  width: 120px;
+  height: 120px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--admin-border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    width: 80px;
+    height: 80px;
+    background: var(--admin-surface);
+    border-radius: 50%;
+  }
+}
+
+.pie-center {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+}
+
+.pie-total {
+  font-size: var(--admin-font-size-display);
+  font-weight: 600;
+  color: var(--admin-text-primary);
+}
+
+.pie-label {
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
+}
+
+.pie-legend {
+  flex: 1;
+  min-width: 0;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
   font-size: var(--admin-font-size-body);
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.legend-color {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  margin-right: 8px;
+}
+
+.legend-name {
+  flex: 1;
+  color: var(--admin-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legend-value {
+  font-weight: 500;
+  color: var(--admin-text-primary);
 }
 
 /* 平台档的前置条件：一行小字，不占一张告警条的版面 */

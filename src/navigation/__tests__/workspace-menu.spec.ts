@@ -655,7 +655,7 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // 「搜索可见度」⇒ 租户 33 → 32、平台 36 → 37，总数 69 不变（这是迁组，不是摘页）。
     // 2026-12-19 删掉「知识搜索」栏目：资料库 / 知识卡片 / 知识分类 / 知识图谱 / 标签各自已带搜索，
     // 独立搜索页入口与路由一并下线 ⇒ 租户段 32 → 31，总数 69 → 68；平台段不变。
-    // 2026-12-20 「运营总览」并入访问统计页的「内容经营」tab：旧地址改 redirect，菜单摘掉一颗
+    // 2026-12-20 「运营总览」并入访问统计页（栏目分布提前到热门页面前）：旧地址改 redirect，菜单摘掉一颗
     // ⇒ 租户段 31 → 30，总数 68 → 67；平台段不变。
     expect(grouped).toHaveLength(67)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(30)
@@ -981,7 +981,7 @@ describe('M-P103：菜单上的名字不许用定稿词表的左列', () => {
     expect(label('workspace-ai-embedding')).toBe('向量化配置') // 拍板 ②
     expect(label('workspace-knowledge-dashboard')).toBe('知识总览') // 拍板 ⑦
     expect(label('workspace-geoseo-dashboard')).toBe('GEO 总览') // 拍板 ⑦
-    // 原拍板 ⑦ 的「运营总览」已并入访问统计页的「内容经营」tab，不再是菜单项（旧地址 redirect 保留）
+    // 原拍板 ⑦ 的「运营总览」已并入访问统计页，不再是菜单项（旧地址 redirect 保留）
     expect(label('workspace-portal-wizard')).toBe('新建站点') // 拍板 ⑥
     expect(label('workspace-portal-banners')).toBe('横幅') // 拍板 ⑧
   })

@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import PortalAnalyticsView from '../PortalAnalyticsView.vue'
 import { analyticsApi } from '../../../api/analytics'
+import { operationApi } from '../../../api/operation'
 import type { AnalyticsScope, AnalyticsSiteScope } from '../../../api/analytics'
 
 /**
@@ -45,19 +46,11 @@ vi.mock('echarts', () => ({
   init: vi.fn()
 }))
 
-// 页内分「流量分析 / 内容经营」两个 tab，当前档由 ?tab=content 决定
-const routerMock = vi.hoisted(() => ({
-  route: { path: '/workspace/portal/analytics', query: {} as Record<string, any> },
-  replace: vi.fn()
-}))
-vi.mock('vue-router', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, any>>()
-  return {
-    ...actual,
-    useRoute: () => routerMock.route,
-    useRouter: () => ({ replace: routerMock.replace })
+vi.mock('../../../api/operation', () => ({
+  operationApi: {
+    getCategoryDistribution: vi.fn()
   }
-})
+}))
 
 const authState = reactive({
   selectedTenantId: null as number | null,
@@ -110,7 +103,6 @@ const STUBS = {
     props: ['state', 'title', 'detail'],
     template: '<div class="state-stub">{{ title }}{{ detail }}</div>'
   },
-  OperationDashboardView: { name: 'OperationDashboardView', template: '<div class="operation-dashboard-stub" />' },
   'a-alert': {
     name: 'AAlert',
     props: ['type', 'showIcon'],
@@ -150,8 +142,7 @@ let scopesState: { multiSite: boolean; sites: AnalyticsSiteScope[] }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  routerMock.route.query = {}
-  routerMock.replace.mockClear()
+  vi.mocked(operationApi.getCategoryDistribution).mockResolvedValue([])
   authState.isSuperAdmin = true
   authState.selectedTenantId = null
   authState.tenantId = 1
@@ -226,40 +217,63 @@ describe('门户访问统计 · 平台档与选客户两档', () => {
   })
 })
 
-describe('合并后的页内分区（流量分析 / 内容经营）', () => {
-  it('默认进「流量分析」：两个分区按钮都在，内容经营面板不挂载', async () => {
+describe('栏目分布并入访问统计页', () => {
+  it('页内不再有「流量分析 / 内容经营」分区按钮', async () => {
     const wrapper = mountView()
     await flushPromises()
 
-    const tabs = wrapper.findAll('.page-tabs .tab')
-    expect(tabs.map(node => node.text())).toEqual(['流量分析', '内容经营'])
-    expect(tabs[0].classes()).toContain('active')
-    expect(wrapper.find('.operation-dashboard-stub').exists()).toBe(false)
-    expect(wrapper.find('.tab-pane').isVisible()).toBe(true)
+    expect(wrapper.find('.page-tabs').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('流量分析')
+    expect(wrapper.text()).not.toContain('内容经营')
   })
 
-  it('点「内容经营」把地址记成 ?tab=content', async () => {
+  it('栏目分布排在热门页面之前，按当前客户、日期区间与站点取数', async () => {
+    vi.mocked(operationApi.getCategoryDistribution).mockResolvedValue([
+      { categoryId: 1, categoryName: '种牙', count: 3 },
+      { categoryId: 2, categoryName: '正畸', count: 1 }
+    ] as any)
+
     const wrapper = mountView()
     await flushPromises()
+    authState.selectedTenantId = 558
+    await flushPromises()
+    await flushPromises()
 
-    await wrapper.findAll('.page-tabs .tab')[1].trigger('click')
+    const html = wrapper.html()
+    expect(html.indexOf('栏目分布')).toBeGreaterThan(-1)
+    expect(html.indexOf('栏目分布')).toBeLessThan(html.indexOf('热门页面'))
 
-    expect(routerMock.replace).toHaveBeenCalledWith({
-      path: '/workspace/portal/analytics',
-      query: { tab: 'content' }
-    })
+    const calls = vi.mocked(operationApi.getCategoryDistribution).mock.calls
+    expect(calls.length).toBeGreaterThan(0)
+    const [tenantId, startDate, endDate, siteId] = calls[calls.length - 1]
+    expect(tenantId).toBe(558)
+    expect(startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(endDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(siteId).toBe(SITE_MAIN.id)
+
+    expect(wrapper.find('.pie-total').text()).toBe('4')
+    expect(wrapper.findAll('.legend-value').map(node => node.text())).toEqual(['3', '1'])
   })
 
-  it('从旧运营总览跳来（?tab=content）：直接显示内容经营，且不发流量请求', async () => {
-    routerMock.route.query = { tab: 'content' }
+  it('栏目分布读失败只在卡片里报错，主统计照常显示', async () => {
+    vi.mocked(operationApi.getCategoryDistribution).mockRejectedValue(new Error('栏目接口 500'))
+
+    const wrapper = mountView()
+    await flushPromises()
+    authState.selectedTenantId = 558
+    await flushPromises()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('栏目接口 500')
+    expect(statsText(wrapper)).toContain('页面浏览量 PV|123|')
+  })
+
+  it('平台档未选客户：栏目分布不发请求，提示先选客户', async () => {
     const wrapper = mountView()
     await flushPromises()
 
-    expect(wrapper.findAll('.page-tabs .tab')[1].classes()).toContain('active')
-    expect(wrapper.find('.operation-dashboard-stub').exists()).toBe(true)
-    expect(wrapper.find('.tab-pane').attributes('style') || '').toContain('display: none')
-    expect(analyticsApi.scopes).not.toHaveBeenCalled()
-    expect(analyticsApi.overview).not.toHaveBeenCalled()
+    expect(operationApi.getCategoryDistribution).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('选择客户后查看栏目分布')
   })
 })
 

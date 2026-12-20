@@ -1144,10 +1144,10 @@ export const routes: RouteRecordRaw[] = [
       },
 
       // ===== 📊 运营管理 =====
-      // 原「运营总览」已并入访问统计页的「内容经营」tab，这里只留旧地址重定向，菜单不再出第二入口
+      // 原「运营总览」已并入访问统计页（栏目分布提前到热门页面前），这里只留旧地址重定向，菜单不再出第二入口
       {
         path: 'operation/dashboard',
-        redirect: { path: '/workspace/portal/analytics', query: { tab: 'content' } }
+        redirect: '/workspace/portal/analytics'
       },
       {
         path: 'operation/customers',
