@@ -1161,7 +1161,8 @@ onUnmounted(() => {
 
 .pl-body {
   display: grid;
-  grid-template-columns: 1fr 24px 1fr 24px 1fr;
+  /* 箭头列加宽到 36px，给分段悬浮底色的左扩留出余量，不会顶到箭头 */
+  grid-template-columns: 1fr 36px 1fr 36px 1fr;
   align-items: center;
 }
 
@@ -1176,7 +1177,9 @@ onUnmounted(() => {
 .pb-seg {
   border: none;
   background: transparent;
-  padding: var(--admin-space-1) 0;
+  /* 悬浮底色往左多探出去一截，文字仍与卡片标题左对齐，避免底色紧贴文字显得死板 */
+  padding: var(--admin-space-1) var(--admin-space-2) var(--admin-space-1) 12px;
+  margin-left: -12px;
   text-align: left;
   cursor: pointer;
   display: flex;
@@ -1184,7 +1187,7 @@ onUnmounted(() => {
   gap: 2px;
   min-width: 0;
   font-family: inherit;
-  border-radius: 6px;
+  border-radius: 10px;
   transition: background 0.18s ease;
 
   &:hover { background: var(--admin-surface-subtle); }
