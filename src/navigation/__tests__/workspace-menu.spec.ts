@@ -596,7 +596,7 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     expect(domains.slice(7).every(d => d === 'platform')).toBe(true)
   })
 
-  it('项数账：导航收口后 69 项（租户 32 + 平台 37）', () => {
+  it('项数账：合并运营总览后 67 项（租户 30 + 平台 37）', () => {
     // 16 组时是 39 + 34 = 73 项（再加固定两项 = 75）。P0 归组一个页面都没动；
     // P3 往下每摘一颗都要在这里减一个数，并且 `MENU_EXCLUDED` 里要多一行理由——
     // 以后谁借着「合并栏目」把页面从菜单里摘掉却不留地址、不留理由，这条会直接问他要。
@@ -655,8 +655,10 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // 「搜索可见度」⇒ 租户 33 → 32、平台 36 → 37，总数 69 不变（这是迁组，不是摘页）。
     // 2026-12-19 删掉「知识搜索」栏目：资料库 / 知识卡片 / 知识分类 / 知识图谱 / 标签各自已带搜索，
     // 独立搜索页入口与路由一并下线 ⇒ 租户段 32 → 31，总数 69 → 68；平台段不变。
-    expect(grouped).toHaveLength(68)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(31)
+    // 2026-12-20 「运营总览」并入访问统计页的「内容经营」tab：旧地址改 redirect，菜单摘掉一颗
+    // ⇒ 租户段 31 → 30，总数 68 → 67；平台段不变。
+    expect(grouped).toHaveLength(67)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(30)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(37)
   })
 
@@ -904,11 +906,12 @@ describe('Spec-H P3 / H-4：GEO 诊断工作台三收一', () => {
     expect(childNames).toContain('workspace-geo-diagnostic')
   })
 
-  it('效果与经营组从 11 降到 8（−3：诊断三收一 −2，GEO 总览迁平台段 −1）', () => {
+  it('效果与经营组从 11 降到 7（−4：诊断三收一 −2，GEO 总览迁平台段 −1，运营总览并入访问统计 −1）', () => {
     const siteEffectItems = grouped.filter(leaf => leaf.group === 'site-effect')
-    expect(siteEffectItems).toHaveLength(8)
-    expect(siteEffectItems.map(leaf => leaf.label)).not.toContain('GEO 总览')
+    expect(siteEffectItems).toHaveLength(7)
     const labels = siteEffectItems.map(leaf => leaf.label)
+    expect(labels).not.toContain('GEO 总览')
+    expect(labels).not.toContain('运营总览')
     expect(labels).toContain('诊断工作台')
     expect(labels).not.toContain('品牌档案')
     expect(labels).not.toContain('诊断向导')
@@ -978,7 +981,7 @@ describe('M-P103：菜单上的名字不许用定稿词表的左列', () => {
     expect(label('workspace-ai-embedding')).toBe('向量化配置') // 拍板 ②
     expect(label('workspace-knowledge-dashboard')).toBe('知识总览') // 拍板 ⑦
     expect(label('workspace-geoseo-dashboard')).toBe('GEO 总览') // 拍板 ⑦
-    expect(label('workspace-operation-dashboard')).toBe('运营总览') // 拍板 ⑦
+    // 原拍板 ⑦ 的「运营总览」已并入访问统计页的「内容经营」tab，不再是菜单项（旧地址 redirect 保留）
     expect(label('workspace-portal-wizard')).toBe('新建站点') // 拍板 ⑥
     expect(label('workspace-portal-banners')).toBe('横幅') // 拍板 ⑧
   })

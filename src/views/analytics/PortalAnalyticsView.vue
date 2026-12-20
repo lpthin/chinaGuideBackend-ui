@@ -1,8 +1,8 @@
 <template>
   <div class="portal-analytics-page">
-    <PageTitle description="门户访问与抓取情况">
+    <PageTitle description="门户流量与内容经营">
       <template #extra>
-        <div class="header-tools">
+        <div v-if="activeTab === 'flow'" class="header-tools">
           <a-select
             v-if="scopes.multiSite"
             v-model:value="siteFilter"
@@ -35,6 +35,29 @@
     </PageTitle>
 
     <div class="analytics-content">
+      <!-- 合并运营总览后页内分两个 tab：流量分析沿用原访问统计，内容经营承接原运营总览的内容与用户指标 -->
+      <div class="page-tabs" role="tablist" aria-label="数据分区">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'flow'"
+          :class="['tab', { active: activeTab === 'flow' }]"
+          @click="switchTab('flow')"
+        >
+          流量分析
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'content'"
+          :class="['tab', { active: activeTab === 'content' }]"
+          @click="switchTab('content')"
+        >
+          内容经营
+        </button>
+      </div>
+
+      <div v-show="activeTab === 'flow'" class="tab-pane">
       <!--
         两块口径的说明已搬进引导机器人（SPEC-UI-11 R-5）：首访讲一句，全文留在页头问号里。
         留下的这一条是平台档的前置条件——它挡着读数，属于「不解释就不能读」的那一类，不交给机器人。
@@ -181,15 +204,20 @@
           </div>
         </section>
       </a-spin>
+      </div>
+
+      <OperationDashboardView v-if="activeTab === 'content'" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useAuthStore } from '../../stores/auth'
+import OperationDashboardView from '../operation/OperationDashboardView.vue'
 import DataTable from '../../components/DataTable.vue'
 import StateBlock from '../../components/StateBlock.vue'
 import { logError } from '../../utils/errorLog'
@@ -210,6 +238,22 @@ import { useRobotNotices } from '../../composables/useRobotNotices'
 
 const authStore = useAuthStore()
 const robot = useRobotNotices()
+const route = useRoute()
+const router = useRouter()
+
+/** 页内两个分区：流量分析（原访问统计）/ 内容经营（原运营总览）；地址用 ?tab=content 记住当前档 */
+const activeTab = computed<'flow' | 'content'>(() =>
+  route.query.tab === 'content' ? 'content' : 'flow',
+)
+function switchTab(tab: 'flow' | 'content'): void {
+  if (activeTab.value === tab) return
+  router.replace({
+    path: route.path,
+    query: tab === 'content' ? { tab: 'content' } : {},
+  })
+}
+/** 统计范围是否已成功加载过：切回流量 tab 时才需要重新拉数，首次进入内容 tab 不发流量请求 */
+let scopesLoaded = false
 
 const TOP_OPTIONS = [
   { label: '前 10', value: 10 },
@@ -394,6 +438,7 @@ async function loadScopes(): Promise<boolean> {
     const result = await analyticsApi.scopes({ tenantId: authStore.selectedTenantId ?? undefined })
     scopes.value = result
     applyDefaultScope(result)
+    scopesLoaded = true
     return true
   } catch (error: any) {
     loadError.value = error?.message || '统计范围加载失败'
@@ -525,7 +570,7 @@ onMounted(() => {
     { key: 'analytics.scope', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
     { ready: true },
   )
-  bootstrap()
+  if (activeTab.value === 'flow') bootstrap()
   window.addEventListener('resize', handleResize)
 })
 
@@ -537,14 +582,30 @@ onBeforeUnmount(() => {
 
 watch(dateRange, () => loadAll())
 watch(topSize, () => loadHuman())
+watch(activeTab, async (tab) => {
+  if (tab !== 'flow') return
+  if (missingTenant.value) {
+    resetData()
+    return
+  }
+  if (!scopesLoaded) {
+    await bootstrap()
+    return
+  }
+  await loadAll()
+  await nextTick()
+  chart?.resize()
+})
 watch(() => authStore.selectedTenantId, async () => {
   requestSeq++
+  scopesLoaded = false
+  loading.value = false
   scopes.value = emptyScopes()
   siteFilter.value = 0
   localeFilter.value = ''
   loadError.value = null
   resetData()
-  await bootstrap()
+  if (activeTab.value === 'flow') await bootstrap()
 })
 </script>
 
@@ -639,6 +700,17 @@ watch(() => authStore.selectedTenantId, async () => {
   max-width: 1200px;
   margin: 0 auto;
   padding: 4px 0 8px;
+}
+
+/* 页级分区：流量分析 / 内容经营，样式沿用明细卡里的小胶囊，尺寸放大到页面级 */
+.page-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.page-tabs .tab {
+  padding: 7px 16px;
+  font-size: var(--admin-font-size-body);
 }
 
 /* 平台档的前置条件：一行小字，不占一张告警条的版面 */

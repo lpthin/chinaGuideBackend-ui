@@ -45,6 +45,20 @@ vi.mock('echarts', () => ({
   init: vi.fn()
 }))
 
+// 页内分「流量分析 / 内容经营」两个 tab，当前档由 ?tab=content 决定
+const routerMock = vi.hoisted(() => ({
+  route: { path: '/workspace/portal/analytics', query: {} as Record<string, any> },
+  replace: vi.fn()
+}))
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, any>>()
+  return {
+    ...actual,
+    useRoute: () => routerMock.route,
+    useRouter: () => ({ replace: routerMock.replace })
+  }
+})
+
 const authState = reactive({
   selectedTenantId: null as number | null,
   tenantId: 1 as number | undefined,
@@ -96,6 +110,7 @@ const STUBS = {
     props: ['state', 'title', 'detail'],
     template: '<div class="state-stub">{{ title }}{{ detail }}</div>'
   },
+  OperationDashboardView: { name: 'OperationDashboardView', template: '<div class="operation-dashboard-stub" />' },
   'a-alert': {
     name: 'AAlert',
     props: ['type', 'showIcon'],
@@ -135,6 +150,8 @@ let scopesState: { multiSite: boolean; sites: AnalyticsSiteScope[] }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  routerMock.route.query = {}
+  routerMock.replace.mockClear()
   authState.isSuperAdmin = true
   authState.selectedTenantId = null
   authState.tenantId = 1
@@ -206,6 +223,43 @@ describe('门户访问统计 · 平台档与选客户两档', () => {
     expect(statsText(wrapper)).toContain('独立访客 UV（按天去重）|45|')
     expect(statsText(wrapper)).toContain('平均停留时长|1 分 5 秒|')
     expect(statsText(wrapper)).toContain('有时长上报的页面数|6|')
+  })
+})
+
+describe('合并后的页内分区（流量分析 / 内容经营）', () => {
+  it('默认进「流量分析」：两个分区按钮都在，内容经营面板不挂载', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    const tabs = wrapper.findAll('.page-tabs .tab')
+    expect(tabs.map(node => node.text())).toEqual(['流量分析', '内容经营'])
+    expect(tabs[0].classes()).toContain('active')
+    expect(wrapper.find('.operation-dashboard-stub').exists()).toBe(false)
+    expect(wrapper.find('.tab-pane').isVisible()).toBe(true)
+  })
+
+  it('点「内容经营」把地址记成 ?tab=content', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.findAll('.page-tabs .tab')[1].trigger('click')
+
+    expect(routerMock.replace).toHaveBeenCalledWith({
+      path: '/workspace/portal/analytics',
+      query: { tab: 'content' }
+    })
+  })
+
+  it('从旧运营总览跳来（?tab=content）：直接显示内容经营，且不发流量请求', async () => {
+    routerMock.route.query = { tab: 'content' }
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.findAll('.page-tabs .tab')[1].classes()).toContain('active')
+    expect(wrapper.find('.operation-dashboard-stub').exists()).toBe(true)
+    expect(wrapper.find('.tab-pane').attributes('style') || '').toContain('display: none')
+    expect(analyticsApi.scopes).not.toHaveBeenCalled()
+    expect(analyticsApi.overview).not.toHaveBeenCalled()
   })
 })
 

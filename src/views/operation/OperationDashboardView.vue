@@ -1,6 +1,9 @@
 <template>
+  <!--
+    内容经营面板：并入「访问统计」页的「内容经营」tab，不再单独占菜单入口。
+    流量类指标（浏览量、按天趋势）统一在「流量分析」tab 看，这里只留内容与用户数，避免同一指标两处口径打架。
+  -->
   <div class="operation-dashboard-page">
-    <PageTitle />
     <a-spin :spinning="loading">
       <a-alert
         v-if="scopeNotice"
@@ -26,20 +29,7 @@
       />
 
       <a-row :gutter="16" style="margin-bottom: 8px">
-        <a-col :span="6">
-          <a-card class="stat-card main-stat" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
-                <EyeOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ countText(stats.totalViews) }}</div>
-                <div class="stat-title">总浏览量</div>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
+        <a-col :span="8">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
               <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
@@ -52,7 +42,7 @@
             </div>
           </a-card>
         </a-col>
-        <a-col :span="6">
+        <a-col :span="8">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
               <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
@@ -65,7 +55,7 @@
             </div>
           </a-card>
         </a-col>
-        <a-col :span="6">
+        <a-col :span="8">
           <a-card class="stat-card" hoverable>
             <div class="stat-content">
               <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
@@ -80,68 +70,30 @@
         </a-col>
       </a-row>
       <div class="metric-footnote">
-        这里的数只数客户自己产出的内容：演示内容与机器抓取都不计入；浏览只数真人打开。
+        这里的数只数客户自己产出的内容：演示内容与机器抓取都不计入。浏览量请到「流量分析」查看。
       </div>
 
-      <a-row :gutter="16">
-        <a-col :span="16">
-          <a-card :bordered="false">
-            <template #title>浏览趋势<span class="card-sub">{{ periodLabel }}</span></template>
-            <template #extra>
-              <a-radio-group v-model:value="trendPeriod" button-style="solid" size="small">
-                <a-radio-button value="week">本周</a-radio-button>
-                <a-radio-button value="month">本月</a-radio-button>
-                <a-radio-button value="quarter">本季</a-radio-button>
-              </a-radio-group>
-            </template>
-            <div class="chart-container">
-              <div v-if="trendNotice" class="chart-state">{{ trendNotice }}</div>
-              <template v-else-if="trendData.length > 0">
-                <div class="chart-placeholder">
-                  <div
-                    v-for="(item, index) in trendData"
-                    :key="item.date"
-                    class="chart-bar"
-                    :title="`${item.date}：${item.value} 次浏览`"
-                  >
-                    <div class="bar-label">{{ showTrendLabel(index) ? item.date.substring(5) : '' }}</div>
-                    <div class="bar-wrapper">
-                      <div class="bar" :style="{ height: `${item.height}%` }">
-                        <span v-if="trendData.length <= 14" class="bar-value">{{ item.value.toLocaleString() }}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </template>
-              <a-empty v-else description="这一段时间里一次浏览都没有" />
+      <a-card title="栏目分布" :bordered="false">
+        <div class="pie-placeholder">
+          <div v-if="pieNotice" class="chart-state">{{ pieNotice }}</div>
+          <template v-else-if="categoryData.length > 0">
+            <div class="pie-chart" :style="{ background: pieGradient }">
+              <div class="pie-center">
+                <div class="pie-total">{{ categoryTotal }}</div>
+                <div class="pie-label">已挂栏目的文章</div>
+              </div>
             </div>
-          </a-card>
-        </a-col>
-
-        <a-col :span="8">
-          <a-card title="栏目分布" :bordered="false">
-            <div class="pie-placeholder">
-              <div v-if="pieNotice" class="chart-state">{{ pieNotice }}</div>
-              <template v-else-if="categoryData.length > 0">
-                <div class="pie-chart" :style="{ background: pieGradient }">
-                  <div class="pie-center">
-                    <div class="pie-total">{{ categoryTotal }}</div>
-                    <div class="pie-label">已挂栏目的文章</div>
-                  </div>
-                </div>
-                <div class="pie-legend">
-                  <div v-for="item in categoryData" :key="item.name" class="legend-item">
-                    <span class="legend-color" :style="{ background: item.color }"></span>
-                    <span class="legend-name">{{ item.name }}</span>
-                    <span class="legend-value">{{ item.value }}</span>
-                  </div>
-                </div>
-              </template>
-              <a-empty v-else description="这一家还没有发布过带栏目的文章" />
+            <div class="pie-legend">
+              <div v-for="item in categoryData" :key="item.name" class="legend-item">
+                <span class="legend-color" :style="{ background: item.color }"></span>
+                <span class="legend-name">{{ item.name }}</span>
+                <span class="legend-value">{{ item.value }}</span>
+              </div>
             </div>
-          </a-card>
-        </a-col>
-      </a-row>
+          </template>
+          <a-empty v-else description="这一家还没有发布过带栏目的文章" />
+        </div>
+      </a-card>
     </a-spin>
   </div>
 </template>
@@ -149,7 +101,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import {
-  EyeOutlined,
   FileTextOutlined,
   ReadOutlined,
   UserOutlined,
@@ -158,18 +109,13 @@ import { useAuthStore } from '../../stores/auth'
 import { operationApi } from '../../api/operation'
 import { describeHttpError } from '../../api/http'
 import { logError } from '../../utils/errorLog'
-import type {
-  TrafficTrendItem,
-  CategoryDistributionItem
-} from '../../types/operation'
-import PageTitle from '../../components/PageTitle.vue'
+import type { CategoryDistributionItem } from '../../types/operation'
 
 type ReadState = 'idle' | 'loading' | 'ok' | 'unreadable' | 'failed'
 
 const auth = useAuthStore()
 
 const loading = ref(false)
-const trendPeriod = ref<'week' | 'month' | 'quarter'>('week')
 
 const dashboardState = ref<ReadState>('idle')
 const emptyLine = ref('')
@@ -177,15 +123,11 @@ const readError = ref('')
 
 /** null 表示这一格这次没读到（读失败或这一家读不到）：卡片摆「—」，绝不摆 0 */
 const stats = reactive({
-  totalViews: null as number | null,
   totalArticles: null as number | null,
   totalCases: null as number | null,
   todayActiveUsers: null as number | null,
 })
 
-const trendData = ref<{ date: string; value: number; height: number }[]>([])
-const trendState = ref<ReadState>('idle')
-const trendError = ref('')
 const categoryData = ref<{ name: string; value: number; color: string }[]>([])
 const pieState = ref<ReadState>('idle')
 const pieError = ref('')
@@ -228,39 +170,6 @@ const scopeNotice = computed(() => {
   return `${who}的运营数据。`
 })
 
-function isoDate(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${date.getFullYear()}-${month}-${day}`
-}
-
-/**
- * 本周 / 本月 / 本季各是「日历上说的那一段」到今天，不是「近 7/30/92 天」——
- * 标题上写着本周，柱子却从上周三开始，那是另一种谎报。
- */
-const trendRange = computed(() => {
-  const today = new Date()
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  if (trendPeriod.value === 'week') {
-    const offsetFromMonday = (start.getDay() + 6) % 7
-    start.setDate(start.getDate() - offsetFromMonday)
-  } else if (trendPeriod.value === 'month') {
-    start.setDate(1)
-  } else {
-    start.setMonth(Math.floor(start.getMonth() / 3) * 3, 1)
-  }
-  return { startDate: isoDate(start), endDate: isoDate(today) }
-})
-
-const periodLabel = computed(() => `${trendRange.value.startDate} 至 ${trendRange.value.endDate}`)
-
-const trendNotice = computed(() => {
-  if (dashboardState.value === 'unreadable') return emptyLine.value
-  if (dashboardState.value === 'failed') return `这一屏没读上来：${readError.value}`
-  if (trendState.value === 'failed') return `浏览趋势没读上来：${trendError.value}`
-  return ''
-})
-
 const pieNotice = computed(() => {
   if (dashboardState.value === 'unreadable') return emptyLine.value
   if (dashboardState.value === 'failed') return `这一屏没读上来：${readError.value}`
@@ -289,16 +198,6 @@ function countText(value: number | null): string {
   return value.toLocaleString()
 }
 
-function mapTrendData(data: TrafficTrendItem[]): { date: string; value: number; height: number }[] {
-  if (data.length === 0) return []
-  const maxValue = Math.max(...data.map(item => item.views)) || 1
-  return data.map(item => ({
-    date: item.date,
-    value: item.views,
-    height: item.views === 0 ? 0 : Math.max(4, (item.views / maxValue) * 90)
-  }))
-}
-
 function mapCategoryData(data: CategoryDistributionItem[]): { name: string; value: number; color: string }[] {
   return data.map((item, index) => ({
     name: item.categoryName,
@@ -307,24 +206,13 @@ function mapCategoryData(data: CategoryDistributionItem[]): { name: string; valu
   }))
 }
 
-/** 92 天的柱子上每根都写日期会糊成一片：只写头尾与每月一号 */
-function showTrendLabel(index: number): boolean {
-  if (trendData.value.length <= 31) return true
-  if (index === 0 || index === trendData.value.length - 1) return true
-  return trendData.value[index].date.endsWith('-01')
-}
-
 function resetAll() {
   dashboardState.value = 'idle'
   emptyLine.value = ''
   readError.value = ''
-  stats.totalViews = null
   stats.totalArticles = null
   stats.totalCases = null
   stats.todayActiveUsers = null
-  trendData.value = []
-  trendState.value = 'idle'
-  trendError.value = ''
   categoryData.value = []
   pieState.value = 'idle'
   pieError.value = ''
@@ -346,7 +234,6 @@ async function loadDashboard(tenantId: number) {
       return
     }
     dashboardState.value = 'ok'
-    stats.totalViews = res.keyMetrics?.totalViews ?? 0
     stats.totalArticles = res.keyMetrics?.totalArticles ?? 0
     stats.totalCases = res.keyMetrics?.totalCases ?? 0
     stats.todayActiveUsers = res.today?.activeUsers ?? 0
@@ -354,22 +241,6 @@ async function loadDashboard(tenantId: number) {
     logError('operation/operation-dashboard-view', '加载看板数据失败', error)
     dashboardState.value = 'failed'
     readError.value = describeHttpError(error)
-  }
-}
-
-async function loadTrafficTrend(tenantId: number) {
-  trendState.value = 'loading'
-  trendError.value = ''
-  try {
-    const { startDate, endDate } = trendRange.value
-    const res = await operationApi.getTrafficTrend(tenantId, 7, startDate, endDate)
-    trendData.value = mapTrendData((res || []) as TrafficTrendItem[])
-    trendState.value = 'ok'
-  } catch (error) {
-    logError('operation/operation-dashboard-view', '加载浏览趋势失败', error)
-    trendData.value = []
-    trendState.value = 'failed'
-    trendError.value = describeHttpError(error)
   }
 }
 
@@ -396,9 +267,9 @@ async function loadAllData() {
   loading.value = true
   try {
     await loadDashboard(tenantId)
-    // 这一家读不到就别再往下问：那两口只会回空数组，摆出来的「没有数据」是假的
+    // 这一家读不到就别再往下问：栏目分布只会回空数组，摆出来的「没有数据」是假的
     if (dashboardState.value !== 'ok') return
-    await Promise.all([loadTrafficTrend(tenantId), loadCategoryDistribution(tenantId)])
+    await loadCategoryDistribution(tenantId)
   } finally {
     loading.value = false
   }
@@ -406,12 +277,6 @@ async function loadAllData() {
 
 watch(requestedTenantId, () => {
   loadAllData()
-})
-
-watch(trendPeriod, () => {
-  const tenantId = requestedTenantId.value
-  if (tenantId === null || dashboardState.value !== 'ok') return
-  loadTrafficTrend(tenantId)
 })
 
 onMounted(() => {
@@ -434,12 +299,6 @@ onMounted(() => {
   &:hover {
     transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  }
-
-  &.main-stat {
-    .stat-value {
-      font-size: var(--admin-font-size-display-lg);
-    }
   }
 }
 
@@ -483,20 +342,6 @@ onMounted(() => {
   margin-bottom: 16px;
 }
 
-.card-sub {
-  margin-left: 8px;
-  font-size: var(--admin-font-size-caption);
-  font-weight: 400;
-  color: var(--admin-text-muted);
-}
-
-.chart-container {
-  min-height: 300px;
-  display: flex;
-  align-items: flex-end;
-  padding: 20px 0;
-}
-
 .chart-state {
   width: 100%;
   align-self: center;
@@ -505,68 +350,13 @@ onMounted(() => {
   line-height: 1.8;
 }
 
-.chart-placeholder {
-  display: flex;
-  width: 100%;
-  align-items: flex-end;
-  height: 260px;
-  gap: 4px;
-  overflow-x: auto;
-}
-
-.chart-bar {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex: 1 0 auto;
-  min-width: 18px;
-}
-
-.bar-label {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-  margin-bottom: 8px;
-  white-space: nowrap;
-}
-
-.bar-wrapper {
-  width: 100%;
-  max-width: 40px;
-  height: 200px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.bar {
-  width: 60%;
-  background: linear-gradient(180deg, var(--admin-primary) 0%, var(--admin-primary-2) 100%);
-  border-radius: 4px 4px 0 0;
-  position: relative;
-  transition: height 0.3s;
-  min-height: 2px;
-
-  &:hover {
-    background: linear-gradient(180deg, var(--admin-primary-2) 0%, var(--admin-primary) 100%);
-  }
-}
-
-.bar-value {
-  position: absolute;
-  top: -24px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-primary);
-  white-space: nowrap;
-}
-
 .pie-placeholder {
   display: flex;
   align-items: center;
   gap: 24px;
   padding: 20px 0;
   min-height: 260px;
+  max-width: 640px;
 }
 
 .pie-chart {

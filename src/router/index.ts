@@ -135,7 +135,6 @@ const ModelEvalView = () => import('../views/ai/ModelEvalView.vue')
 // 📊 运营管理模块
 const CaseManageView = () => import('../views/operation/CaseManageView.vue')
 const DataReportView = () => import('../views/operation/DataReportView.vue')
-const OperationDashboardView = () => import('../views/operation/OperationDashboardView.vue')
 const CustomerManageView = () => import('../views/admin/CustomerManageView.vue')
 
 // 用户中心
@@ -1145,11 +1144,10 @@ export const routes: RouteRecordRaw[] = [
       },
 
       // ===== 📊 运营管理 =====
+      // 原「运营总览」已并入访问统计页的「内容经营」tab，这里只留旧地址重定向，菜单不再出第二入口
       {
         path: 'operation/dashboard',
-        name: 'workspace-operation-dashboard',
-        component: OperationDashboardView,
-        meta: { title: '运营总览', icon: 'chart', requiredPermission: 'analytics:view' }
+        redirect: { path: '/workspace/portal/analytics', query: { tab: 'content' } }
       },
       {
         path: 'operation/customers',
