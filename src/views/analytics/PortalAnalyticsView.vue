@@ -95,7 +95,9 @@
           />
         </section>
 
-        <!-- 栏目分布：原来运营总览里的内容指标，放到热门页面前面 -->
+        <!-- 栏目分布与热门页面左右并排：栏目分布在左，明细在右；窄屏再上下堆 -->
+        <div class="detail-grid">
+        <!-- 栏目分布：原来运营总览里的内容指标，放到热门页面左侧 -->
         <section class="panel-card category-card">
           <div class="panel-head">
             <h3>栏目分布</h3>
@@ -209,6 +211,7 @@
             </p>
           </div>
         </section>
+        </div>
       </a-spin>
     </div>
   </div>
@@ -735,7 +738,21 @@ watch(() => authStore.selectedTenantId, async () => {
   padding: 4px 0 8px;
 }
 
-/* 栏目分布：沿用原运营总览的饼图，卡片宽度跟随整页 */
+/* 栏目分布（左）与热门页面/AI 抓取（右）并排 */
+.detail-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.6fr);
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 栏目分布：沿用原运营总览的饼图，卡片高度跟随内容 */
 .category-body {
   display: flex;
   align-items: center;
