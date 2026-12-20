@@ -67,7 +67,7 @@ export const ROBOT_MODULE_CARDS: Record<string, RobotModuleCard> = {
     title: '效果与经营',
     text: '这里看流量、引用与 GEO 体检',
     detail:
-      '访问统计、引用情况、体检结果与客户经营。不同卡片的统计口径可能不同，' +
+      '经营大盘、引用情况、体检结果与客户经营。不同卡片的统计口径可能不同，' +
       '看数字前先读卡片下方的口径说明，不同口径的数不要相加。'
   },
   'build-assets': {

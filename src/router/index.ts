@@ -990,7 +990,7 @@ export const routes: RouteRecordRaw[] = [
         component: PortalAnalyticsView,
         // 补齐权限码（原来只有菜单在判、路由不判）：后端 AnalyticsController 的类级就是 analytics:view，
         // 菜单显隐、路由守卫、后端三处读同一个码才是「看不见的人也是进不去的人」。
-        meta: { title: '访问统计', icon: 'chart', requiredPermission: 'analytics:view' }
+        meta: { title: '经营大盘', icon: 'chart', requiredPermission: 'analytics:view' }
       },
       {
         path: 'portal/citations',
@@ -999,7 +999,7 @@ export const routes: RouteRecordRaw[] = [
         // 问题七：「谁把我带来的、AI 有没有提到我」要交给租户自己看。这一屏背后只有 GET，
         // 挂的是后端 CitationStatsController 的类级 analytics:view——SITE_ADMIN 本来就有这一码。
         // 以前这条只有「菜单按码隐藏、路由不判」：拿不到码的账号敲地址仍能进来对着空数据猜，
-        // 现在菜单与路由读同一个 meta.requiredPermission（与访问统计同进同出，不另起新码）。
+        // 现在菜单与路由读同一个 meta.requiredPermission（与经营大盘同进同出，不另起新码）。
         meta: { title: '引用与来源', icon: 'share', requiredPermission: 'analytics:view' }
       },
       {
@@ -1144,7 +1144,7 @@ export const routes: RouteRecordRaw[] = [
       },
 
       // ===== 📊 运营管理 =====
-      // 原「运营总览」已并入访问统计页（栏目分布提前到热门页面前），这里只留旧地址重定向，菜单不再出第二入口
+      // 原「运营总览」已并入经营大盘页（栏目分布提前到热门页面前），这里只留旧地址重定向，菜单不再出第二入口
       {
         path: 'operation/dashboard',
         redirect: '/workspace/portal/analytics'

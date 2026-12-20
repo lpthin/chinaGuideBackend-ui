@@ -40,7 +40,7 @@
         留下的这一条是平台档的前置条件——它挡着读数，属于「不解释就不能读」的那一类，不交给机器人。
       -->
       <p v-if="missingTenant" class="scope-hint">
-        访问统计按站点记、站内再按语言分：请先在右上角切到「客户」并选一家，再读。平台档这里不发业务请求。
+        经营大盘按站点记、站内再按语言分：请先在右上角切到「客户」并选一家，再读。平台档这里不发业务请求。
       </p>
       <div v-else class="scope-row">
         <span class="scope-text">统计范围：{{ scopeText }}</span>
@@ -523,7 +523,7 @@ async function loadAll(): Promise<void> {
     renderTrend()
   } catch (error: any) {
     if (seq !== requestSeq) return
-    loadError.value = `${error?.message || '门户访问统计加载失败'}（范围：${scopeText.value}）`
+    loadError.value = `${error?.message || '经营大盘加载失败'}（范围：${scopeText.value}）`
     logError('portal-analytics-load', error)
   } finally {
     if (seq === requestSeq) loading.value = false
@@ -550,7 +550,7 @@ async function loadHuman(): Promise<void> {
     renderTrend()
   } catch (error: any) {
     if (seq !== requestSeq) return
-    loadError.value = `${error?.message || '门户访问统计加载失败'}（范围：${scopeText.value}）`
+    loadError.value = `${error?.message || '经营大盘加载失败'}（范围：${scopeText.value}）`
     logError('portal-analytics-load', error)
   } finally {
     if (seq === requestSeq) loading.value = false

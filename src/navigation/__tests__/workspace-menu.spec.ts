@@ -906,7 +906,7 @@ describe('Spec-H P3 / H-4：GEO 诊断工作台三收一', () => {
     expect(childNames).toContain('workspace-geo-diagnostic')
   })
 
-  it('效果与经营组从 11 降到 7（−4：诊断三收一 −2，GEO 总览迁平台段 −1，运营总览并入访问统计 −1）', () => {
+  it('效果与经营组从 11 降到 7（−4：诊断三收一 −2，GEO 总览迁平台段 −1，运营总览并入经营大盘 −1）', () => {
     const siteEffectItems = grouped.filter(leaf => leaf.group === 'site-effect')
     expect(siteEffectItems).toHaveLength(7)
     const labels = siteEffectItems.map(leaf => leaf.label)
@@ -915,6 +915,20 @@ describe('Spec-H P3 / H-4：GEO 诊断工作台三收一', () => {
     expect(labels).toContain('诊断工作台')
     expect(labels).not.toContain('品牌档案')
     expect(labels).not.toContain('诊断向导')
+    // 2026-12-20 拍板：原「访问统计」改叫「经营大盘」（访问统计不够大气）
+    expect(labels).toContain('经营大盘')
+    expect(labels).not.toContain('访问统计')
+  })
+
+  it('2026-12-20 拍板：「诊断工作台」排在「效果与经营」第二位', () => {
+    const sections = buildMenuSections(leaves, SUPER)
+    const group = sections.flatMap(section => section.groups).find(item => item.def.key === 'site-effect')
+    expect(group, '效果与经营组不在菜单里').toBeTruthy()
+    const labels = group!.items.map(item => item.label)
+    expect(labels).toHaveLength(7)
+    expect(labels[0]).toBe('经营大盘')
+    expect(group!.items[1].routeName).toBe('workspace-geo-diagnostic')
+    expect(labels[1]).toBe('诊断工作台')
   })
 })
 
@@ -981,7 +995,7 @@ describe('M-P103：菜单上的名字不许用定稿词表的左列', () => {
     expect(label('workspace-ai-embedding')).toBe('向量化配置') // 拍板 ②
     expect(label('workspace-knowledge-dashboard')).toBe('知识总览') // 拍板 ⑦
     expect(label('workspace-geoseo-dashboard')).toBe('GEO 总览') // 拍板 ⑦
-    // 原拍板 ⑦ 的「运营总览」已并入访问统计页，不再是菜单项（旧地址 redirect 保留）
+    // 原拍板 ⑦ 的「运营总览」已并入经营大盘页，不再是菜单项（旧地址 redirect 保留）
     expect(label('workspace-portal-wizard')).toBe('新建站点') // 拍板 ⑥
     expect(label('workspace-portal-banners')).toBe('横幅') // 拍板 ⑧
   })

@@ -334,7 +334,7 @@ function readersStep(readings: LaunchReadings): ChecklistStep {
  */
 function seoStep(readings: LaunchReadings): ChecklistStep {
   const base = { key: 'seo', title: '门户预览与 SEO / GEO 出口' }
-  const links = [{ label: '访问统计', to: { name: LAUNCH_LINK_ROUTES.analytics } }]
+  const links = [{ label: '经营大盘', to: { name: LAUNCH_LINK_ROUTES.analytics } }]
   if (!readings.site?.code) {
     return {
       ...base,

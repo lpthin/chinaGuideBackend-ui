@@ -203,7 +203,7 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-geoseo-crawlability': 'site-effect',
   // GEO 诊断工作台（Spec-H P3 / H-4）：品牌档案/诊断向导/诊断工作台三颗收成一颗，页内三 tab
   'workspace-geo-diagnostic': 'site-effect',
-  // 原「运营总览」已并入访问统计页（栏目分布提前到热门页面前），旧地址在 router 里重定向，不再占菜单项
+  // 原「运营总览」已并入经营大盘（原访问统计）页（栏目分布提前到热门页面前），旧地址在 router 里重定向，不再占菜单项
   'workspace-operation-cases': 'site-effect',
   'workspace-operation-reports': 'site-effect',
   'workspace-operation-customers': 'site-effect',
@@ -307,6 +307,17 @@ export const MENU_ITEM_ORDER: Record<string, string[]> = {
     'workspace-portal-skeletons',
     'workspace-portal-presets',
     'workspace-portal-recipes'
+  ],
+  // 效果与经营：经营大盘看结果，诊断工作台紧跟其后（2026-12-20 拍板：诊断工作台放第二位），
+  // 其余保持路由声明顺序——引用与来源 → 可抓取性体检 → 客户管理 → 客户案例 → 数据报表。
+  'site-effect': [
+    'workspace-portal-analytics',
+    'workspace-geo-diagnostic',
+    'workspace-portal-citations',
+    'workspace-geoseo-crawlability',
+    'workspace-operation-customers',
+    'workspace-operation-cases',
+    'workspace-operation-reports'
   ],
   // 搜索可见度：先产能（跑一轮探测），再大盘（看整体现在什么样）。
   // 两条路由在 router 里隔了两百多行（探测 800 段、总览 1040 段），按声明顺序排出来恰好是对的；

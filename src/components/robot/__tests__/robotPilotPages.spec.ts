@@ -24,7 +24,7 @@ function source(suffix: string): string {
 
 const PILOTS = [
   {
-    name: '访问统计',
+    name: '经营大盘',
     file: 'analytics/PortalAnalyticsView.vue',
     card: 'analytics.scope',
     removed: '本页两块数字口径不同，不能相加'
