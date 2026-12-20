@@ -165,10 +165,17 @@
                 </td>
                 <td class="col-title">
                   <div class="title-text">{{ article.title }}</div>
-                  <!-- 主题一致性闸门：无关的稿子不该等到点开详情才发现，列表上先标出来 -->
-                  <div v-if="normalizedRelevance(article) !== 'relevant'" class="title-tags">
+                  <!-- 主题一致性闸门：无关的稿子不该等到点开详情才发现，列表上先标出来；
+                       发布前体检不达标的也在这里标「待补齐」，不要等发布时才被拦 -->
+                  <div
+                    v-if="normalizedRelevance(article) !== 'relevant' || hasReadinessGap(article)"
+                    class="title-tags"
+                  >
                     <a-tag v-if="normalizedRelevance(article) === 'off_topic'" color="red" size="small">与站点无关</a-tag>
-                    <a-tag v-else color="orange" size="small">相关性待确认</a-tag>
+                    <a-tag v-else-if="normalizedRelevance(article) === 'unknown'" color="orange" size="small">相关性待确认</a-tag>
+                    <a-tag v-if="hasReadinessGap(article)" color="orange" size="small">
+                      发布前待补齐 {{ article.readiness.missingCount }} 项
+                    </a-tag>
                   </div>
                 </td>
                 <td>
@@ -296,6 +303,86 @@
 
             <!-- 右：AI 预审与审核意见 -->
             <div class="modal-inspect-pane">
+              <!-- 发布前体检：发布口会拦下的缺项提前在这里报，并给出建议与 AI/手动修改入口 -->
+              <div class="readiness-card">
+                <div class="readiness-head">
+                  <span class="readiness-ico"><SafetyOutlined /></span>
+                  <b>发布前体检</b>
+                  <template v-if="readiness">
+                    <a-tag v-if="readiness.ready" color="success">已达标</a-tag>
+                    <a-tag v-else color="warning">待补齐 {{ readiness.missingCount }} 项</a-tag>
+                  </template>
+                  <a-button
+                    v-if="aiFixableItems.length"
+                    size="small"
+                    type="primary"
+                    ghost
+                    :loading="aiFixing && !aiFixingCode"
+                    :disabled="isPlatformMode || aiFixing || readinessLoading"
+                    @click="aiFixArticle()"
+                  >
+                    AI 一键修复
+                  </a-button>
+                </div>
+                <a-alert
+                  v-if="readinessError"
+                  type="error"
+                  show-icon
+                  :message="`发布前体检读取失败：${readinessError}`"
+                >
+                  <template #description>
+                    <a-button size="small" :loading="readinessLoading" @click="reloadPreflight">重试</a-button>
+                  </template>
+                </a-alert>
+                <div v-else-if="readinessLoading && !readiness" class="readiness-loading">正在体检…</div>
+                <template v-else-if="readiness">
+                  <a-alert
+                    v-if="readiness.ready"
+                    type="success"
+                    show-icon
+                    message="发布前体检已达标，发布门禁不会拦这篇"
+                  />
+                  <ul v-else class="readiness-list">
+                    <li v-for="item in readiness.items" :key="item.code" class="readiness-item">
+                      <div class="readiness-item-main">
+                        <div class="readiness-item-msg">{{ item.message }}</div>
+                        <div class="readiness-item-suggestion">修改建议：{{ item.suggestion }}</div>
+                      </div>
+                      <div class="readiness-item-actions">
+                        <a-button
+                          v-if="item.aiFixable"
+                          size="small"
+                          type="primary"
+                          :loading="aiFixingCode === item.code"
+                          :disabled="isPlatformMode || aiFixing || readinessLoading"
+                          @click="aiFixItem(item.code)"
+                        >
+                          AI 修改
+                        </a-button>
+                        <a-button
+                          v-if="item.code === 'PRE_REVIEW_STALE'"
+                          size="small"
+                          :loading="preReviewing"
+                          :disabled="isPlatformMode"
+                          @click="runPreReview"
+                        >
+                          重新预审
+                        </a-button>
+                        <a-button
+                          size="small"
+                          :disabled="isPlatformMode"
+                          @click="editArticle(currentArticle, item.target)"
+                        >
+                          手动修改
+                        </a-button>
+                      </div>
+                    </li>
+                  </ul>
+                </template>
+              </div>
+
+              <div class="inspect-divider"></div>
+
               <!-- AI 预审建议：评分/结论/风险点全部来自 article_ai_review，未预审时不再显示空白或假数据 -->
               <div class="ai-card">
                 <div class="ai-head">
@@ -445,12 +532,12 @@
               >
                 驳回
               </a-button>
-              <a-tooltip :title="normalizedRelevance(currentArticle) === 'off_topic' ? 'AI 预审判定与站点业务无关，不能审核通过' : ''">
+              <a-tooltip :title="passBlockedReason">
                 <a-button
                   type="primary"
                   size="large"
                   class="pass-btn"
-                  :disabled="isPlatformMode || normalizedRelevance(currentArticle) === 'off_topic'"
+                  :disabled="isPlatformMode || normalizedRelevance(currentArticle) === 'off_topic' || readinessBlocked"
                   @click="passArticle"
                 >
                   <template #icon><CheckCircleOutlined /></template>
@@ -550,6 +637,7 @@ import {
 } from '@ant-design/icons-vue'
 import { reviewApi } from '../../api'
 import { articleApi } from '../../api/workspace'
+import type { ReadinessResult } from '../../types/workspace'
 import { portalPagesApi } from '../../api/portalPages'
 import { vocabularyApi, findProfileQuestion, PROFILE_QUESTION_KEYS } from '../../api/siteBriefs'
 import { describeHttpError } from '../../api/http'
@@ -585,6 +673,117 @@ const languageVocabularyOptions = ref<Array<{ code: string; label: string }>>([]
 const reviewOpinion = ref('')
 /** 审核在弹窗里做：打开哪一篇就把那一篇挂到 currentArticle 上 */
 const reviewModalOpen = ref(false)
+/** 发布前体检：发布口会拦下的缺项提前在审核阶段暴露，附修改建议与 AI/手动修改入口 */
+const readiness = ref<ReadinessResult | null>(null)
+const readinessLoading = ref(false)
+const readinessError = ref('')
+const aiFixing = ref(false)
+const aiFixingCode = ref('')
+
+const readinessBlocked = computed(() => !!readiness.value && !readiness.value.ready)
+const aiFixableItems = computed(() => (readiness.value?.items || []).filter(item => item.aiFixable))
+const passBlockedReason = computed(() => {
+  if (normalizedRelevance(currentArticle.value) === 'off_topic') return 'AI 预审判定与站点业务无关，不能审核通过'
+  if (readinessBlocked.value) {
+    return `发布前体检还有 ${readiness.value?.missingCount ?? 0} 项未达标，请先按建议修改或让 AI 补齐`
+  }
+  return ''
+})
+
+function hasReadinessGap(article: any) {
+  return !!article?.readiness && article.readiness.ready === false
+}
+
+function applyReadinessSummary(article: any, result: ReadinessResult | null | undefined) {
+  if (!article) return
+  if (!result) {
+    delete article.readiness
+    return
+  }
+  article.readiness = {
+    ready: result.ready,
+    missingCount: result.missingCount,
+    messages: (result.items || []).map(item => item.message),
+  }
+}
+
+async function loadPreflight(article: any) {
+  if (isPlatformMode.value || !article) {
+    readiness.value = null
+    readinessError.value = ''
+    return
+  }
+  readinessLoading.value = true
+  readinessError.value = ''
+  try {
+    const res = await reviewApi.preflight(articleIdOf(article), requestedTenantId.value ?? undefined)
+    if (currentArticle.value !== article) return
+    readiness.value = res
+    applyReadinessSummary(article, res)
+  } catch (error) {
+    if (currentArticle.value !== article) return
+    readiness.value = null
+    readinessError.value = describeHttpError(error)
+    logError('workspace/review-panel', error)
+  } finally {
+    readinessLoading.value = false
+  }
+}
+
+function reloadPreflight() {
+  if (currentArticle.value) loadPreflight(currentArticle.value)
+}
+
+/** 审核阶段「AI 修改」：codes 为空修所有可自动补齐项，传单个 code 只修那一项 */
+async function aiFixArticle(codes?: string[]) {
+  if (isPlatformMode.value) {
+    message.warning('请先在右上角选择客户')
+    return
+  }
+  const article = currentArticle.value
+  if (!article || aiFixing.value) return
+  aiFixing.value = true
+  aiFixingCode.value = codes && codes.length === 1 ? codes[0] : ''
+  try {
+    const res = await reviewApi.aiFix(articleIdOf(article), codes, requestedTenantId.value ?? undefined)
+    if (res.title) article.title = res.title
+    if (res.seoTitle) article.seoTitle = res.seoTitle
+    if (res.seoDescription) article.seoDescription = res.seoDescription
+    if (res.contentMd) article.content = res.contentMd
+    if (res.faqJson) article.faqJson = res.faqJson
+    if (res.coverImage) article.coverImage = res.coverImage
+    const summary: ReadinessResult = res.readiness
+    const row = articles.value.find(r => r.id === article.id || articleIdOf(r) === articleIdOf(article))
+    if (row) {
+      if (res.title) row.title = res.title
+      applyReadinessSummary(row, summary)
+    }
+    if (currentArticle.value === article) {
+      readiness.value = summary
+      applyReadinessSummary(article, summary)
+    }
+    const appliedCount = res.applied?.length || 0
+    if (appliedCount) {
+      message.success(`AI 已补齐 ${appliedCount} 项`)
+    }
+    if (res.failed?.length) {
+      message.warning(`AI 未能补齐：${res.failed.map(f => `${f.code}（${f.reason}）`).join('；')}`)
+    }
+    if (!appliedCount && !res.failed?.length) {
+      message.info('AI 没有产生可回写的修改')
+    }
+  } catch (error) {
+    message.error(`AI 修改失败：${describeHttpError(error)}`)
+    logError('workspace/review-panel', error)
+  } finally {
+    aiFixing.value = false
+    aiFixingCode.value = ''
+  }
+}
+
+async function aiFixItem(code: string) {
+  await aiFixArticle([code])
+}
 
 const opinionTemplates = [
   '内容质量优秀，审核通过',
@@ -707,6 +906,7 @@ async function saveColumn() {
     article.columnPageId = selectedColumnPageId.value ?? null
     article.columnName = picked?.title || ''
     message.success('栏目已保存')
+    await loadPreflight(article)
   } catch (error) {
     message.error((error as Error)?.message || '保存失败')
     logError('workspace/review-panel', error)
@@ -836,6 +1036,8 @@ async function runPreReview() {
     const result = await reviewApi.preReview(articleIdOf(article), requestedTenantId.value ?? undefined) as any
     Object.assign(article, result)
     message.success('AI 预审完成')
+    // 重新预审会消掉「预审结论过期」这类缺项，顺手刷新发布前体检
+    await loadPreflight(article)
   } catch (e: any) {
     message.error(`AI 预审失败：${e?.message || '未知错误'}`)
   } finally {
@@ -847,12 +1049,16 @@ function selectArticle(article: any) {
   currentArticle.value = article
   selectedColumnPageId.value = article?.columnPageId ?? null
   reviewOpinion.value = ''
+  readiness.value = null
+  readinessError.value = ''
+  aiFixingCode.value = ''
   if (!isPlatformMode.value) loadColumnPages()
 }
 
 function openReview(article: any) {
   selectArticle(article)
   reviewModalOpen.value = true
+  loadPreflight(article)
 }
 
 function closeReview() {
@@ -888,9 +1094,13 @@ function insertOpinion(text: string) {
   reviewOpinion.value = reviewOpinion.value ? `${reviewOpinion.value}\n${text}` : text
 }
 
-function editArticle(record: any) {
+function editArticle(record: any, focus?: string) {
   if (!record) return
-  router.push({ name: 'workspace-article-edit', params: { id: record.articleId ?? record.id } })
+  router.push({
+    name: 'workspace-article-edit',
+    params: { id: record.articleId ?? record.id },
+    ...(focus ? { query: { focus } } : {}),
+  })
 }
 
 async function loadReviewStats() {
@@ -1046,6 +1256,11 @@ async function passArticle() {
     message.error('AI 预审判定这篇与站点业务无关，不能审核通过')
     return
   }
+  if (readinessBlocked.value) {
+    message.warning(`发布前体检还有 ${readiness.value?.missingCount ?? 0} 项未达标，请先按建议修改或让 AI 补齐`)
+    loadPreflight(article)
+    return
+  }
   if (verdict === 'relevant') {
     await doApprove(false)
     return
@@ -1126,10 +1341,17 @@ async function batchReview(mode: 'approve' | 'reject', comment: string, label: s
 
 async function batchPass() {
   const rows = selectedRows.value.slice()
-  const passable = rows.filter(row => normalizedRelevance(row) === 'relevant')
-  const blocked = rows.length - passable.length
   if (!rows.length) return
+  // 发布前体检未达标的稿子不进批量通过：否则发布时照样被门禁拦下
+  const readinessReady = rows.filter(row => row.readiness?.ready !== false)
+  const readinessBlockedCount = rows.length - readinessReady.length
+  const passable = readinessReady.filter(row => normalizedRelevance(row) === 'relevant')
+  const blocked = readinessReady.length - passable.length
   if (!passable.length) {
+    if (readinessBlockedCount === rows.length) {
+      message.warning(`选中的 ${rows.length} 篇发布前体检还有未达标项，不能批量通过，请逐篇打开按建议修改`)
+      return
+    }
     // 批量通过不替人做相关性确认：unknown / off_topic 的稿子必须逐篇核对，
     // 否则「人工确认」这一跳被一个批量按钮绕过去了。
     message.warning(`选中的 ${rows.length} 篇都没有「与站点业务相关」的 AI 结论（无关或待确认），不能批量通过，请逐篇核对`)
@@ -1138,6 +1360,9 @@ async function batchPass() {
   await batchReview('approve', reviewOpinion.value || '批量通过', '通过', passable)
   if (blocked > 0) {
     message.info(`另有 ${blocked} 篇相关性待确认或判定无关，未批量通过，请逐篇核对`)
+  }
+  if (readinessBlockedCount > 0) {
+    message.info(`另有 ${readinessBlockedCount} 篇发布前体检未达标，未批量通过，请逐篇打开补齐`)
   }
 }
 
@@ -1769,6 +1994,91 @@ watch(statusFilter, (next, prev) => {
     border: 1px solid var(--admin-border-soft);
     text-align: left;
   }
+}
+
+/* 发布前体检：发布口会拦下的缺项在审核弹窗里提前露出 */
+.readiness-card {
+  padding: 16px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-card);
+  background: var(--admin-surface);
+}
+
+.readiness-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.readiness-ico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--admin-radius-control);
+  background: var(--admin-primary-soft);
+  color: var(--admin-primary);
+  font-size: var(--admin-font-size-title);
+}
+
+.readiness-head b {
+  font-size: var(--admin-font-size-body);
+  color: var(--admin-text-primary);
+}
+
+.readiness-head .ant-btn {
+  margin-left: auto;
+}
+
+.readiness-loading {
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
+}
+
+.readiness-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.readiness-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--admin-border-soft);
+
+  &:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+}
+
+.readiness-item-main {
+  min-width: 0;
+}
+
+.readiness-item-msg {
+  color: var(--admin-text-primary);
+  font-size: var(--admin-font-size-dense);
+  line-height: 20px;
+}
+
+.readiness-item-suggestion {
+  margin-top: 4px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
+  line-height: 18px;
+}
+
+.readiness-item-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .ai-card {

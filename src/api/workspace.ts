@@ -8,6 +8,8 @@ import type {
   KeywordContentSuggestion,
   GeneratedContent,
   ReviewItem,
+  ReadinessResult,
+  ReadinessFixResult,
   PublishTask,
   PublishRecord,
   ReviewQuery,
@@ -367,6 +369,18 @@ export const reviewApi = {
       provider?: string
       model?: string
     }>(`/workspace/articles/${articleId}/ai-prereview`, null, { params: { tenantId }, timeout: AI_REQUEST_TIMEOUT }),
+
+  // 审核阶段发布前体检：提前列出发布口会拦下的缺项、修改建议与手动修改落点
+  preflight: (articleId: number, tenantId?: number) =>
+    http.get<ReadinessResult>(`/workspace/reviews/${articleId}/preflight`, { params: { tenantId } }),
+
+  // 审核阶段「AI 修改」：按缺项 code 让 AI 补齐（codes 为空则修所有可由 AI 补齐的缺项）
+  aiFix: (articleId: number, codes?: string[], tenantId?: number) =>
+    http.post<ReadinessFixResult>(
+      `/workspace/reviews/${articleId}/ai-fix`,
+      codes && codes.length ? { codes } : {},
+      { params: { tenantId }, timeout: AI_REQUEST_TIMEOUT }
+    ),
 
   // 存量文章批量重审：逐篇重跑相关性预审并按三值分流处置（SPEC 拍板③）
   // 单次同步处理上限 30 篇，默认 10 篇；dryRun=true 只判定不动状态

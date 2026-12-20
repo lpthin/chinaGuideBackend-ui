@@ -137,6 +137,47 @@ export interface ReviewItem {
   relevanceReason?: string | null
   /** 源稿语言码（如 zh-CN / en），列表区分语言与按语言筛选用 */
   sourceLocale?: string | null
+  /** 发布前体检摘要：审核阶段就标出还有几项不达标，不等发布时才报错 */
+  readiness?: ReviewReadinessSummary
+}
+
+// 待审列表的发布前体检摘要（PublishReadinessService.summary）
+export interface ReviewReadinessSummary {
+  ready: boolean
+  missingCount: number
+  messages?: string[]
+}
+
+// 审核弹窗的发布前体检（GET /workspace/reviews/{articleId}/preflight）
+export interface ReadinessItem {
+  code: string
+  /** 发布口会报的那句人话 */
+  message: string
+  /** 修改建议 */
+  suggestion: string
+  /** 手动修改落点：content / faq / cover / seo / verify / column / translation / preReview */
+  target: string
+  /** 是否可由 AI 自动补齐 */
+  aiFixable: boolean
+}
+
+export interface ReadinessResult {
+  ready: boolean
+  missingCount: number
+  items: ReadinessItem[]
+}
+
+// AI 修改结果（POST /workspace/reviews/{articleId}/ai-fix）
+export interface ReadinessFixResult {
+  applied: Array<{ code: string; message: string }>
+  failed: Array<{ code: string; reason: string }>
+  title?: string
+  seoTitle?: string
+  seoDescription?: string
+  contentMd?: string
+  faqJson?: string
+  coverImage?: string
+  readiness: ReadinessResult
 }
 
 // 待发布队列记录（后端 PublishQueueDTO）

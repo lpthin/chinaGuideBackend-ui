@@ -66,7 +66,7 @@
                 />
               </a-form-item>
 
-              <a-form-item label="文章内容" required>
+              <a-form-item id="article-content-field" label="文章内容" required>
                 <div class="editor-container">
                   <div class="editor-toolbar">
                     <a-space>
@@ -145,7 +145,7 @@
                 </div>
               </a-form-item>
 
-              <a-form-item label="所属栏目" required>
+              <a-form-item id="article-column-field" label="所属栏目" required>
                 <!-- 页面即栏目（2026-11-16）：栏目就是门户里的栏目页，这里直接选页面，不再选一份「分类」副本 -->
                 <a-select
                   v-model:value="articleForm.columnPageId"
@@ -174,7 +174,7 @@
                 </a-select>
               </a-form-item>
 
-              <a-form-item label="封面图片">
+              <a-form-item id="article-cover-field" label="封面图片">
                 <!-- GEN-09：没封面不等发布才暴露；生成链路落下的稿子在这里直接看见当前封面/黄条 -->
                 <div v-if="articleForm.coverImage" class="cover-preview">
                   <img :src="articleForm.coverImage" alt="封面" />
@@ -228,7 +228,7 @@
             </a-form>
           </a-card>
 
-          <a-card title="SEO设置" :bordered="false" style="margin-top: 16px">
+          <a-card id="article-seo-card" title="SEO设置" :bordered="false" style="margin-top: 16px">
             <template #extra>
               <a-button size="small" type="link" :loading="generatingSeo" :disabled="isPlatformMode" @click="handleGenerateSeo">
                 <BulbOutlined /> 智能生成
@@ -264,7 +264,7 @@
           </a-card>
 
           <!-- GEO & SEO 设置 -->
-          <a-card :bordered="false" style="margin-top: 16px">
+          <a-card id="article-geo-card" :bordered="false" style="margin-top: 16px">
             <template #title>
               <a-space>
                 <span>GEO & SEO 设置</span>
@@ -277,7 +277,7 @@
               </a-tooltip>
             </template>
 
-            <a-collapse :bordered="false" ghost>
+            <a-collapse v-model:activeKey="activeGeoKeys" :bordered="false" ghost>
               <a-collapse-panel key="llmsSummary" header="AI搜索引擎摘要 (llmsSummary)">
                 <template #extra>
                   <span style="color: #999; font-size: var(--admin-font-size-caption)">{{ (geoForm.llmsSummary || '').length }}/200</span>
@@ -510,6 +510,8 @@ const isFullscreen = ref(false)
 const showLinkModal = ref(false)
 const showImageModal = ref(false)
 const contentEl = ref<HTMLTextAreaElement | null>(null)
+/** 审核弹窗「手动修改」带 ?focus= 过来时定位的缺项落点，并展开对应折叠面板 */
+const activeGeoKeys = ref<string[]>([])
 const linkUrl = ref('')
 const linkText = ref('')
 
@@ -1033,6 +1035,33 @@ async function loadArticleDetail() {
     message.error('加载文章详情失败')
   } finally {
     loading.value = false
+  }
+  await nextTick()
+  applyFocusTarget()
+}
+
+/** 按审核阶段缺项的 target 定位到编辑页对应区域（无 focus 参数时什么都不做） */
+async function applyFocusTarget() {
+  const target = String(route.query.focus || '').trim()
+  if (!target) return
+  let element: HTMLElement | null = null
+  if (target === 'faq') {
+    activeGeoKeys.value = Array.from(new Set([...activeGeoKeys.value, 'faqJson']))
+    await nextTick()
+    element = document.getElementById('article-geo-card')
+  } else if (target === 'seo') {
+    element = document.getElementById('article-seo-card')
+  } else if (target === 'cover') {
+    element = document.getElementById('article-cover-field')
+  } else if (target === 'column') {
+    element = document.getElementById('article-column-field')
+  } else {
+    element = document.getElementById('article-content-field')
+  }
+  if (!element) return
+  element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  if (target === 'content' && contentEl.value) {
+    contentEl.value.focus({ preventScroll: true })
   }
 }
 
