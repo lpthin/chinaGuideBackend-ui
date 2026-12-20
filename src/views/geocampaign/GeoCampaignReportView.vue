@@ -271,17 +271,22 @@ watch(() => [id.value, props.token], () => void load())
 
     <template v-else-if="report">
       <section class="geo-report__head">
-        <div class="geo-report__head-line">
-          <StatusTag domain="geoRun" :status="report.run.status" :label="statusLabel(report.run.status)" />
-          <span class="geo-report__head-sep">提问</span>
-          <StatusTag domain="geoJudgeState" :status="report.run.judgeState"
-            :label="report.run.judgeStateLabel || judgeStateLabel(report.run.judgeState)" />
-          <span class="geo-report__head-title">轮次 {{ report.run.id }}</span>
-          <span class="geo-report__head-meta">
+        <div class="geo-report__hero-top">
+          <div class="geo-report__hero-title-row">
+            <h2 class="geo-report__head-title">轮次 {{ report.run.id }}</h2>
+            <div class="geo-report__head-tags">
+              <StatusTag domain="geoRun" :status="report.run.status" :label="statusLabel(report.run.status)" />
+              <span class="geo-report__head-sep">提问</span>
+              <StatusTag domain="geoJudgeState" :status="report.run.judgeState"
+                :label="report.run.judgeStateLabel || judgeStateLabel(report.run.judgeState)" />
+            </div>
+          </div>
+          <span class="geo-report__head-meta geo-report__hero-time">
             起于 {{ formatDateTime(report.run.startedAt) }} · 止于 {{ formatDateTime(report.run.finishedAt) }}（{{ TIME_ZONE_NOTE }}）
             · {{ runPhaseText(report.run) }}
           </span>
         </div>
+
         <div v-if="geoRunIsInFlight(report.run.status)" class="geo-report__progress">
           <a-progress :percent="runPercent(report.run)" size="small" />
           <p class="geo-report__head-note">
@@ -289,25 +294,39 @@ watch(() => [id.value, props.token], () => void load())
           </p>
           <p v-if="report.run.stalledReason" class="geo-report__head-stalled">{{ report.run.stalledReason }}</p>
         </div>
-        <div class="geo-report__head-line">
-          <span class="geo-report__head-meta">
-            提问：本轮平台 {{ report.platforms.length ? report.platforms.join('、') : PH_DASH }} ·
-            取到 {{ report.callCount }} 次回答 · 未取到 {{ report.failedCallCount }} 次 ·
-            Token {{ report.run.promptTokens ?? 0 }} + {{ report.run.completionTokens ?? 0 }}
-          </span>
+
+        <div class="geo-report__facts">
+          <div class="geo-report__fact">
+            <div class="geo-report__fact-label">提问</div>
+            <div class="geo-report__fact-body">
+              <div class="geo-report__platforms">
+                <span class="geo-report__platform-prefix">本轮平台</span>
+                <span v-for="platform in report.platforms" :key="platform" class="geo-report__platform-chip">{{ platform }}</span>
+                <span v-if="!report.platforms.length" class="geo-report__platform-chip">{{ PH_DASH }}</span>
+              </div>
+              <div class="geo-report__fact-line">
+                取到 {{ report.callCount }} 次回答 · 未取到 {{ report.failedCallCount }} 次
+              </div>
+              <div class="geo-report__fact-sub">
+                Token {{ report.run.promptTokens ?? 0 }} + {{ report.run.completionTokens ?? 0 }}
+              </div>
+            </div>
+          </div>
+          <div class="geo-report__fact">
+            <div class="geo-report__fact-label">判定</div>
+            <div class="geo-report__fact-body">
+              <div class="geo-report__fact-line">{{ judgeCostText(report.run) }}</div>
+              <div class="geo-report__fact-sub">
+                判定模型 {{ report.judgeModelLabel || '（这一轮还没判过，界面上不猜当前的默认模型）' }}
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="geo-report__head-line">
-          <span class="geo-report__head-meta">
-            判定：{{ judgeCostText(report.run) }} · 判定模型
-            {{ report.judgeModelLabel || '（这一轮还没判过，界面上不猜当前的默认模型）' }}
-          </span>
-        </div>
-        <p v-if="report.judgePromptVersion" class="geo-report__head-meta">
-          推荐率与情感三档出自提示词版本 {{ report.judgePromptVersion }}；
-          换一版判据请新建一轮，两版各留各的行，旧那几个率不会被覆盖。
+
+        <p v-if="report.run.judgeStalledReason" class="geo-report__head-stalled geo-report__notice">
+          {{ report.run.judgeStalledReason }}
         </p>
-        <p v-if="report.run.judgeStalledReason" class="geo-report__head-stalled">{{ report.run.judgeStalledReason }}</p>
-        <p v-if="report.notMeasuredJudgments > 0" class="geo-report__head-unmeasured">
+        <p v-if="report.notMeasuredJudgments > 0" class="geo-report__head-unmeasured geo-report__notice">
           另有 {{ report.notMeasuredJudgments }} 条判定没过四道校验（档位与情感都留空），
           它们不进任何分子，但照样在分母里——点下面的「判定明细与原文」逐条看得见是哪几条。
         </p>
@@ -338,10 +357,19 @@ watch(() => [id.value, props.token], () => void load())
           <p v-if="report.run.judgeErrorMessage" class="geo-report__judge-error">{{ report.run.judgeErrorMessage }}</p>
         </div>
 
-        <p class="geo-report__scope">
-          这一屏出的是<b>提及率、推荐率、问题覆盖、竞品 SOV、情感三档</b>，加下面那一卡<b>机会问题</b>；
-          引用链接率还没有观测口径，所以这里既没有它的数字也没有它的空格。
-        </p>
+        <details class="geo-report__notes geo-report__notes--head">
+          <summary>口径说明</summary>
+          <div class="geo-report__notes-body">
+            <p v-if="report.judgePromptVersion" class="geo-report__head-meta">
+              推荐率与情感三档出自提示词版本 {{ report.judgePromptVersion }}；
+              换一版判据请新建一轮，两版各留各的行，旧那几个率不会被覆盖。
+            </p>
+            <p class="geo-report__scope">
+              这一屏出的是<b>提及率、推荐率、问题覆盖、竞品 SOV、情感三档</b>，加下面那一卡<b>机会问题</b>；
+              引用链接率还没有观测口径，所以这里既没有它的数字也没有它的空格。
+            </p>
+          </div>
+        </details>
       </section>
 
       <!-- 只读外链（G6）：只有登录态这一侧能发、能撤；外链页自己绝不摆这一块，
@@ -352,9 +380,6 @@ watch(() => [id.value, props.token], () => void load())
 
       <section class="geo-report__card" data-card="mention">
         <h3 class="geo-report__card-title">AI 品牌提及（分平台）</h3>
-        <p class="geo-report__card-note">
-          这里刻意没有一个「总分」格：把不同模型的脾气加权成一个数，等于把三个答案压成一个假答案。
-        </p>
         <StateBlock v-if="!mentionRows.length" state="not-measured" title="这一轮没有提及率行"
           next="品牌词短到认不出来门槛，或这一轮一次回答都没取到——先看上面那排「未取到」，再回品牌档案补词" />
         <div v-else class="geo-report__scroll">
@@ -372,13 +397,21 @@ watch(() => [id.value, props.token], () => void load())
               <tr v-for="row in mentionRows" :key="row.id" :data-scope="row.scope">
                 <td>{{ row.modelLabel || PH_DASH }}</td>
                 <td class="geo-report__value">{{ formatRate(row.value) }}</td>
-                <td>{{ fractionText(row.numerator, row.denominator) }}</td>
-                <td>{{ formatInterval(row.ciLow, row.ciHigh) || PH_DASH }}</td>
+                <td class="geo-report__num">{{ fractionText(row.numerator, row.denominator) }}</td>
+                <td class="geo-report__num">{{ formatInterval(row.ciLow, row.ciHigh) || PH_DASH }}</td>
                 <td class="geo-report__definition">{{ row.definition || PH_DASH }}</td>
               </tr>
             </tbody>
           </table>
         </div>
+        <details class="geo-report__notes">
+          <summary>口径说明</summary>
+          <div class="geo-report__notes-body">
+            <p class="geo-report__card-note">
+              这里刻意没有一个「总分」格：把不同模型的脾气加权成一个数，等于把三个答案压成一个假答案。
+            </p>
+          </div>
+        </details>
       </section>
 
       <section class="geo-report__card" data-card="recommend">
@@ -402,14 +435,19 @@ watch(() => [id.value, props.token], () => void load())
                 <td>{{ row.modelLabel || PH_DASH }}</td>
                 <td class="geo-report__object">{{ metricObjectText(row) }}</td>
                 <td class="geo-report__value">{{ formatRate(row.value) }}</td>
-                <td>{{ fractionText(row.numerator, row.denominator) }}</td>
-                <td>{{ row.notMeasuredCount ?? 0 }} 条</td>
+                <td class="geo-report__num">{{ fractionText(row.numerator, row.denominator) }}</td>
+                <td class="geo-report__num">{{ row.notMeasuredCount ?? 0 }} 条</td>
                 <td class="geo-report__definition">{{ row.definition || PH_DASH }}</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p v-if="recommendRows.length" class="geo-report__card-note">{{ MENTION_VS_RECOMMEND_NOTE }}</p>
+        <details v-if="recommendRows.length" class="geo-report__notes">
+          <summary>口径说明</summary>
+          <div class="geo-report__notes-body">
+            <p class="geo-report__card-note">{{ MENTION_VS_RECOMMEND_NOTE }}</p>
+          </div>
+        </details>
       </section>
 
       <section class="geo-report__card" data-card="sentiment">
@@ -419,7 +457,7 @@ watch(() => [id.value, props.token], () => void load())
         <template v-else>
           <div v-for="group in sentimentGroups" :key="group.platform" class="geo-report__bar-block">
             <div class="geo-report__bar-title">
-              {{ group.platform }}
+              <span class="geo-report__bar-name">{{ group.platform }}</span>
               <span class="geo-report__bar-meta">分母 {{ group.bar?.denominator ?? 0 }} 条（提到本品牌的回答数）</span>
             </div>
             <div v-if="group.bar" class="geo-report__bar">
@@ -444,15 +482,20 @@ watch(() => [id.value, props.token], () => void load())
                 <tr v-for="row in group.rows" :key="row.id">
                   <td>{{ row.sentimentLabel || row.sentiment || PH_DASH }}</td>
                   <td class="geo-report__value">{{ formatRate(row.value) }}</td>
-                  <td>{{ fractionText(row.numerator, row.denominator) }}</td>
+                  <td class="geo-report__num">{{ fractionText(row.numerator, row.denominator) }}</td>
                   <td class="geo-report__definition">{{ row.definition || PH_DASH }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <p class="geo-report__card-note">
-            这里没有「净情感」（正面减负面）那一格：两个都是模型判出来的档位，相减得到的数没有任何人问过它是什么。
-          </p>
+          <details class="geo-report__notes">
+            <summary>口径说明</summary>
+            <div class="geo-report__notes-body">
+              <p class="geo-report__card-note">
+                这里没有「净情感」（正面减负面）那一格：两个都是模型判出来的档位，相减得到的数没有任何人问过它是什么。
+              </p>
+            </div>
+          </details>
         </template>
       </section>
 
@@ -474,15 +517,15 @@ watch(() => [id.value, props.token], () => void load())
             <tbody>
               <tr>
                 <td class="geo-report__value">{{ formatRate(coverage.value) }}</td>
-                <td>{{ fractionText(coverage.numerator, coverage.denominator) }}</td>
-                <td>{{ formatInterval(coverage.ciLow, coverage.ciHigh) || PH_DASH }}</td>
-                <td>{{ uncoveredCount ?? PH_DASH }} 道</td>
+                <td class="geo-report__num">{{ fractionText(coverage.numerator, coverage.denominator) }}</td>
+                <td class="geo-report__num">{{ formatInterval(coverage.ciLow, coverage.ciHigh) || PH_DASH }}</td>
+                <td class="geo-report__num">{{ uncoveredCount ?? PH_DASH }} 道</td>
                 <td class="geo-report__definition">{{ coverage.definition || PH_DASH }}</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p class="geo-report__card-note">
+        <p class="geo-report__card-note geo-report__callout">
           「覆盖」= 站内有内容对得上这道题，与「被 AI 引用」是两条指标；
           差在哪、补哪一页，逐条列在下面那一卡「机会问题」里。
         </p>
@@ -508,30 +551,35 @@ watch(() => [id.value, props.token], () => void load())
                 <td>{{ row.modelLabel || PH_DASH }}</td>
                 <td class="geo-report__object">{{ metricObjectText(row) }}</td>
                 <td class="geo-report__value">{{ formatRate(row.value) }}</td>
-                <td>{{ fractionText(row.numerator, row.denominator) }}</td>
+                <td class="geo-report__num">{{ fractionText(row.numerator, row.denominator) }}</td>
                 <td class="geo-report__definition">{{ row.definition || PH_DASH }}</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p v-if="sovRows.length" class="geo-report__card-note">
-          同一平台的每一行共用同一个分母：本品牌 + 勾选参与对比的竞品被提及次数之和。
-          没勾进来的竞品不在这个分母里，所以这一串数字加起来是 100%，而不是「市场上有多少」。
-        </p>
         <div v-if="!isPublic" class="geo-report__sov-action">
           <a-button size="small" :disabled="recalculationDisabled" :loading="recalculating" @click="recalculateSov">
             按当前勾选重算份额
           </a-button>
           <span class="geo-report__sov-hint">{{ sovHint }}</span>
         </div>
-        <p v-else class="geo-report__card-note">
-          这一卡上的份额是按<b>这一轮起跑时勾选的那批竞品</b>算的。换勾选重算要登录自己在后台按
-          「按当前勾选重算份额」——它会重写这一轮的 SOV 快照行，所以外链这一侧只有读数，没有那一发。
+        <p v-if="sovRows.length" class="geo-report__card-note geo-report__callout">
+          同一平台的每一行共用同一个分母：本品牌 + 勾选参与对比的竞品被提及次数之和。
+          没勾进来的竞品不在这个分母里，所以这一串数字加起来是 100%，而不是「市场上有多少」。
         </p>
-        <p class="geo-report__card-note">
-          这一发改的只有 SOV：重算读的是这一轮已经落库的成功回答，所以它不花钱，也不碰提及率与覆盖率。
-          情感与推荐率不走这条路——那是语义判定，要重新过一遍模型，按上面那一发「判定这一轮」。
-        </p>
+        <details class="geo-report__notes">
+          <summary>口径说明</summary>
+          <div class="geo-report__notes-body">
+            <p v-if="isPublic" class="geo-report__card-note">
+              这一卡上的份额是按<b>这一轮起跑时勾选的那批竞品</b>算的。换勾选重算要登录自己在后台按
+              「按当前勾选重算份额」——它会重写这一轮的 SOV 快照行，所以外链这一侧只有读数，没有那一发。
+            </p>
+            <p class="geo-report__card-note">
+              这一发改的只有 SOV：重算读的是这一轮已经落库的成功回答，所以它不花钱，也不碰提及率与覆盖率。
+              情感与推荐率不走这条路——那是语义判定，要重新过一遍模型，按上面那一发「判定这一轮」。
+            </p>
+          </div>
+        </details>
       </section>
 
       <section v-if="gaps.length" class="geo-report__card">
@@ -578,25 +626,58 @@ watch(() => [id.value, props.token], () => void load())
 
 <style scoped lang="less">
 .geo-report {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding-bottom: 8px;
+  color: var(--admin-text-primary);
+  font-family: var(--admin-font-family);
+  line-height: 1.6;
+
   &__head {
-    margin-bottom: 16px;
+    margin-bottom: var(--admin-space-2);
+    padding: var(--admin-space-3);
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card, 14px);
+    box-shadow: var(--admin-shadow-soft);
   }
 
-  &__head-line {
+  &__hero-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+    flex-wrap: wrap;
+  }
+
+  &__hero-title-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 12px;
     flex-wrap: wrap;
   }
 
   &__head-title {
-    font-size: var(--admin-font-size-body);
-    font-weight: 600;
+    margin: 0;
+    font-size: var(--admin-font-size-page);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+  }
+
+  &__head-tags {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 
   &__head-sep {
     color: var(--admin-text-muted);
     font-size: var(--admin-font-size-caption);
+  }
+
+  &__hero-time {
+    white-space: nowrap;
   }
 
   &__head-meta,
@@ -605,32 +686,118 @@ watch(() => [id.value, props.token], () => void load())
     font-size: var(--admin-font-size-caption);
   }
 
+  &__progress {
+    margin-top: 12px;
+    padding: 12px 14px;
+    background: var(--admin-surface-subtle);
+    border-radius: var(--admin-radius-control, 8px);
+  }
+
   &__head-note {
     margin: 4px 0 0;
   }
 
   // 「停着不动」是警告，不是失败：这一轮的状态词一个字没改（#108），这里只补一句出路
   &__head-stalled {
-    margin: 4px 0 0;
+    margin: 10px 0 0;
+    padding: 8px 12px;
     color: var(--admin-burn-text);
+    background: var(--admin-wait-bg, var(--admin-surface-subtle));
+    border-left: 3px solid var(--admin-burn-text);
+    border-radius: 0 8px 8px 0;
     font-size: var(--admin-font-size-caption);
   }
 
   &__head-unmeasured {
-    margin: 4px 0 0;
+    margin: 10px 0 0;
+    padding: 8px 12px;
     color: var(--admin-text-secondary);
+    background: var(--admin-surface-subtle);
+    border-left: 3px solid var(--admin-border-soft);
+    border-radius: 0 8px 8px 0;
     font-size: var(--admin-font-size-caption);
   }
 
+  &__facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  &__fact {
+    display: flex;
+    gap: 12px;
+    padding: 12px 14px;
+    background: var(--admin-surface-subtle);
+    border: 1px solid var(--admin-border-soft);
+    border-radius: 10px;
+  }
+
+  &__fact-label {
+    flex: none;
+    align-self: flex-start;
+    padding: 0 8px;
+    color: var(--admin-primary);
+    background: var(--admin-primary-soft, var(--admin-surface));
+    border-radius: 999px;
+    font-size: var(--admin-font-size-caption);
+    font-weight: 600;
+    line-height: 20px;
+  }
+
+  &__fact-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  &__platforms {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  &__platform-prefix {
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
+  }
+
+  &__platform-chip {
+    padding: 0 8px;
+    color: var(--admin-text-secondary);
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-soft);
+    border-radius: 999px;
+    font-size: var(--admin-font-size-caption);
+    line-height: 20px;
+  }
+
+  &__fact-line {
+    color: var(--admin-text-primary);
+    font-size: var(--admin-font-size-dense);
+    font-weight: 600;
+    font-variant-numeric: var(--admin-font-nums);
+  }
+
+  &__fact-sub {
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
+    font-variant-numeric: var(--admin-font-nums);
+  }
+
   &__judge {
-    margin-top: 12px;
-    padding: 12px;
-    border: 1px dashed var(--admin-border-soft);
-    border-radius: var(--admin-radius-card, 12px);
+    margin-top: 16px;
+    padding: 14px 16px;
+    background: var(--admin-surface-subtle);
+    border: 1px solid var(--admin-border-soft);
+    border-radius: 10px;
   }
 
   &__judge-confirm {
-    margin-bottom: 8px;
+    margin-bottom: 10px;
   }
 
   &__judge-actions {
@@ -644,6 +811,7 @@ watch(() => [id.value, props.token], () => void load())
     margin: 8px 0 0;
     color: var(--admin-text-muted);
     font-size: var(--admin-font-size-caption);
+    line-height: 1.7;
   }
 
   &__judge-error {
@@ -652,17 +820,225 @@ watch(() => [id.value, props.token], () => void load())
     font-size: var(--admin-font-size-caption);
   }
 
+  // 折叠口径：把原来铺满整屏的说明收进一个「口径说明」开关，需要核对时再展开
+  &__notes {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--admin-border-soft);
+
+    summary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--admin-text-muted);
+      font-size: var(--admin-font-size-caption);
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+
+      &::before {
+        content: '?';
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        border: 1px solid var(--admin-text-muted);
+        border-radius: 50%;
+        font-size: 10px;
+        line-height: 1;
+      }
+
+      &:hover {
+        color: var(--admin-text-secondary);
+      }
+    }
+  }
+
+  &__notes[open] summary {
+    margin-bottom: 4px;
+    color: var(--admin-text-secondary);
+  }
+
+  &__notes-body {
+    p {
+      margin: 6px 0 0;
+    }
+
+    p:first-child {
+      margin-top: 0;
+    }
+  }
+
+  &__notes--head {
+    margin-top: 16px;
+  }
+
+  &__card {
+    margin-bottom: var(--admin-space-2);
+    padding: var(--admin-space-3);
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card, 14px);
+    box-shadow: var(--admin-shadow-soft);
+  }
+
+  &__card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 14px;
+    font-size: var(--admin-font-size-title);
+    font-weight: 600;
+    line-height: 1.4;
+
+    &::before {
+      content: '';
+      flex: none;
+      width: 3px;
+      height: 14px;
+      border-radius: 2px;
+      background: var(--admin-primary);
+    }
+  }
+
+  &__card-note {
+    margin: 12px 0 0;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
+    line-height: 1.7;
+  }
+
+  &__callout {
+    padding: 8px 12px;
+    color: var(--admin-text-secondary);
+    background: var(--admin-surface-subtle);
+    border-left: 3px solid var(--admin-primary-line, var(--admin-border-soft));
+    border-radius: 0 8px 8px 0;
+  }
+
+  &__table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: var(--admin-font-size-dense);
+    font-variant-numeric: var(--admin-font-nums);
+
+    th {
+      padding: 8px 10px;
+      color: var(--admin-text-muted);
+      background: var(--admin-surface-subtle);
+      border-bottom: 1px solid var(--admin-border-soft);
+      font-size: var(--admin-font-size-caption);
+      font-weight: 500;
+      text-align: left;
+      white-space: nowrap;
+
+      &:first-child {
+        padding-left: 12px;
+        border-radius: 8px 0 0 8px;
+      }
+
+      &:last-child {
+        padding-right: 12px;
+        border-radius: 0 8px 8px 0;
+      }
+    }
+
+    td {
+      padding: 11px 10px;
+      color: var(--admin-text-secondary);
+      border-bottom: 1px solid var(--admin-border-soft);
+      vertical-align: middle;
+
+      &:first-child {
+        padding-left: 12px;
+        color: var(--admin-text-primary);
+        font-weight: 500;
+      }
+
+      &:last-child {
+        padding-right: 12px;
+      }
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover td {
+      background: var(--admin-fill-hover, var(--admin-surface-subtle));
+    }
+  }
+
+  &__value {
+    color: var(--admin-text-primary) !important;
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: var(--admin-font-nums);
+    white-space: nowrap;
+  }
+
+  &__num {
+    white-space: nowrap;
+  }
+
+  /* 「对象」那一格：一家模型判本品牌 + 竞品时，它是唯一能把六行分开的字 */
+  &__object {
+    color: var(--admin-text-primary);
+    font-weight: 600;
+  }
+
+  /* 窄屏（375 那一档）不许把六列表压成「每列一个字宽」：量到过，那一屏的字是竖着排的。
+     给它一个读得下去的下限，多出来的宽度由这一层横向滚动来付——卡片标题与卡底那几句解释留在原地，
+     滚动条只在真要滚的那一段出现。 */
+  &__scroll {
+    overflow-x: auto;
+
+    > .geo-report__table {
+      min-width: 560px;
+    }
+  }
+
+  &__definition {
+    max-width: 340px;
+    color: var(--admin-text-muted) !important;
+    font-size: var(--admin-font-size-caption);
+    font-weight: 400 !important;
+    line-height: 1.6;
+  }
+
   &__bar-block {
-    margin-bottom: 16px;
+    margin-bottom: 12px;
+    padding: 14px 16px;
+    background: var(--admin-surface-subtle);
+    border-radius: 10px;
+
+    &:last-of-type {
+      margin-bottom: 0;
+    }
   }
 
   &__bar-title {
-    font-size: var(--admin-font-size-dense);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+
+  &__bar-name {
+    color: var(--admin-text-primary);
+    font-size: var(--admin-font-size-body);
     font-weight: 600;
   }
 
   &__bar-meta {
-    margin-left: 8px;
     color: var(--admin-text-muted);
     font-size: var(--admin-font-size-caption);
     font-weight: 400;
@@ -671,10 +1047,10 @@ watch(() => [id.value, props.token], () => void load())
   &__bar {
     display: flex;
     overflow: hidden;
-    height: 22px;
-    margin: 6px 0;
-    border-radius: 6px;
-    background: var(--admin-surface-subtle);
+    height: 24px;
+    margin: 0 0 8px;
+    border-radius: 8px;
+    background: var(--admin-surface);
   }
 
   &__seg {
@@ -682,6 +1058,7 @@ watch(() => [id.value, props.token], () => void load())
     align-items: center;
     justify-content: center;
     min-width: 0;
+    padding: 0 4px;
     color: #fff;
     font-size: var(--admin-font-size-caption);
     white-space: nowrap;
@@ -713,9 +1090,10 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__bar-note {
-    margin: 4px 0 8px;
+    margin: 0 0 10px;
     color: var(--admin-burn-text);
     font-size: var(--admin-font-size-caption);
+    line-height: 1.7;
   }
 
   &__sov-action {
@@ -723,7 +1101,7 @@ watch(() => [id.value, props.token], () => void load())
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
-    margin-top: 12px;
+    margin-top: 14px;
   }
 
   &__sov-hint {
@@ -735,95 +1113,77 @@ watch(() => [id.value, props.token], () => void load())
     margin: 8px 0 0;
     color: var(--admin-text-secondary);
     font-size: var(--admin-font-size-caption);
-  }
-
-  &__card {
-    margin-bottom: 20px;
-    padding: 16px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card, 12px);
-  }
-
-  &__card-title {
-    margin: 0 0 8px;
-    font-size: var(--admin-font-size-title);
-    font-weight: 600;
-  }
-
-  &__card-note {
-    margin: 12px 0 0;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
-  }
-
-  &__table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--admin-font-size-dense);
-
-    th {
-      padding: 6px 8px;
-      color: var(--admin-text-muted);
-      font-weight: 400;
-      text-align: left;
-      border-bottom: 1px solid var(--admin-border-soft);
-    }
-
-    td {
-      padding: 8px;
-      border-bottom: 1px solid var(--admin-surface-subtle);
-      vertical-align: top;
-    }
-  }
-
-  &__value {
-    font-weight: 600;
-  }
-
-  /* 「对象」那一格：一家模型判本品牌 + 竞品时，它是唯一能把六行分开的字 */
-  &__object {
-    font-weight: 500;
-    color: var(--admin-text-primary);
-  }
-
-  /* 窄屏（375 那一档）不许把六列表压成「每列一个字宽」：量到过，那一屏的字是竖着排的。
-     给它一个读得下去的下限，多出来的宽度由这一层横向滚动来付——卡片标题与卡底那几句解释留在原地，
-     滚动条只在真要滚的那一段出现。 */
-  &__scroll {
-    overflow-x: auto;
-
-    > .geo-report__table {
-      min-width: 560px;
-    }
-  }
-
-  &__definition {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    line-height: 1.7;
   }
 
   &__gap {
-    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 10px;
+    padding: 12px 14px;
+    background: var(--admin-surface-subtle);
+    border-left: 3px solid var(--admin-warning-text);
+    border-radius: 0 10px 10px 0;
   }
 
   &__gap-title {
+    color: var(--admin-text-primary);
     font-size: var(--admin-font-size-dense);
     font-weight: 600;
   }
 
   &__gap-text {
-    color: var(--admin-text-muted);
+    color: var(--admin-text-secondary);
     font-size: var(--admin-font-size-caption);
+    line-height: 1.7;
   }
 
   &__error {
+    margin: 0 0 12px;
+    padding: 10px 14px;
     color: var(--admin-danger-text);
-    font-size: var(--admin-font-size-caption);
+    background: var(--admin-fail-bg, transparent);
+    border-left: 3px solid var(--admin-danger-text);
+    border-radius: 0 8px 8px 0;
+    font-size: var(--admin-font-size-dense);
   }
 
   &__computed {
+    margin: 16px 0 0;
+    padding-top: 12px;
     color: var(--admin-text-muted);
+    border-top: 1px solid var(--admin-border-soft);
     font-size: var(--admin-font-size-caption);
+    line-height: 1.7;
+
+    code {
+      padding: 1px 5px;
+      background: var(--admin-surface-subtle);
+      border-radius: 4px;
+      font-size: 11px;
+    }
+  }
+}
+
+@media (max-width: 760px) {
+  .geo-report {
+    &__head,
+    &__card {
+      padding: 16px;
+    }
+
+    &__facts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    &__hero-time {
+      white-space: normal;
+    }
+
+    &__definition {
+      max-width: none;
+    }
   }
 }
 </style>

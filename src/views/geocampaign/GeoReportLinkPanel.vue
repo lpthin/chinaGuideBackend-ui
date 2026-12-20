@@ -119,11 +119,6 @@ watch(() => props.runId, () => {
 <template>
   <section class="geo-report-link" data-card="report-link">
     <h3 class="geo-report-link__title">给客户看的只读链接</h3>
-    <p class="geo-report-link__hint">
-      发一条出去，对方不用登录就能看<b>这一轮</b>的报告与每一个数背后的原文；
-      链接开的是<b>只读</b>那一屏——判定、按勾选重算、一键成内容都留在自己后台，
-      别人拿这条链接改不动这一轮的账。
-    </p>
 
     <div class="geo-report-link__row">
       <a-input v-model:value="label" placeholder="备注名（可选，例如「给张总的第三季度报告」）" allow-clear />
@@ -172,32 +167,58 @@ watch(() => props.runId, () => {
       这一轮还没发过只读链接。上面按一次「发一条只读链接」，地址只会出现这一次。
     </p>
 
-    <p class="geo-report-link__note">
-      列表里没有「再复制一次」：令牌是散列存的，旧链接的地址连我们自己都念不出来。
-      要再给一个人看，就再发一条——它们各自能单独撤销。
-    </p>
+    <details class="geo-report-link__notes">
+      <summary>口径说明</summary>
+      <div class="geo-report-link__notes-body">
+        <p class="geo-report-link__hint">
+          发一条出去，对方不用登录就能看<b>这一轮</b>的报告与每一个数背后的原文；
+          链接开的是<b>只读</b>那一屏——判定、按勾选重算、一键成内容都留在自己后台，
+          别人拿这条链接改不动这一轮的账。
+        </p>
+        <p class="geo-report-link__note">
+          列表里没有「再复制一次」：令牌是散列存的，旧链接的地址连我们自己都念不出来。
+          要再给一个人看，就再发一条——它们各自能单独撤销。
+        </p>
+      </div>
+    </details>
   </section>
 </template>
 
 <style scoped lang="less">
 .geo-report-link {
-  margin: 16px 0;
-  padding: 12px 16px;
-  border: 1px solid var(--geo-border, var(--admin-border-soft));
-  border-radius: 8px;
+  margin-bottom: var(--admin-space-2);
+  padding: var(--admin-space-3);
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-card, 14px);
+  box-shadow: var(--admin-shadow-soft);
 
   &__title {
-    margin: 0 0 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 14px;
+    color: var(--admin-text-primary);
     font-size: var(--admin-font-size-title);
     font-weight: 600;
+    line-height: 1.4;
+
+    &::before {
+      content: '';
+      flex: none;
+      width: 3px;
+      height: 14px;
+      border-radius: 2px;
+      background: var(--admin-primary);
+    }
   }
 
   &__hint,
   &__note {
     margin: 6px 0;
-    color: rgba(0, 0, 0, 0.55);
+    color: var(--admin-text-muted);
     font-size: var(--admin-font-size-caption);
-    line-height: 1.6;
+    line-height: 1.7;
   }
 
   &__row {
@@ -210,12 +231,16 @@ watch(() => props.runId, () => {
     display: flex;
     gap: 8px;
     align-items: center;
-    margin-top: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+    padding: 10px 12px;
+    background: var(--admin-surface-subtle);
+    border-radius: 10px;
   }
 
   &__until {
+    color: var(--admin-text-muted);
     font-size: var(--admin-font-size-caption);
-    color: rgba(0, 0, 0, 0.55);
   }
 
   &__error {
@@ -226,20 +251,110 @@ watch(() => props.runId, () => {
 
   &__table {
     width: 100%;
-    margin-top: 12px;
-    border-collapse: collapse;
-    font-size: var(--admin-font-size-caption);
+    margin-top: 14px;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: var(--admin-font-size-dense);
+    font-variant-numeric: var(--admin-font-nums);
 
-    th,
-    td {
-      padding: 6px 8px;
-      border-bottom: 1px solid var(--geo-border, var(--admin-border-soft));
+    th {
+      padding: 8px 10px;
+      color: var(--admin-text-muted);
+      background: var(--admin-surface-subtle);
+      border-bottom: 1px solid var(--admin-border-soft);
+      font-size: var(--admin-font-size-caption);
+      font-weight: 500;
       text-align: left;
       white-space: nowrap;
+
+      &:first-child {
+        padding-left: 12px;
+        border-radius: 8px 0 0 8px;
+      }
+
+      &:last-child {
+        padding-right: 12px;
+        border-radius: 0 8px 8px 0;
+      }
+    }
+
+    td {
+      padding: 10px;
+      color: var(--admin-text-secondary);
+      border-bottom: 1px solid var(--admin-border-soft);
+      text-align: left;
+      white-space: nowrap;
+
+      &:first-child {
+        padding-left: 12px;
+        color: var(--admin-text-primary);
+        font-weight: 500;
+      }
+
+      &:last-child {
+        padding-right: 12px;
+      }
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover td {
+      background: var(--admin-fill-hover, var(--admin-surface-subtle));
     }
 
     td:nth-child(1) {
       white-space: normal;
+    }
+  }
+
+  &__notes {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--admin-border-soft);
+
+    summary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--admin-text-muted);
+      font-size: var(--admin-font-size-caption);
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+
+      &::before {
+        content: '?';
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        border: 1px solid var(--admin-text-muted);
+        border-radius: 50%;
+        font-size: 10px;
+        line-height: 1;
+      }
+
+      &:hover {
+        color: var(--admin-text-secondary);
+      }
+    }
+  }
+
+  &__notes[open] summary {
+    margin-bottom: 4px;
+    color: var(--admin-text-secondary);
+  }
+
+  &__notes-body {
+    p:first-child {
+      margin-top: 0;
     }
   }
 }

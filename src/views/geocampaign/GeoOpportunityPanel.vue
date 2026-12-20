@@ -210,8 +210,13 @@ watch(includeResolved, () => void load())
   <section class="geo-opp" data-card="opportunity">
     <h3 class="geo-opp__title">机会问题（补哪一页）</h3>
     <p v-if="list" class="geo-opp__summary">{{ summarySentence(list) }}</p>
-    <p class="geo-opp__scope">{{ SCOPE_NOTE }}</p>
     <p v-if="list && list.unmeasuredQuestions" class="geo-opp__unmeasured">{{ UNMEASURED_NOTE }}</p>
+    <details class="geo-opp__notes">
+      <summary>口径说明</summary>
+      <div class="geo-opp__notes-body">
+        <p class="geo-opp__scope">{{ SCOPE_NOTE }}</p>
+      </div>
+    </details>
 
     <div class="geo-opp__toolbar">
       <a-switch v-model:checked="includeResolved" size="small" />
@@ -350,19 +355,36 @@ watch(includeResolved, () => void load())
 
 <style scoped lang="less">
 .geo-opp {
-  margin-bottom: 20px;
-  padding: 16px;
+  margin-bottom: var(--admin-space-2);
+  padding: var(--admin-space-3);
+  background: var(--admin-surface);
   border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card, 12px);
+  border-radius: var(--admin-radius-card, 14px);
+  box-shadow: var(--admin-shadow-soft);
 
   &__title {
-    margin: 0 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 12px;
+    color: var(--admin-text-primary);
     font-size: var(--admin-font-size-title);
     font-weight: 600;
+    line-height: 1.4;
+
+    &::before {
+      content: '';
+      flex: none;
+      width: 3px;
+      height: 14px;
+      border-radius: 2px;
+      background: var(--admin-primary);
+    }
   }
 
   &__summary {
     margin: 0 0 4px;
+    color: var(--admin-text-primary);
     font-size: var(--admin-font-size-dense);
     font-weight: 600;
   }
@@ -374,12 +396,66 @@ watch(includeResolved, () => void load())
   }
 
   &__scope {
-    margin: 0 0 4px;
+    margin: 6px 0 0;
+    line-height: 1.7;
+  }
+
+  &__notes {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--admin-border-soft);
+
+    summary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--admin-text-muted);
+      font-size: var(--admin-font-size-caption);
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+
+      &::before {
+        content: '?';
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        border: 1px solid var(--admin-text-muted);
+        border-radius: 50%;
+        font-size: 10px;
+        line-height: 1;
+      }
+
+      &:hover {
+        color: var(--admin-text-secondary);
+      }
+    }
+  }
+
+  &__notes[open] summary {
+    margin-bottom: 4px;
+    color: var(--admin-text-secondary);
+  }
+
+  &__notes-body {
+    p:first-child {
+      margin-top: 0;
+    }
   }
 
   &__unmeasured {
-    margin: 0 0 4px;
+    margin: 4px 0;
+    padding: 6px 10px;
     color: var(--admin-burn-text);
+    background: var(--admin-wait-bg, var(--admin-surface-subtle));
+    border-left: 3px solid var(--admin-burn-text);
+    border-radius: 0 8px 8px 0;
     font-size: var(--admin-font-size-caption);
   }
 
@@ -387,6 +463,7 @@ watch(includeResolved, () => void load())
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-wrap: wrap;
     margin: 12px 0;
   }
 
@@ -397,21 +474,52 @@ watch(includeResolved, () => void load())
 
   &__table {
     width: 100%;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
     font-size: var(--admin-font-size-dense);
 
     th {
-      padding: 6px 8px;
+      padding: 8px 10px;
       color: var(--admin-text-muted);
-      font-weight: 400;
-      text-align: left;
+      background: var(--admin-surface-subtle);
       border-bottom: 1px solid var(--admin-border-soft);
+      font-size: var(--admin-font-size-caption);
+      font-weight: 500;
+      text-align: left;
+      white-space: nowrap;
+
+      &:first-child {
+        padding-left: 12px;
+        border-radius: 8px 0 0 8px;
+      }
+
+      &:last-child {
+        padding-right: 12px;
+        border-radius: 0 8px 8px 0;
+      }
     }
 
     td {
-      padding: 8px;
-      border-bottom: 1px solid var(--admin-surface-subtle);
+      padding: 11px 10px;
+      color: var(--admin-text-secondary);
+      border-bottom: 1px solid var(--admin-border-soft);
       vertical-align: top;
+
+      &:first-child {
+        padding-left: 12px;
+      }
+
+      &:last-child {
+        padding-right: 12px;
+      }
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover td {
+      background: var(--admin-fill-hover, var(--admin-surface-subtle));
     }
   }
 
