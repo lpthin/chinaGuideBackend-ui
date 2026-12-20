@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * GEO 诊断工作台容器（Spec-H P3 / H-4）：把「GEO 诊断台 / 诊断工作台 / 品牌档案 / 诊断向导」收成一颗，
- * 页内四 tab，GEO 诊断台排第一位并作为默认落点。前三个子视图原来各自独占一个路由、一个菜单项，
+ * GEO 诊断工作台容器（Spec-H P3 / H-4）：把「SEO 诊断台 / GEO 诊断台 / 品牌档案 / 诊断向导」收成一颗，
+ * 页内四 tab，SEO 诊断台排第一位并作为默认落点，GEO 诊断台（原诊断工作台）排第二位。前三个子视图原来各自独占一个路由、一个菜单项，
  * 但它们是同一主题（SEO 体检与 GEO 品牌诊断的计划与轮次）的不同面，用户以前要在多个入口之间跳来跳去。
  *
  * 容器只负责：
@@ -12,8 +12,8 @@
  * 老的三个地址（`geo/brand`、`geo/diagnosis`、`geo/campaign`）在路由表里改成
  * 无名 redirect，带 `?tab=…` 落到这一页对应 tab —— 收藏夹与文档链接不断。
  *
- * 2026-12-20：新增第一位「GEO 诊断台」并设为默认 tab（`/workspace/geo/diagnostic` 不带 tab 落到它）；
- * 原「可抓取性体检」收编进 GEO 诊断台的「抓取与索引」页签，旧地址
+ * 2026-12-20：新增第一位「SEO 诊断台」并设为默认 tab（`/workspace/geo/diagnostic` 不带 tab 落到它）；
+ * 原「可抓取性体检」收编进 SEO 诊断台的「抓取与索引」页签，旧地址
  * `geoseo/crawlability` 重定向到 `?tab=seo&section=crawlability`。
  */
 import { computed } from 'vue'
@@ -47,8 +47,8 @@ function onTabChange(key: string | number) {
 }
 
 const TABS = [
-  { key: 'seo', label: 'GEO 诊断台', icon: SearchOutlined, component: SeoDiagnosticView },
-  { key: 'campaign', label: '诊断工作台', icon: BarChartOutlined, component: GeoCampaignWorkbenchView },
+  { key: 'seo', label: 'SEO 诊断台', icon: SearchOutlined, component: SeoDiagnosticView },
+  { key: 'campaign', label: 'GEO 诊断台', icon: BarChartOutlined, component: GeoCampaignWorkbenchView },
   { key: 'brand', label: '品牌档案', icon: IdcardOutlined, component: GeoBrandProfileView },
   { key: 'wizard', label: '诊断向导', icon: AimOutlined, component: GeoBrandDiagnosisWizardView }
 ]

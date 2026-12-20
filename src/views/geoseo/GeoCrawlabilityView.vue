@@ -212,7 +212,7 @@ import PageTitle from '../../components/PageTitle.vue'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
-// 2026-12-20：本页收编进「诊断工作台 → GEO 诊断台」的「抓取与索引」页签；
+// 2026-12-20：本页收编进「诊断工作台 → SEO 诊断台」的「抓取与索引」页签；
 // 内嵌时藏掉页头大标题，只保留右上角的「刷新 / 补齐 / 跑一次」动作，旧路由仍可直达。
 const props = defineProps<{ embedded?: boolean }>()
 

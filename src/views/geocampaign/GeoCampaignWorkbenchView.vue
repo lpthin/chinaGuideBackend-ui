@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * GEO 诊断工作台（Spec-F §10-1，P2）。
+ * GEO 诊断台（Spec-F §10-1，P2）。
  *
  * 这一页只回答三个问题：这个档案有没有计划、最近几轮跑成什么样、下一轮去哪儿开。
  * 两件事它刻意不做：
@@ -160,7 +160,7 @@ onMounted(async () => {
 
 <template>
   <PageShell
-    title="GEO 诊断工作台"
+    title="GEO 诊断台"
     subtitle="查看诊断计划与最近几轮结果"
   >
     <template #actions>

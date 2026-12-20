@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * GEO 诊断台（诊断工作台第一个 tab，默认进入）：
+ * SEO 诊断台（诊断工作台第一个 tab，默认进入）：
  * 站在 SEO 专家视角按「能抓到 → 能被收录 → 搜索结果能展示 → 内容有深度 → 搜得到」五步组织，
  * 顶部给可解释的健康分与优先修复问题，明细分 5 个页签；原「可抓取性体检」收编在「抓取与索引」。
  * 健康分只统计已测量规则，未测量不进分母；外部平台未接入时不伪造数据。
@@ -244,7 +244,7 @@ onMounted(() => {
           <span class="seo-diag__site-name">{{ siteName }}</span>
           <span v-if="siteDomain" class="seo-diag__site-domain">{{ siteDomain }}</span>
         </template>
-        <span v-else class="seo-diag__site-name">GEO 诊断台</span>
+        <span v-else class="seo-diag__site-name">SEO 诊断台</span>
         <span v-if="overview?.generatedAt" class="seo-diag__generated">
           数据生成于 {{ dateTimeText(overview.generatedAt) }}
         </span>
@@ -270,7 +270,7 @@ onMounted(() => {
         state="empty"
         title="暂无可诊断的站点"
         :detail="overview.message || undefined"
-        next="先在右上角选择一个客户，并确认该客户已有对公众开放的站点；发布内容后回到本页查看 GEO 诊断"
+        next="先在右上角选择一个客户，并确认该客户已有对公众开放的站点；发布内容后回到本页查看 SEO 诊断"
       />
 
       <template v-else-if="overview">
@@ -511,7 +511,7 @@ onMounted(() => {
         </div>
       </template>
 
-      <div v-else class="seo-diag__placeholder">正在读取诊断数据…</div>
+      <div v-else class="seo-diag__placeholder">正在读取 SEO 诊断数据…</div>
     </a-spin>
   </div>
 </template>

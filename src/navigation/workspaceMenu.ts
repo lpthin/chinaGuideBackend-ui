@@ -198,7 +198,7 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-portal-citations': 'site-effect',
   // 2026-12-14：GEO 总览迁到平台段的「搜索可见度」——它的口径是跨租户汇总、只授 SUPER_ADMIN，
   // 租户在这一组里根本点不进去，留在租户段只是占一个看不见的位置（见下面对应注释）。
-  // 可抓取性体检（Spec-F §8）：2026-12-20 收编进「诊断工作台 → GEO 诊断台」的「抓取与索引」页签，
+  // 可抓取性体检（Spec-F §8）：2026-12-20 收编进「诊断工作台 → SEO 诊断台」的「抓取与索引」页签，
   // 不再单占菜单项；旧地址在 router 里用无名 redirect 落到
   // /workspace/geo/diagnostic?tab=seo&section=crawlability（收藏夹与文档链接不断）。
   // GEO 诊断工作台（Spec-H P3 / H-4）：品牌档案/诊断向导/诊断工作台三颗收成一颗，页内三 tab
@@ -309,7 +309,7 @@ export const MENU_ITEM_ORDER: Record<string, string[]> = {
     'workspace-portal-recipes'
   ],
   // 效果与经营：经营大盘看结果，诊断工作台紧跟其后（2026-12-20 拍板：诊断工作台放第二位；
-  // 同日「可抓取性体检」收编进诊断工作台的 GEO 诊断台页签，不再占菜单格），
+  // 同日「可抓取性体检」收编进诊断工作台的 SEO 诊断台页签，不再占菜单格），
   // 其余保持路由声明顺序——引用与来源 → 客户管理 → 客户案例 → 数据报表。
   'site-effect': [
     'workspace-portal-analytics',
