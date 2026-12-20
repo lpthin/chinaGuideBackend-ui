@@ -220,7 +220,7 @@
           </template>
         </div>
 
-        <div class="stat-tile stat-tile--seo" @click="goto('workspace-geoseo-crawlability')">
+        <div class="stat-tile stat-tile--seo" @click="goto('workspace-geo-diagnostic', { tab: 'seo', section: 'crawlability' })">
           <div class="st-head">
             <span class="st-icon"><SafetyCertificateOutlined /></span>
             <span class="st-label">SEO 体检</span>

@@ -111,7 +111,6 @@ const SupportTicketView = () => import('../views/portal/SupportTicketView.vue')
 // Spec-C §7 P5：站点级 SEO/GEO 那两页（GeoSeoConfigView、GeoSeoCompanyView）已并入「网站信息」
 // （portal/site-info，租户可读可写），这两个视图与其路由一起删除；企业信息只剩 portal/company 一处。
 const GeoSeoDashboardView = () => import('../views/geoseo/GeoSeoDashboardView.vue')
-const GeoCrawlabilityView = () => import('../views/geoseo/GeoCrawlabilityView.vue')
 
 // 🧭 GEO 品牌诊断（Spec-F §11.2 P1）：品牌档案/竞品组/两类题池 + 五步向导（第⑤步 P2 才落地）
 const GeoBrandProfileView = () => import('../views/geobrand/GeoBrandProfileView.vue')
@@ -1046,14 +1045,16 @@ export const routes: RouteRecordRaw[] = [
         // 路由再补一道 requiresSuperAdmin，权限码被误授给其他角色时也进不来。
         meta: { title: 'GEO 总览', icon: 'dashboard', requiredPermission: 'geo:overview:view', requiresSuperAdmin: true }
       },
-      // 可抓取性体检（Spec-F §8、§10-7，P5）：闸的码与后端 GeoCrawlabilityController 一一对应——
-      // 路由挂读码 seo:audit:view（V153 已补授 SITE_ADMIN），「跑一次」那一码 seo:audit:run
-      // 只在按钮上（V143 那一档只授 SUPER_ADMIN），所以租户进得来这一页、点不动那一发。
+      // 可抓取性体检（Spec-F §8、§10-7，P5）：2026-12-20 收编进「诊断工作台 → SEO 诊断台」的
+      // 「抓取与索引」页签（组件仍是 GeoCrawlabilityView，以 embedded 方式内嵌，后端读码照旧
+      // seo:audit:view、「跑一次」seo:audit:run）。旧地址改成无名 redirect，落到 SEO 诊断台并
+      // 定位到抓取与索引段——收藏夹与文档链接不断，菜单里不再单占一颗。
       {
         path: 'geoseo/crawlability',
-        name: 'workspace-geoseo-crawlability',
-        component: GeoCrawlabilityView,
-        meta: { title: '可抓取性体检', icon: 'safety', requiredPermission: 'seo:audit:view' }
+        redirect: {
+          path: '/workspace/geo/diagnostic',
+          query: { tab: 'seo', section: 'crawlability' }
+        }
       },
       // ===== 🧭 GEO 诊断工作台（Spec-H P3 / H-4）=====
       // 把「品牌档案 / 诊断向导 / 诊断工作台」三颗收成一颗，页内三 tab。
