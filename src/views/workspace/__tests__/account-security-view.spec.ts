@@ -29,7 +29,9 @@ vi.mock('../../../api/workspace', () => ({
   adminApi: {
     accountSecurity: {
       loginLogs: vi.fn(),
-      tenantSwitchLogs: vi.fn()
+      tenantSwitchLogs: vi.fn(),
+      loginGuards: vi.fn(),
+      unlockLoginGuard: vi.fn()
     }
   },
   tenantApi: { list: vi.fn() }
@@ -154,6 +156,17 @@ const SWITCH_GHOST_ROW = {
   toTenantLabel: '退回全局视角'
 } as unknown as TenantSwitchLog
 
+const GUARD_ROW = {
+  id: 31,
+  guardType: 'IP',
+  guardKey: '10.0.0.7',
+  failCount: 12,
+  windowStart: '2026-11-04T09:00:00',
+  lockedUntil: '2099-11-04T10:00:00',
+  lastFailAt: '2026-11-04T09:12:00',
+  updatedAt: '2026-11-04T09:12:00'
+}
+
 const TENANTS = [{ id: 558, name: '安鼎建设' }, { id: 2, name: '中原机械' }] as Tenant[]
 
 type PageShape = {
@@ -167,6 +180,7 @@ async function mountView(
   options: {
     login?: PageShape
     switchRows?: PageShape
+    guards?: PageShape
     tenants?: Tenant[] | Error
     tab?: string
     loginFail?: Error
@@ -175,6 +189,7 @@ async function mountView(
   routeState.query = options.tab ? { tab: options.tab } : {}
   const login = options.login ?? { records: [LOGIN_ROW], total: 1, emptyReason: null, emptyLine: null }
   const switchRows = options.switchRows ?? { records: [SWITCH_ROW], total: 1, emptyReason: null, emptyLine: null }
+  const guards = options.guards ?? { records: [GUARD_ROW], total: 1, emptyReason: null, emptyLine: null }
 
   if (options.loginFail) {
     vi.mocked(adminApi.accountSecurity.loginLogs).mockRejectedValue(options.loginFail)
@@ -182,6 +197,8 @@ async function mountView(
     vi.mocked(adminApi.accountSecurity.loginLogs).mockResolvedValue(login as any)
   }
   vi.mocked(adminApi.accountSecurity.tenantSwitchLogs).mockResolvedValue(switchRows as any)
+  vi.mocked(adminApi.accountSecurity.loginGuards).mockResolvedValue(guards as any)
+  vi.mocked(adminApi.accountSecurity.unlockLoginGuard).mockResolvedValue({} as any)
   if (options.tenants instanceof Error) {
     vi.mocked(tenantApi.list).mockRejectedValue(options.tenants)
   } else {
@@ -213,6 +230,11 @@ async function mountView(
         'a-input': { name: 'AInput', template: '<input class="input-stub" />' },
         'a-tag': { name: 'ATag', template: '<span class="tag-stub"><slot /></span>' },
         'a-tooltip': PASS_THROUGH('ATooltip'),
+        'a-popconfirm': {
+          name: 'APopconfirm',
+          emits: ['confirm'],
+          template: '<span class="popconfirm-stub"><slot /></span>'
+        },
         'a-button': Button
       }
     }
@@ -250,13 +272,14 @@ describe('AccountSecurityView 的标签与客户档位', () => {
     vi.clearAllMocks()
   })
 
-  it('一个菜单项里两个标签，进来先读登录那一格', async () => {
+  it('一个菜单项里三个标签，进来先读登录那一格', async () => {
     const wrapper = await mountView()
 
     const tabs = wrapper.findAll('.pane-stub').map((node) => node.text().trim())
-    expect(tabs).toEqual(['登录记录', '超管进客户视角'])
+    expect(tabs).toEqual(['登录记录', '超管进客户视角', '登录风控'])
     expect(adminApi.accountSecurity.loginLogs).toHaveBeenCalledTimes(1)
     expect(adminApi.accountSecurity.tenantSwitchLogs).not.toHaveBeenCalled()
+    expect(adminApi.accountSecurity.loginGuards).not.toHaveBeenCalled()
   })
 
   it('切标签只读自己那一口，并把 ?tab= 写回地址', async () => {
@@ -366,6 +389,7 @@ describe('AccountSecurityView 的筛选项真的跟着发', () => {
     const wrapper = await mountView()
     await pickScope(wrapper, 558)
     wrapper.findAllComponents({ name: 'AInput' })[0].vm.$emit('update:value', 'admin')
+    wrapper.findAllComponents({ name: 'AInput' })[1].vm.$emit('update:value', '10.0.0.7')
     await nextTick()
 
     await buttonByText(wrapper, '重置')!.trigger('click')
@@ -374,6 +398,61 @@ describe('AccountSecurityView 的筛选项真的跟着发', () => {
     expect(lastLoginParams()).toMatchObject({ tenantScope: 'all', page: 1 })
     expect(lastLoginParams()).not.toHaveProperty('tenantId')
     expect(lastLoginParams()).not.toHaveProperty('username')
+    expect(lastLoginParams()).not.toHaveProperty('ip')
+  })
+
+  it('登录记录支持按 IP 地址筛选', async () => {
+    const wrapper = await mountView()
+
+    wrapper.findAllComponents({ name: 'AInput' })[1].vm.$emit('update:value', ' 10.0.0.7 ')
+    await nextTick()
+    await buttonByText(wrapper, '查询')!.trigger('click')
+    await flushPromises()
+
+    expect(lastLoginParams()).toMatchObject({ ip: '10.0.0.7', page: 1 })
+  })
+})
+
+describe('AccountSecurityView 的登录风控标签', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('?tab=guards 只读风控那一口，列表展示类型、对象与锁定状态', async () => {
+    const wrapper = await mountView({ tab: 'guards' })
+
+    expect(adminApi.accountSecurity.loginGuards).toHaveBeenCalledWith({ page: 1, size: 20 })
+    expect(adminApi.accountSecurity.loginLogs).not.toHaveBeenCalled()
+    expect(wrapper.find('.cell-guardType').text()).toContain('IP 锁定')
+    expect(wrapper.find('.cell-guardKey').text()).toContain('10.0.0.7')
+    expect(wrapper.find('.cell-lockedUntil').text()).toContain('锁定中')
+  })
+
+  it('风控筛选把类型与关键字送进那一发', async () => {
+    const wrapper = await mountView({ tab: 'guards' })
+
+    wrapper.findComponent({ name: 'ASelect' }).vm.$emit('update:value', 'ACCOUNT')
+    wrapper.findComponent({ name: 'AInput' }).vm.$emit('update:value', 'admin')
+    await nextTick()
+    await buttonByText(wrapper, '查询')!.trigger('click')
+    await flushPromises()
+
+    const calls = vi.mocked(adminApi.accountSecurity.loginGuards).mock.calls
+    expect(calls[calls.length - 1][0]).toMatchObject({ guardType: 'ACCOUNT', keyword: 'admin', page: 1 })
+  })
+
+  it('点解锁调用解锁接口并重新读风控列表', async () => {
+    const wrapper = await mountView({ tab: 'guards' })
+
+    await wrapper.findComponent({ name: 'APopconfirm' }).vm.$emit('confirm')
+    await flushPromises()
+
+    expect(adminApi.accountSecurity.unlockLoginGuard).toHaveBeenCalledWith({
+      guardType: 'IP',
+      guardKey: '10.0.0.7'
+    })
+    expect(message.success).toHaveBeenCalledWith('已解锁')
+    expect(adminApi.accountSecurity.loginGuards).toHaveBeenCalledTimes(2)
   })
 })
 

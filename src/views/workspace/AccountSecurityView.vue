@@ -13,6 +13,11 @@
             <span><SwapOutlined /> 超管进客户视角</span>
           </template>
         </a-tab-pane>
+        <a-tab-pane key="guards">
+          <template #tab>
+            <span><SafetyCertificateOutlined /> 登录风控</span>
+          </template>
+        </a-tab-pane>
       </a-tabs>
 
       <!--
@@ -25,42 +30,70 @@
         这一屏按下面这个客户下拉筛，和右上角切换当前客户无关。
         「全部客户」是所有客户混着看；「归属未知」是那些没挂上任何一家的留痕
         （已注销或库里认不出的客户号也只能在这种档里看见）。
+        「登录风控」记录按账号与 IP 计，不受客户档位影响。
       </p>
 
       <filter-bar>
-        <a-select
-          v-model:value="filterForm.tenantOption"
-          style="width: 220px"
-          :loading="tenantsLoading"
-        >
-          <a-select-option :value="ALL_TENANTS">全部客户</a-select-option>
-          <a-select-option v-for="tenant in tenantOptions" :key="tenant.id" :value="tenant.id">
-            {{ tenant.name }}
-          </a-select-option>
-          <a-select-option :value="UNKNOWN_TENANTS">归属未知</a-select-option>
-        </a-select>
-        <a-range-picker
-          v-model:value="filterForm.dateRange"
-          style="width: 260px"
-          value-format="YYYY-MM-DD"
-        />
-        <a-input
-          v-model:value="filterForm.username"
-          placeholder="账号名"
-          style="width: 150px"
-          allowClear
-        />
-        <a-select
-          v-if="activeTab === 'login'"
-          v-model:value="filterForm.status"
-          placeholder="结果"
-          style="width: 120px"
-          allowClear
-        >
-          <a-select-option value="success">成功</a-select-option>
-          <a-select-option value="failed">失败</a-select-option>
-        </a-select>
-        <span v-if="tenantsReadFailed" class="tenant-list-failed">
+        <template v-if="activeTab === 'guards'">
+          <a-select
+            v-model:value="filterForm.guardType"
+            placeholder="风控类型"
+            style="width: 140px"
+            allowClear
+          >
+            <a-select-option value="ACCOUNT">账号</a-select-option>
+            <a-select-option value="IP">IP 锁定</a-select-option>
+            <a-select-option value="IP_RATE">IP 限流</a-select-option>
+          </a-select>
+          <a-input
+            v-model:value="filterForm.username"
+            placeholder="账号名 / IP"
+            style="width: 180px"
+            allowClear
+          />
+        </template>
+        <template v-else>
+          <a-select
+            v-model:value="filterForm.tenantOption"
+            style="width: 220px"
+            :loading="tenantsLoading"
+          >
+            <a-select-option :value="ALL_TENANTS">全部客户</a-select-option>
+            <a-select-option v-for="tenant in tenantOptions" :key="tenant.id" :value="tenant.id">
+              {{ tenant.name }}
+            </a-select-option>
+            <a-select-option :value="UNKNOWN_TENANTS">归属未知</a-select-option>
+          </a-select>
+          <a-range-picker
+            v-model:value="filterForm.dateRange"
+            style="width: 260px"
+            value-format="YYYY-MM-DD"
+          />
+          <a-input
+            v-model:value="filterForm.username"
+            placeholder="账号名"
+            style="width: 150px"
+            allowClear
+          />
+          <template v-if="activeTab === 'login'">
+            <a-input
+              v-model:value="filterForm.ip"
+              placeholder="IP 地址"
+              style="width: 150px"
+              allowClear
+            />
+            <a-select
+              v-model:value="filterForm.status"
+              placeholder="结果"
+              style="width: 120px"
+              allowClear
+            >
+              <a-select-option value="success">成功</a-select-option>
+              <a-select-option value="failed">失败</a-select-option>
+            </a-select>
+          </template>
+        </template>
+        <span v-if="tenantsReadFailed && activeTab !== 'guards'" class="tenant-list-failed">
           客户名单读失败：只认「全部客户」和「归属未知」两档
           <a-button type="link" size="small" @click="fetchTenants">重试</a-button>
         </span>
@@ -124,7 +157,7 @@
       </DataTable>
 
       <DataTable
-        v-else
+        v-else-if="activeTab === 'switch'"
         :scroll="{ x: 'max-content' }"
         :columns="switchColumns"
         :data-source="switchTable.records"
@@ -153,6 +186,51 @@
           </template>
         </template>
       </DataTable>
+
+      <DataTable
+        v-else
+        :scroll="{ x: 'max-content' }"
+        :columns="guardColumns"
+        :data-source="guardsTable.records"
+        :pagination="guardsPagination"
+        :loading="guardsTable.loading"
+        row-key="id"
+        @change="onGuardsTableChange"
+      >
+        <template #emptyText>
+          <empty-list-hint
+            :loading="guardsTable.loading"
+            :read-failed="guardsTable.readFailed"
+            :retry="() => fetchTab('guards')"
+            :empty-line="guardsTable.emptyLine"
+            :empty-reason="guardsTable.emptyReason"
+          />
+        </template>
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'guardType'">
+            <a-tag>{{ guardTypeLabel(record.guardType) }}</a-tag>
+          </template>
+          <template v-if="column.key === 'lastFailAt'">
+            {{ record.lastFailAt ? formatDateTime(record.lastFailAt) : '-' }}
+          </template>
+          <template v-if="column.key === 'lockedUntil'">
+            <template v-if="isLocked(record)">
+              <a-tag color="error">锁定中</a-tag>
+              {{ formatDateTime(record.lockedUntil) }}
+            </template>
+            <span v-else>-</span>
+          </template>
+          <template v-if="column.key === 'actions'">
+            <a-popconfirm
+              title="确认手动解锁？该账号 / IP 的失败计数与锁定会立即清除。"
+              ok-text="解锁"
+              @confirm="handleUnlock(record)"
+            >
+              <a-button type="link" size="small">解锁</a-button>
+            </a-popconfirm>
+          </template>
+        </template>
+      </DataTable>
     </a-card>
   </div>
 </template>
@@ -166,6 +244,7 @@ import {
   ReloadOutlined,
   SearchOutlined,
   SafetyOutlined,
+  SafetyCertificateOutlined,
   SwapOutlined
 } from '@ant-design/icons-vue'
 import { adminApi, tenantApi } from '../../api/workspace'
@@ -184,22 +263,24 @@ import {
 } from '../../utils/emptyPage'
 import type {
   AccountSecurityTenantScope,
+  LoginGuard,
   LoginLog,
   Tenant,
   TenantSwitchLog
 } from '../../types/workspace'
 
 /**
- * 超管专用的「账号安全」（M-P110 拍板 Q-1：一个菜单项，页内两个标签）。
+ * 超管专用的「账号安全」（M-P110 拍板 Q-1：一个菜单项，页内多标签）。
  *
- * 两张表都是只读留痕，界面上没有任何写动作。「超管进客户视角」那一格的话术钉死成
- * 「超级管理员进过哪一家」——库里写这一张表的只有超管一个账号，写成「所有人的切换」就是谎报。
+ * 「登录记录」与「超管进客户视角」两张表只读留痕；「登录风控」列出账号 / IP 维度的失败计数与锁定，
+ * 允许超管手工解锁。强制下线入口放在用户管理 / 平台账号列表的操作列。
+ * 「超管进客户视角」那一格的话术钉死成「超级管理员进过哪一家」——库里写这一张表的只有超管一个账号。
  */
 
 const route = useRoute()
 const router = useRouter()
 
-const VALID_TABS = ['login', 'switch'] as const
+const VALID_TABS = ['login', 'switch', 'guards'] as const
 type TabKey = (typeof VALID_TABS)[number]
 
 const tabFromQuery = (value: unknown): TabKey =>
@@ -214,7 +295,9 @@ const filterForm = reactive({
   tenantOption: ALL_TENANTS as number,
   dateRange: [] as string[],
   username: '',
-  status: undefined as string | undefined
+  ip: '',
+  status: undefined as string | undefined,
+  guardType: undefined as string | undefined
 })
 
 const tenantOptions = ref<Tenant[]>([])
@@ -222,7 +305,7 @@ const tenantsLoading = ref(false)
 const tenantsReadFailed = ref(false)
 
 interface TabState {
-  records: Array<LoginLog & TenantSwitchLog>
+  records: Array<LoginLog & TenantSwitchLog & LoginGuard>
   total: number
   current: number
   pageSize: number
@@ -245,11 +328,17 @@ const newTabState = (): TabState => ({
 
 const loginTable = reactive<TabState>(newTabState())
 const switchTable = reactive<TabState>(newTabState())
+const guardsTable = reactive<TabState>(newTabState())
 
-const currentTable = computed(() => (activeTab.value === 'login' ? loginTable : switchTable))
+const currentTable = computed(() => {
+  if (activeTab.value === 'login') return loginTable
+  if (activeTab.value === 'switch') return switchTable
+  return guardsTable
+})
 
 const loginPagination = computed(() => toPagination(loginTable))
 const switchPagination = computed(() => toPagination(switchTable))
+const guardsPagination = computed(() => toPagination(guardsTable))
 
 function toPagination(table: TabState): TablePaginationConfig {
   return {
@@ -282,6 +371,43 @@ const switchColumns = [
   { title: '浏览器/设备', key: 'userAgent', dataIndex: 'userAgent', width: 240 }
 ]
 
+const guardColumns = [
+  { title: '类型', dataIndex: 'guardType', key: 'guardType', width: 110 },
+  { title: '对象（账号 / IP）', dataIndex: 'guardKey', key: 'guardKey', width: 220 },
+  { title: '失败次数', dataIndex: 'failCount', key: 'failCount', width: 100 },
+  { title: '最近失败', dataIndex: 'lastFailAt', key: 'lastFailAt', width: 180 },
+  { title: '锁定至', dataIndex: 'lockedUntil', key: 'lockedUntil', width: 220 },
+  { title: '操作', key: 'actions', width: 100 }
+]
+
+const GUARD_TYPE_LABELS: Record<string, string> = {
+  ACCOUNT: '账号',
+  IP: 'IP 锁定',
+  IP_RATE: 'IP 限流'
+}
+
+function guardTypeLabel(type?: string) {
+  return type ? GUARD_TYPE_LABELS[type] || type : '-'
+}
+
+function isLocked(record: any) {
+  if (!record?.lockedUntil) return false
+  return new Date(record.lockedUntil).getTime() > Date.now()
+}
+
+async function handleUnlock(record: any) {
+  try {
+    await adminApi.accountSecurity.unlockLoginGuard({
+      guardType: record.guardType,
+      guardKey: record.guardKey
+    })
+    message.success('已解锁')
+    await fetchTab('guards')
+  } catch (error) {
+    message.error(`解锁失败：${describeHttpError(error)}`)
+  }
+}
+
 /**
  * 「只认最后一发」闸用的那一格：客户档位换成可比较的号（全部 -1、未知 -2、某一家用它的号）。
  * 切 tab 不进这里——两个 tab 各有各的通道，各自的翻页互不打断。
@@ -299,7 +425,11 @@ const scopeOf = (option: number): { tenantScope: AccountSecurityTenantScope; ten
   return { tenantScope: 'known', tenantId: option }
 }
 
-const tableOf = (kind: TabKey) => (kind === 'login' ? loginTable : switchTable)
+const tableOf = (kind: TabKey) => {
+  if (kind === 'login') return loginTable
+  if (kind === 'switch') return switchTable
+  return guardsTable
+}
 
 /**
  * 读某一个 tab 的第一页起的那一发。
@@ -315,25 +445,42 @@ const fetchTab = async (kind: TabKey): Promise<boolean> => {
   table.emptyReason = null
   table.readFailed = ''
   try {
-    const params: Record<string, unknown> = {
-      page: table.current,
-      size: table.pageSize,
-      ...scopeOf(filterForm.tenantOption)
+    let result: any
+    if (kind === 'guards') {
+      const params: Record<string, unknown> = {
+        page: table.current,
+        size: table.pageSize
+      }
+      if (filterForm.guardType) {
+        params.guardType = filterForm.guardType
+      }
+      if (filterForm.username) {
+        params.keyword = filterForm.username
+      }
+      result = await adminApi.accountSecurity.loginGuards(params as any)
+    } else {
+      const params: Record<string, unknown> = {
+        page: table.current,
+        size: table.pageSize,
+        ...scopeOf(filterForm.tenantOption)
+      }
+      if (filterForm.username) {
+        params.username = filterForm.username
+      }
+      if (filterForm.dateRange && filterForm.dateRange.length === 2) {
+        params.startDate = filterForm.dateRange[0]
+        params.endDate = filterForm.dateRange[1]
+      }
+      if (kind === 'login' && filterForm.status) {
+        params.status = filterForm.status
+      }
+      if (kind === 'login' && filterForm.ip.trim()) {
+        params.ip = filterForm.ip.trim()
+      }
+      result = (kind === 'login'
+        ? await adminApi.accountSecurity.loginLogs(params as any)
+        : await adminApi.accountSecurity.tenantSwitchLogs(params as any)) as any
     }
-    if (filterForm.username) {
-      params.username = filterForm.username
-    }
-    if (filterForm.dateRange && filterForm.dateRange.length === 2) {
-      params.startDate = filterForm.dateRange[0]
-      params.endDate = filterForm.dateRange[1]
-    }
-    if (kind === 'login' && filterForm.status) {
-      params.status = filterForm.status
-    }
-
-    const result = (kind === 'login'
-      ? await adminApi.accountSecurity.loginLogs(params as any)
-      : await adminApi.accountSecurity.tenantSwitchLogs(params as any)) as any
 
     if (!latestRead.isCurrent(ticket)) {
       return false
@@ -391,7 +538,9 @@ const handleReset = () => {
   filterForm.tenantOption = ALL_TENANTS
   filterForm.dateRange = []
   filterForm.username = ''
+  filterForm.ip = ''
   filterForm.status = undefined
+  filterForm.guardType = undefined
   currentTable.value.current = 1
   fetchTab(activeTab.value)
 }
@@ -406,6 +555,7 @@ const handleTableChange = (kind: TabKey, pag: TablePaginationConfig) => {
 // 模板里的内联箭头函数参数会被 vue-tsc 判成隐式 any，所以两个标签各挂一个具名处理器
 const onLoginTableChange = (pag: TablePaginationConfig) => handleTableChange('login', pag)
 const onSwitchTableChange = (pag: TablePaginationConfig) => handleTableChange('switch', pag)
+const onGuardsTableChange = (pag: TablePaginationConfig) => handleTableChange('guards', pag)
 
 const onTabChange = (key: string | number) => {
   const next = tabFromQuery(key)
@@ -414,13 +564,15 @@ const onTabChange = (key: string | number) => {
   fetchTab(next)
 }
 
-// 换客户档位：整屏的读数都不作数了，两个 tab 各回到第一页重读
+// 换客户档位：两张客户维度的读数都不作数了，各回到第一页重读（登录风控不受客户档位影响）
 watch(
   () => filterForm.tenantOption,
   () => {
     loginTable.current = 1
     switchTable.current = 1
-    fetchTab(activeTab.value)
+    if (activeTab.value !== 'guards') {
+      fetchTab(activeTab.value)
+    }
   }
 )
 

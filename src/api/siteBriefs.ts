@@ -1,4 +1,5 @@
-import http, { currentAuthToken } from './http';
+import http from './http';
+import { createAuthEventSource } from '../utils/authEventSource';
 import type { SectionState } from './portalSections';
 import type { PageResult } from '../types/portal';
 
@@ -1387,13 +1388,13 @@ export const briefGenerationApi = {
    * <p>数据<b>就是上面那一口 `progress` 的同一份读数</b>，事件名与工作台那支持久任务的流逐字一致
    * （`connected` / `progress` / `complete` / `error`），所以这里不另列字段、界面也不另算一套。</p>
    *
-   * <p>令牌只能走 `?token=`：EventSource 带不了请求头（与 `api/workspace` 那支同形）。
+   * <p>令牌走 Authorization 头（`createAuthEventSource` 用 fetch 解析 SSE），不再拼进 URL。
    * 另有一条现场实测的形状要记着——这一口只认 `Accept: text/event-stream`，
    * 写成通配那种（星号 斜杠 星号）会被全仓那个异常兜底拦成 406「不支持的响应类型」
    * （浏览器发的正是前者，而 curl 默认发的是后者，取证时别拿 curl 的 406 判这一口坏了）。</p>
    */
   streamProgress: (id: number) =>
-    new EventSource(`/api/admin/site-briefs/${id}/progress/stream?token=${encodeURIComponent(currentAuthToken() ?? '')}`),
+    createAuthEventSource(`/api/admin/site-briefs/${id}/progress/stream`),
 
   /**
    * 超管侧「建站任务总览」（M-P33 批 D，拍板 ⑩）：跨租户摆「同时在跑几单、谁在排队、

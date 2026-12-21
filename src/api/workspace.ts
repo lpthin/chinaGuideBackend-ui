@@ -1,5 +1,6 @@
 // Workspace 模块 API - 统一工作台接口
-import http, { currentAuthToken, AI_REQUEST_TIMEOUT } from './http'
+import http, { AI_REQUEST_TIMEOUT } from './http'
+import { createAuthEventSource } from '../utils/authEventSource'
 import type { ArticleKnowledgeSource } from '../types/article'
 import type {
   DashboardStats,
@@ -22,6 +23,8 @@ import type {
   AuditLogQuery,
   AuditLogStats,
   AccountSecurityQuery,
+  LoginGuard,
+  LoginGuardQuery,
   LoginLog,
   TenantSwitchLog,
   AlertRule,
@@ -221,9 +224,9 @@ export const articleApi = {
   getGenerationTasks: (query?: { tenantId?: number; days?: number; limit?: number }) =>
     http.get<GenerationTaskView[]>('/workspace/articles/generate/tasks', { params: query }),
 
-  // SSE 流式获取生成任务进度（EventSource 不能带请求头，令牌只能走 ?token= 查询参数）
+  // SSE 流式获取生成任务进度（JWT 走 Authorization 头，不再拼进 URL）
   streamGenerationStatus: (taskId: number) => {
-    return new EventSource(`/api/workspace/articles/generate/${taskId}/stream?token=${encodeURIComponent(currentAuthToken() ?? '')}`)
+    return createAuthEventSource(`/api/workspace/articles/generate/${taskId}/stream`)
   },
 
   // 取消生成任务
@@ -625,13 +628,19 @@ export const adminApi = {
     },
   },
 
-  // 超管专用「账号安全」那一屏（M-P110 拍板 Q-1/Q-2）：两张留痕表，两口都只读。
-  // 客户范围走屏内自己那个下拉（`tenantScope`），所以这里一律不跟右上角全局切换器共用参数链。
+  // 超管专用「账号安全」那一屏（M-P110 + P1 加固）：两张留痕表只读；风控记录可查、可手工解锁；
+  // 另提供强制下线。客户范围走屏内自己那个下拉（`tenantScope`），不与右上角全局切换器共用参数链。
   accountSecurity: {
     loginLogs: (params: AccountSecurityQuery & { status?: string }) =>
       http.get<PageResult<LoginLog>>('/admin/account-security/login-logs', { params }),
     tenantSwitchLogs: (params: AccountSecurityQuery) =>
       http.get<PageResult<TenantSwitchLog>>('/admin/account-security/tenant-switch-logs', { params }),
+    loginGuards: (params: LoginGuardQuery) =>
+      http.get<PageResult<LoginGuard>>('/admin/account-security/login-guards', { params }),
+    unlockLoginGuard: (data: { guardType: string; guardKey: string }) =>
+      http.post<void>('/admin/account-security/login-guards/unlock', data),
+    forceLogout: (userId: number) =>
+      http.post<void>(`/admin/account-security/users/${userId}/force-logout`),
   },
 
   // 管理后台仪表盘

@@ -173,7 +173,7 @@ async function openCreateForm(wrapper: any) {
   await flushPromises()
   await wrapper.find('input[placeholder="请输入用户名"]').setValue('newstaff')
   await wrapper.find('input[placeholder="请输入昵称"]').setValue('新同事')
-  await wrapper.find('input[placeholder="请输入密码"]').setValue('Passw0rd')
+  await wrapper.find('input[placeholder="8-32 位，含字母和数字"]').setValue('Passw0rd')
 }
 
 describe('UsersPanel：新增账号必须挂在一家客户名下', () => {

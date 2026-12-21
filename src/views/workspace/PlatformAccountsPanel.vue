@@ -82,6 +82,16 @@
                   <KeyOutlined /> 重置密码
                 </a-button>
               </a-tooltip>
+              <a-popconfirm
+                v-if="!isSelf(record)"
+                title="强制该账号下线并作废已登录会话？对方需重新登录。"
+                ok-text="强制下线"
+                @confirm="handleForceLogout(record)"
+              >
+                <a-button type="link" size="small" danger>
+                  <LogoutOutlined /> 强制下线
+                </a-button>
+              </a-popconfirm>
               <a-button
                 type="link"
                 size="small"
@@ -118,8 +128,12 @@
             </a-form-item>
           </a-col>
         </a-row>
-        <a-form-item label="初始密码" name="password">
-          <a-input-password v-model:value="formState.password" placeholder="6-32 个字符" />
+        <a-form-item label="初始密码" name="password" :extra="PASSWORD_RULE_HINT">
+          <a-input-password
+            v-model:value="formState.password"
+            placeholder="8-32 位，含字母和数字"
+            autocomplete="new-password"
+          />
         </a-form-item>
         <a-form-item label="角色">
           <a-tag color="blue">超级管理员</a-tag>
@@ -141,7 +155,7 @@
       <a-alert type="warning" show-icon>
         <template #message>这一步不看对方的当前密码，重置完请当面把新密码交给本人。</template>
         <template #description>
-          重置不会把对方已经登录的会话踢下线——登录令牌是无状态的，对方要用新密码登录得等他这一次会话自己过期或主动退出。
+          重置后对方已登录的会话会立即失效，需要用新密码重新登录。
         </template>
       </a-alert>
       <a-form
@@ -151,10 +165,10 @@
         layout="vertical"
         style="margin-top: 16px"
       >
-        <a-form-item label="新密码" name="newPassword">
+        <a-form-item label="新密码" name="newPassword" :extra="PASSWORD_RULE_HINT">
           <a-input-password
             v-model:value="pwdForm.newPassword"
-            placeholder="6-32 个字符"
+            placeholder="8-32 位，含字母和数字"
             autocomplete="new-password"
           />
         </a-form-item>
@@ -173,7 +187,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { message } from 'ant-design-vue'
-import { PlusOutlined, KeyOutlined } from '@ant-design/icons-vue'
+import { PlusOutlined, KeyOutlined, LogoutOutlined } from '@ant-design/icons-vue'
 import FilterBar from '../../components/FilterBar.vue'
 import DataTable from '../../components/DataTable.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
@@ -183,6 +197,7 @@ import { useRobotNotices } from '../../composables/useRobotNotices'
 import { describeHttpError } from '../../api/http'
 import { formatDateTime } from '../../utils/format'
 import { useAuthStore } from '../../stores/auth'
+import { PASSWORD_RULE_HINT, validatePasswordPolicy } from '../../utils/passwordPolicy'
 import {
   JUMP_BACK_NOTICE,
   asEmptyReason,
@@ -212,6 +227,7 @@ const pwdFormRef = ref()
 const pwdForm = reactive({
   id: null as number | null,
   displayName: '',
+  username: '',
   newPassword: '',
   confirmPassword: '',
 })
@@ -242,14 +258,26 @@ const rules = {
   ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, max: 32, message: '密码长度为 6-32 个字符', trigger: 'blur' },
+    {
+      validator: (_rule: unknown, value: string) => {
+        const error = validatePasswordPolicy(value, formState.username)
+        return error ? Promise.reject(new Error(error)) : Promise.resolve()
+      },
+      trigger: 'blur',
+    },
   ],
 }
 
 const pwdRules = {
   newPassword: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, max: 32, message: '新密码长度为 6-32 个字符', trigger: 'blur' },
+    {
+      validator: (_rule: unknown, value: string) => {
+        const error = validatePasswordPolicy(value, pwdForm.username)
+        return error ? Promise.reject(new Error(error)) : Promise.resolve()
+      },
+      trigger: 'blur',
+    },
   ],
   confirmPassword: [
     { required: true, message: '请再输入一遍新密码', trigger: 'blur' },
@@ -282,7 +310,7 @@ const columns = [
   { title: '状态', key: 'status', width: 90 },
   { title: '最近登录', dataIndex: 'lastLoginAt', key: 'lastLoginAt', width: 170,
     customRender: ({ text }: { text: string }) => (text ? formatDateTime(text) : '从未登录') },
-  { title: '操作', key: 'actions', fixed: 'right' as const, width: 220 },
+  { title: '操作', key: 'actions', fixed: 'right' as const, width: 320 },
 ]
 
 async function loadAccounts() {
@@ -371,9 +399,19 @@ async function handleToggleStatus(record: any) {
   }
 }
 
+async function handleForceLogout(record: any) {
+  try {
+    await adminApi.accountSecurity.forceLogout(record.id)
+    message.success(`已强制「${record.nickname || record.username}」下线`)
+  } catch (error) {
+    message.error(`强制下线失败：${describeHttpError(error)}`)
+  }
+}
+
 function handleResetPassword(record: any) {
   pwdForm.id = record.id
   pwdForm.displayName = record.nickname || record.username
+  pwdForm.username = record.username || ''
   pwdForm.newPassword = ''
   pwdForm.confirmPassword = ''
   pwdModalVisible.value = true
@@ -394,7 +432,7 @@ async function handlePwdSubmit() {
   pwdSubmitting.value = true
   try {
     await adminApi.platformAccounts.resetPassword(pwdForm.id, pwdForm.newPassword)
-    message.success(`已重置「${pwdForm.displayName}」的密码，请当面把新密码交给本人`)
+    message.success(`已重置「${pwdForm.displayName}」的密码，旧会话已失效，请当面把新密码交给本人`)
     pwdModalVisible.value = false
   } catch (error) {
     message.error(`重置密码失败：${describeHttpError(error)}`)

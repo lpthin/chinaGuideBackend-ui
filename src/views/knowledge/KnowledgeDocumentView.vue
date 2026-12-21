@@ -147,7 +147,7 @@
                 <div class="media-preview" @click="toggleSelect(file.id)">
                   <a-checkbox :checked="selectedIds.includes(file.id)" class="media-checkbox" />
                   <img
-                    v-if="isImageFile(file) && !failedImageIds.has(file.id)"
+                    v-if="isImageFile(file) && !failedImageIds.has(file.id) && getMediaFileUrl(file)"
                     :src="getMediaFileUrl(file)"
                     :alt="file.originalName || file.fileName"
                     @error="onImageError(file.id)"
@@ -370,13 +370,20 @@
         <div class="preview-body">
           <template v-if="currentPreviewType === 'image'">
             <div class="image-preview-wrapper">
-              <img
-                v-if="!failedImageIds.has(`preview-${previewDocData?.id || previewMediaData?.id}`)"
-                :src="previewDocData?.fileDownloadUrl || getMediaFileUrl(previewMediaData)"
-                :alt="previewDocData?.originalName || previewMediaData?.originalName"
-                class="preview-image"
-                @error="onImageError(`preview-${previewDocData?.id || previewMediaData?.id}`)"
-              />
+              <template
+                v-if="previewFileId && !failedImageIds.has(`preview-${previewFileId}`) && !mediaBlobErrors.has(previewFileId)"
+              >
+                <img
+                  v-if="previewFileUrl"
+                  :src="previewFileUrl"
+                  :alt="previewDocData?.originalName || previewMediaData?.originalName"
+                  class="preview-image"
+                  @error="onImageError(`preview-${previewFileId}`)"
+                />
+                <div v-else class="preview-image-placeholder">
+                  <a-spin tip="图片加载中..." />
+                </div>
+              </template>
               <div v-else class="preview-image-placeholder">
                 <PictureOutlined style="font-size: 64px; color: var(--admin-border-soft)" />
                 <p style="margin-top: 12px; color: var(--admin-text-muted)">图片加载失败</p>
@@ -403,10 +410,18 @@
           <template v-else-if="currentPreviewType === 'pdf'">
             <div class="pdf-preview-wrapper">
               <iframe
-                :src="previewDocData?.fileDownloadUrl || getMediaFileUrl(previewMediaData)"
+                v-if="previewFileUrl"
+                :src="previewFileUrl"
                 class="preview-iframe"
                 frameborder="0"
               />
+              <div v-else-if="previewFileId && !mediaBlobErrors.has(previewFileId)" class="preview-image-placeholder">
+                <a-spin tip="文件加载中..." />
+              </div>
+              <div v-else class="preview-image-placeholder">
+                <FileTextOutlined style="font-size: 64px; color: var(--admin-border-soft)" />
+                <p style="margin-top: 12px; color: var(--admin-text-muted)">文件加载失败</p>
+              </div>
             </div>
           </template>
 
@@ -977,11 +992,18 @@ function toggleSelect(id: number) {
   }
 }
 
-function downloadMediaFile(file: any) {
-  const link = document.createElement('a')
-  link.href = getMediaFileUrl(file)
-  link.download = file.originalName || file.fileName
-  link.click()
+async function downloadMediaFile(file: any) {
+  if (!file || !file.id) return
+  const id = Number(file.id)
+  try {
+    const cached = mediaBlobData.get(id)
+    const blob = cached || await fetchProtectedBlob(`/api/knowledge/documents/${id}/file`)
+    if (!cached) mediaBlobData.set(id, blob)
+    triggerDownload(blob, file.originalName || file.fileName)
+  } catch (e) {
+    logError('knowledge/knowledge-document-view', '下载失败:', e)
+    message.error('下载失败')
+  }
 }
 
 // 删除是不可逆写入（SPEC-UI-10 G-2）：同一拍连点两次只发一次请求
@@ -1152,27 +1174,84 @@ function nextDocument() {
   }
 }
 
-function downloadCurrentDoc() {
+async function downloadCurrentDoc() {
   const id = previewDocData.value?.id || previewMediaData.value?.id
   if (!id) return
-  const link = document.createElement('a')
-  const baseUrl = previewDocData.value?.fileDownloadUrl || `/api/knowledge/documents/${id}/file`
-  const token = getFileToken()
-  link.href = token ? `${baseUrl}?token=${encodeURIComponent(token)}` : baseUrl
-  link.download = previewDocData.value?.originalName || previewMediaData.value?.originalName
-  link.click()
+  const numericId = Number(id)
+  const filename = previewDocData.value?.originalName || previewMediaData.value?.originalName
+  try {
+    const cached = mediaBlobData.get(numericId)
+    const blob = cached || await fetchProtectedBlob(`/api/knowledge/documents/${numericId}/file`)
+    if (!cached) mediaBlobData.set(numericId, blob)
+    triggerDownload(blob, filename)
+  } catch (e) {
+    logError('knowledge/knowledge-document-view', '下载失败:', e)
+    message.error('下载失败')
+  }
 }
 
 function getFileToken(): string {
   return auth.accessToken || localStorage.getItem('access_token') || localStorage.getItem('geocms_token') || ''
 }
 
+/** 带 Authorization 取受保护的文件（不再把 JWT 拼进 `?token=` 查询串） */
+async function fetchProtectedBlob(url: string): Promise<Blob> {
+  const token = getFileToken()
+  const response = await fetch(url, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  })
+  if (!response.ok) {
+    throw new Error(`下载失败（HTTP ${response.status}）`)
+  }
+  return response.blob()
+}
+
+function triggerDownload(blob: Blob, filename?: string) {
+  const objectUrl = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = filename || 'download'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+}
+
+// 受保护图片/PDF 的预览地址按 id 懒加载成 blob URL；请求失败记进 mediaBlobErrors，界面显示占位
+const mediaBlobUrls = ref<Record<number, string>>({})
+const mediaBlobErrors = ref<Set<number>>(new Set())
+const mediaBlobLoading = new Set<number>()
+const mediaBlobData = new Map<number, Blob>()
+
 function getMediaFileUrl(file: any): string {
   if (!file || !file.id) return ''
-  const token = getFileToken()
-  const baseUrl = `/api/knowledge/documents/${file.id}/file`
-  return token ? `${baseUrl}?token=${encodeURIComponent(token)}` : baseUrl
+  const id = Number(file.id)
+  const cached = mediaBlobUrls.value[id]
+  if (cached) return cached
+  if (mediaBlobErrors.value.has(id) || mediaBlobLoading.has(id)) return ''
+  mediaBlobLoading.add(id)
+  fetchProtectedBlob(`/api/knowledge/documents/${id}/file`)
+    .then((blob) => {
+      mediaBlobData.set(id, blob)
+      mediaBlobUrls.value = { ...mediaBlobUrls.value, [id]: URL.createObjectURL(blob) }
+    })
+    .catch((e) => {
+      logError('knowledge/knowledge-document-view', '加载文件预览失败:', e)
+      mediaBlobErrors.value = new Set(mediaBlobErrors.value).add(id)
+    })
+    .finally(() => {
+      mediaBlobLoading.delete(id)
+    })
+  return ''
 }
+
+const previewFileId = computed(() => {
+  const id = previewDocData.value?.id || previewMediaData.value?.id
+  return id ? Number(id) : null
+})
+
+const previewFileUrl = computed(() => {
+  if (!previewFileId.value) return ''
+  return getMediaFileUrl({ id: previewFileId.value })
+})
 
 function getFileExt(fileName: string): string {
   if (!fileName || !fileName.includes('.')) return ''
@@ -1497,6 +1576,10 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(stopVectorFollow)
+
+onBeforeUnmount(() => {
+  Object.values(mediaBlobUrls.value).forEach((url) => URL.revokeObjectURL(url))
+})
 </script>
 
 <style lang="less" scoped>

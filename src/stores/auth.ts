@@ -69,6 +69,24 @@ export const useAuthStore = defineStore('auth', () => {
   const permissions = computed(() => user.value?.permissions || [])
 
   // Actions
+  /** 只清理本地登录态（令牌已被后端吊销或不再可用时使用，不再调用 logout 接口） */
+  function clearSession(): void {
+    accessToken.value = ''
+    user.value = null
+    selectedTenantId.value = null
+    selectedTenantCode.value = null
+    tenantUnresolvedDeclaration.value = null
+    localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(REFRESH_TOKEN_KEY)
+    localStorage.removeItem(USER_KEY)
+    localStorage.removeItem(SELECTED_TENANT_ID_KEY)
+    localStorage.removeItem(SELECTED_TENANT_CODE_KEY)
+    // 兼容 v1 的旧 key
+    localStorage.removeItem('geocms_token')
+    localStorage.removeItem('geocms_user')
+    localStorage.removeItem('geocms_tenant_code')
+  }
+
   async function logout(): Promise<void> {
     try {
       await authApi.logout()
@@ -76,16 +94,7 @@ export const useAuthStore = defineStore('auth', () => {
       console.error('Logout API error:', error)
     } finally {
       // Clear local state regardless of API success
-      accessToken.value = ''
-      user.value = null
-      selectedTenantId.value = null
-      selectedTenantCode.value = null
-      tenantUnresolvedDeclaration.value = null
-      localStorage.removeItem(TOKEN_KEY)
-      localStorage.removeItem(REFRESH_TOKEN_KEY)
-      localStorage.removeItem(USER_KEY)
-      localStorage.removeItem(SELECTED_TENANT_ID_KEY)
-      localStorage.removeItem(SELECTED_TENANT_CODE_KEY)
+      clearSession()
     }
   }
 
@@ -167,6 +176,7 @@ export const useAuthStore = defineStore('auth', () => {
     
     // Actions
     logout,
+    clearSession,
     fetchCurrentUser,
     updateUserInfo,
     hasPermission,

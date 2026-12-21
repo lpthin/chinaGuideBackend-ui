@@ -663,6 +663,7 @@ import type { ArticleKnowledgeSource } from '../../types/article'
 import { columnGapApi, type GenerationTaskView } from '../../api/workspace'
 import type { KeywordCluster, KeywordContentSuggestion } from '../../types/workspace'
 import { logError } from '../../utils/errorLog'
+import type { AuthEventSource } from '../../utils/authEventSource'
 import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
@@ -735,7 +736,7 @@ const generateProgress = ref(0)
 const progressText = ref('准备生成...')
 const currentTaskId = ref<number | null>(null)
 let pollTimer: any = null
-let sseSource: EventSource | null = null
+let sseSource: AuthEventSource | null = null
 /** GEN-14：轮询/SSE 共用一条上限，超时后停止自动刷新并提示去任务中心，不让界面无限转圈 */
 const POLL_MAX_DURATION_MS = 10 * 60 * 1000
 const POLL_TIMEOUT_TEXT = '任务可能卡住了：已停止自动刷新，请到任务中心查看'

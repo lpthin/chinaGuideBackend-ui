@@ -98,6 +98,7 @@
 
         <div v-if="lockSeconds > 0" class="lock-hint" role="alert">
           登录尝试过于频繁，请 {{ formattedLock }} 后再试
+          <div class="lock-hint-sub">如账号被锁定请联系平台管理员解锁</div>
         </div>
       </a-form>
     </div>
@@ -274,7 +275,7 @@ async function handleLoginFailure(error: any) {
     if (seconds > 0) {
       startLockCountdown(seconds)
     }
-    message.error(error?.message || '登录尝试过于频繁，请稍后再试')
+    message.error(error?.message || '登录尝试过于频繁，请稍后再试；如账号被锁定请联系平台管理员解锁')
     return
   }
 
@@ -552,5 +553,11 @@ onUnmounted(() => {
   text-align: center;
   font-size: var(--admin-font-size-body);
   color: #ff4d4f;
+}
+
+.lock-hint-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--admin-text-secondary, #8c8c8c);
 }
 </style>

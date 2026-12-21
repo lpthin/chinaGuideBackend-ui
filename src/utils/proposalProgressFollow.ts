@@ -5,6 +5,7 @@ import {
   formatWaitMs,
   type BriefCandidateProgress
 } from '@/api/siteBriefs'
+import type { AuthEventSource } from './authEventSource'
 
 /**
  * 「一趟出方案」的等待机（M-P33 批 C）：一条腿听后端推送，另一条腿自己按时读一眼。
@@ -53,7 +54,7 @@ export function createProposalProgressFollower(options: {
   const rows = ref<BriefCandidateProgress[]>([])
   const error = ref('')
   const transport = ref<ProgressTransport>('idle')
-  let source: EventSource | null = null
+  let source: AuthEventSource | null = null
   let pollTimer: ReturnType<typeof setInterval> | null = null
 
   const inFlight = computed(() => rows.value.some(row => !candidateStatusTerminal(row.status)))

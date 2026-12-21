@@ -106,8 +106,12 @@
                     <a-form-item label="当前密码">
                       <a-input-password v-model:value="passwordForm.oldPassword" placeholder="请输入当前密码" />
                     </a-form-item>
-                    <a-form-item label="新密码">
-                      <a-input-password v-model:value="passwordForm.newPassword" placeholder="请输入新密码" />
+                    <a-form-item label="新密码" extra="8-32 位，需同时包含字母和数字，不能与用户名相同或包含用户名">
+                      <a-input-password
+                        v-model:value="passwordForm.newPassword"
+                        placeholder="请输入新密码"
+                        autocomplete="new-password"
+                      />
                     </a-form-item>
                     <a-form-item label="确认新密码">
                       <a-input-password v-model:value="passwordForm.confirmPassword" placeholder="请再次输入新密码" />
@@ -161,6 +165,8 @@ interface UploadRequestOption {
 import { profileApi } from '../../api/auth'
 import { formatDateTime } from '../../utils/format'
 import { useAuthStore } from '../../stores/auth'
+import { useRouter } from 'vue-router'
+import { validatePasswordPolicy, PASSWORD_SAME_AS_OLD_MESSAGE } from '../../utils/passwordPolicy'
 import { logWarn } from '../../utils/errorLog'
 import {
   UserOutlined,
@@ -179,6 +185,7 @@ import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
 
 const auth = useAuthStore()
+const router = useRouter()
 
 const activeTab = ref('basic')
 const saving = ref(false)
@@ -290,6 +297,16 @@ const changePassword = async () => {
     message.warning('两次输入的新密码不一致')
     return
   }
+  const username = profile.username || auth.user?.username || ''
+  const policyError = validatePasswordPolicy(passwordForm.newPassword, username)
+  if (policyError) {
+    message.warning(policyError)
+    return
+  }
+  if (passwordForm.newPassword === passwordForm.oldPassword) {
+    message.warning(PASSWORD_SAME_AS_OLD_MESSAGE)
+    return
+  }
   changingPassword.value = true
   try {
     await profileApi.changePassword({
@@ -297,10 +314,13 @@ const changePassword = async () => {
       newPassword: passwordForm.newPassword,
       confirmPassword: passwordForm.confirmPassword,
     })
-    message.success('密码修改成功')
     passwordForm.oldPassword = ''
     passwordForm.newPassword = ''
     passwordForm.confirmPassword = ''
+    // 改密后后端已吊销旧令牌：清理本地登录态并回到登录页重新登录
+    message.success('密码修改成功，请重新登录')
+    auth.clearSession?.()
+    router?.replace('/login')
   } catch (error: any) {
     message.error(error.message || '密码修改失败')
   } finally {

@@ -350,8 +350,28 @@ export interface AccountSecurityQuery {
   tenantScope?: AccountSecurityTenantScope
   tenantId?: number
   username?: string
+  ip?: string
   startDate?: string
   endDate?: string
+}
+
+export interface LoginGuardQuery {
+  page?: number
+  size?: number
+  guardType?: string
+  keyword?: string
+}
+
+/** 登录风控记录（`login_guard`）：按账号/账号+IP 累计失败次数，阈值达成后锁定到 `lockedUntil` */
+export interface LoginGuard {
+  id: number
+  guardType: string
+  guardKey: string
+  failCount: number
+  windowStart: string | null
+  lockedUntil: string | null
+  lastFailAt: string | null
+  updatedAt: string | null
 }
 
 /** 登录留痕（`login_log`）；`status` 的词表只有 success / failed 两档，出处是后端写入口 */

@@ -217,8 +217,8 @@
               </a-form-item>
             </a-col>
             <a-col :span="12">
-              <a-form-item label="初始密码" name="adminPassword" extra="至少 6 位，交付后请让客户尽快修改">
-                <a-input-password v-model:value="formData.adminPassword" placeholder="管理员登录密码" autocomplete="new-password" />
+              <a-form-item label="初始密码" name="adminPassword" :extra="PASSWORD_RULE_HINT + '；交付后请让客户尽快修改'">
+                <a-input-password v-model:value="formData.adminPassword" placeholder="8-32 位，含字母和数字" autocomplete="new-password" />
               </a-form-item>
             </a-col>
           </template>
@@ -341,6 +341,7 @@ import DataTable from '../../components/DataTable.vue'
 import type { TableProps, FormInstance } from 'ant-design-vue'
 import http, { describeHttpError } from '@/api/http'
 import { formatDateTime } from '@/utils/format'
+import { PASSWORD_RULE_HINT, validatePasswordPolicy } from '@/utils/passwordPolicy'
 import { createSubmitGuard } from '@/utils/submitGuard'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -522,11 +523,17 @@ const formRules = {
   contactPhone: [
     { pattern: /^[0-9+()\-\s]{6,20}$/, message: '电话请填 6~20 位号码，可带 +、括号、连字符与空格' },
   ],
-  // 校验顺序按表单从上到下走：名称 → 代码 → 邮箱 → 密码；密码长度也在字段下说，
+  // 校验顺序按表单从上到下走：名称 → 代码 → 邮箱 → 密码；密码规则也在字段下说，
   // 不能像改前那样先弹一句「请设置管理员初始密码」，把上面的空栏全盖过去
   adminPassword: [
     { required: true, message: '请设置管理员初始密码' },
-    { min: 6, message: '管理员初始密码至少 6 位' },
+    {
+      validator: (_rule: unknown, value: string) => {
+        const username = (formData.adminUsername || '').trim() || `${(formData.code || '').trim()}_admin`
+        const error = validatePasswordPolicy(value, username)
+        return error ? Promise.reject(new Error(error)) : Promise.resolve()
+      },
+    },
   ],
 }
 
@@ -760,8 +767,10 @@ const submitTenant = async () => {
       })
       message.success('客户信息已更新')
     } else {
-      if (!formData.adminPassword || formData.adminPassword.length < 6) {
-        message.error('请设置管理员初始密码，至少 6 位')
+      const adminUsername = (formData.adminUsername || '').trim() || `${(formData.code || '').trim()}_admin`
+      const passwordError = validatePasswordPolicy(formData.adminPassword || '', adminUsername)
+      if (passwordError) {
+        message.error(passwordError)
         return
       }
       const created = await http.post<ProvisionedTenant>('/admin/tenants', {

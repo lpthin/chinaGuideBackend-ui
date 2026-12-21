@@ -7,8 +7,7 @@ import { describe, it, expect } from 'vitest'
  * 后端补了 `PUT /api/admin/users/{id}/password`（只给平台超管），界面这一格要钉四件事：
  * 1. 把手真的接在处理函数上，处理函数打的是那个新端点（`adminApi.users.resetPassword`）；
  * 2. 「改自己」那一行不摆可点的把手（后端对自改回的是「请去用户中心带当前密码修改」）；
- * 3. 弹窗里如实写明「不会把对方已登录的会话踢下线」——令牌是无状态 JWT，后端没法比「密码变更时刻」，
- *    界面不写这句就等于让人以为重置完对方立刻被挡住；
+ * 3. 弹窗里如实写明「重置后对方已登录的会话会立即失效」（P1 起 token_version 吊销旧令牌）；
  * 4. 两次输入不一致要在校验里拒，不靠后端。
  *
  * 手法照 generate-double-submit-ui.spec.ts：断言落在源码形状上，改回旧形状会当场翻红。
@@ -62,11 +61,10 @@ describe('W14：用户管理的「重置密码」把手接在新端点上', () =
     expect(fn.slice(0, 200)).toMatch(/await pwdFormRef\.value\?\.validate\(\)/)
   })
 
-  it('弹窗如实写明「不会把已登录的会话踢下线」', () => {
+  it('弹窗如实写明「重置后对方已登录的会话会立即失效」', () => {
     const modal = panelSource.slice(panelSource.indexOf('v-model:open="pwdModalVisible"'),
       panelSource.indexOf('</a-modal>', panelSource.indexOf('v-model:open="pwdModalVisible"')))
-    expect(modal).toContain('不会把对方已经登录的会话踢下线')
-    expect(modal).toContain('无状态')
+    expect(modal).toContain('重置后对方已登录的会话会立即失效')
   })
 
   it('两次输入不一致在前端校验里拒', () => {
