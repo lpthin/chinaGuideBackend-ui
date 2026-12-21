@@ -1,5 +1,11 @@
 <template>
   <div class="login-container">
+    <div class="login-meteors" aria-hidden="true">
+      <i></i>
+      <i></i>
+      <i></i>
+      <i></i>
+    </div>
     <div class="login-watermark" aria-hidden="true">
       <svg viewBox="0 0 420 420" fill="none">
         <rect class="wm-card" x="86" y="82" width="170" height="258" rx="28" stroke-width="3" />
@@ -577,6 +583,8 @@ onUnmounted(() => {
   --login-loop-line: rgba(36, 91, 255, 0.35);
   --login-security-icon: #5b8cff;
   --login-dot-ring: rgba(36, 91, 255, 0.12);
+  --login-meteor: rgba(36, 91, 255, 0.7);
+  --login-meteor-glow: rgba(36, 91, 255, 0.45);
 
   position: relative;
   display: flex;
@@ -696,6 +704,8 @@ html[data-admin-skin='stripe'] .login-container {
   --login-loop-line: rgba(83, 58, 253, 0.35);
   --login-security-icon: #7c68ff;
   --login-dot-ring: rgba(83, 58, 253, 0.12);
+  --login-meteor: rgba(83, 58, 253, 0.65);
+  --login-meteor-glow: rgba(83, 58, 253, 0.45);
 }
 
 html[data-admin-skin='linear'] .login-container {
@@ -741,6 +751,8 @@ html[data-admin-skin='linear'] .login-container {
   --login-dot-ring: rgba(94, 106, 210, 0.22);
   --login-link: #828fff;
   --login-link-hover: #a3adff;
+  --login-meteor: rgba(130, 143, 255, 0.95);
+  --login-meteor-glow: rgba(94, 106, 210, 0.75);
 }
 
 html[data-admin-skin='notion'] .login-container {
@@ -784,6 +796,100 @@ html[data-admin-skin='notion'] .login-container {
   --login-loop-line: rgba(86, 69, 212, 0.3);
   --login-security-icon: #7a5af8;
   --login-dot-ring: rgba(86, 69, 212, 0.12);
+  --login-meteor: rgba(86, 69, 212, 0.65);
+  --login-meteor-glow: rgba(86, 69, 212, 0.4);
+}
+
+.login-meteors {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+
+  i {
+    position: absolute;
+    top: var(--meteor-top, 12%);
+    left: var(--meteor-left, 72%);
+    width: clamp(88px, 8vw, 148px);
+    height: 1.5px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--login-meteor) 0%, var(--login-meteor-glow) 32%, transparent 100%);
+    filter: drop-shadow(0 0 6px var(--login-meteor-glow));
+    opacity: 0;
+    transform: rotate(-32deg);
+    transform-origin: left center;
+    animation: login-meteor-fall var(--meteor-cycle, 19s) linear infinite;
+    animation-delay: var(--meteor-delay, 0s);
+
+    &::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: -1px;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--login-meteor);
+      box-shadow: 0 0 8px 2px var(--login-meteor-glow);
+      transform: translateY(-50%);
+    }
+  }
+
+  i:nth-child(1) {
+    --meteor-top: 9%;
+    --meteor-left: 76%;
+    --meteor-cycle: 19s;
+    --meteor-delay: 3s;
+  }
+
+  i:nth-child(2) {
+    --meteor-top: 4%;
+    --meteor-left: 44%;
+    --meteor-cycle: 27s;
+    --meteor-delay: 11s;
+  }
+
+  i:nth-child(3) {
+    --meteor-top: 26%;
+    --meteor-left: 88%;
+    --meteor-cycle: 23s;
+    --meteor-delay: 17s;
+  }
+
+  i:nth-child(4) {
+    --meteor-top: 15%;
+    --meteor-left: 58%;
+    --meteor-cycle: 31s;
+    --meteor-delay: 24s;
+  }
+}
+
+@keyframes login-meteor-fall {
+  0% {
+    opacity: 0;
+    transform: rotate(-32deg) translate3d(0, 0, 0);
+  }
+  2% {
+    opacity: 1;
+  }
+  10% {
+    opacity: 1;
+  }
+  14% {
+    opacity: 0;
+    transform: rotate(-32deg) translate3d(-300px, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(-32deg) translate3d(-300px, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-meteors {
+    display: none;
+  }
 }
 
 .login-watermark {
