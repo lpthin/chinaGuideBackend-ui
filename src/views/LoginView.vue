@@ -45,13 +45,13 @@
       <main class="login-main">
         <section class="login-left" aria-label="产品介绍">
           <div class="login-hero">
-            <div class="hero-kicker">企业官网 · AI 内容工作台</div>
-            <h1>把官网内容，<br>写成<em>增长资产</em>。</h1>
-            <p class="hero-desc">自动出稿、AI 审核、SEO / GEO 优化，<br>让每一篇内容都被搜索与 AI 看见。</p>
+            <div class="hero-kicker">企业官网 · AI 内容增长工作台</div>
+            <h1>让企业在 AI 时代，<br>始终<em>可见</em>。</h1>
+            <p class="hero-desc">自动出稿、AI 审核、SEO / GEO 优化，<br>让官网内容进入搜索，也进入 AI 的答案。</p>
             <div class="feature-row">
-              <span><b>自动出稿</b>AI 成稿</span>
+              <span><b>自动出稿</b>持续更新</span>
               <span><b>AI 审核</b>质量把关</span>
-              <span><b>SEO·GEO</b>双引擎优化</span>
+              <span><b>SEO·GEO</b>搜索与 AI 可见</span>
             </div>
           </div>
           <div class="hero-foot">
@@ -66,7 +66,7 @@
               <h2>欢迎回来</h2>
               <span class="card-code">WELCOME BACK</span>
             </div>
-            <p class="card-sub">登录企业官网工作台，继续智能创作与发布。</p>
+            <p class="card-sub">登录企业官网工作台，继续创作、审核与发布。</p>
 
             <a-form
               ref="formRef"
@@ -517,9 +517,9 @@ onUnmounted(() => {
 
 .login-watermark {
   position: absolute;
-  top: 49%;
-  left: 48.2%;
-  width: clamp(240px, 23vw, 340px);
+  top: 48%;
+  left: 53%;
+  width: clamp(170px, 14.5vw, 220px);
   aspect-ratio: 1;
   transform: translate(-50%, -50%) rotate(-6deg);
   pointer-events: none;
