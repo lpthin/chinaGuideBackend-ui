@@ -1,12 +1,16 @@
 // 认证模块 API
 import http from './http'
-import type { LoginRequest, LoginResponse, ChangePasswordRequest, UserInfo } from '../types'
+import type { CaptchaResponse, LoginRequest, LoginResponse, ChangePasswordRequest, UserInfo } from '../types'
 
 // 认证 API
 export const authApi = {
   // 登录
   login: (data: LoginRequest) =>
     http.post<LoginResponse>('/auth/login', data),
+
+  // 获取登录图形验证码（公开接口，一次性、默认 2 分钟过期）
+  getCaptcha: () =>
+    http.get<CaptchaResponse>('/auth/captcha'),
 
   // 登出
   logout: () =>

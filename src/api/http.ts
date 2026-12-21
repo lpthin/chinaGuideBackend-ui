@@ -12,9 +12,10 @@ let isRedirecting = false
  * 业务失败的错误对象带上后端 code（如 PAGE_REVIEW_RUNNING）。
  * 调用方要按 code 分支时不靠文案猜测——中文文案改一个字就会把判断弄断。
  */
-function businessError(message: string, code?: string | null): Error & { code?: string } {
-  const error = new Error(message) as Error & { code?: string }
+function businessError(message: string, code?: string | null, data?: any): Error & { code?: string; data?: any } {
+  const error = new Error(message) as Error & { code?: string; data?: any }
   if (code) error.code = code
+  if (data !== undefined && data !== null) error.data = data
   return error
 }
 
@@ -293,24 +294,31 @@ http.interceptors.response.use(
       }
       if (typeof body.success === 'boolean') {
         if (!body.success) {
-          return Promise.reject(businessError(body.message || String(body.code) || '请求失败', code))
+          return Promise.reject(businessError(body.message || String(body.code) || '请求失败', code, body.data))
         }
         return body.data
       }
       if (code !== null) {
         if (code !== '0' && code !== 'OK') {
-          return Promise.reject(businessError(body.message || code || '请求失败', code))
+          return Promise.reject(businessError(body.message || code || '请求失败', code, body.data))
         }
         return body.data
       }
     }
     return response.data
   },
-  (error: AxiosError<{ message?: string }>) => {
+  (error: AxiosError<{ message?: string; code?: string; data?: any }>) => {
     if (error.response?.status === 401) {
       handleUnauthorized()
     }
-    return Promise.reject(new Error(describeHttpError(error)))
+    const wrapped = new Error(describeHttpError(error)) as Error & { code?: string; data?: any }
+    // 非 2xx 也把后端结构化 code/data 透传出来（如 429/423 的 retryAfterSeconds）
+    const body = error.response?.data
+    if (body && typeof body === 'object') {
+      if (body.code !== undefined && body.code !== null) wrapped.code = String(body.code)
+      if (body.data !== undefined && body.data !== null) wrapped.data = body.data
+    }
+    return Promise.reject(wrapped)
   }
 )
 

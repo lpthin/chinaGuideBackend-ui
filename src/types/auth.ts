@@ -1,9 +1,18 @@
 // 认证模块类型定义
 
-// 登录请求
+// 登录请求：触发登录风控后必须携带 captchaId / captchaCode
 export interface LoginRequest {
   username: string
   password: string
+  captchaId?: string
+  captchaCode?: string
+}
+
+// 登录图形验证码响应
+export interface CaptchaResponse {
+  captchaId: string
+  imageBase64: string
+  expiresInSeconds: number
 }
 
 // 登录响应
