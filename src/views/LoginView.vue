@@ -51,7 +51,11 @@
               <span class="hero-line">在搜索里被找到</span>
               <span class="hero-line">在 AI 里被<em>推荐</em></span>
             </h1>
-            <p class="hero-desc">自动出稿、AI 审核、SEO / GEO 优化，<br>让官网内容同时进入搜索结果与大模型答案。</p>
+            <p class="hero-desc">
+              自动出稿、AI 审核、SEO / GEO 优化，<br>
+              让品牌内容进入搜索与 AI 答案，<br>
+              <span class="hero-outcome">让品牌在 AI 时代获得更多曝光与推荐。</span>
+            </p>
             <div class="feature-row">
               <span><b>企业知识库</b>有据可依</span>
               <span><b>自动出稿</b>持续更新</span>
@@ -699,6 +703,11 @@ onUnmounted(() => {
   font-size: 15px;
   line-height: 1.9;
   letter-spacing: 0.02em;
+
+  .hero-outcome {
+    color: #33415c;
+    font-weight: 500;
+  }
 }
 
 .feature-row {
@@ -1194,10 +1203,6 @@ onUnmounted(() => {
     margin-top: 16px;
     font-size: 13.5px;
     line-height: 1.8;
-
-    br {
-      display: none;
-    }
   }
 
   .feature-row {
