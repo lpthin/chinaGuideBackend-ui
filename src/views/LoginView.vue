@@ -46,7 +46,11 @@
         <section class="login-left" aria-label="产品介绍">
           <div class="login-hero">
             <div class="hero-kicker">企业官网 · AI 内容增长工作台</div>
-            <h1>让企业在搜索里被找到<br>在 AI 里被<em>推荐</em></h1>
+            <h1>
+              <span class="hero-lead">让企业</span>
+              <span class="hero-line">在搜索里被找到</span>
+              <span class="hero-line">在 AI 里被<em>推荐</em></span>
+            </h1>
             <p class="hero-desc">自动出稿、AI 审核、SEO / GEO 优化，<br>让官网内容同时进入搜索结果与大模型答案。</p>
             <div class="feature-row">
               <span><b>自动出稿</b>持续更新</span>
@@ -518,7 +522,7 @@ onUnmounted(() => {
 .login-watermark {
   position: absolute;
   top: 48%;
-  left: 54.5%;
+  left: 49.5%;
   width: clamp(170px, 14.5vw, 220px);
   aspect-ratio: 1;
   transform: translate(-50%, -50%) rotate(-6deg);
@@ -643,16 +647,30 @@ onUnmounted(() => {
   h1 {
     margin: 0;
     color: #0c1a34;
-    font-size: clamp(40px, 4.5vw, 64px);
+    font-size: clamp(36px, 3.9vw, 54px);
     font-weight: 700;
-    line-height: 1.16;
-    letter-spacing: -0.035em;
+    line-height: 1.18;
+    letter-spacing: -0.03em;
 
     em {
       color: #245bff;
       font-style: normal;
       white-space: nowrap;
     }
+  }
+
+  .hero-lead {
+    display: block;
+    margin-bottom: 8px;
+    color: #245bff;
+    font-size: clamp(16px, 1.6vw, 24px);
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: 0.14em;
+  }
+
+  .hero-line {
+    display: block;
   }
 }
 
@@ -1162,7 +1180,7 @@ onUnmounted(() => {
     margin: 0;
 
     h1 {
-      font-size: clamp(28px, 8.4vw, 48px);
+      font-size: clamp(28px, 7.6vw, 42px);
     }
   }
 
