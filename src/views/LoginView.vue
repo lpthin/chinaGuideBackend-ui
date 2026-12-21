@@ -46,12 +46,12 @@
         <section class="login-left" aria-label="产品介绍">
           <div class="login-hero">
             <div class="hero-kicker">企业官网 · AI 内容增长工作台</div>
-            <h1>让企业在 AI 时代，<br>始终<em>可见</em>。</h1>
-            <p class="hero-desc">自动出稿、AI 审核、SEO / GEO 优化，<br>让官网内容进入搜索，也进入 AI 的答案。</p>
+            <h1>在搜索里被找到，<br>在 AI 里<em>被推荐</em>。</h1>
+            <p class="hero-desc">自动出稿、AI 审核、SEO / GEO 优化，<br>让官网内容同时进入搜索结果与大模型答案。</p>
             <div class="feature-row">
               <span><b>自动出稿</b>持续更新</span>
               <span><b>AI 审核</b>质量把关</span>
-              <span><b>SEO·GEO</b>搜索与 AI 可见</span>
+              <span><b>SEO·GEO</b>搜索与 AI 双引擎</span>
             </div>
           </div>
           <div class="hero-foot">
@@ -1162,11 +1162,7 @@ onUnmounted(() => {
     margin: 0;
 
     h1 {
-      font-size: clamp(34px, 8.4vw, 48px);
-
-      br {
-        display: none;
-      }
+      font-size: clamp(32px, 8.4vw, 48px);
     }
   }
 
