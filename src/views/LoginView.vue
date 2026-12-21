@@ -53,8 +53,8 @@
             </h1>
             <p class="hero-desc">自动出稿、AI 审核、SEO / GEO 优化，<br>让官网内容同时进入搜索结果与大模型答案。</p>
             <div class="feature-row">
-              <span><b>自动出稿</b>持续更新</span>
               <span><b>企业知识库</b>有据可依</span>
+              <span><b>自动出稿</b>持续更新</span>
               <span><b>SEO·GEO</b>搜索与 AI 双引擎</span>
             </div>
           </div>
