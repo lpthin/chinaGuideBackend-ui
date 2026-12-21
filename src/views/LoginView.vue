@@ -1,10 +1,39 @@
 <template>
   <div class="login-container">
-    <div class="login-watermark" aria-hidden="true">文</div>
+    <div class="login-watermark" aria-hidden="true">
+      <svg viewBox="0 0 420 420" fill="none">
+        <rect x="86" y="82" width="170" height="258" rx="28" fill="rgba(36, 91, 255, 0.035)" stroke="rgba(36, 91, 255, 0.13)" stroke-width="3" />
+        <path d="M124 166h94M124 208h94M124 250h58" stroke="rgba(36, 91, 255, 0.14)" stroke-width="4" stroke-linecap="round" />
+        <path
+          d="M332 48c8.5 37 24 52.5 61 61-37 8.5-52.5 24-61 61-8.5-37-24-52.5-61-61 37-8.5 52.5-24 61-61Z"
+          fill="rgba(36, 91, 255, 0.05)"
+          stroke="rgba(36, 91, 255, 0.15)"
+          stroke-width="3"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </div>
     <div class="login-shell">
       <header class="login-topbar">
         <div class="login-brand">
-          <span class="brand-mark" aria-hidden="true">文</span>
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none">
+              <defs>
+                <linearGradient id="loginBrandGrad" x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#2f68ff" />
+                  <stop offset="1" stop-color="#1844e6" />
+                </linearGradient>
+              </defs>
+              <rect width="40" height="40" rx="11" fill="url(#loginBrandGrad)" />
+              <rect x="0.6" y="0.6" width="38.8" height="38.8" rx="10.4" stroke="rgba(255, 255, 255, 0.24)" stroke-width="1.2" />
+              <rect x="9.2" y="9.4" width="14.2" height="21.4" rx="3.2" fill="#fff" />
+              <path d="M12.8 15.6h7M12.8 19.7h7M12.8 23.8h4.2" stroke="#245bff" stroke-width="1.8" stroke-linecap="round" />
+              <path
+                d="M30 6.2c.65 3.35 2.45 5.15 5.8 5.8-3.35.65-5.15 2.45-5.8 5.8-.65-3.35-2.45-5.15-5.8-5.8 3.35-.65 5.15-2.45 5.8-5.8Z"
+                fill="#fff"
+              />
+            </svg>
+          </span>
           <div class="brand-copy">
             <strong>{{ APP_NAME }}</strong>
             <span>ENTERPRISE WEBSITE AI</span>
@@ -488,16 +517,21 @@ onUnmounted(() => {
 
 .login-watermark {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -46%);
-  font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
-  font-size: clamp(280px, 34vw, 470px);
-  font-weight: 700;
-  line-height: 1;
-  color: rgba(36, 91, 255, 0.035);
+  top: 49%;
+  left: 48.2%;
+  width: clamp(240px, 23vw, 340px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotate(-6deg);
   pointer-events: none;
   user-select: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
 }
 
 .login-shell {
@@ -528,19 +562,21 @@ onUnmounted(() => {
 }
 
 .brand-mark {
-  display: grid;
-  flex: 0 0 34px;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border: 1.5px solid #245bff;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.82);
-  color: #245bff;
-  font-family: "Songti SC", "STSong", "Noto Serif SC", "SimSun", serif;
-  font-size: 18px;
-  font-weight: 700;
-  box-shadow: 0 6px 14px -8px rgba(36, 91, 255, 0.55);
+  display: block;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 10px;
+  box-shadow:
+    0 9px 18px -9px rgba(24, 68, 230, 0.7),
+    0 1px 2px rgba(12, 26, 52, 0.12);
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
 }
 
 .brand-copy {
@@ -1096,6 +1132,10 @@ onUnmounted(() => {
   .login-card {
     padding: 26px 26px 22px;
   }
+
+  .login-watermark {
+    display: none;
+  }
 }
 
 @media (max-width: 880px) {
@@ -1187,11 +1227,6 @@ onUnmounted(() => {
   .login-credit {
     position: static;
     margin-top: 18px;
-  }
-
-  .login-watermark {
-    top: 24%;
-    font-size: clamp(240px, 68vw, 360px);
   }
 }
 
