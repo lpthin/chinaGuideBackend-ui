@@ -71,7 +71,8 @@ describe('W14：用户管理的「重置密码」把手接在新端点上', () =
     expect(panelSource).toMatch(/两次输入的新密码不一致/)
   })
 
-  it('登录页那句话不再指着一条不存在的链路：点名「平台管理员」与「用户管理」', () => {
-    expect(loginSource).toMatch(/请联系平台管理员在「用户管理」里重置/)
+  it('登录页只提示联系平台管理员，不暴露内部「用户管理」路径', () => {
+    expect(loginSource).toMatch(/忘记密码？请联系平台管理员/)
+    expect(loginSource).not.toMatch(/请联系平台管理员在「用户管理」里重置/)
   })
 })

@@ -140,7 +140,7 @@
               </a-form-item>
 
               <div class="forgot-row">
-                <span>忘记密码？请联系平台管理员在「用户管理」里重置</span>
+                <span>忘记密码？请联系平台管理员</span>
               </div>
 
               <a-form-item class="submit-item">
