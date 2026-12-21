@@ -811,8 +811,8 @@ html[data-admin-skin='notion'] .login-container {
     position: absolute;
     top: var(--meteor-top, 12%);
     left: var(--meteor-left, 72%);
-    width: clamp(150px, 15vw, 270px);
-    height: 2px;
+    width: clamp(88px, 9vw, 150px);
+    height: 1.5px;
     border-radius: 999px;
     background: linear-gradient(
       90deg,
@@ -835,10 +835,10 @@ html[data-admin-skin='notion'] .login-container {
       top: 50%;
       left: 0;
       width: 100%;
-      height: 10px;
+      height: 6px;
       background: linear-gradient(90deg, var(--login-meteor-glow) 0%, transparent 100%);
       clip-path: polygon(0 0, 100% 50%, 0 100%);
-      filter: blur(2px);
+      filter: blur(1.5px);
       opacity: 0.9;
       transform: translateY(-50%);
     }
@@ -849,14 +849,14 @@ html[data-admin-skin='notion'] .login-container {
       position: absolute;
       z-index: 1;
       top: 50%;
-      left: -2px;
-      width: 5px;
-      height: 5px;
+      left: -1.5px;
+      width: 3.5px;
+      height: 3.5px;
       border-radius: 50%;
       background: var(--login-meteor);
       box-shadow:
-        0 0 2px 1px #fff,
-        0 0 10px 3px var(--login-meteor-glow);
+        0 0 1.5px 0.5px #fff,
+        0 0 7px 2px var(--login-meteor-glow);
       transform: translateY(-50%);
     }
   }
@@ -898,10 +898,10 @@ html[data-admin-skin='notion'] .login-container {
   0.8% {
     opacity: 1;
   }
-  2.6% {
+  5.2% {
     opacity: 1;
   }
-  4% {
+  8% {
     opacity: 0;
     transform: rotate(-32deg) translate3d(-520px, 0, 0);
   }
