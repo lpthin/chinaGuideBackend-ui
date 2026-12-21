@@ -1,106 +1,151 @@
 <template>
   <div class="login-container">
-    <div class="login-wrapper">
-      <div class="login-header">
-        <div class="logo">
-          <component :is="RobotOutlined" class="logo-icon" />
+    <div class="login-watermark" aria-hidden="true">文</div>
+    <div class="login-shell">
+      <header class="login-topbar">
+        <div class="login-brand">
+          <span class="brand-mark" aria-hidden="true">文</span>
+          <div class="brand-copy">
+            <strong>{{ APP_NAME }}</strong>
+            <span>ENTERPRISE WEBSITE AI</span>
+          </div>
         </div>
-        <h1 class="title">{{ APP_NAME }}</h1>
-        <p class="subtitle">登录您的账户以继续</p>
-      </div>
+        <div class="top-note"><i></i>企业官网 AI 工作台 · 仅限授权成员</div>
+      </header>
 
-      <a-form
-        ref="formRef"
-        :model="formState"
-        :rules="rules"
-        layout="vertical"
-        class="login-form"
-        @finish="handleLogin"
-      >
-        <a-form-item name="username">
-          <a-input
-            v-model:value="formState.username"
-            placeholder="用户名"
-            size="large"
-            autocomplete="username"
-          >
-            <template #prefix>
-              <UserOutlined />
-            </template>
-          </a-input>
-        </a-form-item>
+      <main class="login-main">
+        <section class="login-left" aria-label="产品介绍">
+          <div class="login-hero">
+            <div class="hero-kicker">企业官网 · AI 内容工作台</div>
+            <h1>把官网内容，<br>写成<em>增长资产</em>。</h1>
+            <p class="hero-desc">自动出稿、AI 审核、SEO / GEO 优化，<br>让每一篇内容都被搜索与 AI 看见。</p>
+            <div class="feature-row">
+              <span><b>自动出稿</b>AI 成稿</span>
+              <span><b>AI 审核</b>质量把关</span>
+              <span><b>SEO·GEO</b>双引擎优化</span>
+            </div>
+          </div>
+          <div class="hero-foot">
+            <span>ENTERPRISE WEBSITE · AI</span>
+            <span class="foot-dot"><i></i>安全连接</span>
+          </div>
+        </section>
 
-        <a-form-item name="password">
-          <a-input-password
-            v-model:value="formState.password"
-            placeholder="密码"
-            size="large"
-            autocomplete="current-password"
-          >
-            <template #prefix>
-              <LockOutlined />
-            </template>
-          </a-input-password>
-        </a-form-item>
+        <section class="login-right" aria-label="登录">
+          <div class="login-card">
+            <div class="card-head">
+              <h2>欢迎回来</h2>
+              <span class="card-code">WELCOME BACK</span>
+            </div>
+            <p class="card-sub">登录企业官网工作台，继续智能创作与发布。</p>
 
-        <!-- 登录风控触发后才出现的图形验证码：点击图片或「换一张」刷新 -->
-        <a-form-item v-if="captchaRequired" name="captchaCode" class="captcha-form-item">
-          <div class="captcha-row">
-            <a-input
-              ref="captchaInputRef"
-              v-model:value="formState.captchaCode"
-              placeholder="验证码"
-              size="large"
-              :maxlength="4"
-              autocomplete="off"
-              @input="captchaError = ''"
-              @press-enter="handleLogin"
-            />
-            <button
-              type="button"
-              class="captcha-image-button"
-              :disabled="captchaLoading"
-              title="看不清？点击换一张"
-              @click="refreshCaptcha"
+            <a-form
+              ref="formRef"
+              :model="formState"
+              :rules="rules"
+              layout="vertical"
+              class="login-form"
+              @finish="handleLogin"
             >
-              <img v-if="captchaImage" :src="captchaImage" alt="登录验证码" class="captcha-image" />
-              <span v-else class="captcha-placeholder">{{ captchaLoading ? '加载中...' : '点击加载' }}</span>
-            </button>
+              <a-form-item name="username" class="login-field">
+                <label class="field-label" for="login-username">用户名</label>
+                <a-input
+                  id="login-username"
+                  v-model:value="formState.username"
+                  placeholder="用户名"
+                  size="large"
+                  autocomplete="username"
+                />
+              </a-form-item>
+
+              <a-form-item name="password" class="login-field">
+                <label class="field-label" for="login-password">密码</label>
+                <a-input-password
+                  id="login-password"
+                  v-model:value="formState.password"
+                  placeholder="密码"
+                  size="large"
+                  autocomplete="current-password"
+                />
+              </a-form-item>
+
+              <!-- 登录风控触发后才出现的图形验证码：点击图片或「换一张」刷新 -->
+              <a-form-item v-if="captchaRequired" name="captchaCode" class="login-field captcha-form-item">
+                <label class="field-label" for="login-captcha">安全验证</label>
+                <div class="captcha-row">
+                  <a-input
+                    id="login-captcha"
+                    ref="captchaInputRef"
+                    v-model:value="formState.captchaCode"
+                    placeholder="验证码"
+                    size="large"
+                    :maxlength="4"
+                    autocomplete="off"
+                    @input="captchaError = ''"
+                    @press-enter="handleLogin"
+                  />
+                  <button
+                    type="button"
+                    class="captcha-image-button"
+                    :disabled="captchaLoading"
+                    title="看不清？点击换一张"
+                    @click="refreshCaptcha"
+                  >
+                    <img v-if="captchaImage" :src="captchaImage" alt="登录验证码" class="captcha-image" />
+                    <span v-else class="captcha-placeholder">{{ captchaLoading ? '加载中...' : '点击加载' }}</span>
+                  </button>
+                </div>
+                <div class="captcha-meta">
+                  <span v-if="captchaError" class="captcha-error">{{ captchaError }}</span>
+                  <span v-else class="captcha-hint">验证码不区分大小写，2 分钟内有效</span>
+                  <a-button
+                    type="link"
+                    size="small"
+                    class="captcha-refresh"
+                    :disabled="captchaLoading"
+                    @click="refreshCaptcha"
+                  >
+                    看不清？换一张
+                  </a-button>
+                </div>
+              </a-form-item>
+
+              <div class="forgot-row">
+                <span>忘记密码？请联系平台管理员在「用户管理」里重置</span>
+              </div>
+
+              <a-form-item class="submit-item">
+                <a-button
+                  type="primary"
+                  html-type="submit"
+                  size="large"
+                  block
+                  :loading="loading"
+                  :disabled="lockSeconds > 0"
+                  class="login-button"
+                >
+                  <span>{{ buttonText }}</span>
+                  <ArrowRightOutlined v-if="!loading && lockSeconds <= 0" class="submit-arrow" />
+                </a-button>
+              </a-form-item>
+
+              <div v-if="lockSeconds > 0" class="lock-hint" role="alert">
+                登录尝试过于频繁，请 {{ formattedLock }} 后再试
+                <div class="lock-hint-sub">如账号被锁定请联系平台管理员解锁</div>
+              </div>
+
+              <p class="security-hint">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                  <path d="M12 3 5 6v5c0 4.4 2.9 8.3 7 10 4.1-1.7 7-5.6 7-10V6l-7-3Z" />
+                  <path d="m9.2 12.1 1.9 1.9 3.7-4" />
+                </svg>
+                仅限授权成员访问 · 登录行为受安全保护
+              </p>
+            </a-form>
           </div>
-          <div class="captcha-meta">
-            <span v-if="captchaError" class="captcha-error">{{ captchaError }}</span>
-            <span v-else class="captcha-hint">验证码不区分大小写，2 分钟内有效</span>
-            <a-button type="link" size="small" :disabled="captchaLoading" @click="refreshCaptcha">
-              看不清？换一张
-            </a-button>
-          </div>
-        </a-form-item>
-
-        <a-form-item>
-          <a-space class="form-options" :size="16">
-            <span class="form-hint">忘记密码请联系平台管理员在「用户管理」里重置</span>
-          </a-space>
-        </a-form-item>
-
-        <a-form-item>
-          <a-button
-            type="primary"
-            html-type="submit"
-            size="large"
-            block
-            :loading="loading"
-            :disabled="lockSeconds > 0"
-            class="login-button"
-          >
-            {{ buttonText }}
-          </a-button>
-        </a-form-item>
-
-        <div v-if="lockSeconds > 0" class="lock-hint" role="alert">
-          登录尝试过于频繁，请 {{ formattedLock }} 后再试
-          <div class="lock-hint-sub">如账号被锁定请联系平台管理员解锁</div>
-        </div>
-      </a-form>
+          <div class="login-credit">© 2026 内容管理工作台 · 企业官网智能内容平台</div>
+        </section>
+      </main>
     </div>
   </div>
 </template>
@@ -109,11 +154,7 @@
 import { ref, reactive, computed, watch, nextTick, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
-import {
-  RobotOutlined,
-  UserOutlined,
-  LockOutlined,
-} from '@ant-design/icons-vue'
+import { ArrowRightOutlined } from '@ant-design/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import { authApi } from '../api'
 import type { LoginRequest } from '../types'
@@ -176,7 +217,7 @@ const rules = computed(() => {
 const buttonText = computed(() => {
   if (loading.value) return '登录中...'
   if (lockSeconds.value > 0) return '请稍后再试'
-  return '登录'
+  return '进入工作台'
 })
 
 const formattedLock = computed(() => {
@@ -421,69 +462,438 @@ onUnmounted(() => {
 
 <style scoped lang="less">
 .login-container {
+  position: relative;
+  display: flex;
   min-height: 100vh;
+  overflow: hidden;
+  color: #0d1b36;
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
+  background:
+    radial-gradient(circle at 50% 36%, #ffffff 0%, rgba(255, 255, 255, 0.72) 34%, rgba(255, 255, 255, 0) 64%),
+    linear-gradient(180deg, #f9fbff 0%, #f4f8ff 100%);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgba(36, 91, 255, 0.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(36, 91, 255, 0.055) 1px, transparent 1px);
+    background-size: 56px 56px;
+    -webkit-mask-image: radial-gradient(ellipse 82% 78% at 50% 48%, #000 22%, transparent 100%);
+    mask-image: radial-gradient(ellipse 82% 78% at 50% 48%, #000 22%, transparent 100%);
+  }
+}
+
+.login-watermark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -46%);
+  font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  font-size: clamp(280px, 34vw, 470px);
+  font-weight: 700;
+  line-height: 1;
+  color: rgba(36, 91, 255, 0.035);
+  pointer-events: none;
+  user-select: none;
+}
+
+.login-shell {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1440px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 0 clamp(24px, 4.4vw, 64px);
+}
+
+.login-topbar {
   display: flex;
   align-items: center;
-  justify-content: center;
-  /* 与工作台同一支底色：登录页是同一产品的第一屏，不该是另一套紫蓝渐变（Spec-UI-1 §3.2） */
-  background: var(--admin-page-bg);
-  padding: 20px;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 26px 0 10px;
 }
 
-.login-wrapper {
-  width: 100%;
-  max-width: 440px;
-  background: var(--admin-surface);
-  border-radius: var(--admin-radius-card);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-  padding: 48px 40px;
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
 }
 
-.login-header {
-  text-align: center;
-  margin-bottom: 40px;
+.brand-mark {
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1.5px solid #245bff;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #245bff;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", "SimSun", serif;
+  font-size: 18px;
+  font-weight: 700;
+  box-shadow: 0 6px 14px -8px rgba(36, 91, 255, 0.55);
+}
 
-  .logo {
-    margin-bottom: 16px;
+.brand-copy {
+  strong {
+    display: block;
+    color: #0d1b36;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+  }
 
-    .logo-icon {
-      font-size: 56px;
-      color: var(--admin-primary);
+  span {
+    display: block;
+    margin-top: 3px;
+    color: #8192ad;
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 8.5px;
+    letter-spacing: 0.16em;
+  }
+}
+
+.top-note {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  color: #8c9bb3;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+
+  i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #245bff;
+    box-shadow: 0 0 0 3px rgba(36, 91, 255, 0.12);
+  }
+}
+
+.login-main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: clamp(32px, 5vw, 80px);
+  align-items: stretch;
+  padding: clamp(18px, 3vh, 34px) 0;
+}
+
+.login-left {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  padding: clamp(18px, 4vh, 44px) 0 26px clamp(8px, 1.2vw, 18px);
+}
+
+.login-hero {
+  margin: auto 0;
+
+  h1 {
+    margin: 0;
+    color: #0c1a34;
+    font-size: clamp(42px, 4.8vw, 72px);
+    font-weight: 700;
+    line-height: 1.16;
+    letter-spacing: -0.035em;
+
+    em {
+      color: #245bff;
+      font-style: normal;
+      white-space: nowrap;
     }
   }
+}
 
-  .title {
-    font-size: var(--admin-font-size-display-lg);
-    font-weight: 600;
-    color: var(--admin-text-primary);
-    margin: 0 0 8px 0;
+.hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 22px;
+  color: #3568e8;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+
+  &::before {
+    content: "";
+    width: 28px;
+    height: 1px;
+    background: rgba(36, 91, 255, 0.45);
+  }
+}
+
+.hero-desc {
+  max-width: 430px;
+  margin: 26px 0 0;
+  color: #64748d;
+  font-size: 15px;
+  line-height: 1.9;
+  letter-spacing: 0.02em;
+}
+
+.feature-row {
+  display: inline-flex;
+  margin-top: 30px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(36, 91, 255, 0.18);
+  color: #7a8ba5;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+
+  span {
+    white-space: nowrap;
   }
 
-  .subtitle {
-    font-size: var(--admin-font-size-body);
-    color: var(--admin-text-secondary);
+  span + span {
+    margin-left: 18px;
+    padding-left: 18px;
+    border-left: 1px solid rgba(36, 91, 255, 0.14);
+  }
+
+  b {
+    margin-right: 4px;
+    color: #13264a;
+    font-weight: 650;
+  }
+}
+
+.hero-foot {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: #93a3bb;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.foot-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+
+  i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #245bff;
+    box-shadow: 0 0 0 3px rgba(36, 91, 255, 0.12);
+  }
+}
+
+.login-right {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 12px 0 34px;
+}
+
+.login-card {
+  position: relative;
+  width: 100%;
+  max-width: 436px;
+  padding: 28px 32px 22px;
+  border: 1px solid rgba(36, 91, 255, 0.16);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.93);
+  box-shadow:
+    0 30px 70px -36px rgba(16, 44, 104, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(8px);
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    width: 26px;
+    height: 26px;
+    pointer-events: none;
+  }
+
+  &::before {
+    top: -1px;
+    left: -1px;
+    border-top: 2px solid #245bff;
+    border-left: 2px solid #245bff;
+    border-top-left-radius: 18px;
+  }
+
+  &::after {
+    right: -1px;
+    bottom: -1px;
+    border-right: 2px solid #245bff;
+    border-bottom: 2px solid #245bff;
+    border-bottom-right-radius: 18px;
+  }
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+
+  h2 {
     margin: 0;
+    color: #0e1d38;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
   }
+}
+
+.card-code {
+  flex: 0 0 auto;
+  color: #8fa1bd;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+}
+
+.card-sub {
+  margin: 6px 0 22px;
+  color: #7788a1;
+  font-size: 12.5px;
+  line-height: 1.6;
 }
 
 .login-form {
-  .form-options {
-    width: 100%;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+  :deep(.ant-form-item) {
+    margin-bottom: 16px;
+  }
+
+  :deep(.ant-form-item-control-input) {
+    min-height: 0;
+  }
+
+  :deep(.ant-form-item-explain) {
+    margin-top: 4px;
+    font-size: 12px;
+  }
+
+  :deep(.ant-form-item-explain-error) {
+    color: #e5484d;
   }
 }
 
-.login-button {
-  height: 48px;
-  font-size: var(--admin-font-size-title);
-  font-weight: 500;
+.field-label {
+  display: block;
+  margin-bottom: 7px;
+  color: #435675;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
 }
 
-.form-hint {
-  font-size: var(--admin-font-size-body);
-  color: var(--admin-text-secondary);
+.login-field {
+  :deep(.ant-input) {
+    height: 44px;
+    padding: 0 14px;
+    border: 1px solid #dbe5f4;
+    border-radius: 10px;
+    background: #f8fbff;
+    color: #0d1b36;
+    font-size: 14px;
+    box-shadow: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+
+    &::placeholder {
+      color: #9dabc1;
+    }
+
+    &:hover {
+      border-color: #9fb9ff;
+      background: #fff;
+    }
+
+    &:focus,
+    &.ant-input-focused {
+      border-color: #245bff;
+      background: #fff;
+      box-shadow: 0 0 0 4px rgba(36, 91, 255, 0.1);
+    }
+  }
+
+  :deep(.ant-input-affix-wrapper) {
+    min-height: 44px;
+    padding: 0 12px 0 14px;
+    border: 1px solid #dbe5f4;
+    border-radius: 10px;
+    background: #f8fbff;
+    box-shadow: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+
+    &:hover {
+      border-color: #9fb9ff;
+      background: #fff;
+    }
+
+    &.ant-input-affix-wrapper-focused,
+    &:focus-within {
+      border-color: #245bff;
+      background: #fff;
+      box-shadow: 0 0 0 4px rgba(36, 91, 255, 0.1);
+    }
+
+    input.ant-input {
+      height: 42px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+  }
+
+  :deep(.ant-input-password-icon) {
+    color: #8c9bb3;
+    transition: color 0.2s ease;
+
+    &:hover {
+      color: #245bff;
+    }
+  }
+}
+
+.login-field.ant-form-item-has-error {
+  :deep(.ant-input),
+  :deep(.ant-input-affix-wrapper) {
+    border-color: #e5484d;
+  }
+}
+
+.forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: -2px 0 18px;
+  color: #3f6fd8;
+  font-size: 12px;
+  line-height: 1.5;
+
+  span {
+    cursor: default;
+  }
 }
 
 .captcha-form-item {
@@ -493,22 +903,34 @@ onUnmounted(() => {
 .captcha-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+
+  :deep(.ant-input) {
+    flex: 1;
+    min-width: 0;
+  }
 }
 
 .captcha-image-button {
-  flex: 0 0 120px;
-  width: 120px;
-  height: 40px;
-  padding: 0;
-  border: 1px solid var(--admin-border-color, #d9d9d9);
-  border-radius: 6px;
-  background: var(--admin-surface, #fff);
-  cursor: pointer;
-  overflow: hidden;
   display: flex;
+  flex: 0 0 112px;
   align-items: center;
   justify-content: center;
+  width: 112px;
+  height: 44px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #c9d9f5;
+  border-radius: 10px;
+  background:
+    repeating-linear-gradient(-30deg, transparent 0 8px, rgba(36, 91, 255, 0.1) 8px 9px),
+    linear-gradient(135deg, #eef4ff, #e2edff);
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+
+  &:hover {
+    border-color: #8fb0ff;
+  }
 
   &:disabled {
     cursor: wait;
@@ -516,48 +938,266 @@ onUnmounted(() => {
 }
 
 .captcha-image {
+  display: block;
   width: 100%;
   height: 100%;
-  display: block;
+  object-fit: cover;
 }
 
 .captcha-placeholder {
-  font-size: 12px;
-  color: var(--admin-text-secondary, #999);
+  color: #7386a3;
+  font-size: 11px;
 }
 
 .captcha-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 24px;
+  gap: 8px;
+  min-height: 22px;
   margin-top: 4px;
 }
 
 .captcha-hint,
 .captcha-error {
-  font-size: 12px;
+  font-size: 11px;
   line-height: 20px;
 }
 
 .captcha-hint {
-  color: var(--admin-text-secondary);
+  color: #8a99b0;
 }
 
 .captcha-error {
-  color: #ff4d4f;
+  color: #e5484d;
+}
+
+.captcha-refresh.ant-btn-link {
+  height: 22px;
+  padding: 0;
+  color: #3568e8;
+  font-size: 11px;
+  white-space: nowrap;
+
+  &:hover {
+    color: #1a4ceb;
+  }
+}
+
+.submit-item {
+  margin-bottom: 0 !important;
+}
+
+.login-button.ant-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  border: 0 !important;
+  border-radius: 10px;
+  background: #245bff !important;
+  color: #fff !important;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  box-shadow:
+    0 14px 28px -14px rgba(36, 91, 255, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+
+  &:hover,
+  &:focus {
+    background: #1a4ceb !important;
+    color: #fff !important;
+    transform: translateY(-1px);
+    box-shadow: 0 18px 32px -14px rgba(36, 91, 255, 0.85);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+
+  &:disabled,
+  &.ant-btn-disabled {
+    background: #b9c8f4 !important;
+    color: #fff !important;
+    box-shadow: none;
+    transform: none;
+  }
+
+  :deep(.ant-btn-loading-icon) {
+    color: #fff;
+  }
+}
+
+.submit-arrow {
+  font-size: 14px;
+  transition: transform 0.2s ease;
+}
+
+.login-button:hover .submit-arrow {
+  transform: translateX(3px);
 }
 
 .lock-hint {
-  margin-top: -8px;
+  margin-top: 14px;
+  color: #e5484d;
+  font-size: 12px;
+  line-height: 1.6;
   text-align: center;
-  font-size: var(--admin-font-size-body);
-  color: #ff4d4f;
 }
 
 .lock-hint-sub {
   margin-top: 4px;
-  font-size: 12px;
-  color: var(--admin-text-secondary, #8c8c8c);
+  color: #8a99b0;
+  font-size: 11px;
+}
+
+.security-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 18px 0 0;
+  color: #8a99b0;
+  font-size: 11px;
+  line-height: 1.5;
+
+  svg {
+    flex: 0 0 auto;
+    width: 13px;
+    height: 13px;
+    color: #5b8cff;
+  }
+}
+
+.login-credit {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  left: 0;
+  color: #93a3bb;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+@media (max-width: 1080px) {
+  .login-main {
+    gap: 36px;
+  }
+
+  .login-hero h1 {
+    font-size: clamp(38px, 4.6vw, 58px);
+  }
+
+  .login-card {
+    padding: 26px 26px 22px;
+  }
+}
+
+@media (max-width: 880px) {
+  .login-shell {
+    padding: 0 20px;
+  }
+
+  .login-topbar {
+    padding: 18px 0 8px;
+  }
+
+  .login-main {
+    grid-template-columns: 1fr;
+    gap: 26px;
+    padding: 16px 0 28px;
+  }
+
+  .login-left {
+    gap: 18px;
+    padding: 4px 0 0;
+  }
+
+  .login-hero {
+    margin: 0;
+
+    h1 {
+      font-size: clamp(34px, 8.4vw, 48px);
+
+      br {
+        display: none;
+      }
+    }
+  }
+
+  .hero-kicker {
+    margin-bottom: 14px;
+    font-size: 10px;
+  }
+
+  .hero-desc {
+    max-width: none;
+    margin-top: 16px;
+    font-size: 13.5px;
+    line-height: 1.8;
+
+    br {
+      display: none;
+    }
+  }
+
+  .feature-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    margin-top: 20px;
+    padding-top: 13px;
+    font-size: 10.5px;
+    letter-spacing: 0.02em;
+
+    span {
+      white-space: normal;
+    }
+
+    span + span {
+      margin-left: 0;
+      padding-left: 12px;
+    }
+
+    b {
+      display: block;
+      margin-right: 0;
+      margin-bottom: 2px;
+    }
+  }
+
+  .hero-foot {
+    display: none;
+  }
+
+  .login-right {
+    padding: 0;
+  }
+
+  .login-card {
+    max-width: 436px;
+    padding: 24px 22px 20px;
+  }
+
+  .login-credit {
+    position: static;
+    margin-top: 18px;
+  }
+
+  .login-watermark {
+    top: 24%;
+    font-size: clamp(240px, 68vw, 360px);
+  }
+}
+
+@media (max-width: 560px) {
+  .top-note {
+    display: none;
+  }
 }
 </style>
