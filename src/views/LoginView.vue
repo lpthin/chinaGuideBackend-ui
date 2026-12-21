@@ -54,7 +54,7 @@
             <p class="hero-desc">
               自动出稿、AI 审核、SEO / GEO 优化，<br>
               让品牌内容进入搜索与 AI 答案，<br>
-              <span class="hero-outcome">让品牌在 AI 时代获得更多曝光与推荐。</span>
+              也让品牌在 AI 时代获得更多曝光与推荐。
             </p>
             <div class="loop-wrap">
               <div class="loop-head">AI 时代品牌增长全链路</div>
@@ -728,11 +728,6 @@ onUnmounted(() => {
   font-size: 15px;
   line-height: 1.9;
   letter-spacing: 0.02em;
-
-  .hero-outcome {
-    color: #33415c;
-    font-weight: 500;
-  }
 }
 
 .loop-wrap {
