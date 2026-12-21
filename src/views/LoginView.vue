@@ -811,27 +811,52 @@ html[data-admin-skin='notion'] .login-container {
     position: absolute;
     top: var(--meteor-top, 12%);
     left: var(--meteor-left, 72%);
-    width: clamp(88px, 8vw, 148px);
-    height: 1.5px;
+    width: clamp(150px, 15vw, 270px);
+    height: 2px;
     border-radius: 999px;
-    background: linear-gradient(90deg, var(--login-meteor) 0%, var(--login-meteor-glow) 32%, transparent 100%);
-    filter: drop-shadow(0 0 6px var(--login-meteor-glow));
+    background: linear-gradient(
+      90deg,
+      var(--login-meteor) 0%,
+      var(--login-meteor) 6%,
+      var(--login-meteor-glow) 22%,
+      transparent 100%
+    );
+    filter: drop-shadow(0 0 5px var(--login-meteor-glow));
     opacity: 0;
     transform: rotate(-32deg);
     transform-origin: left center;
     animation: login-meteor-fall var(--meteor-cycle, 19s) linear infinite;
     animation-delay: var(--meteor-delay, 0s);
 
-    &::before {
+    /* 尾流：靠近流星头部较宽，向尾端收尖并渐隐 */
+    &::after {
       content: "";
       position: absolute;
       top: 50%;
-      left: -1px;
-      width: 4px;
-      height: 4px;
+      left: 0;
+      width: 100%;
+      height: 10px;
+      background: linear-gradient(90deg, var(--login-meteor-glow) 0%, transparent 100%);
+      clip-path: polygon(0 0, 100% 50%, 0 100%);
+      filter: blur(2px);
+      opacity: 0.9;
+      transform: translateY(-50%);
+    }
+
+    /* 流星头：亮点 + 光晕 */
+    &::before {
+      content: "";
+      position: absolute;
+      z-index: 1;
+      top: 50%;
+      left: -2px;
+      width: 5px;
+      height: 5px;
       border-radius: 50%;
       background: var(--login-meteor);
-      box-shadow: 0 0 8px 2px var(--login-meteor-glow);
+      box-shadow:
+        0 0 2px 1px #fff,
+        0 0 10px 3px var(--login-meteor-glow);
       transform: translateY(-50%);
     }
   }
@@ -870,19 +895,19 @@ html[data-admin-skin='notion'] .login-container {
     opacity: 0;
     transform: rotate(-32deg) translate3d(0, 0, 0);
   }
-  2% {
+  0.8% {
     opacity: 1;
   }
-  10% {
+  2.6% {
     opacity: 1;
   }
-  14% {
+  4% {
     opacity: 0;
-    transform: rotate(-32deg) translate3d(-300px, 0, 0);
+    transform: rotate(-32deg) translate3d(-520px, 0, 0);
   }
   100% {
     opacity: 0;
-    transform: rotate(-32deg) translate3d(-300px, 0, 0);
+    transform: rotate(-32deg) translate3d(-520px, 0, 0);
   }
 }
 
