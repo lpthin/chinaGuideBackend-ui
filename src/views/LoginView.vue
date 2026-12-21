@@ -57,8 +57,8 @@
               <span class="hero-outcome">让品牌在 AI 时代获得更多曝光与推荐。</span>
             </p>
             <div class="loop-wrap">
-              <div class="loop-head">全链路增长闭环</div>
-              <div class="loop-row" aria-label="全链路增长闭环">
+              <div class="loop-head">AI 时代品牌增长全链路</div>
+              <div class="loop-row" aria-label="AI 时代品牌增长全链路">
                 <div class="loop-item">
                   <i>01</i>
                   <b>品牌诊断</b>
