@@ -56,10 +56,35 @@
               让品牌内容进入搜索与 AI 答案，<br>
               <span class="hero-outcome">让品牌在 AI 时代获得更多曝光与推荐。</span>
             </p>
-            <div class="feature-row">
-              <span><b>企业知识库</b>有据可依</span>
-              <span><b>自动出稿</b>持续更新</span>
-              <span><b>SEO·GEO</b>搜索与 AI 双引擎</span>
+            <div class="loop-wrap">
+              <div class="loop-head">全链路增长闭环</div>
+              <div class="loop-row" aria-label="全链路增长闭环">
+                <div class="loop-item">
+                  <i>01</i>
+                  <b>品牌诊断</b>
+                  <span>找准方向</span>
+                </div>
+                <div class="loop-item">
+                  <i>02</i>
+                  <b>企业知识库</b>
+                  <span>有据可依</span>
+                </div>
+                <div class="loop-item">
+                  <i>03</i>
+                  <b>内容生产</b>
+                  <span>持续更新</span>
+                </div>
+                <div class="loop-item">
+                  <i>04</i>
+                  <b>媒体对接</b>
+                  <span>扩大触达</span>
+                </div>
+                <div class="loop-item">
+                  <i>05</i>
+                  <b>检查复盘</b>
+                  <span>持续优化</span>
+                </div>
+              </div>
             </div>
           </div>
           <div class="hero-foot">
@@ -710,29 +735,74 @@ onUnmounted(() => {
   }
 }
 
-.feature-row {
-  display: inline-flex;
-  margin-top: 30px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(36, 91, 255, 0.18);
-  color: #7a8ba5;
-  font-size: 12px;
-  letter-spacing: 0.06em;
+.loop-wrap {
+  width: 100%;
+  max-width: 620px;
+  margin-top: 26px;
+}
 
-  span {
-    white-space: nowrap;
+.loop-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #245bff;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+
+  &::after {
+    content: "";
+    width: 28px;
+    height: 1px;
+    background: rgba(36, 91, 255, 0.35);
+  }
+}
+
+.loop-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-top: 12px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(36, 91, 255, 0.18);
+}
+
+.loop-item {
+  padding: 0 12px;
+  border-left: 1px solid rgba(36, 91, 255, 0.14);
+
+  &:first-child {
+    padding-left: 0;
+    border-left: none;
   }
 
-  span + span {
-    margin-left: 18px;
-    padding-left: 18px;
-    border-left: 1px solid rgba(36, 91, 255, 0.14);
+  i {
+    display: block;
+    margin-bottom: 5px;
+    color: #245bff;
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 9px;
+    font-style: normal;
+    letter-spacing: 0.12em;
+    opacity: 0.75;
   }
 
   b {
-    margin-right: 4px;
+    display: block;
     color: #13264a;
+    font-size: 12.5px;
     font-weight: 650;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  span {
+    display: block;
+    margin-top: 3px;
+    color: #7a8ba5;
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
   }
 }
 
@@ -1205,28 +1275,40 @@ onUnmounted(() => {
     line-height: 1.8;
   }
 
-  .feature-row {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: 100%;
+  .loop-wrap {
     margin-top: 20px;
-    padding-top: 13px;
-    font-size: 10.5px;
-    letter-spacing: 0.02em;
+  }
 
-    span {
-      white-space: normal;
+  .loop-head {
+    gap: 6px;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+
+    &::after {
+      width: 20px;
     }
+  }
 
-    span + span {
-      margin-left: 0;
-      padding-left: 12px;
+  .loop-row {
+    margin-top: 10px;
+    padding-top: 12px;
+  }
+
+  .loop-item {
+    padding: 0 4px;
+
+    i {
+      margin-bottom: 4px;
+      font-size: 8px;
     }
 
     b {
-      display: block;
-      margin-right: 0;
-      margin-bottom: 2px;
+      font-size: clamp(9.5px, 2.7vw, 10.5px);
+    }
+
+    span {
+      margin-top: 2px;
+      font-size: 9.5px;
     }
   }
 
