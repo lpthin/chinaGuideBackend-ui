@@ -11,7 +11,8 @@
       <nav class="portal-article__crumbs" aria-label="面包屑">
         <router-link to="/">{{ portalCopy(shell?.locale).breadcrumbHome }}</router-link>
         <span aria-hidden="true">/</span>
-        <router-link to="/news">{{ portalCopy(shell?.locale).breadcrumbCapabilities }}</router-link>
+        <router-link v-if="article.categoryName" :to="categoryLink">{{ article.categoryName }}</router-link>
+        <router-link v-else to="/news">{{ portalCopy(shell?.locale).breadcrumbCapabilities }}</router-link>
         <span aria-hidden="true">/</span>
         <span class="portal-article__crumbs-current">{{ article.title }}</span>
       </nav>

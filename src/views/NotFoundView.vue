@@ -35,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { HomeOutlined, ArrowLeftOutlined } from '@ant-design/icons-vue'
 import PortalPageShell from '../portal/PortalPageShell.vue'
@@ -46,6 +46,12 @@ const router = useRouter()
 
 /** 只有门户路径的 404 才配带站点壳：判据见上面那段，清单在 previewNavigation 里唯一一份 */
 const portalChrome = computed(() => isPortalPath(route.path))
+
+// 门户侧的 404 落在这里时，若没人改标题就会沿用 index.html 里的平台默认标题（「内容管理工作台」），
+// 把内部平台名暴露给访客；这里按门户壳的同一把尺给一个面向访客的标题，管理侧维持原样。
+watch(portalChrome, inPortal => {
+  if (inPortal) document.title = '页面未找到'
+}, { immediate: true })
 
 const goHome = () => {
   router.push('/')

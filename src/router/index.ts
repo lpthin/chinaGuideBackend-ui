@@ -323,6 +323,20 @@ export const routes: RouteRecordRaw[] = [
     props: route => ({ slug: String(route.params.slug ?? '') }),
     meta: { title: '页面', requiresAuth: false }
   },
+  // 法务页短地址兼容：历史链接与站外资料里写过 /privacy、/terms，正式地址是 /p/privacy、/p/terms。
+  // 只对这两条做定向重定向并保留查询串（站点参数 ?site= 与预览令牌都在 query 上），其余未知路径仍走 404。
+  {
+    path: '/privacy',
+    name: 'portal-privacy-alias',
+    redirect: to => ({ path: '/p/privacy', query: to.query, hash: to.hash }),
+    meta: { requiresAuth: false }
+  },
+  {
+    path: '/terms',
+    name: 'portal-terms-alias',
+    redirect: to => ({ path: '/p/terms', query: to.query, hash: to.hash }),
+    meta: { requiresAuth: false }
+  },
   // 候选站 demo 页的直链兼容：候选站页面 slug 形如 demo-1/demo-2，正式地址是 /p/demo-1，
   // 但生成结果/人工拷贝里常把它写成 /demo-1。这里只对 demo-<数字> 做定向重定向并保留查询串
   // （预览令牌/站点参数都在 query 上），其余未知路径仍走 404，不把 404 一并吞成 200。
