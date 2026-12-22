@@ -101,7 +101,7 @@ const STUBS = {
   StateBlock: {
     name: 'StateBlock',
     props: ['state', 'title', 'detail'],
-    template: '<div class="state-stub">{{ title }}{{ detail }}</div>'
+    template: '<div class="state-stub">{{ title }}{{ detail }}<slot /></div>'
   },
   'a-alert': {
     name: 'AAlert',
@@ -112,7 +112,7 @@ const STUBS = {
   'a-form-item': PASS_THROUGH('AFormItem'),
   'a-range-picker': { name: 'ARangePicker', template: '<input class="range-stub" />' },
   'a-select': { name: 'ASelect', props: ['value', 'options', 'disabled'], template: '<select class="select-stub"></select>' },
-  'a-button': { name: 'AButton', template: '<button class="button-stub"><slot /></button>' },
+  'a-button': { name: 'AButton', props: ['loading', 'size'], template: '<button class="button-stub"><slot /></button>' },
   'a-spin': PASS_THROUGH('ASpin'),
   'a-card': PASS_THROUGH('ACard'),
   'a-row': PASS_THROUGH('ARow'),
@@ -359,6 +359,57 @@ describe('门户访问统计 · 统计范围（站点与语言）', () => {
     expect(lastParams(analyticsApi.pages).locale).toBe('en')
     expect(vi.mocked(analyticsApi.bot).mock.calls.length).toBe(botCallsBeforeLocale)
     expect(botCallsBeforeLocale).toBe(botCallsAfterLoad + 1)
+  })
+})
+
+describe('门户访问统计 · 首屏加载态与失败重试', () => {
+  it('统计范围还没回来时摆骨架屏，不闪「0 / 暂无埋点上报」', async () => {
+    authState.selectedTenantId = 558
+    vi.mocked(analyticsApi.scopes).mockImplementationOnce(() => new Promise(() => {}))
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.findAll('.kpi-card--skeleton').length).toBe(4)
+    expect(wrapper.find('.chart-skeleton').exists()).toBe(true)
+    expect(wrapper.find('.detail-skeleton').exists()).toBe(true)
+    expect(statsText(wrapper)).toEqual([])
+    expect(wrapper.text()).not.toContain('暂无埋点上报')
+    expect(wrapper.text()).not.toContain('暂无时长上报')
+  })
+
+  it('统计范围已回来但读数未到时仍是骨架屏，空态文案等读数回来再出现', async () => {
+    authState.selectedTenantId = 558
+    vi.mocked(analyticsApi.overview).mockImplementationOnce(() => new Promise(() => {}))
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.findAll('.kpi-card--skeleton').length).toBe(4)
+    expect(wrapper.find('.chart-skeleton').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('暂无埋点上报')
+    expect(wrapper.text()).not.toContain('该范围')
+    expect(wrapper.text()).not.toContain('暂无时长上报')
+  })
+
+  it('首屏读数失败时显示错误和重试，不摆默认 0，重点后恢复数据', async () => {
+    authState.selectedTenantId = 558
+    vi.mocked(analyticsApi.overview).mockRejectedValueOnce(new Error('经营大盘 500'))
+    const wrapper = mountView()
+    await flushPromises()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('经营大盘 500')
+    expect(wrapper.text()).not.toContain('暂无时长上报')
+    // 没读到数就摆横杠，不能把默认 0 当结果
+    expect(statsText(wrapper)).toContain('页面浏览量 PV|—|')
+
+    const retry = wrapper.find('.state-stub button')
+    expect(retry.exists()).toBe(true)
+    await retry.trigger('click')
+    await flushPromises()
+    await flushPromises()
+
+    expect(statsText(wrapper)).toContain('页面浏览量 PV|123|')
+    expect(wrapper.find('.kpi-card--skeleton').exists()).toBe(false)
   })
 })
 

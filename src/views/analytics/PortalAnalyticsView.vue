@@ -26,7 +26,7 @@
             class="refresh-link"
             :loading="loading"
             :disabled="loading"
-            @click="loadAll"
+            @click="retryLoad"
           >
             刷新
           </a-button>
@@ -50,27 +50,35 @@
         <span v-else-if="localeFilter" class="scope-bar__note">分语言 UV 各自去重，不能相加</span>
       </div>
 
-      <a-spin :spinning="loading">
-        <state-block v-if="loadError" state="error" :detail="loadError" class="block-card" />
+      <a-spin :spinning="loading && loaded">
+        <state-block v-if="loadError" state="error" :detail="loadError" class="block-card">
+          <a-button size="small" :loading="loading" @click="retryLoad">重试</a-button>
+        </state-block>
 
-        <!-- 核心指标：四张等宽指标卡 -->
-        <div class="kpi-grid">
+        <!-- 核心指标：首屏读数未到先摆骨架，别把默认 0 摆成结果 -->
+        <div v-if="initialLoading" class="kpi-grid" aria-hidden="true">
+          <div v-for="n in 4" :key="n" class="kpi-card kpi-card--skeleton">
+            <i class="sk-line sk-line--title"></i>
+            <i class="sk-line sk-line--value"></i>
+          </div>
+        </div>
+        <div v-else class="kpi-grid">
           <div class="kpi-card kpi-card--hero">
-            <a-statistic title="页面浏览量 PV" :value="missingTenant ? '—' : overview.pageviews" />
+            <a-statistic title="页面浏览量 PV" :value="showDash ? '—' : overview.pageviews" />
           </div>
           <div class="kpi-card">
-            <a-statistic :title="uvTitle" :value="missingTenant ? '—' : overview.uniqueVisitors" />
+            <a-statistic :title="uvTitle" :value="showDash ? '—' : overview.uniqueVisitors" />
           </div>
           <div class="kpi-card">
             <a-statistic title="平均停留时长" :value="avgDurationText" />
           </div>
           <div class="kpi-card">
-            <a-statistic title="有时长上报的页面数" :value="missingTenant ? '—' : overview.durationEvents" />
+            <a-statistic title="有时长上报的页面数" :value="showDash ? '—' : overview.durationEvents" />
           </div>
         </div>
 
         <state-block
-          v-if="!missingTenant && overview.empty"
+          v-if="!missingTenant && loaded && !loading && !loadError && overview.empty"
           state="empty"
           class="empty-hint"
           :title="`该范围（${scopeText}）在所选区间暂无埋点上报：请确认门户已被访问，且埋点脚本已随本次发布上线`"
@@ -88,14 +96,20 @@
             </div>
             <span class="card-sub">人工浏览与服务端抓取分线展示</span>
           </div>
-          <div v-show="!missingTenant && !trend.empty" ref="trendRef" class="trend-chart" />
-          <div v-if="missingTenant" class="chart-placeholder">选择客户后查看按天趋势</div>
-          <state-block
-            v-else-if="trend.empty"
-            state="empty"
-            class="empty-hint"
-            :title="`该范围（${scopeText}）在所选区间没有可绘制的数据`"
-          />
+          <div v-if="initialLoading" class="chart-skeleton" aria-hidden="true">
+            <i v-for="n in 6" :key="n"></i>
+          </div>
+          <template v-else>
+            <div v-show="!missingTenant && !trend.empty" ref="trendRef" class="trend-chart" />
+            <div v-if="missingTenant" class="chart-placeholder">选择客户后查看按天趋势</div>
+            <state-block
+              v-else-if="loaded && !loading && !loadError && trend.empty"
+              state="empty"
+              class="empty-hint"
+              :title="`该范围（${scopeText}）在所选区间没有可绘制的数据`"
+            />
+            <div v-else-if="!loaded && !loading" class="chart-placeholder">暂未读到趋势数据</div>
+          </template>
         </section>
 
         <!-- 明细：热门页面、栏目分布与 AI 抓取收进同一张卡，用页签切换 -->
@@ -139,8 +153,11 @@
           </div>
 
           <div v-show="activePanel === 'pages'" class="tab-pane">
+            <div v-if="initialLoading" class="detail-skeleton" aria-hidden="true">
+              <i v-for="n in 5" :key="n"></i>
+            </div>
             <data-table
-              v-if="!missingTenant && !overview.empty"
+              v-else-if="!missingTenant && loaded && !overview.empty"
               class="inner-table"
               :columns="pageColumns"
               :data-source="pages.pages"
@@ -166,9 +183,14 @@
           </div>
 
           <div v-show="activePanel === 'categories'" class="tab-pane">
-            <div v-if="missingTenant" class="chart-placeholder">选择客户后查看栏目分布</div>
+            <div v-if="initialLoading" class="detail-skeleton" aria-hidden="true">
+              <i v-for="n in 5" :key="n"></i>
+            </div>
+            <div v-else-if="missingTenant" class="chart-placeholder">选择客户后查看栏目分布</div>
             <state-block v-else-if="categoryError" state="error" :detail="categoryError" />
-            <div v-else-if="categoryLoading && !categoryData.length" class="chart-placeholder">加载中…</div>
+            <div v-else-if="categoryLoading && !categoryData.length" class="detail-skeleton" aria-hidden="true">
+              <i v-for="n in 5" :key="n"></i>
+            </div>
             <div v-else-if="!categoryData.length" class="chart-placeholder">这一家还没有发布过带栏目的文章</div>
             <div v-else class="category-body">
               <div class="pie-chart" :style="{ background: pieGradient }">
@@ -188,12 +210,15 @@
           </div>
 
           <div v-show="activePanel === 'bots'" class="tab-pane">
+            <div v-if="initialLoading" class="detail-skeleton" aria-hidden="true">
+              <i v-for="n in 5" :key="n"></i>
+            </div>
             <state-block
-              v-if="!missingTenant && botSummary.empty"
+              v-else-if="!missingTenant && loaded && !loading && !loadError && botSummary.empty"
               state="empty"
               :title="`该范围（${scopeText}）内没有识别到爬虫抓取`"
             />
-            <div v-else-if="!missingTenant" class="bot-grid">
+            <div v-else-if="!missingTenant && loaded" class="bot-grid">
               <div v-for="slice in botSummary.slices" :key="slice.botCategory" class="bot-slice">
                 <div class="bot-slice-head">
                   <span class="bot-name">{{ botCategoryLabel(slice.botCategory) }}</span>
@@ -207,7 +232,7 @@
                 </ul>
               </div>
             </div>
-            <p v-if="!missingTenant && botSummary.scope?.localeIgnored" class="stat-hint">
+            <p v-if="!missingTenant && loaded && botSummary.scope?.localeIgnored" class="stat-hint">
               语言筛选对抓取不生效：{{ botSummary.scope.localeIgnoreReason }}
             </p>
           </div>
@@ -252,6 +277,10 @@ const TOP_OPTIONS = [
 ]
 
 const loading = ref(false)
+/** 当前客户的首屏数据是否已经成功读到过；没读到前摆骨架屏，不把默认的 0 / 空态当成结果 */
+const loaded = ref(false)
+/** 统计范围是否已读到：区分「范围本身还没回来」与「站点名就是当前站点」 */
+const scopesReady = ref(false)
 // 这一页原来只有「弹一下 toast 就把上一轮的数留在屏上」：加一个真的错误态（§9.2-4 三态）
 const loadError = ref<string | null>(null)
 const dateRange = ref<[Dayjs, Dayjs]>([
@@ -320,6 +349,10 @@ const pieGradient = computed(() => {
 const missingTenant = computed(
   () => authStore.isSuperAdmin && authStore.selectedTenantId === null,
 )
+/** 首屏还没读到数据：骨架屏占位，禁止先闪一屏「0 / 暂无埋点上报」 */
+const initialLoading = computed(() => !missingTenant.value && !loaded.value && loading.value)
+/** 没有可念的数时摆横杠：平台档、首屏未完成、首屏失败都一样，0 只在真有 0 时出现 */
+const showDash = computed(() => missingTenant.value || !loaded.value)
 
 const allSites = computed(() => scopes.value.multiSite && siteFilter.value === 0)
 const selectedSite = computed<AnalyticsSiteScope | null>(
@@ -351,6 +384,7 @@ const localeOptions = computed(() => {
 
 const scopeText = computed(() => {
   if (missingTenant.value) return '未选择客户'
+  if (!scopesReady.value) return '读取统计范围…'
   if (allSites.value) {
     return scopes.value.allSitesLabel || `全部站点（合计 ${scopes.value.sites.length} 个站）`
   }
@@ -421,7 +455,7 @@ const rangeParams = computed(() => ({
 }))
 
 const avgDurationText = computed(() => {
-  if (missingTenant.value) return '—'
+  if (showDash.value) return '—'
   const value = overview.value.avgDurationMs
   if (!value) return '暂无时长上报'
   const seconds = Math.round(value / 1000)
@@ -429,6 +463,8 @@ const avgDurationText = computed(() => {
 })
 
 function resetData(): void {
+  loaded.value = false
+  scopesReady.value = false
   categorySeq++
   categoryData.value = []
   categoryError.value = null
@@ -450,14 +486,16 @@ function applyDefaultScope(result: AnalyticsScopes): void {
   siteFilter.value = id
 }
 
-async function loadScopes(): Promise<boolean> {
+async function loadScopes(seq: number): Promise<boolean> {
   if (missingTenant.value) return false
   try {
     const result = await analyticsApi.scopes({ tenantId: authStore.selectedTenantId ?? undefined })
+    if (seq !== requestSeq) return false
     scopes.value = result
     applyDefaultScope(result)
     return true
   } catch (error: any) {
+    if (seq !== requestSeq) return false
     loadError.value = error?.message || '统计范围加载失败'
     logError('portal-analytics-scopes', error)
     return false
@@ -519,6 +557,7 @@ async function loadAll(): Promise<void> {
     pages.value = pagesResult
     botSummary.value = botResult
     trend.value = trendResult
+    loaded.value = true
     await nextTick()
     renderTrend()
   } catch (error: any) {
@@ -546,6 +585,7 @@ async function loadHuman(): Promise<void> {
     overview.value = overviewResult
     pages.value = pagesResult
     trend.value = trendResult
+    loaded.value = true
     await nextTick()
     renderTrend()
   } catch (error: any) {
@@ -608,11 +648,30 @@ function handleResize(): void {
 async function bootstrap(): Promise<void> {
   if (missingTenant.value) {
     resetData()
+    loading.value = false
     return
   }
-  const ready = await loadScopes()
-  if (!ready) return
+  // 从挂载起就算加载中：等统计范围这一步也要盖住，不能先露一屏默认空态
+  const seq = ++requestSeq
+  loading.value = true
+  loadError.value = null
+  scopesReady.value = false
+  const ready = await loadScopes(seq)
+  if (seq !== requestSeq) return
+  if (!ready) {
+    loading.value = false
+    return
+  }
+  scopesReady.value = true
   await loadAll()
+}
+
+function retryLoad(): void {
+  if (scopesReady.value) {
+    void loadAll()
+  } else {
+    void bootstrap()
+  }
 }
 
 onMounted(() => {
@@ -1187,6 +1246,82 @@ watch(() => authStore.selectedTenantId, async () => {
   font-size: var(--admin-font-size-caption);
   line-height: 1.5;
   color: var(--admin-text-muted);
+}
+
+/* 首屏骨架：数据没到之前摆形状，不摆一屏假的 0 与空态 */
+.kpi-card--skeleton {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  min-height: 86px;
+}
+
+.sk-line,
+.chart-skeleton i,
+.detail-skeleton i {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--admin-text-primary) 5%, transparent) 25%,
+    color-mix(in srgb, var(--admin-text-primary) 11%, transparent) 37%,
+    color-mix(in srgb, var(--admin-text-primary) 5%, transparent) 63%
+  );
+  background-size: 400% 100%;
+  animation: analytics-skeleton-shimmer 1.4s ease infinite;
+}
+
+.sk-line--title {
+  width: 42%;
+  height: 12px;
+}
+
+.sk-line--value {
+  width: 62%;
+  height: 28px;
+}
+
+.chart-skeleton {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  height: 300px;
+  padding: 24px 10px 12px;
+  box-sizing: border-box;
+
+  i {
+    flex: 1;
+    border-radius: 8px 8px 4px 4px;
+  }
+
+  i:nth-child(1) { height: 38%; }
+  i:nth-child(2) { height: 62%; }
+  i:nth-child(3) { height: 48%; }
+  i:nth-child(4) { height: 78%; }
+  i:nth-child(5) { height: 55%; }
+  i:nth-child(6) { height: 68%; }
+}
+
+.detail-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 2px;
+
+  i {
+    height: 30px;
+    border-radius: 8px;
+  }
+}
+
+@keyframes analytics-skeleton-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
 }
 
 @media (max-width: 1024px) {
