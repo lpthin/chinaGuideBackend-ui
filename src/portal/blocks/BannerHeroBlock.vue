@@ -8,7 +8,7 @@
     }"
   >
     <PortalBlockLink :url="slide.link || fallback.link" class="pb-banner__slide">
-      <img :src="slide.image" :alt="copy.title || slide.title || '首页横幅'" />
+      <img :src="slide.image" :alt="copy.title || slide.title || '首页横幅'" width="1600" height="900" decoding="async" fetchpriority="high" />
       <div class="pb-banner__hero">
         <div class="pb-banner__inner">
           <p v-if="copy.eyebrow && copy.title" class="pb-banner__eyebrow">{{ copy.eyebrow }}</p>

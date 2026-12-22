@@ -8,7 +8,7 @@
         <!-- 门户是免鉴权公开页：这里不引任何第三方地图 SDK、不写 key、不发地图网络请求。
              左栏摆的是租户自己的门店/公司照片，没传照片就落一张随组件打包的装饰图；
              真正的「看地图」交给点出去的那条外链（uri.amap.com 是公开 https 端点，外链规则由 linkPolicy 把关）。 -->
-        <img class="pb-map__visual" :src="visualSrc" :alt="visualAlt" loading="lazy" />
+        <img class="pb-map__visual" :src="visualSrc" :alt="visualAlt" loading="lazy" decoding="async" />
         <ul class="pb-map__list">
           <li v-for="(entry, index) in entries" :key="index" class="pb-map__item">
             <p v-if="entry.companyAddress" class="pb-map__kind">公司上门地址</p>

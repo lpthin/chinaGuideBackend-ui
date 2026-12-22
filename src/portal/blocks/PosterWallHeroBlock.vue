@@ -26,7 +26,7 @@
         :style="{ '--card-delay': `${index * 120}ms` }"
       >
         <span class="pb-wall__tape" aria-hidden="true"></span>
-        <img :src="card.image" :alt="card.caption || title || '首屏照片'" loading="lazy" :style="{ objectPosition: card.crop }" />
+        <img :src="card.image" :alt="card.caption || title || '首屏照片'" loading="lazy" decoding="async" width="900" height="1200" :style="{ objectPosition: card.crop }" />
         <figcaption v-if="showCaptions && card.caption" class="pb-wall__caption">
           <span class="pb-wall__index">{{ card.index }}</span>
           <span>{{ card.caption }}</span>

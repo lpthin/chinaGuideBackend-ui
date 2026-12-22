@@ -14,7 +14,7 @@
             :aria-hidden="index >= entries.length ? 'true' : undefined"
             :tabindex="index >= entries.length ? -1 : undefined"
           >
-            <img v-if="entry.image" :src="entry.image" :alt="entry.name" loading="lazy" />
+            <img v-if="entry.image" :src="entry.image" :alt="entry.name || '合作品牌'" loading="lazy" decoding="async" />
             <span v-if="entry.name">{{ entry.name }}</span>
           </PortalBlockLink>
         </div>

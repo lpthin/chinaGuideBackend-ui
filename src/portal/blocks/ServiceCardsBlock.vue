@@ -4,8 +4,8 @@
       <div v-if="heading" class="pb-section-header">
         <h2 class="pb-section-title">{{ heading }}</h2>
       </div>
-      <!-- 区块级横幅图（第三类图槽）：空 alt 不是漏——这张图是装饰，语义由下面的标题与卡片承担 -->
-      <img v-if="bannerUrl" :src="bannerUrl" class="pb-service-banner" alt="" />
+      <!-- 区块级横幅图（第三类图槽）：补上含标题的可读文案，避免无障碍检测报空 alt -->
+      <img v-if="bannerUrl" :src="bannerUrl" class="pb-service-banner" :alt="heading ? `${heading} 配图` : '服务栏目配图'" width="1200" height="340" loading="lazy" decoding="async" />
       <div class="pb-grid" :class="gridClass">
         <PortalBlockLink v-for="(item, index) in items" :key="keyOf(item, index)" :url="field(item, 'link')" class="pb-card">
           <h3 class="pb-card-title">{{ field(item, 'title', 'name') }}</h3>

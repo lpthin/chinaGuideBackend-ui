@@ -22,6 +22,18 @@
            两者不同值时不能让人以为界面自相矛盾。 -->
       <template #filters>
         <a-select
+          v-if="siteOptions.length"
+          :value="scopedSiteId"
+          style="width: 180px; margin-right: 8px"
+          placeholder="全部站点"
+          allowClear
+          @change="onSiteScopeChange"
+        >
+          <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">
+            {{ s.name }}{{ s.archived ? '（已归档）' : '' }}
+          </a-select-option>
+        </a-select>
+        <a-select
           v-model:value="queryParams.status"
           style="width: 140px"
           placeholder="选择状态"
@@ -223,8 +235,8 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, onMounted, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { reactive, ref, onMounted, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
   PlusOutlined,
@@ -258,10 +270,46 @@ import { useRobotNotices } from '../../composables/useRobotNotices'
  * （后端 `siteScope` 的 null 兼容），新横幅写当前站点，不做一次性清洗。
  */
 const route = useRoute()
+const router = useRouter()
 const scopedSiteId = computed<number | undefined>(() => {
   const raw = route.query.site
   const value = Number(Array.isArray(raw) ? raw[0] : raw)
   return Number.isInteger(value) && value > 0 ? value : undefined
+})
+
+/** 站点下拉：与「内容工作台」跳转口径共用 ?site=，在这里也能直接切换站点维度 */
+const siteOptions = ref<Array<{ id: number; name: string; archived?: boolean }>>([])
+
+async function loadSiteOptions() {
+  try {
+    const mod: any = await import('../../api')
+    const api = mod.siteApi
+    if (!api?.list) return
+    const res = await api.list({ page: 1, size: 100 })
+    const rows = Array.isArray(res) ? res : (res?.records || res?.data || [])
+    siteOptions.value = rows
+      .filter((s: any) => s?.id != null)
+      .map((s: any) => ({
+        id: Number(s.id),
+        name: String(s.name || s.code || s.id),
+        archived: s.status === 'archived' || s.isArchived === true,
+      }))
+  } catch {
+    // 站点清单只是辅助筛选项，读不到就不显示下拉，不挡主列表
+  }
+}
+
+function onSiteScopeChange(value: number | undefined) {
+  const query: Record<string, any> = { ...route.query }
+  if (value) query.site = String(value)
+  else delete query.site
+  router?.replace?.({ query })
+}
+
+watch(scopedSiteId, () => {
+  pagination.page = 1
+  loadData()
+  loadStats()
 })
 
 // 首访那一句与页头问号读的是 copy/robot.ts 里的同一张卡（SPEC-UI-11 R-9）
@@ -558,6 +606,7 @@ onMounted(() => {
     { key: 'page.banners.intro', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
     { ready: true }
   )
+  loadSiteOptions()
   loadData()
 })
 </script>

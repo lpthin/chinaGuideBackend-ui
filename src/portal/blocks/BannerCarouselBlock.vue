@@ -12,7 +12,7 @@
       <div class="pb-banner__track" :style="{ transform: `translateX(-${index * 100}%)`, transition: trackTransition }">
         <div v-for="(slide, i) in slides" :key="slide.id || i" class="pb-banner__frame">
           <PortalBlockLink :url="slide.link" class="pb-banner__slide">
-            <img v-if="slide.mediaType === 'IMAGE'" :src="slide.image" :alt="slide.title || '横幅图片'" />
+            <img v-if="slide.mediaType === 'IMAGE'" :src="slide.image" :alt="slide.title || '横幅图片'" width="1600" height="900" decoding="async" />
             <video
               v-else
               :src="slide.video"
@@ -77,7 +77,7 @@
         playsinline
         preload="metadata"
       ></video>
-      <img v-else :src="single.mediaType === 'VIDEO' ? single.poster : single.image" :alt="heroCopy.title || single.title" />
+      <img v-else :src="single.mediaType === 'VIDEO' ? single.poster : single.image" :alt="heroCopy.title || single.title || '首页横幅'" width="1600" height="900" decoding="async" />
       <div v-if="heroCopy.title || heroCopy.subtitle || heroCopy.description" class="pb-banner__hero">
         <div class="pb-banner__inner">
           <p v-if="heroCopy.eyebrow && heroCopy.title" class="pb-banner__eyebrow">{{ heroCopy.eyebrow }}</p>

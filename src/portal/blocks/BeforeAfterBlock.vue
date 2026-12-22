@@ -6,8 +6,8 @@
       </div>
       <p v-if="intro" class="pb-ba__intro">{{ intro }}</p>
       <div class="pb-ba" :style="{ '--pb-ba-split': split + '%' }">
-        <img :src="beforeImageUrl" :alt="beforeLabel" class="pb-ba__image pb-ba__before" />
-        <img :src="afterImageUrl" :alt="afterLabel" class="pb-ba__image pb-ba__after" />
+        <img :src="beforeImageUrl" :alt="beforeLabel || '改造前'" class="pb-ba__image pb-ba__before" width="1200" height="800" loading="lazy" decoding="async" />
+        <img :src="afterImageUrl" :alt="afterLabel || '改造后'" class="pb-ba__image pb-ba__after" width="1200" height="800" loading="lazy" decoding="async" />
         <span class="pb-ba__divider" aria-hidden="true"><i /></span>
         <span class="pb-ba__label pb-ba__label--before">{{ beforeLabel }}</span>
         <span class="pb-ba__label pb-ba__label--after">{{ afterLabel }}</span>

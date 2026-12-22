@@ -180,6 +180,35 @@ const scopeNotice = computed(() => {
 
 const notSentLine = ref('')
 
+/** 站点维度筛选：同一租户下正式站与演示站的关键词分开看 */
+const siteOptions = ref<Array<{ id: number; name: string; archived?: boolean }>>([])
+const siteFilter = ref<number | undefined>(undefined)
+
+async function loadSiteOptions() {
+  try {
+    const mod: any = await import('../../api')
+    const api = mod.siteApi
+    if (!api?.list) return
+    const res = await api.list({ page: 1, size: 100 })
+    const rows = Array.isArray(res) ? res : (res?.records || res?.data || [])
+    siteOptions.value = rows
+      .filter((s: any) => s?.id != null)
+      .map((s: any) => ({
+        id: Number(s.id),
+        name: String(s.name || s.code || s.id),
+        archived: s.status === 'archived' || s.isArchived === true,
+      }))
+  } catch {
+    // 站点清单只是辅助筛选项，读不到就不显示下拉，不挡主列表
+  }
+}
+
+function onSiteChange() {
+  selectedRowKeys.value = []
+  currentPage.value = 1
+  loadKeywords()
+}
+
 function clearLibraryStats() {
   Object.assign(libraryStats, {
     total: 0,
@@ -265,6 +294,7 @@ async function loadKeywords() {
       keyword: searchText.value || undefined,
       status: statusFilter.value === 'all' ? undefined : statusFilter.value,
       tenantId,
+      siteId: siteFilter.value || undefined,
     }) as any
     const records: KW[] = (res?.records || []).map((r: any) => ({
       id: r.id,
@@ -577,11 +607,14 @@ onMounted(() => {
     { key: 'page.keywords.intro', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
     { ready: true }
   )
+  loadSiteOptions()
   fetchAll()
 })
 watch(requestedTenantId, () => {
   selectedRowKeys.value = []
   currentPage.value = 1
+  siteFilter.value = undefined
+  loadSiteOptions()
   fetchAll()
 })
 </script>
@@ -702,6 +735,19 @@ watch(requestedTenantId, () => {
       <!-- 关键词库列表 -->
       <a-card class="list-card" size="small" :bordered="false">
         <filter-bar>
+          <a-select
+            v-if="siteOptions.length"
+            v-model:value="siteFilter"
+            placeholder="全部站点"
+            allow-clear
+            style="width:180px"
+            @change="onSiteChange"
+          >
+            <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">
+              {{ s.name }}{{ s.archived ? '（已归档）' : '' }}
+            </a-select-option>
+          </a-select>
+
           <a-input
             v-model:value="searchText"
             placeholder="搜索关键词（按回车查询）"

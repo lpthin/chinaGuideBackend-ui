@@ -8,7 +8,7 @@
         <figure v-for="(entry, index) in entries" :key="index" class="pb-card pb-testimonial">
           <blockquote v-if="entry.quote" class="pb-testimonial__quote">{{ entry.quote }}</blockquote>
           <figcaption v-if="entry.avatar || entry.name || entry.role" class="pb-testimonial__who">
-            <img v-if="entry.avatar" :src="entry.avatar" :alt="entry.name" class="pb-testimonial__avatar" />
+            <img v-if="entry.avatar" :src="entry.avatar" :alt="entry.name || '客户头像'" class="pb-testimonial__avatar" width="96" height="96" loading="lazy" decoding="async" />
             <span v-if="entry.name" class="pb-testimonial__name">{{ entry.name }}</span>
             <span v-if="entry.role" class="pb-testimonial__role">{{ entry.role }}</span>
           </figcaption>

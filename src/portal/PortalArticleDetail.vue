@@ -36,7 +36,7 @@
         </ul>
       </header>
 
-      <img v-if="article.coverImage" :src="article.coverImage" :alt="article.title || ''" class="portal-article__cover" />
+      <img v-if="article.coverImage" :src="article.coverImage" :alt="article.title || '文章封面'" class="portal-article__cover" width="1200" height="675" decoding="async" />
 
       <section v-if="citationPoints.length" class="portal-article__keypoints">
         <h2>{{ portalCopy(shell?.locale).keyPoints }}</h2>

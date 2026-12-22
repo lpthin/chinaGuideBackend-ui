@@ -40,7 +40,7 @@
             :style="{ '--card-enter-delay': `${(card.order % 4) * 140}ms` }"
           >
             <figure class="pb-gallery__frame">
-              <img :src="card.image" :alt="card.alt" loading="lazy" :style="{ objectPosition: card.crop }" />
+              <img :src="card.image" :alt="card.alt || '首屏照片'" loading="lazy" decoding="async" width="900" height="1200" :style="{ objectPosition: card.crop }" />
               <figcaption v-if="showCaptions && card.caption" class="pb-gallery__caption">
                 <span class="pb-gallery__index">{{ card.index }}</span>
                 <span class="pb-gallery__label">{{ card.caption }}</span>

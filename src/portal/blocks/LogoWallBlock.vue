@@ -6,7 +6,7 @@
       </div>
       <div class="pb-logos">
         <PortalBlockLink v-for="(entry, index) in entries" :key="index" :url="entry.url" class="pb-logos__item">
-          <img v-if="entry.image" :src="entry.image" :alt="entry.name" />
+          <img v-if="entry.image" :src="entry.image" :alt="entry.name || '合作品牌'" loading="lazy" decoding="async" />
           <span v-if="entry.name">{{ entry.name }}</span>
         </PortalBlockLink>
       </div>

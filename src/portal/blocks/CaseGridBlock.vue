@@ -25,8 +25,8 @@
       <div v-else-if="visibleRows.length" class="pb-grid" :class="gridClass">
         <PortalBlockLink v-for="(item, index) in visibleRows" :key="index" :url="field(item, 'link')"
           class="pb-card pb-case-card">
-          <img v-if="field(item, 'coverImage')" :src="field(item, 'coverImage')" :alt="field(item, 'title')"
-            class="pb-cover" />
+          <img v-if="field(item, 'coverImage')" :src="field(item, 'coverImage')" :alt="field(item, 'title') || '案例封面'"
+            class="pb-cover" width="640" height="360" loading="lazy" decoding="async" />
           <h3 class="pb-card-title">{{ field(item, 'title') }}</h3>
           <p v-if="meta(item)" class="pb-card-meta">{{ meta(item) }}</p>
           <p v-if="field(item, 'summary')" class="pb-card-text">{{ field(item, 'summary') }}</p>

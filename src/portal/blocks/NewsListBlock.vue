@@ -26,8 +26,8 @@
         <div v-if="visibleRows.length" class="pb-grid pb-grid--3">
           <PortalBlockLink v-for="(item, index) in visibleRows" :key="index" :url="field(item, 'link')"
             class="pb-card pb-news">
-            <img v-if="field(item, 'coverImage')" :src="field(item, 'coverImage')" :alt="field(item, 'title')"
-              class="pb-cover" />
+            <img v-if="field(item, 'coverImage')" :src="field(item, 'coverImage')" :alt="field(item, 'title') || '文章封面'"
+              class="pb-cover" width="640" height="360" loading="lazy" decoding="async" />
             <div class="pb-news__meta">
               <time v-if="field(item, 'publishedAt')" :datetime="field(item, 'publishedAt')">
                 {{ formatDate(field(item, 'publishedAt')) }}

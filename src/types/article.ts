@@ -148,6 +148,8 @@ export interface ImageLibraryStats {
 // 查询参数
 export interface ArticleQuery {
   tenantId: number
+  /** 按站点筛选（后台列表站点维度过滤） */
+  siteId?: number
   /** 按栏目页筛选（页面即栏目） */
   columnPageId?: number | null
   status?: string

@@ -10,7 +10,7 @@
   >
     <div class="pb-split__media" aria-hidden="true">
       <div class="pb-split__media-clip">
-        <img class="pb-split__img" :src="heroImage" :alt="title || '首屏主视觉'" />
+        <img class="pb-split__img" :src="heroImage" :alt="title || '首屏主视觉'" width="1600" height="900" decoding="async" />
       </div>
     </div>
 

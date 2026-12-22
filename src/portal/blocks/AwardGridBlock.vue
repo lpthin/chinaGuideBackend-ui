@@ -7,7 +7,7 @@
       <div class="pb-grid" :class="gridClass">
         <PortalBlockLink v-for="(entry, index) in entries" :key="index" :url="entry.url" class="pb-card pb-award">
           <!-- 证书图走 image 槽取到的地址；缺图就一行都不留，不给访客摆灰块 -->
-          <img v-if="entry.image" :src="entry.image" :alt="entry.name" class="pb-award__image" />
+          <img v-if="entry.image" :src="entry.image" :alt="entry.name || '荣誉证书'" class="pb-award__image" width="480" height="320" loading="lazy" decoding="async" />
           <h3 v-if="entry.name" class="pb-card-title pb-award__name">{{ entry.name }}</h3>
           <p v-if="entry.issuer" class="pb-award__issuer">{{ entry.issuer }}</p>
           <p v-if="entry.description" class="pb-card-text pb-award__text">{{ entry.description }}</p>

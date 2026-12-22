@@ -58,7 +58,7 @@ export const dashboardApi = {
 // ==================== 关键词采集 API ====================
 export const keywordApi = {
   // 获取关键词列表
-  list: (params: { page?: number; size?: number; status?: string; keyword?: string; tenantId?: number }) =>
+  list: (params: { page?: number; size?: number; status?: string; keyword?: string; tenantId?: number; siteId?: number }) =>
     http.get<PageResult<{ id: number; rawKeyword: string; normalizedKeyword: string; status: string; createdAt: string }>>('/workspace/keywords', { params }),
 
   // 导入关键词

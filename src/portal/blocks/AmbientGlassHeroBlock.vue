@@ -8,7 +8,7 @@
     @pointerleave="resetPointer"
   >
     <div class="pb-ambient__scene" aria-hidden="true">
-      <img v-if="heroImage" class="pb-ambient__img" :src="heroImage" alt="" />
+      <img v-if="heroImage" class="pb-ambient__img" :src="heroImage" :alt="title || '首页主视觉'" width="1600" height="900" decoding="async" />
       <span class="pb-ambient__aurora pb-ambient__aurora--1"></span>
       <span class="pb-ambient__aurora pb-ambient__aurora--2"></span>
       <span class="pb-ambient__aurora pb-ambient__aurora--3"></span>

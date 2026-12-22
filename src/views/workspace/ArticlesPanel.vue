@@ -111,6 +111,19 @@
             <div class="filter-section">
               <!-- 筛选靠左、动作靠右，统一并进 FilterBar；不再单独占一行粗标题 -->
               <filter-bar>
+                <a-select
+                  v-if="siteOptions.length"
+                  v-model:value="siteFilter"
+                  class="site-filter"
+                  placeholder="全部站点"
+                  allow-clear
+                  style="width: 180px; margin-right: 8px"
+                  @change="onSiteChange"
+                >
+                  <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">
+                    {{ s.name }}{{ s.archived ? '（已归档）' : '' }}
+                  </a-select-option>
+                </a-select>
                 <!-- 搜索框：类型下拉与输入框分开留缝，关键词命中即由 filteredArticles 响应式生效 -->
                 <div class="search-row">
                   <a-select v-model:value="searchType" class="search-type">
@@ -910,6 +923,35 @@ const categories = ref<any[]>([])
 const authors = ref<any[]>([])
 const allTags = ref<string[]>([])
 
+/** 站点维度筛选：演示站数据与正式站同租户并存，列表默认只取前 100 篇，必须由后端按 siteId 过滤 */
+const siteOptions = ref<Array<{ id: number; name: string; archived?: boolean }>>([])
+const siteFilter = ref<number | undefined>(undefined)
+
+async function loadSiteOptions() {
+  try {
+    const mod: any = await import('../../api')
+    const api = mod.siteApi
+    if (!api?.list) return
+    const res = await api.list({ page: 1, size: 100 })
+    const rows = Array.isArray(res) ? res : (res?.records || res?.data || [])
+    siteOptions.value = rows
+      .filter((s: any) => s?.id != null)
+      .map((s: any) => ({
+        id: Number(s.id),
+        name: String(s.name || s.code || s.id),
+        archived: s.status === 'archived' || s.isArchived === true,
+      }))
+  } catch {
+    // 站点清单只是辅助筛选项，读不到就不显示下拉，不挡主列表
+  }
+}
+
+function onSiteChange() {
+  selectedRowKeys.value = []
+  selectedRows.value = []
+  loadData()
+}
+
 /**
  * 译文状态（只读）：键是文章 id，值来自 /articles/locale-statuses 的批量口。
  * 没读到就是空表——这一页宁可整条校样不出现，也不拿「没有数据」演成「都译好了」。
@@ -1635,7 +1677,12 @@ async function loadData() {
   notSentLine.value = ''
   try {
     const [articlesData, categoriesData, authorsData, dashboardStats] = await Promise.all([
-      articleManageApi.list({ tenantId, page: 1, size: 100 } as any),
+      articleManageApi.list({
+        tenantId,
+        page: 1,
+        size: 100,
+        ...(siteFilter.value ? { siteId: siteFilter.value } : {}),
+      } as any),
       // 页面即栏目（2026-11-16）：栏目筛选的清单就是门户里的栏目页，不再读「文章分类」那份副本
       portalPagesApi.list({ status: 'published', pageKind: 'column' }) as any,
       adminApi.users.list({ tenantId }).catch(() => []),
@@ -1702,6 +1749,8 @@ async function loadData() {
 watch(
   requestedTenantId,
   () => {
+    siteFilter.value = undefined
+    loadSiteOptions()
     loadData()
   }
 )
@@ -1720,6 +1769,10 @@ function applyColumnFilterFromQuery() {
 
 onMounted(() => {
   applyColumnFilterFromQuery()
+  const rawSite = route.query.site
+  const siteId = Number(Array.isArray(rawSite) ? rawSite[0] : rawSite)
+  if (Number.isInteger(siteId) && siteId > 0) siteFilter.value = siteId
+  loadSiteOptions()
   loadData()
 })
 </script>

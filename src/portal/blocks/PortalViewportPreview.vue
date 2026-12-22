@@ -13,7 +13,7 @@
     </div>
 
     <div class="pbv__scroll" :class="device && device !== 'desktop' ? `pbv__scroll--${device}` : null">
-      <div ref="frameEl" class="pbv__frame" :class="packClass" :style="frameStyle">
+      <component :is="landmark ? 'main' : 'div'" :ref="setFrameEl" class="pbv__frame" :class="packClass" :style="frameStyle">
         <!-- 区块序列里没有任何可渲染组件：通常是页面引用了已下线区块，留一句线索而不是白屏 -->
         <p v-if="!renderedBlocks.length" class="pbv__empty">该页面暂无可显示的内容</p>
         <template v-for="(block, index) in renderedBlocks" :key="block.instanceId + block.blockKey">
@@ -47,7 +47,7 @@
             :shell="shell"
           />
         </template>
-      </div>
+      </component>
     </div>
   </div>
 </template>
@@ -76,12 +76,15 @@ const props = withDefaults(defineProps<{
   /** 只有预览链接那条路为真：给区块套上可圈选的壳 */
   review?: boolean
   pagePath?: string | null
+  /** 访客整页渲染时用 <main> 作内容地标；搭建器/预览框仍用普通 div */
+  landmark?: boolean
 }>(), {
   device: null,
   theme: null,
   shell: null,
   review: false,
-  pagePath: null
+  pagePath: null,
+  landmark: false
 })
 
 const emit = defineEmits<{ (e: 'update:device', value: 'desktop' | 'tablet' | 'mobile'): void }>()
@@ -142,6 +145,14 @@ function shouldReveal(block: RenderedBlock): boolean {
 }
 
 const frameEl = ref<HTMLElement | null>(null)
+
+/** 动态标签可能是原生元素（main/div），也兼容拿到组件实例时取其根元素 */
+function setFrameEl(el: unknown) {
+  const instance = el as { $el?: HTMLElement } | HTMLElement | null
+  frameEl.value = instance && '$el' in (instance as object)
+    ? (instance as { $el?: HTMLElement }).$el ?? null
+    : (instance as HTMLElement | null)
+}
 let revealObserver: IntersectionObserver | null = null
 let revealRun = 0
 

@@ -20,7 +20,7 @@
         </ul>
       </header>
 
-      <img v-if="detail.coverImage" :src="detail.coverImage" :alt="detail.title || ''" class="portal-case__cover" />
+      <img v-if="detail.coverImage" :src="detail.coverImage" :alt="detail.title || '案例封面'" class="portal-case__cover" width="1200" height="675" decoding="async" />
 
       <p v-if="detail.summary" class="portal-case__summary">{{ detail.summary }}</p>
 

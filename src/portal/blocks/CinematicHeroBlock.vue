@@ -1,7 +1,7 @@
 <template>
   <section v-if="showSection" class="pb-cinematic" :class="{ 'pb-cinematic--full': fullScreen }">
     <div v-if="imageUrl" class="pb-cinematic__media" aria-hidden="true">
-      <img :src="imageUrl" alt="" class="pb-cinematic__image" />
+      <img :src="imageUrl" :alt="title || '首页主视觉'" class="pb-cinematic__image" width="1600" height="900" decoding="async" fetchpriority="high" />
       <span class="pb-cinematic__scrim" />
     </div>
     <div v-else class="pb-cinematic__fallback" aria-hidden="true" />

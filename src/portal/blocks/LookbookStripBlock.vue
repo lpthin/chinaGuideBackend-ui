@@ -12,7 +12,7 @@
           class="pb-lookbook__card"
           role="listitem"
         >
-          <img v-if="entry.image" :src="entry.image" :alt="entry.title" class="pb-lookbook__image" loading="lazy" />
+          <img v-if="entry.image" :src="entry.image" :alt="entry.title || '展示图片'" class="pb-lookbook__image" width="640" height="360" loading="lazy" decoding="async" />
           <div class="pb-lookbook__body">
             <h3 v-if="entry.title" class="pb-lookbook__title">{{ entry.title }}</h3>
             <p v-if="entry.summary" class="pb-lookbook__text">{{ entry.summary }}</p>

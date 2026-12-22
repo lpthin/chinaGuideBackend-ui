@@ -1,6 +1,8 @@
 <template>
   <div class="portal-dynamic-page" :style="pageStyle">
     <p v-if="loading" class="portal-dynamic-page__state">{{ copy.pageLoading }}</p>
+    <!-- 下线的栏目（如 /jobs）与归档/不存在站点统一走门户标准 404 壳，而不是留一句内联报错 -->
+    <NotFoundView v-else-if="notFound" />
     <p v-else-if="error" class="portal-dynamic-page__state">{{ english ? copy.pageLoadFailed : error }}</p>
     <template v-else-if="page">
       <!-- PUB-08：壳服务 503/连不上与「这一页不存在」是两件事。正文能取到就照常渲染，
@@ -31,6 +33,7 @@
         :shell="shell"
         :review="canComment"
         :page-path="page.path"
+        landmark
       />
       <component :is="ReviewToolbar" v-if="canComment" />
       <!-- 这条链接不能提工单时（候选站整站预览按拍板 1A/R-3 没有写口，或作用域没问到），
@@ -56,6 +59,7 @@ import {
   type RenderedPage
 } from './api/portalPublic'
 import PortalViewportPreview from './blocks/PortalViewportPreview.vue'
+import NotFoundView from '../views/NotFoundView.vue'
 import { themeVars } from './blocks/portalTheme'
 import { SITE_PREVIEW_NOTICE, reviewTokenOf, useReviewMode } from './useReviewMode'
 import { applyDocumentLocale, isEnglishLocale, portalCopy } from './copy'
@@ -96,6 +100,8 @@ const copy = computed(() => portalCopy(shell.value?.locale))
 const english = computed(() => isEnglishLocale(shell.value?.locale))
 const loading = ref(true)
 const error = ref('')
+/** 后端明确回 404（页面不存在/已下线、站点归档或未绑定）时切到标准 404 壳 */
+const notFound = ref(false)
 /**
  * 站点壳这一口是不是「服务暂时不可用」（503 或根本连不上）。
  *
@@ -152,7 +158,9 @@ const ogImage = computed(() => {
 })
 
 useHead({
-  title: computed(() => page.value?.seo?.title || page.value?.title || shell.value?.siteName || '企业门户'),
+  title: computed(() => notFound.value
+    ? '页面未找到'
+    : (page.value?.seo?.title || page.value?.title || shell.value?.siteName || '企业门户')),
   // 站点图标读企业资料那一格（后端壳 company.favicon，企业没填回落到租户）；
   // 不在这里放第二份默认图标，没有就是没有，浏览器用自己那一枚。
   link: computed(() => {
@@ -179,6 +187,7 @@ useHead({
 async function load() {
   loading.value = true
   error.value = ''
+  notFound.value = false
   shellUnavailable.value = false
   const token = reviewToken.value
   try {
@@ -209,6 +218,10 @@ async function load() {
     }
   } catch (err) {
     page.value = null
+    if (!shellUnavailable.value && err instanceof PortalApiError && err.status === 404) {
+      notFound.value = true
+      return
+    }
     // 服务整体不可用（壳那一口 503/连不上）时，正文这条错只是同一场故障的第二张脸：
     // 该说「稍后重试」，不该把访客和排障的人往「页面没了」那条路上引
     error.value = shellUnavailable.value

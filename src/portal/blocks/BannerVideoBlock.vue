@@ -19,7 +19,7 @@
       @play="playing = true"
       @pause="playing = false"
     ></video>
-    <img v-else-if="showPoster" class="pb-banner__media" :src="slide.poster" :alt="copy.title || slide.title || '横幅视频封面'" />
+    <img v-else-if="showPoster" class="pb-banner__media" :src="slide.poster" :alt="copy.title || slide.title || '横幅视频封面'" width="1600" height="900" decoding="async" />
 
     <div class="pb-banner__scrim" :style="{ background: scrim }"></div>
 

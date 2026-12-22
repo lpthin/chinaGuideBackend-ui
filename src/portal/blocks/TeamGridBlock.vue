@@ -6,7 +6,7 @@
       </div>
       <div class="pb-grid pb-grid--3">
         <div v-for="(item, index) in items" :key="index" class="pb-card pb-team">
-          <img v-if="field(item, 'avatar')" :src="field(item, 'avatar')" :alt="field(item, 'name')" class="pb-team__avatar" />
+          <img v-if="field(item, 'avatar')" :src="field(item, 'avatar')" :alt="field(item, 'name') || '成员头像'" class="pb-team__avatar" width="108" height="108" loading="lazy" decoding="async" />
           <h3 class="pb-card-title">{{ field(item, 'name') }}</h3>
           <p v-if="field(item, 'position')" class="pb-team__position">{{ field(item, 'position') }}</p>
           <p v-if="field(item, 'bio')" class="pb-card-text">{{ field(item, 'bio') }}</p>

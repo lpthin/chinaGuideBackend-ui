@@ -7,7 +7,7 @@
       <p v-if="body" class="pb-generic__body">{{ body }}</p>
       <div v-if="entries.length" class="pb-grid" :class="gridClass">
         <PortalBlockLink v-for="(entry, index) in entries" :key="index" :url="entry.link" class="pb-card pb-generic">
-          <img v-if="entry.image" :src="entry.image" :alt="entry.title" class="pb-generic__image" />
+          <img v-if="entry.image" :src="entry.image" :alt="entry.title || '卡片配图'" class="pb-generic__image" width="640" height="360" loading="lazy" decoding="async" />
           <h3 v-if="entry.title" class="pb-card-title pb-generic__title">{{ entry.title }}</h3>
           <p v-if="entry.summary" class="pb-card-text pb-generic__summary">{{ entry.summary }}</p>
         </PortalBlockLink>
