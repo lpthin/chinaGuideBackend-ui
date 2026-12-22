@@ -133,14 +133,40 @@ describe('文章详情页包装（Spec §4.4）', () => {
     expect(related.findAll('a')).toHaveLength(2)
   })
 
-  it('尾部咨询入口指向 /contact', async () => {
+  it('尾部固定 CTA 带品牌名并指向 /contact', async () => {
     const wrapper = mountArticle()
     await flushPromises()
 
     const cta = wrapper.find('.portal-article__cta')
     expect(cta.exists()).toBe(true)
-    expect(cta.text()).toContain('预约一次官网诊断')
-    expect(cta.find('a').attributes('href')).toBe('/contact')
+    expect(cta.text()).toContain('需要进一步帮助？')
+    expect(cta.text()).toContain('河南祈飞科技有限公司')
+    expect(cta.find('.portal-article__cta-btn').attributes('href')).toBe('/contact')
+    // 企业资料没填电话邮箱时，不凭空渲染联系方式
+    expect(cta.find('.portal-article__cta-contacts').exists()).toBe(false)
+  })
+
+  it('尾部固定 CTA 的联系方式只读企业资料（电话/邮箱），不来自正文', async () => {
+    api.shell.mockResolvedValue({
+      ...SHELL,
+      company: {
+        ...SHELL.company,
+        phone: '13800138000',
+        email: 'test@chinasurevivalguide.com'
+      }
+    })
+    const wrapper = mountArticle()
+    await flushPromises()
+
+    const contacts = wrapper.find('.portal-article__cta-contacts')
+    expect(contacts.exists()).toBe(true)
+    expect(contacts.text()).toContain('电话')
+    expect(contacts.text()).toContain('13800138000')
+    expect(contacts.text()).toContain('邮箱')
+    expect(contacts.text()).toContain('test@chinasurevivalguide.com')
+    const links = contacts.findAll('a')
+    expect(links[0].attributes('href')).toBe('tel:13800138000')
+    expect(links[1].attributes('href')).toBe('mailto:test@chinasurevivalguide.com')
   })
 })
 

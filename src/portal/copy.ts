@@ -43,7 +43,8 @@ export interface PortalCopy {
   breadcrumbCapabilities: string
   articleRelated: string
   articleCtaTitle: string
-  articleCtaText: string
+  /** 传站点品牌/公司名；没有名字时回落到「联系我们」口径 */
+  articleCtaText: (company: string) => string
   articleCtaButton: string
   backToTop: string
   /* 文章底下评论区与点赞 */
@@ -130,9 +131,11 @@ const ZH: PortalCopy = {
   breadcrumbHome: '首页',
   breadcrumbCapabilities: '能力详解',
   articleRelated: '相关阅读',
-  articleCtaTitle: '预约一次官网诊断',
-  articleCtaText: '把你的官网现状与目标发给我们，先做一次判断，再谈是否需要合作。',
-  articleCtaButton: '预约诊断',
+  articleCtaTitle: '需要进一步帮助？',
+  articleCtaText: (company) => (company
+    ? `如果你正在处理类似的问题，欢迎联系${company}，说明你的情况，我们会给出具体建议。`
+    : '如果你正在处理类似的问题，欢迎联系我们，说明你的情况，我们会给出具体建议。'),
+  articleCtaButton: '联系我们',
   backToTop: '回到顶部',
   commentsTitle: '读者评论',
   likeLabel: '赞',
@@ -212,9 +215,11 @@ const EN: PortalCopy = {
   breadcrumbHome: 'Home',
   breadcrumbCapabilities: 'Capabilities',
   articleRelated: 'Related reading',
-  articleCtaTitle: 'Book a website diagnosis',
-  articleCtaText: 'Tell us where your website stands and where you want it to go. We start with an assessment, then decide together whether a project makes sense.',
-  articleCtaButton: 'Book a diagnosis',
+  articleCtaTitle: 'Need further help?',
+  articleCtaText: (company) => (company
+    ? `Dealing with something similar? Get in touch with ${company} and tell us your situation — we will give you concrete advice.`
+    : 'Dealing with something similar? Get in touch and tell us your situation — we will give you concrete advice.'),
+  articleCtaButton: 'Contact us',
   backToTop: 'Back to top',
   commentsTitle: 'Reader comments',
   likeLabel: 'Like',

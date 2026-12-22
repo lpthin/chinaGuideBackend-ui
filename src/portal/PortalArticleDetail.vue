@@ -69,10 +69,18 @@
         </ul>
       </section>
 
-      <!-- 内容到线索的路：详情页尾部固定一个低摩擦咨询入口（Spec §3.3） -->
+      <!-- 内容到线索的路：详情页尾部固定 CTA（Spec §3.3）。
+           品牌名与联系方式只读企业资料（portal_company_info），AI 正文不写联系方式，避免写错或编造。 -->
       <section class="portal-article__cta">
         <h2>{{ portalCopy(shell?.locale).articleCtaTitle }}</h2>
-        <p>{{ portalCopy(shell?.locale).articleCtaText }}</p>
+        <p>{{ portalCopy(shell?.locale).articleCtaText(shell?.company?.name?.trim() || '') }}</p>
+        <ul v-if="ctaContacts(shell).length" class="portal-article__cta-contacts">
+          <li v-for="item in ctaContacts(shell)" :key="item.label">
+            <span>{{ item.label }}</span>
+            <a v-if="item.href" :href="item.href">{{ item.value }}</a>
+            <span v-else>{{ item.value }}</span>
+          </li>
+        </ul>
         <router-link to="/contact" class="portal-article__cta-btn">{{ portalCopy(shell?.locale).articleCtaButton }}</router-link>
       </section>
 
@@ -90,7 +98,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useHead } from '@unhead/vue'
 import PortalPageShell from './PortalPageShell.vue'
-import { fetchArticle, fetchArticles, PortalApiError, type PortalArticleDetail, type PortalArticleItem } from './api/portalPublic'
+import { fetchArticle, fetchArticles, PortalApiError, type PortalArticleDetail, type PortalArticleItem, type PortalSiteShell } from './api/portalPublic'
 import { isPreviewContext } from './blocks/types'
 import { renderMarkdown } from './portalMarkdown'
 import { formatDate } from '../utils/format'
@@ -127,6 +135,31 @@ const idOrSlug = computed(() => String(route.params.idOrSlug || ''))
 const bodyHtml = computed(() => renderMarkdown(article.value?.contentMd))
 
 const categoryLink = computed(() => `/news?category=${encodeURIComponent(article.value?.categorySlug || '')}`)
+
+interface CtaContact {
+  label: string
+  value: string
+  href?: string
+}
+
+/**
+ * 文末固定 CTA 展示的联系方式只读企业资料（portal_company_info 经站点壳下发），
+ * AI 正文一律不写联系方式——事实源唯一，改资料即可全站生效，也不会被模型编错。
+ */
+function ctaContacts(shell?: PortalSiteShell | null): CtaContact[] {
+  const copy = portalCopy(shell?.locale)
+  const company = shell?.company
+  const items: CtaContact[] = []
+  const phone = company?.phone?.trim()
+  if (phone) {
+    items.push({ label: copy.contactPhone, value: phone, href: `tel:${phone}` })
+  }
+  const email = company?.email?.trim()
+  if (email) {
+    items.push({ label: copy.contactEmail, value: email, href: `mailto:${email}` })
+  }
+  return items
+}
 
 /** geo_citation_summary 是一行式要点，拆成列表更好读；一条都拆不出来就不显示这块 */
 const citationPoints = computed<string[]>(() => {
@@ -482,6 +515,37 @@ watch(reviewToken, token => activate(token), { immediate: true })
       font-size: 15px;
       line-height: 1.8;
       color: rgba(255, 255, 255, 0.78);
+    }
+
+    &-contacts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 24px;
+      margin: 0 0 18px;
+      padding: 0;
+      list-style: none;
+
+      li {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        font-size: 15px;
+      }
+
+      span {
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.6);
+      }
+
+      a {
+        color: #fff;
+        font-weight: 600;
+        text-decoration: none;
+
+        &:hover {
+          text-decoration: underline;
+        }
+      }
     }
 
     &-btn {
