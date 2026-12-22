@@ -104,12 +104,12 @@ export interface MenuGroupDef {
  */
 export const MENU_GROUPS: MenuGroupDef[] = [
   // ===== 客户日常（7 组 32 项）=====
-  { key: 'content', label: 'AI 写稿', domain: 'tenant', icon: 'funnel', hint: '从热词到发布的一条流水线' },
-  { key: 'article', label: '文章与素材', domain: 'tenant', icon: 'file-text', hint: '文章、模板与素材库' },
-  // 2026-12-21 拍板：原「效果与经营」改名「AI 增长」（更贴 AI 业务、不像传统报表），
-  // 并从租户段末尾挪到「知识库」上方——先写稿/看效果，再翻资料库。
+  // 2026-12-22：把「AI 增长」再提到「AI 写稿」上方，先看经营结果再进写稿流水线。
+  // 2026-12-21 拍板：原「效果与经营」改名「AI 增长」（更贴 AI 业务、不像传统报表）。
   // 组 key 仍是 site-effect（路由归组、折叠状态、图标都按 key 走，不随显示名变动）。
   { key: 'site-effect', label: 'AI 增长', domain: 'tenant', icon: 'chart', hint: 'AI 时代的流量、引用与经营：经营大盘、诊断工作台、引用与来源、客户管理与数据报表' },
+  { key: 'content', label: 'AI 写稿', domain: 'tenant', icon: 'funnel', hint: '从热词到发布的一条流水线' },
+  { key: 'article', label: '文章与素材', domain: 'tenant', icon: 'file-text', hint: '文章、模板与素材库' },
   { key: 'knowledge', label: '知识库', domain: 'tenant', icon: 'book', hint: 'AI 写作与答疑的资料来源' },
   // Spec-Q Q1/Q8（§4.3）：原来 12 项全塞在「站点内容」一组里，「外面进来的东西要处理」
   // 与「我站点上摆出去的东西」与「把站点搭起来改设置」三件事共用一个名字，翻到第三屏才找到招聘。
