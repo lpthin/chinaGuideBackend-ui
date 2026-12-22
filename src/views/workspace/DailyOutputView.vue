@@ -219,9 +219,11 @@ const lastEditedAt = ref<string | null>(null)
 const readiness = ref<DailyOutputReadiness | null>(null)
 
 /** 只在「开着」的时候提示：关着的配置本来就不会到点跑，摆一串闸只会让人以为哪里坏了 */
-const readinessBlockers = computed(() =>
-  form.enabled === 1 && readiness.value && !readiness.value.ready ? readiness.value.blockers : []
-)
+const readinessBlockers = computed(() => {
+  if (form.enabled !== 1 || !readiness.value || readiness.value.ready) return []
+  // DISABLED 是后端在说「存着的开关还关着」：刚拨开未保存时不该把它当闸门念成「配置是开着的但…」
+  return readiness.value.blockers.filter(blocker => blocker.code !== 'DISABLED')
+})
 
 const tenantId = computed(() => authStore.selectedTenantId ?? undefined)
 const canManage = computed(() => authStore.hasPermission(MANAGE_CODE))

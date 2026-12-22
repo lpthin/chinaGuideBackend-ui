@@ -26,7 +26,7 @@ vi.mock('ant-design-vue', async () => {
 })
 
 vi.mock('../../../api/dailyOutput', () => ({
-  dailyOutputApi: { config: vi.fn(), save: vi.fn(), runs: vi.fn() }
+  dailyOutputApi: { config: vi.fn(), save: vi.fn(), runs: vi.fn(), readiness: vi.fn() }
 }))
 
 const authState = reactive({
@@ -53,7 +53,7 @@ vi.mock('../../../stores/auth', () => ({
 const PASS_THROUGH = (name: string) => ({
   name,
   props: ['title', 'message', 'description', 'type', 'showIcon', 'size', 'label', 'bordered', 'loading'],
-  template: `<div class="${name}-stub"><span>{{ title }}{{ message }}{{ description }}</span><slot /><slot name="extra" /></div>`
+  template: `<div class="${name}-stub"><span>{{ title }}{{ message }}{{ description }}</span><slot /><slot name="description" /><slot name="extra" /></div>`
 })
 
 const TABLE_STUB = {
@@ -118,6 +118,7 @@ async function mountView(options: {
   configError?: string
   runs?: DailyOutputRun[]
   runsError?: string
+  readiness?: any
   configImpl?: () => Promise<any>
 } = {}) {
   authState.permissions = options.permissions ?? [VIEW, MANAGE]
@@ -136,6 +137,7 @@ async function mountView(options: {
     vi.mocked(dailyOutputApi.runs).mockResolvedValue(options.runs ?? [] as any)
   }
   vi.mocked(dailyOutputApi.save).mockResolvedValue(config() as any)
+  vi.mocked(dailyOutputApi.readiness).mockResolvedValue((options.readiness ?? null) as any)
 
   const wrapper = mount(DailyOutputView, {
     attachTo: document.body,
@@ -192,6 +194,38 @@ describe('读回来的是这一家那一份，读不到就不假装', () => {
     expect(wrapper.find('#daily-output-save').exists()).toBe(false)
     // 关键反例：不许把「没读到」渲成一套看着像存过的默认值
     expect(wrapper.find('#daily-output-run-time').exists()).toBe(false)
+  })
+
+  it('开关关着时后端的已关闭说明不当成拦路闸，只有开着才摆出额度等限制', async () => {
+    const wrapper = await mountView({
+      cfg: config({ enabled: 0 }),
+      readiness: {
+        enabled: false,
+        ready: false,
+        blockers: [{ code: 'DISABLED', message: '自动产出已关闭，到点不会自动运行（开启并保存后生效）' }]
+      }
+    })
+
+    expect(wrapper.text()).not.toContain('配置是开着的')
+    expect(wrapper.text()).not.toContain('自动产出已关闭')
+
+    // 刚拨开未保存：后端仍回 DISABLED，也不能念成「配置是开着的但被拦住」
+    await wrapper.find('#daily-output-enabled').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('配置是开着的')
+  })
+
+  it('配置开着但额度不足时，把后端那句原因摆在配置卡上', async () => {
+    const wrapper = await mountView({
+      readiness: {
+        enabled: true,
+        ready: false,
+        blockers: [{ code: 'QUOTA_INSUFFICIENT', message: '本月 AI 额度不足，今天没有自动产出（额度重置后会自动恢复）' }]
+      }
+    })
+
+    expect(wrapper.text()).toContain('配置是开着的')
+    expect(wrapper.text()).toContain('本月 AI 额度不足，今天没有自动产出（额度重置后会自动恢复）')
   })
 
   it('留痕读失败不渲成一张空表', async () => {

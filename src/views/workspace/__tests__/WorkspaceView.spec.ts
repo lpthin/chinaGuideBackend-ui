@@ -81,7 +81,7 @@ const MENU_STUBS = {
   },
 }
 
-const TENANT_CODES = ['portal:siteinfo:manage', 'portal:page:manage', 'media:manage', 'analytics:view', 'portal:ticket:submit', 'case:manage']
+const TENANT_CODES = ['portal:siteinfo:manage', 'portal:page:manage', 'media:manage', 'analytics:view', 'portal:ticket:submit', 'case:manage', 'content:output:view']
 
 /**
  * 租户档（超管选中租户 / 租户管理员）看得见的组。

@@ -52,6 +52,8 @@ describe('机器人的依赖是单向的', () => {
   it('views/ 只有 WorkspaceView 能 import components/robot（挂载点唯一）', () => {
     expect(Object.keys(VIEW_SOURCES).length).toBeGreaterThan(50)
     const offenders = Object.entries(VIEW_SOURCES)
+      // 用例不是生产视图：交互页的单测需要直接驱动 robotCenter，这条边界只守 views 源码
+      .filter(([file]) => !file.includes('__tests__'))
       .filter(([file]) => !file.endsWith('WorkspaceView.vue'))
       .filter(([, source]) => importsOf(source).some(spec => spec.includes('components/robot')))
       .map(([file]) => file)
