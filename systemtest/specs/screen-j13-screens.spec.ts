@@ -76,7 +76,7 @@ const TENANT_SCREENS: Screen[] = [
     名字: '站内信',
     短名: 'messages',
     path: '/workspace/portal/messages',
-    分组: '访客互动',
+    分组: '消息与互动',
     入口: '站内信',
     要有: ['收件箱', '未读'],
     不许有: ['统计数据读取失败：'],

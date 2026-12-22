@@ -33,6 +33,8 @@ vi.mock('ant-design-vue', async () => {
 })
 
 vi.mock('../../../api/interaction', () => ({
+  isInteractionOpen: (config: any) =>
+    Number(config?.aiCommentEnabled) === 1 || Number(config?.virtualLikeEnabled) === 1,
   interactionApi: {
     config: vi.fn(),
     saveConfig: vi.fn(),

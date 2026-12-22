@@ -241,6 +241,7 @@ import {
   type InteractionStats
 } from '../../api/interaction'
 import { useAuthStore } from '../../stores/auth'
+import { useReaderInteractionOpen } from '../../composables/useReaderInteractionOpen'
 import { formatNumber } from '../../utils/format'
 import { JUMP_BACK_NOTICE, asEmptyReason, shouldJumpBackToFirstPage, type EmptyReason } from '../../utils/emptyPage'
 import PageTitle from '../../components/PageTitle.vue'
@@ -273,6 +274,7 @@ const canManage = computed(() => authStore.hasPermission(MANAGE_CODE))
 const requestedTenantId = computed(() => (authStore.isSuperAdmin ? authStore.selectedTenantId : authStore.tenantId))
 /** 平台档 = 超管没选客户：互动都按客户存，这一档不发请求、写口全灰 */
 const isPlatformMode = computed(() => requestedTenantId.value === null)
+const { syncReaderInteraction } = useReaderInteractionOpen()
 
 const configOpen = ref(false)
 const seedOpen = ref(false)
@@ -505,6 +507,8 @@ async function saveConfig(form: InteractionConfigForm) {
   try {
     // 保存后不关抽屉，并且把后端回的那份值回显进去——否则用户不知道存没存上
     config.value = await interactionApi.saveConfig(form, requestedTenantId.value ?? undefined)
+    // 两个开关决定菜单里有没有「读者互动」：保存完立刻同步，侧栏不用等刷新
+    syncReaderInteraction(config.value)
     announceIntro()
     message.success('设置已保存')
   } catch (error: any) {

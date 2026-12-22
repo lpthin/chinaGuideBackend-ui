@@ -34,6 +34,16 @@ export interface InteractionConfig {
   disclosure: string
 }
 
+/**
+ * 租户有没有开通读者互动：两个开关任一开启即算开通，都为 0 或没有配置行就是没开通。
+ * 菜单显隐、路由守卫、保存设置后的菜单刷新都读这一条，不在各处再抄一份判定。
+ */
+export function isInteractionOpen(
+  config: Pick<InteractionConfig, 'aiCommentEnabled' | 'virtualLikeEnabled'> | null | undefined
+): boolean {
+  return Number(config?.aiCommentEnabled) === 1 || Number(config?.virtualLikeEnabled) === 1
+}
+
 export interface InteractionConfigForm {
   aiCommentEnabled?: number
   virtualLikeEnabled?: number

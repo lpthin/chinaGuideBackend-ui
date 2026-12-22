@@ -854,14 +854,20 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '留言管理', icon: 'guestbook', requiredPermission: 'portal:siteinfo:manage' }
       },
       {
-        // P9-C（G-08）：文章底下的读者评论与点赞。跟「留言管理」做邻居——那是这一组里唯一
-        // 另一处「访客写进来的话在哪里处理」，分成两页各摆一处会让人两边都要查。
+        // P9-C（G-08）：文章底下的读者评论与点赞，跟「留言管理」同组。
         // 路由只拦 interaction:view（V169 发的可分配码），放行/驳回/改开关另要 interaction:manage，
         // 视图里按码把按钮摆出来。
+        // 读者互动是租户开通项（示例评论或虚拟点赞任一开关开启）：没开通时菜单不摆、直达也被守卫拦回工作台。
         path: 'interaction',
         name: 'workspace-interaction',
         component: InteractionView,
-        meta: { title: '读者互动', desc: '文章评论的待审队列、点赞数与系统补写的账', icon: 'message', requiredPermission: 'interaction:view' }
+        meta: {
+          title: '读者互动',
+          desc: '文章评论的待审队列、点赞数与系统补写的账',
+          icon: 'message',
+          requiredPermission: 'interaction:view',
+          requiresReaderInteraction: true
+        }
       },
       {
         path: 'portal/company',
@@ -1369,7 +1375,7 @@ export const router = createRouter({
 })
 
 // 路由守卫
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   // 整站预览翻页时把同一枚站级令牌补回地址栏（只补已经确认过作用域是 site:{id} 的那一条）。
   // 不补的话客户点一下候选站的导航就变成「该域名未绑定站点」——候选站在转正之前没有域名，
   // 那一整套站能被认出来，全靠 URL 上这一段令牌。返回 undefined 时这次导航原样继续。
@@ -1406,6 +1412,26 @@ router.beforeEach((to) => {
       .filter((code): code is string => !!code)
     if (permissionCodes.some(code => !authStore.hasPermission(code))) {
       message.error('无权限访问该页面')
+      return { name: 'workspace-dashboard' }
+    }
+  }
+  // 读者互动是租户开通项：两个开关都关、没有配置行、没选客户或读不到开通态，都不放行直达地址。
+  // 判据与菜单显隐（workspaceMenu 的 leafVisible）共用 isInteractionOpen，避免一边看见一边进不去。
+  if (to.matched.some(record => record.meta.requiresReaderInteraction === true)) {
+    const tenantId = authStore.isSuperAdmin
+      ? authStore.selectedTenantId
+      : (authStore.tenantId > 0 ? authStore.tenantId : null)
+    let open = false
+    if (tenantId != null && tenantId > 0) {
+      try {
+        const { interactionApi, isInteractionOpen } = await import('../api/interaction')
+        open = isInteractionOpen(await interactionApi.config(tenantId))
+      } catch {
+        open = false
+      }
+    }
+    if (!open) {
+      message.warning('该功能尚未开通')
       return { name: 'workspace-dashboard' }
     }
   }

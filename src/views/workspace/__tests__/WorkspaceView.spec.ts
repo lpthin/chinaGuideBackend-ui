@@ -6,6 +6,7 @@ import WorkspaceView from '../WorkspaceView.vue'
 import { useAuthStore } from '../../../stores/auth'
 import { portalSectionsApi } from '../../../api/portalSections'
 import { portalSitesApi } from '../../../api/portalSites'
+import { interactionApi } from '../../../api/interaction'
 import { routes } from '../../../router'
 import { MENU_GROUPS, collectMenuLeaves } from '../../../navigation/workspaceMenu'
 
@@ -25,6 +26,22 @@ vi.mock('../../../api/portalSections', () => ({
 vi.mock('../../../api/portalSites', () => ({
   portalSitesApi: { listMine: vi.fn() }
 }))
+
+vi.mock('../../../api/interaction', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/interaction')>()
+  return {
+    ...actual,
+    interactionApi: {
+      config: vi.fn(),
+      saveConfig: vi.fn(),
+      comments: vi.fn(),
+      moderate: vi.fn(),
+      moderateBatch: vi.fn(),
+      stats: vi.fn(),
+      seedTasks: vi.fn()
+    }
+  }
+})
 
 // 布局类 stub 必须渲染默认插槽并带上组件名，否则嵌套的 header/sider/content/breadcrumb 既不会出现在 wrapper 里，也无法按名称查找到
 const layoutStub = (name: string) => ({ name, template: '<div><slot /></div>' })
@@ -132,6 +149,8 @@ describe('WorkspaceView 侧边菜单', () => {
       { key: 'about', contentEntry: 'company', enabled: true, hasPublishedPage: true },
       { key: 'jobs', contentEntry: 'job', enabled: true, hasPublishedPage: true }
     ])
+    // 默认按「读者互动未开通」返回；需要验证菜单出现时单独覆盖
+    ;(interactionApi.config as any).mockResolvedValue({ aiCommentEnabled: 0, virtualLikeEnabled: 0 })
   })
 
   it('平台模式（默认状态）：显示平台段与「工作台」固定入口，不显示租户段和下方工单入口', async () => {

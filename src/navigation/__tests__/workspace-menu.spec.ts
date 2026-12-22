@@ -16,6 +16,7 @@ import {
   selectedMenuKey
 } from '../workspaceMenu'
 import { menuGroupGlyph } from '../menuGroupGlyphs'
+import { isInteractionOpen } from '../../api/interaction'
 
 /**
  * 菜单唯一真相（Spec-C §3.1）。
@@ -44,7 +45,8 @@ const ALL_OPEN = new Set(grouped.flatMap(leaf => (leaf.contentEntry ? [leaf.cont
 const SUPER = {
   isSuperAdmin: true,
   hasPermission: () => true,
-  openContentEntries: ALL_OPEN
+  openContentEntries: ALL_OPEN,
+  readerInteractionOpen: true
 }
 
 /**
@@ -64,7 +66,8 @@ const TENANT_CODES = ['portal:siteinfo:manage', 'portal:page:manage', 'media:man
 const TENANT = {
   isSuperAdmin: false,
   hasPermission: (code: string) => TENANT_CODES.includes(code),
-  openContentEntries: ALL_OPEN
+  openContentEntries: ALL_OPEN,
+  readerInteractionOpen: true
 }
 
 describe('菜单从路由单源生成', () => {
@@ -472,6 +475,59 @@ describe('栏目开通态只影响显隐，不影响权限', () => {
     // 没声明 contentEntry 的项不受这次读取影响：它们的可见性只由码决定，不该被连坐
     expect(labels).toContain('站点资料')
     expect(labels).toContain('内容工作台')
+  })
+})
+
+describe('读者互动按租户开通态显隐，分组改名「消息与互动」', () => {
+  const leaf = leaves.find(item => item.routeName === 'workspace-interaction')
+  const openTenant = {
+    isSuperAdmin: false,
+    hasPermission: (code: string) => code === 'interaction:view',
+    openContentEntries: ALL_OPEN,
+    readerInteractionOpen: true
+  }
+
+  it('路由 meta 挂着 requiresReaderInteraction，菜单项从路由单源带出', () => {
+    expect(leaf?.requiresReaderInteraction).toBe(true)
+    expect(leaf?.permission).toBe('interaction:view')
+  })
+
+  it('分组仍用内部 key visitor-interaction，显示名改成「消息与互动」', () => {
+    const group = MENU_GROUPS.find(item => item.key === 'visitor-interaction')
+    expect(group?.label).toBe('消息与互动')
+    expect(leaf?.group).toBe('visitor-interaction')
+  })
+
+  it('未开通 / 开通态没取到都隐藏，开通且有 interaction:view 才显示', () => {
+    expect(leafVisible(leaf!, { ...openTenant, readerInteractionOpen: false })).toBe(false)
+    expect(leafVisible(leaf!, { ...openTenant, readerInteractionOpen: undefined })).toBe(false)
+    expect(leafVisible(leaf!, openTenant)).toBe(true)
+    // 开通了但缺 interaction:view 仍然看不见
+    expect(leafVisible(leaf!, { ...openTenant, hasPermission: () => false })).toBe(false)
+  })
+
+  it('未开通只少「读者互动」这一项，同组的站内信与留言管理照旧在', () => {
+    const closed = buildMenuSections(leaves, { ...SUPER, readerInteractionOpen: false })
+    const closedLabels = closed.flatMap(section => section.groups.flatMap(group => group.items.map(item => item.label)))
+    expect(closedLabels).not.toContain('读者互动')
+    expect(closedLabels).toContain('站内信')
+    expect(closedLabels).toContain('留言管理')
+    expect(
+      closed.some(section => section.groups.some(group => group.def.key === 'visitor-interaction' && group.def.label === '消息与互动')),
+      '分组名没改成「消息与互动」'
+    ).toBe(true)
+    const openLabels = buildMenuSections(leaves, { ...SUPER, readerInteractionOpen: true })
+      .flatMap(section => section.groups.flatMap(group => group.items.map(item => item.label)))
+    expect(openLabels).toContain('读者互动')
+  })
+
+  it('开通判据：两个开关任一开启即开通，全关或无配置行都算未开通', () => {
+    expect(isInteractionOpen(null)).toBe(false)
+    expect(isInteractionOpen(undefined)).toBe(false)
+    expect(isInteractionOpen({ aiCommentEnabled: 0, virtualLikeEnabled: 0 })).toBe(false)
+    expect(isInteractionOpen({ aiCommentEnabled: 1, virtualLikeEnabled: 0 })).toBe(true)
+    expect(isInteractionOpen({ aiCommentEnabled: 0, virtualLikeEnabled: 1 })).toBe(true)
+    expect(isInteractionOpen({ aiCommentEnabled: 1, virtualLikeEnabled: 1 })).toBe(true)
   })
 })
 

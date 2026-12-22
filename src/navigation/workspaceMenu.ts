@@ -116,7 +116,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // 组名按 Spec-H §4.2 规则 1 不许超 5 个字（`workspace-menu.spec.ts:497` 钉着），
   // 所以 §4.3 表里那句「站点搭建与设置」在这里是「搭建与设置」。
   { key: 'site-content', label: '站点内容', domain: 'tenant', icon: 'global', hint: '你站点上访客看得见的东西：内容工作台（首页横幅与栏目页入口）、站点资料（展示内容、门店、企业信息、法务）、客户案例与招聘管理' },
-  { key: 'visitor-interaction', label: '访客互动', domain: 'tenant', icon: 'message', hint: '访客写进来的话：留言与线索、文章底下的评论点赞、站内信' },
+  { key: 'visitor-interaction', label: '消息与互动', domain: 'tenant', icon: 'message', hint: '站内信、留言管理，以及开通后才显示的读者互动' },
   // 2026-11-11 拍板：这一组收的是建站参数与上线闸口，整组只给超级管理员看；
   // 企业信息（租户自己的内容底稿）已挪去「站点内容」，租户要填的东西不该锁在超管专属的组里。
   // 2026-12-11 W-10：超管切客户档时这一组仍摆出来（页面搭建必须点得到），组内超管专属项照旧退场。
@@ -183,10 +183,10 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   // 两个修复动作也都在 build 码上 —— 租户档整条退场（路由 meta.requiresSuperAdmin），
   // 租户自己的上线完成度在工作台上方那条带里看，不再在这里重复摆一个只能读的入口。
   'workspace-portal-readiness': 'site-content',
-  // 这一组回答的是「访客写进来的话在哪里处理」：录入方都是外面的人，租户这一侧只有队列与回复。
+  // 这一组收的是站内沟通与读者互动：站内信、留言管理，以及开通后才显示的读者互动。
   'workspace-portal-guestbook': 'visitor-interaction',
-  // P9-C（G-08）：文章底下的读者评论与点赞。以前靠注释解释「它和留言管理同组」，
-  // 现在两组名字立得住，这条不用再自证。
+  // P9-C（G-08）：文章底下的读者评论与点赞。租户没开通（两个开关都关/没有配置行）时
+  // 菜单不摆这一项，路由守卫也拦直达地址；判据在 meta.requiresReaderInteraction。
   'workspace-interaction': 'visitor-interaction',
   'workspace-portal-messages': 'visitor-interaction',
   // 这一组回答的是「站点是怎么搭起来的、参数定在哪里」。
@@ -471,6 +471,8 @@ export interface MenuLeaf {
   superAdminOnly: boolean
   /** 栏目开通态门控（Spec-A §7.1）：后端词表里 contentEntry 的取值 */
   contentEntry?: string
+  /** 读者互动开通态门控：租户开通（示例评论或虚拟点赞任一开关开启）后才显示与放行 */
+  requiresReaderInteraction?: boolean
   /**
    * 这一项的补充说明（来自路由 `meta.desc`）。Spec-H §4.2 规则 3/4：菜单标签只留 ≤6 个字，
    * 被砍掉的那半句（括号语、中英混排的全称）换到 tooltip 里说，不许直接消失。
@@ -494,6 +496,8 @@ interface MenuRouteMeta {
   requiresSuperAdmin?: boolean
   requiredPermission?: string
   contentEntry?: string
+  /** 读者互动：租户开通（示例评论或虚拟点赞任一开关开启）后才显示与放行 */
+  requiresReaderInteraction?: boolean
   desc?: string
 }
 
@@ -521,6 +525,7 @@ export function collectMenuLeaves(input: readonly RouteRecordRaw[]): MenuLeaf[] 
       permission: meta.requiredPermission,
       superAdminOnly: meta.requiresSuperAdmin === true,
       contentEntry: meta.contentEntry,
+      requiresReaderInteraction: meta.requiresReaderInteraction === true,
       tip: meta.desc,
       order: index
     })
@@ -590,6 +595,11 @@ export interface MenuVisibility {
    * 依据拿不到就宁可少摆一项）——以前 null 时全摆，用户点到的是必然空白的一页。
    */
   openContentEntries: Set<string> | null
+  /**
+   * 当前租户是否开通了读者互动（示例评论或虚拟点赞任一开关开启）。
+   * 不填 / false 一律按没开通处理：没取到开通态就不摆这一项。
+   */
+  readerInteractionOpen?: boolean
 }
 
 /**
@@ -606,6 +616,8 @@ export function leafVisible(leaf: MenuLeaf, view: MenuVisibility): boolean {
   if (!view.isSuperAdmin && leaf.permission && !view.hasPermission(leaf.permission)) return false
   // 栏目没开通就藏这一项；读不到开通态（null）也藏——依据不在，就不摆这一项
   if (leaf.contentEntry && !view.openContentEntries?.has(leaf.contentEntry)) return false
+  // 读者互动没开通（两个开关都关/无配置行/没取到）就藏这一项，与路由守卫同判据
+  if (leaf.requiresReaderInteraction && view.readerInteractionOpen !== true) return false
   return true
 }
 

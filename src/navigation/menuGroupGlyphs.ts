@@ -38,7 +38,7 @@ export const MENU_GROUP_GLYPHS: Record<string, string> = {
     '<circle cx="6.2" cy="7.1" r="0.9" fill="#fde68a"/>' +
     '<circle cx="8.8" cy="7.1" r="0.9" fill="#a7f3d0"/>' +
     '<path d="M6.2 12.6h6M6.2 15.4h8.6" stroke="#ffedd5" stroke-width="1.5" stroke-linecap="round"/>',
-  // 访客互动：玫红对话泡
+  // 消息与互动：玫红对话泡
   'visitor-interaction':
     '<path d="M4.5 7a2.5 2.5 0 012.5-2.5h10A2.5 2.5 0 0119.5 7v6a2.5 2.5 0 01-2.5 2.5h-6.6l-3.9 3.1a.8.8 0 01-1.3-.6v-2.7A2.5 2.5 0 014.5 13V7z" fill="#db2777"/>' +
     '<circle cx="9" cy="10" r="1.1" fill="#ffffff"/>' +

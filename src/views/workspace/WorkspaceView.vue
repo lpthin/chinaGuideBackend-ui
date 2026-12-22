@@ -303,6 +303,7 @@ import {
 import { menuGroupGlyph as groupGlyph } from '../../navigation/menuGroupGlyphs'
 import { portalSectionsApi } from '../../api/portalSections'
 import { portalSitesApi } from '../../api/portalSites'
+import { useReaderInteractionOpen } from '../../composables/useReaderInteractionOpen'
 import { message } from 'ant-design-vue'
 import { describeHttpError } from '../../api/http'
 import { logError, logWarn } from '../../utils/errorLog'
@@ -334,6 +335,18 @@ async function loadSectionEntries() {
   }
 }
 
+const { readerInteractionOpen, refreshReaderInteraction } = useReaderInteractionOpen()
+
+/** 读者互动开通态按当前正在看的租户取：超管看选中的客户，租户看自己；平台档没有租户 */
+const readerInteractionTenantId = computed(() => {
+  if (auth.isSuperAdmin) return auth.selectedTenantId ?? null
+  return auth.tenantId > 0 ? auth.tenantId : null
+})
+
+async function loadReaderInteraction() {
+  await refreshReaderInteraction(readerInteractionTenantId.value)
+}
+
 /** 路由定义顺序 = 界面上的上下顺序；`router.getRoutes()` 按路径权重排过序，不能用它 */
 const menuLeaves = computed(() => collectMenuLeaves(routes))
 
@@ -343,7 +356,8 @@ const visibility = computed(() => ({
   // 超管专属的组/项（搭建与设置等）整批退场——「平台模式」只留给没选客户的超管
   viewingAsTenant: auth.isSuperAdmin && auth.selectedTenantId !== null,
   hasPermission: (code: string) => auth.hasPermission(code),
-  openContentEntries: openContentEntries.value
+  openContentEntries: openContentEntries.value,
+  readerInteractionOpen: readerInteractionOpen.value
 }))
 
 const menuSections = computed(() => buildMenuSections(menuLeaves.value, visibility.value))
@@ -533,6 +547,7 @@ const refresh = async () => {
   }
   // 栏目开通态一并重取：超管刚开的栏目不该等用户换入口才发现菜单里多了那一项
   loadSectionEntries()
+  loadReaderInteraction()
   pageKey.value += 1
   message.success('已刷新')
   refreshing.value = false
@@ -669,6 +684,8 @@ onMounted(() => {
 
 // 超管切换站点上下文之后，栏目开通态是另一个站点的，菜单得跟着重算
 watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSectionEntries)
+// 读者互动按租户开通：换客户、当前用户信息晚到（tenantId 从 0 变成真实值）都要重取
+watch(readerInteractionTenantId, loadReaderInteraction, { immediate: true })
 </script>
 
 <style scoped>
