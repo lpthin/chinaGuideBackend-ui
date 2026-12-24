@@ -11,10 +11,16 @@ import { message, Modal } from 'ant-design-vue'
 import QRCode from 'qrcode'
 import { describeHttpError } from '../../api/http'
 import {
+  DIAGNOSTIC_FOLLOW_UP_STATUSES,
+  DIAGNOSTIC_WHITE_LABEL_OPTIONS,
   blobErrorMessage,
   diagnosticApi,
   diagnosticShareUrl,
+  followUpStatusMeta,
   saveBlobAsFile,
+  whiteLabelOverrideValue,
+  type DiagnosticCompareResult,
+  type DiagnosticFollowUpLog,
   type DiagnosticGeoEstimate,
   type DiagnosticProjectDetail,
   type DiagnosticReportMeta,
@@ -39,6 +45,7 @@ let pollTimer: number | null = null
 const project = computed(() => detail.value?.project ?? null)
 const tasks = computed<DiagnosticTaskSummary[]>(() => detail.value?.tasks ?? [])
 const reports = computed<DiagnosticReportMeta[]>(() => detail.value?.reports ?? [])
+const followUps = computed<DiagnosticFollowUpLog[]>(() => detail.value?.followUps ?? [])
 const platformOptions = computed(() => detail.value?.platformOptions ?? [])
 const running = computed(() => detail.value?.running === true)
 
@@ -93,6 +100,9 @@ async function load(silent = false) {
     detail.value = data
     if (firstLoad || !geoDirty.value) {
       applyGeoFromProject(data)
+    }
+    if (firstLoad) {
+      applyFollowUpFromProject(data)
     }
     schedulePoll()
   } catch (e) {
@@ -222,6 +232,59 @@ async function updateLeadStatus(value: string) {
   } catch (e) {
     message.error(describeHttpError(e))
     load(true)
+  }
+}
+
+// ------------------------------------------------------------------ 销售跟进与提醒（P1 F-17）
+
+const followUpSaving = ref(false)
+const followUpForm = reactive({
+  followUpStatus: 'new',
+  nextFollowUpAt: '' as string,
+  note: ''
+})
+
+const followUpStageOptions = DIAGNOSTIC_FOLLOW_UP_STATUSES.map((item) => ({
+  value: item.value,
+  label: item.label
+}))
+
+function toFormDate(value?: string | null): string {
+  if (!value) return ''
+  return String(value).replace('T', ' ').slice(0, 19)
+}
+
+function applyFollowUpFromProject(data: DiagnosticProjectDetail) {
+  const p = data.project
+  followUpForm.followUpStatus = p.followUpStatus || 'new'
+  followUpForm.nextFollowUpAt = toFormDate(p.nextFollowUpAt)
+  followUpForm.note = ''
+}
+
+async function submitFollowUp() {
+  if (followUpSaving.value) return
+  const note = followUpForm.note.trim()
+  const nextDate = (followUpForm.nextFollowUpAt || '').trim()
+  const stageChanged = followUpForm.followUpStatus !== (project.value?.followUpStatus || 'new')
+  const dateChanged = nextDate !== toFormDate(project.value?.nextFollowUpAt)
+  if (!note && !stageChanged && !dateChanged) {
+    message.warning('请填写跟进内容，或调整跟进阶段/下次提醒时间')
+    return
+  }
+  followUpSaving.value = true
+  try {
+    const res = await diagnosticApi.recordFollowUp(projectId.value, {
+      followUpStatus: followUpForm.followUpStatus,
+      note: note || undefined,
+      nextFollowUpAt: nextDate
+    })
+    detail.value = res
+    applyFollowUpFromProject(res)
+    message.success('跟进已记录')
+  } catch (e) {
+    message.error(describeHttpError(e))
+  } finally {
+    followUpSaving.value = false
   }
 }
 
@@ -471,6 +534,180 @@ function initEditor(data: DiagnosticReportViewResult) {
 
 const currentReportId = computed(() => reportData.value?.report?.id ?? null)
 
+// ------------------------------------------------------------------ 单项目白标覆盖（P1）
+
+const whiteLabelSaving = ref(false)
+const whiteLabelValue = computed(() => whiteLabelOverrideValue(project.value?.whiteLabelOverride))
+const whiteLabelOptions = DIAGNOSTIC_WHITE_LABEL_OPTIONS.map((item) => ({ value: item.value, label: item.label }))
+
+async function updateWhiteLabel(value: string) {
+  const option = DIAGNOSTIC_WHITE_LABEL_OPTIONS.find((item) => item.value === value)
+  if (!option || whiteLabelSaving.value) return
+  whiteLabelSaving.value = true
+  try {
+    const res = await diagnosticApi.setWhiteLabelOverride(projectId.value, option.override)
+    detail.value = res
+    message.success(
+      option.override === null
+        ? '已改为跟随品牌配置'
+        : option.override === 1
+          ? '已设为强制白标：对外预览、分享链接与 PDF 隐藏我方品牌'
+          : '已设为强制露出我方品牌'
+    )
+    if (currentReportId.value) {
+      try {
+        reportData.value = await diagnosticApi.report(currentReportId.value)
+      } catch (ignored) {
+        // 预览刷新失败不影响开关保存
+      }
+    }
+  } catch (e) {
+    message.error(describeHttpError(e))
+  } finally {
+    whiteLabelSaving.value = false
+  }
+}
+
+// ------------------------------------------------------------------ 历史版本对比（P1 F-16）
+
+const compareOpen = ref(false)
+const compareLoading = ref(false)
+const compareBaseId = ref<number | null>(null)
+const compareTargetId = ref<number | null>(null)
+const compareData = ref<DiagnosticCompareResult | null>(null)
+const compareError = ref<string | null>(null)
+
+const reportOptions = computed(() =>
+  reports.value.map((item) => ({
+    value: item.id,
+    label: `V${item.version} · ${templateLabel(item.templateType)} · ${fmtTime(item.generatedAt)}${
+      item.status === 'published' ? '（已发布）' : ''
+    }`
+  }))
+)
+
+function previousReport(targetId: number | null): DiagnosticReportMeta | null {
+  if (targetId == null) return null
+  const row = reports.value.find((item) => item.id === targetId)
+  if (!row) return null
+  return (
+    reports.value
+      .filter((item) => item.version < row.version)
+      .sort((a, b) => b.version - a.version)[0] || null
+  )
+}
+
+function openCompare(targetId?: number, baseId?: number) {
+  if (reports.value.length < 2) {
+    message.warning('至少需要两个报告版本才能对比')
+    return
+  }
+  const target = targetId ?? currentReportId.value ?? reports.value[0]?.id ?? null
+  const base =
+    baseId ??
+    previousReport(target)?.id ??
+    reports.value.find((item) => item.id !== target)?.id ??
+    null
+  compareTargetId.value = target
+  compareBaseId.value = base
+  compareData.value = null
+  compareError.value = null
+  compareOpen.value = true
+  loadCompare()
+}
+
+async function loadCompare() {
+  if (!compareBaseId.value || !compareTargetId.value) {
+    compareData.value = null
+    compareError.value = '请选择要对比的两个版本'
+    return
+  }
+  if (compareBaseId.value === compareTargetId.value) {
+    compareData.value = null
+    compareError.value = '基准版本与对比版本不能相同'
+    return
+  }
+  compareLoading.value = true
+  compareError.value = null
+  try {
+    compareData.value = await diagnosticApi.compareReport(compareTargetId.value, compareBaseId.value)
+  } catch (e) {
+    compareData.value = null
+    compareError.value = describeHttpError(e)
+  } finally {
+    compareLoading.value = false
+  }
+}
+
+function fmtNumberDelta(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—'
+  const n = Number(value)
+  if (Math.abs(n) < 0.0001) return '0'
+  const rounded = Math.round(n * 100) / 100
+  return `${rounded > 0 ? '+' : ''}${Number.isInteger(rounded) ? rounded : rounded.toFixed(2)}`
+}
+
+function fmtPctDelta(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—'
+  const n = Number(value) * 100
+  if (Math.abs(n) < 0.05) return '0 pt'
+  const rounded = Math.round(n * 10) / 10
+  return `${rounded > 0 ? '+' : ''}${rounded} pt`
+}
+
+function deltaClass(value: number | null | undefined): string {
+  if (value === null || value === undefined || Math.abs(Number(value)) < 0.0001) return 'delta-flat'
+  return Number(value) > 0 ? 'delta-up' : 'delta-down'
+}
+
+function severityColor(severity?: string): string {
+  if (severity === 'high') return 'red'
+  if (severity === 'medium') return 'orange'
+  return 'blue'
+}
+
+const compareSummaryBlocks = computed(() => {
+  const s = compareData.value?.summary
+  if (!s) return []
+  return [
+    {
+      key: 'headline',
+      label: '结论标题',
+      base: [s.headline.base || '—'],
+      target: [s.headline.target || '—'],
+      changed: s.headline.changed
+    },
+    {
+      key: 'verdict',
+      label: '总体判断',
+      base: [s.verdict.base || '—'],
+      target: [s.verdict.target || '—'],
+      changed: s.verdict.changed
+    },
+    {
+      key: 'findings',
+      label: '核心发现',
+      base: s.findings.base.length ? s.findings.base : ['—'],
+      target: s.findings.target.length ? s.findings.target : ['—'],
+      changed: s.findings.changed
+    },
+    {
+      key: 'opportunities',
+      label: '优先机会',
+      base: s.opportunities.base.length ? s.opportunities.base : ['—'],
+      target: s.opportunities.target.length ? s.opportunities.target : ['—'],
+      changed: s.opportunities.changed
+    },
+    {
+      key: 'actions',
+      label: '建议先做的事',
+      base: s.actions.base.length ? s.actions.base : ['—'],
+      target: s.actions.target.length ? s.actions.target : ['—'],
+      changed: s.actions.changed
+    }
+  ].filter((item) => item.changed)
+})
+
 function splitLines(text: string): string[] {
   return text
     .split(/\n+/)
@@ -705,6 +942,8 @@ onUnmounted(stopPoll)
             <h1>{{ project.name }}</h1>
             <a-tag :color="projectStatusColor[project.status] || 'default'">{{ project.statusLabel }}</a-tag>
             <a-tag v-if="project.status === 'archived'" color="default">只读</a-tag>
+            <a-tag v-if="project.whiteLabelOverride === 1" color="purple">单项目白标</a-tag>
+            <a-tag v-else-if="project.whiteLabelOverride === 0" color="blue">露出我方品牌</a-tag>
           </div>
           <p class="ws-sub">
             {{ project.brandName }}
@@ -715,7 +954,7 @@ onUnmounted(stopPoll)
           </p>
         </div>
         <div class="ws-head-right">
-          <span class="ws-lead-label">跟进</span>
+          <span class="ws-lead-label">发送</span>
           <a-select
             :value="project.leadStatus || '未发送'"
             :options="leadOptions.map((item) => ({ value: item, label: item }))"
@@ -741,6 +980,82 @@ onUnmounted(stopPoll)
           <a-button size="small" type="primary" @click="openEdit">补全官网</a-button>
         </template>
       </a-alert>
+
+      <!-- 销售跟进与提醒（P1 F-17） -->
+      <a-card class="ws-card">
+        <template #title>
+          <div class="ws-card-title">
+            <span>销售跟进与提醒</span>
+            <a-tag :color="followUpStatusMeta(project.followUpStatus).color">
+              {{ project.followUpStatusLabel || followUpStatusMeta(project.followUpStatus).label }}
+            </a-tag>
+            <a-tag v-if="project.nextFollowUpAt && project.followUpOverdue" color="red">提醒已逾期</a-tag>
+            <a-tag v-else-if="project.nextFollowUpAt && project.followUpDueSoon" color="orange">即将到期</a-tag>
+            <span v-if="project.nextFollowUpAt" class="ws-running-hint">下次提醒：{{ fmtTime(project.nextFollowUpAt) }}</span>
+          </div>
+        </template>
+        <div class="followup-grid">
+          <div class="followup-form">
+            <div class="followup-row">
+              <span class="ws-lead-label">跟进阶段</span>
+              <a-select
+                v-model:value="followUpForm.followUpStatus"
+                :options="followUpStageOptions"
+                size="small"
+                style="width: 140px"
+                :disabled="project.status === 'archived'"
+              />
+              <span class="ws-lead-label">下次提醒</span>
+              <a-date-picker
+                v-model:value="followUpForm.nextFollowUpAt"
+                show-time
+                format="YYYY-MM-DD HH:mm"
+                value-format="YYYY-MM-DD HH:mm:ss"
+                placeholder="选择提醒时间"
+                size="small"
+                style="width: 190px"
+                :disabled="project.status === 'archived'"
+              />
+            </div>
+            <a-textarea
+              v-model:value="followUpForm.note"
+              :rows="2"
+              :maxlength="500"
+              show-count
+              placeholder="记录本次沟通要点、客户反馈、下一步计划（仅内部可见，不进入报告）"
+              :disabled="project.status === 'archived'"
+            />
+            <div class="followup-actions">
+              <a-button
+                type="primary"
+                size="small"
+                :loading="followUpSaving"
+                :disabled="project.status === 'archived'"
+                @click="submitFollowUp"
+              >
+                记录跟进
+              </a-button>
+              <span class="ws-hint">
+                设置下次提醒后，到期会出现在诊断项目列表顶部提醒；已签约/已流失不再提醒。
+              </span>
+            </div>
+            <p v-if="project.followUpNote" class="ws-hint">最近跟进摘要：{{ project.followUpNote }}</p>
+          </div>
+          <div class="followup-timeline">
+            <h4>跟进时间线</h4>
+            <p v-if="!followUps.length" class="ws-empty">还没有跟进记录。</p>
+            <div v-for="log in followUps" :key="log.id" class="followup-item">
+              <div class="followup-item-head">
+                <a-tag :color="followUpStatusMeta(log.followUpStatus).color">{{ log.followUpStatusLabel }}</a-tag>
+                <span class="followup-time">{{ fmtTime(log.createdAt) }}</span>
+                <span v-if="log.createdByName" class="followup-user">{{ log.createdByName }}</span>
+              </div>
+              <p v-if="log.note" class="followup-note">{{ log.note }}</p>
+              <p v-if="log.nextFollowUpAt" class="followup-next">下次提醒：{{ fmtTime(log.nextFollowUpAt) }}</p>
+            </div>
+          </div>
+        </div>
+      </a-card>
 
       <!-- 采集进度 -->
       <a-card class="ws-card">
@@ -900,7 +1215,8 @@ onUnmounted(stopPoll)
           <a-button type="primary" :loading="generating" :disabled="project.websitePending || project.status === 'archived'" @click="generateReport">
             生成新版本报告
           </a-button>
-          <span class="ws-hint">每次生成都是一个新版本；历史版本保留快照。</span>
+          <a-button :disabled="reports.length < 2" @click="openCompare()">版本对比</a-button>
+          <span class="ws-hint">每次生成都是一个新版本；历史版本保留快照，可随时对比差异。</span>
         </div>
 
         <p v-if="!reports.length" class="ws-empty">还没有报告。采集完成后选模板生成一页速诊或完整版。</p>
@@ -912,7 +1228,7 @@ onUnmounted(stopPoll)
             { title: '模板', key: 'template', width: 120 },
             { title: '状态', key: 'status', width: 110 },
             { title: '生成时间', key: 'generatedAt', width: 170 },
-            { title: '操作', key: 'actions', width: 200 }
+            { title: '操作', key: 'actions', width: 240 }
           ]"
           :data-source="reports"
           :pagination="false"
@@ -934,6 +1250,16 @@ onUnmounted(stopPoll)
               <a-space size="small">
                 <a-button size="small" type="link" style="padding: 0" :loading="reportLoading" @click="openReport(record.id)">
                   {{ record.status === 'published' ? '查看/管理' : '编辑预览' }}
+                </a-button>
+                <a-button
+                  v-if="record.version > 1"
+                  size="small"
+                  type="link"
+                  style="padding: 0"
+                  :disabled="reports.length < 2"
+                  @click="openCompare(record.id)"
+                >
+                  对比上一版
                 </a-button>
               </a-space>
             </template>
@@ -970,6 +1296,23 @@ onUnmounted(stopPoll)
                 <a-radio-button value="full">完整版</a-radio-button>
               </a-radio-group>
               <p class="ws-hint">模板只影响 PDF 排版与完整版展示；切换后保存再生效。</p>
+            </div>
+
+            <div class="wb-block">
+              <h4>本报告品牌露出（单项目覆盖）</h4>
+              <a-select
+                :value="whiteLabelValue"
+                :options="whiteLabelOptions"
+                :loading="whiteLabelSaving"
+                style="width: 100%"
+                :disabled="project.status === 'archived'"
+                @change="updateWhiteLabel"
+              />
+              <p class="ws-hint">
+                默认跟随「报告品牌设置」；可单独强制白标（隐藏我方名称/Logo/微信二维码）或强制露出我方品牌。
+                切换后立即作用于当前预览、分享链接与 PDF 导出。
+              </p>
+              <p class="ws-hint">PDF 中的 Logo 与微信二维码读取报告品牌设置里的图片地址（建议 PNG/JPG 直链或小尺寸 data URI）。</p>
             </div>
 
             <div class="wb-block">
@@ -1107,6 +1450,178 @@ onUnmounted(stopPoll)
             <a-textarea v-model:value="editForm.internalNote" :rows="2" :maxlength="500" />
           </a-form-item>
         </a-form>
+      </a-modal>
+
+      <!-- 版本对比弹窗（P1 F-16） -->
+      <a-modal v-model:open="compareOpen" title="报告版本对比" :width="920" :footer="null">
+        <div class="compare-bar">
+          <span class="ws-lead-label">基准版本（旧）</span>
+          <a-select
+            v-model:value="compareBaseId"
+            :options="reportOptions"
+            style="width: 280px"
+            @change="loadCompare"
+          />
+          <span class="ws-lead-label">对比版本（新）</span>
+          <a-select
+            v-model:value="compareTargetId"
+            :options="reportOptions"
+            style="width: 280px"
+            @change="loadCompare"
+          />
+          <a-button size="small" :loading="compareLoading" @click="loadCompare">重新对比</a-button>
+        </div>
+        <a-alert v-if="compareError" type="error" show-icon :message="compareError" style="margin-top: 10px" />
+        <a-spin :spinning="compareLoading">
+          <template v-if="compareData">
+            <div class="compare-meta">
+              <span>V{{ compareData.base.version }}（{{ templateLabel(compareData.base.templateType) }}，{{ fmtTime(compareData.base.generatedAt) }}）</span>
+              <span class="compare-arrow">→</span>
+              <span>V{{ compareData.target.version }}（{{ templateLabel(compareData.target.templateType) }}，{{ fmtTime(compareData.target.generatedAt) }}）</span>
+              <a-tag v-if="compareData.templateChanged" color="orange">模板已切换</a-tag>
+            </div>
+
+            <div class="compare-cards">
+              <div class="compare-card">
+                <div class="compare-card-title">SEO 健康分</div>
+                <div class="compare-score-row">
+                  <span class="compare-base">{{ compareData.seo.baseMeasured ? (compareData.seo.score.base ?? '未测') : '未测' }}</span>
+                  <span class="compare-arrow">→</span>
+                  <span class="compare-target">{{ compareData.seo.targetMeasured ? (compareData.seo.score.target ?? '未测') : '未测' }}</span>
+                  <span class="compare-delta" :class="deltaClass(compareData.seo.score.delta)">
+                    {{ fmtNumberDelta(compareData.seo.score.delta) }}
+                  </span>
+                </div>
+                <div class="compare-sub">
+                  等级：{{ compareData.seo.grade.baseLabel || '未测' }} → {{ compareData.seo.grade.targetLabel || '未测' }}
+                </div>
+                <div class="compare-sub">
+                  问题数：{{ compareData.seo.issues.baseCount }} → {{ compareData.seo.issues.targetCount }}
+                  （新增 {{ compareData.seo.issues.addedCount }} / 已解决 {{ compareData.seo.issues.resolvedCount }}）
+                </div>
+              </div>
+              <div class="compare-card">
+                <div class="compare-card-title">GEO 可见度</div>
+                <div class="compare-sub">
+                  等级：{{ compareData.geo.grade.baseLabel || '未测' }} → {{ compareData.geo.grade.targetLabel || '未测' }}
+                </div>
+                <div class="compare-sub">
+                  提问数：{{ compareData.geo.questionCount.base ?? '未测' }} → {{ compareData.geo.questionCount.target ?? '未测' }}
+                </div>
+                <div class="compare-sub">
+                  调用成功：{{ compareData.geo.calls.base.successCalls ?? '未测' }}/{{ compareData.geo.calls.base.totalCalls ?? '—' }}
+                  → {{ compareData.geo.calls.target.successCalls ?? '未测' }}/{{ compareData.geo.calls.target.totalCalls ?? '—' }}
+                </div>
+              </div>
+            </div>
+
+            <h4 class="compare-h">GEO 核心指标</h4>
+            <a-table
+              :pagination="false"
+              :data-source="compareData.geo.metrics"
+              row-key="key"
+              size="small"
+              :columns="[
+                { title: '指标', key: 'label', dataIndex: 'label', width: 130 },
+                { title: '基准版本', key: 'base', width: 170 },
+                { title: '对比版本', key: 'target', width: 170 },
+                { title: '变化', key: 'delta', width: 120 }
+              ]"
+            >
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'base'">{{ record.baseDisplay }}</template>
+                <template v-else-if="column.key === 'target'">{{ record.targetDisplay }}</template>
+                <template v-else-if="column.key === 'delta'">
+                  <span :class="deltaClass(record.delta)">{{ fmtPctDelta(record.delta) }}</span>
+                </template>
+              </template>
+            </a-table>
+
+            <h4 class="compare-h">SEO 问题变化</h4>
+            <div class="issue-diff-grid">
+              <div class="issue-col">
+                <div class="issue-col-title issue-added">新增问题（{{ compareData.seo.issues.addedCount }}）</div>
+                <p v-if="!compareData.seo.issues.added.length" class="ws-empty">无</p>
+                <div v-for="issue in compareData.seo.issues.added" :key="'a-' + issue.key" class="issue-line">
+                  <a-tag :color="severityColor(issue.severity)">{{ issue.severityLabel }}</a-tag>
+                  <span>{{ issue.title }}</span>
+                </div>
+              </div>
+              <div class="issue-col">
+                <div class="issue-col-title issue-resolved">已解决问题（{{ compareData.seo.issues.resolvedCount }}）</div>
+                <p v-if="!compareData.seo.issues.resolved.length" class="ws-empty">无</p>
+                <div v-for="issue in compareData.seo.issues.resolved" :key="'r-' + issue.key" class="issue-line">
+                  <a-tag color="green">{{ issue.severityLabel }}</a-tag>
+                  <span>{{ issue.title }}</span>
+                </div>
+              </div>
+              <div class="issue-col">
+                <div class="issue-col-title">仍存在（{{ compareData.seo.issues.persistedCount }}）</div>
+                <p v-if="!compareData.seo.issues.persisted.length" class="ws-empty">无</p>
+                <div v-for="issue in compareData.seo.issues.persisted" :key="'p-' + issue.key" class="issue-line">
+                  <a-tag :color="severityColor(issue.severity)">{{ issue.severityLabel }}</a-tag>
+                  <span>{{ issue.title }}</span>
+                  <a-tag v-if="issue.severityChanged" color="orange">级别变化</a-tag>
+                </div>
+              </div>
+            </div>
+
+            <template v-if="compareData.competitors.rows.length">
+              <h4 class="compare-h">竞品对比变化</h4>
+              <a-table
+                :pagination="false"
+                :data-source="compareData.competitors.rows"
+                row-key="name"
+                size="small"
+                :columns="[
+                  { title: '品牌', key: 'name', width: 160 },
+                  { title: '提及率（旧 → 新）', key: 'mention', width: 200 },
+                  { title: '推荐率（旧 → 新）', key: 'recommend', width: 200 },
+                  { title: '声量份额（旧 → 新）', key: 'sov', width: 200 }
+                ]"
+              >
+                <template #bodyCell="{ column, record }">
+                  <template v-if="column.key === 'name'">
+                    {{ record.name }}
+                    <a-tag v-if="record.own" color="blue">本品牌</a-tag>
+                  </template>
+                  <template v-else-if="column.key === 'mention'">
+                    {{ fmtPct(record.mentionRate.base) }} → {{ fmtPct(record.mentionRate.target) }}
+                    <span :class="deltaClass(record.mentionRate.delta)">{{ fmtPctDelta(record.mentionRate.delta) }}</span>
+                  </template>
+                  <template v-else-if="column.key === 'recommend'">
+                    {{ fmtPct(record.recommendRate.base) }} → {{ fmtPct(record.recommendRate.target) }}
+                    <span :class="deltaClass(record.recommendRate.delta)">{{ fmtPctDelta(record.recommendRate.delta) }}</span>
+                  </template>
+                  <template v-else-if="column.key === 'sov'">
+                    {{ fmtPct(record.sov.base) }} → {{ fmtPct(record.sov.target) }}
+                    <span :class="deltaClass(record.sov.delta)">{{ fmtPctDelta(record.sov.delta) }}</span>
+                  </template>
+                </template>
+              </a-table>
+            </template>
+
+            <h4 class="compare-h">摘要与结论变化</h4>
+            <a-alert
+              v-if="!compareData.summary.anyChanged"
+              type="info"
+              show-icon
+              message="两版摘要、结论、核心发现、优先机会与建议动作均未变化（数据指标见上）"
+            />
+            <div v-else class="summary-diff">
+              <div v-for="block in compareSummaryBlocks" :key="block.key" class="summary-diff-row">
+                <div class="summary-label">{{ block.label }}</div>
+                <div class="summary-old">
+                  <div v-for="(line, index) in block.base" :key="`old-${index}`" class="summary-line">{{ line }}</div>
+                </div>
+                <div class="summary-new">
+                  <div v-for="(line, index) in block.target" :key="`new-${index}`" class="summary-line">{{ line }}</div>
+                </div>
+              </div>
+            </div>
+          </template>
+        </a-spin>
+        <p v-if="!compareData && !compareError && !compareLoading" class="ws-empty">请选择两个版本后查看差异。</p>
       </a-modal>
 
       <!-- 分享创建弹窗 -->
@@ -1459,6 +1974,262 @@ onUnmounted(stopPoll)
   margin-bottom: 12px;
 }
 
+.followup-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.followup-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.followup-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.followup-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.followup-timeline {
+  border-left: 1px dashed #e5e7eb;
+  padding-left: 16px;
+  max-height: 260px;
+  overflow: auto;
+
+  h4 {
+    font-size: 13px;
+    font-weight: 600;
+    color: #0f172a;
+    margin: 0 0 8px;
+  }
+}
+
+.followup-item {
+  border-bottom: 1px solid #f1f5f9;
+  padding: 6px 0 8px;
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.followup-item-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.followup-time,
+.followup-user {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.followup-note {
+  font-size: 12.5px;
+  color: #334155;
+  margin: 4px 0 0;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.followup-next {
+  font-size: 11.5px;
+  color: #b45309;
+  margin: 3px 0 0;
+}
+
+.compare-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.compare-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: #334155;
+}
+
+.compare-arrow {
+  color: #94a3b8;
+}
+
+.compare-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.compare-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fafafa;
+}
+
+.compare-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  margin-bottom: 6px;
+}
+
+.compare-score-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.compare-base {
+  font-size: 20px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.compare-target {
+  font-size: 22px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.compare-delta {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.compare-sub {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 4px;
+  line-height: 1.6;
+}
+
+.compare-h {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  margin: 16px 0 8px;
+}
+
+.delta-up {
+  color: #15803d;
+}
+
+.delta-down {
+  color: #b91c1c;
+}
+
+.delta-flat {
+  color: #64748b;
+}
+
+.issue-diff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.issue-col {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #fff;
+}
+
+.issue-col-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 6px;
+}
+
+.issue-added {
+  color: #b91c1c;
+}
+
+.issue-resolved {
+  color: #15803d;
+}
+
+.issue-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: #334155;
+  line-height: 1.7;
+  margin-bottom: 4px;
+}
+
+.summary-diff {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.summary-diff-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr);
+  border-bottom: 1px solid #f1f5f9;
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.summary-label {
+  background: #f8fafc;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.summary-old,
+.summary-new {
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  border-left: 1px solid #f1f5f9;
+}
+
+.summary-old {
+  color: #64748b;
+  background: #fcfcfd;
+}
+
+.summary-new {
+  color: #0f172a;
+  background: #f8fffa;
+}
+
+.summary-line + .summary-line {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed #e5e7eb;
+}
+
 .wb-grid {
   display: grid;
   grid-template-columns: 380px minmax(0, 1fr);
@@ -1619,6 +2390,29 @@ onUnmounted(stopPoll)
 
   .wb-preview-scroll {
     max-height: none;
+  }
+
+  .followup-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .followup-timeline {
+    border-left: none;
+    padding-left: 0;
+    border-top: 1px dashed #e5e7eb;
+    padding-top: 10px;
+    max-height: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .summary-diff-row {
+    grid-template-columns: 1fr;
+  }
+
+  .summary-old,
+  .summary-new {
+    border-left: none;
   }
 }
 

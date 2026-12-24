@@ -9,6 +9,8 @@ import { message, Modal } from 'ant-design-vue'
 import { describeHttpError } from '../../api/http'
 import {
   diagnosticApi,
+  followUpStatusMeta,
+  type DiagnosticFollowUpDueItem,
   type DiagnosticProjectRow,
   type DiagnosticSiteOption
 } from '../../api/diagnostic'
@@ -23,6 +25,14 @@ const page = ref(1)
 const size = ref(10)
 const keyword = ref('')
 const status = ref<string>('')
+const followUpFilter = ref<string>('')
+const dueList = ref<DiagnosticFollowUpDueItem[]>([])
+
+const followUpOptions = [
+  { value: '', label: '跟进提醒：全部' },
+  { value: 'due', label: '7 天内待跟进' },
+  { value: 'overdue', label: '已逾期' }
+]
 
 const statusOptions = [
   { value: '', label: '全部（不含已归档）' },
@@ -52,14 +62,15 @@ const leadColor: Record<string, string> = {
 }
 
 const columns = [
-  { title: '项目 / 品牌', key: 'name', width: 240 },
-  { title: '官网', key: 'website', width: 220 },
-  { title: '关联站点', key: 'site', width: 180 },
-  { title: '状态', key: 'status', width: 130 },
-  { title: '跟进', key: 'lead', width: 100 },
-  { title: '最新报告', key: 'report', width: 140 },
-  { title: '更新时间', key: 'updatedAt', width: 170 },
-  { title: '操作', key: 'actions', width: 190, fixed: 'right' as const }
+  { title: '项目 / 品牌', key: 'name', width: 230 },
+  { title: '官网', key: 'website', width: 200 },
+  { title: '关联站点', key: 'site', width: 160 },
+  { title: '状态', key: 'status', width: 120 },
+  { title: '发送', key: 'lead', width: 90 },
+  { title: '销售跟进', key: 'followUp', width: 180 },
+  { title: '最新报告', key: 'report', width: 130 },
+  { title: '更新时间', key: 'updatedAt', width: 160 },
+  { title: '操作', key: 'actions', width: 180, fixed: 'right' as const }
 ]
 
 async function load() {
@@ -70,7 +81,8 @@ async function load() {
       page: page.value,
       size: size.value,
       status: status.value || undefined,
-      keyword: keyword.value.trim() || undefined
+      keyword: keyword.value.trim() || undefined,
+      followUp: followUpFilter.value || undefined
     })
     rows.value = data.records || []
     total.value = data.total || 0
@@ -79,6 +91,19 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+async function loadDue() {
+  try {
+    dueList.value = await diagnosticApi.dueFollowUps(7)
+  } catch (e) {
+    dueList.value = []
+  }
+}
+
+function applyDueFilter() {
+  followUpFilter.value = 'due'
+  search()
 }
 
 function search() {
@@ -311,7 +336,15 @@ function templateLabel(type?: string | null): string {
   return type || '—'
 }
 
-onMounted(load)
+function refreshAll() {
+  load()
+  loadDue()
+}
+
+onMounted(() => {
+  load()
+  loadDue()
+})
 </script>
 
 <template>
@@ -325,13 +358,14 @@ onMounted(load)
         </p>
       </div>
       <div class="diag-head-actions">
-        <a-button @click="load">刷新</a-button>
+        <a-button @click="refreshAll">刷新</a-button>
         <a-button type="primary" @click="openCreate">新建诊断项目</a-button>
       </div>
     </header>
 
     <div class="diag-toolbar">
       <a-select v-model:value="status" :options="statusOptions" style="width: 200px" @change="search" />
+      <a-select v-model:value="followUpFilter" :options="followUpOptions" style="width: 180px" @change="search" />
       <a-input
         v-model:value="keyword"
         placeholder="搜索项目名 / 品牌 / 官网"
@@ -341,6 +375,23 @@ onMounted(load)
       />
       <a-button type="primary" ghost @click="search">查询</a-button>
     </div>
+
+    <a-alert v-if="dueList.length" type="warning" show-icon class="due-alert">
+      <template #message>有 {{ dueList.length }} 个诊断项目需要跟进</template>
+      <template #description>
+        <div v-for="item in dueList.slice(0, 5)" :key="item.id" class="due-item">
+          <a @click="router.push(`/workspace/diagnosis/${item.id}`)">{{ item.name }}</a>
+          <a-tag :color="item.overdue ? 'red' : 'orange'">{{ item.overdue ? '已逾期' : '即将到期' }}</a-tag>
+          <span class="due-time">{{ timeText(item.nextFollowUpAt) }}</span>
+          <span class="due-stage">{{ item.followUpStatusLabel }}</span>
+          <span v-if="item.followUpNote" class="due-note">{{ item.followUpNote }}</span>
+        </div>
+        <div v-if="dueList.length > 5" class="due-more">另有 {{ dueList.length - 5 }} 个待跟进项目，可用上方「跟进提醒」筛选查看</div>
+      </template>
+      <template #action>
+        <a-button size="small" @click="applyDueFilter">只看待跟进</a-button>
+      </template>
+    </a-alert>
 
     <div v-if="loadError" class="diag-error">
       <span>{{ loadError }}</span>
@@ -353,7 +404,7 @@ onMounted(load)
       :data-source="rows"
       :loading="loading"
       :pagination="tablePagination"
-      :scroll="{ x: 1340 }"
+      :scroll="{ x: 1540 }"
       size="middle"
       @change="onTableChange"
     >
@@ -379,6 +430,19 @@ onMounted(load)
         </template>
         <template v-else-if="column.key === 'lead'">
           <a-tag :color="leadColor[record.leadStatus || '未发送'] || 'default'">{{ record.leadStatus || '未发送' }}</a-tag>
+        </template>
+        <template v-else-if="column.key === 'followUp'">
+          <div class="cell-main">
+            <a-tag :color="followUpStatusMeta(record.followUpStatus).color">
+              {{ record.followUpStatusLabel || followUpStatusMeta(record.followUpStatus).label }}
+            </a-tag>
+            <span v-if="record.nextFollowUpAt" class="cell-sub">
+              {{ timeText(record.nextFollowUpAt) }}
+              <a-tag v-if="record.followUpOverdue" color="red" style="margin-left: 4px">已逾期</a-tag>
+              <a-tag v-else-if="record.followUpDueSoon" color="orange" style="margin-left: 4px">即将到期</a-tag>
+            </span>
+            <span v-else class="cell-sub">未设提醒</span>
+          </div>
         </template>
         <template v-else-if="column.key === 'report'">
           <span v-if="record.latestReport">
@@ -544,6 +608,47 @@ onMounted(load)
   flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 14px;
+}
+
+.due-alert {
+  margin-bottom: 14px;
+
+  :deep(.ant-alert-message) {
+    font-weight: 600;
+  }
+}
+
+.due-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.9;
+
+  a {
+    color: #1d4ed8;
+    font-weight: 600;
+  }
+}
+
+.due-time,
+.due-stage {
+  color: #64748b;
+}
+
+.due-note {
+  color: #475569;
+  max-width: 520px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.due-more {
+  color: #64748b;
+  font-size: 12px;
+  margin-top: 2px;
 }
 
 .diag-error {

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { blobErrorMessage, diagnosticPublicPdfUrl, diagnosticShareUrl } from '../diagnostic'
+import {
+  DIAGNOSTIC_FOLLOW_UP_STATUSES,
+  blobErrorMessage,
+  diagnosticPublicPdfUrl,
+  diagnosticShareUrl,
+  followUpStatusMeta,
+  whiteLabelOverrideValue
+} from '../diagnostic'
 
 /**
  * 售前诊断前端纯函数（Spec-品牌SEO与GEO售前诊断报告-V1）：
@@ -34,5 +41,31 @@ describe('售前诊断外链工具', () => {
       )
     ).toBe('请先补齐官网地址')
     expect(await blobErrorMessage(new Blob(['not-json'], { type: 'application/json' }))).toBe('导出失败，请稍后重试')
+  })
+})
+
+describe('售前诊断 P1：销售跟进与单项目白标', () => {
+  it('跟进阶段按值取标签与颜色，未知值回退为待跟进', () => {
+    expect(followUpStatusMeta('contacted')).toMatchObject({ label: '已联系', color: 'blue' })
+    expect(followUpStatusMeta('won')).toMatchObject({ label: '已签约', closed: true })
+    expect(followUpStatusMeta(undefined)).toMatchObject({ value: 'new', label: '待跟进' })
+    expect(followUpStatusMeta('legacy-unknown').value).toBe('new')
+    expect(DIAGNOSTIC_FOLLOW_UP_STATUSES.map((item) => item.value)).toEqual([
+      'new',
+      'contacted',
+      'meeting',
+      'proposal',
+      'negotiating',
+      'won',
+      'lost',
+      'paused'
+    ])
+  })
+
+  it('单项目白标覆盖：null 跟随、1 强制白标、0 强制露出，且能还原成下拉选项值', () => {
+    expect(whiteLabelOverrideValue(null)).toBe('inherit')
+    expect(whiteLabelOverrideValue(undefined)).toBe('inherit')
+    expect(whiteLabelOverrideValue(1)).toBe('white')
+    expect(whiteLabelOverrideValue(0)).toBe('brand')
   })
 })

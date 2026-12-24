@@ -56,10 +56,78 @@ export interface DiagnosticProjectRow {
   status: string
   statusLabel: string
   leadStatus?: string | null
+  followUpStatus?: string | null
+  followUpStatusLabel?: string | null
+  followUpNote?: string | null
+  nextFollowUpAt?: string | null
+  followUpOverdue?: boolean
+  followUpDueSoon?: boolean
+  whiteLabelOverride?: number | null
   createdAt?: string | null
   updatedAt?: string | null
   createdByName?: string | null
   latestReport?: DiagnosticReportMeta | null
+}
+
+/** 销售跟进阶段（P1 F-17）：后端值 -> 中文标签与展示色。 */
+export interface DiagnosticFollowUpStatusOption {
+  value: string
+  label: string
+  color: string
+  closed?: boolean
+}
+
+export const DIAGNOSTIC_FOLLOW_UP_STATUSES: DiagnosticFollowUpStatusOption[] = [
+  { value: 'new', label: '待跟进', color: 'default' },
+  { value: 'contacted', label: '已联系', color: 'blue' },
+  { value: 'meeting', label: '已约会议', color: 'cyan' },
+  { value: 'proposal', label: '已发方案', color: 'purple' },
+  { value: 'negotiating', label: '商务谈判', color: 'orange' },
+  { value: 'won', label: '已签约', color: 'green', closed: true },
+  { value: 'lost', label: '已流失', color: 'red', closed: true },
+  { value: 'paused', label: '暂缓跟进', color: 'default' }
+]
+
+export function followUpStatusMeta(value?: string | null): DiagnosticFollowUpStatusOption {
+  return DIAGNOSTIC_FOLLOW_UP_STATUSES.find((item) => item.value === value) || DIAGNOSTIC_FOLLOW_UP_STATUSES[0]
+}
+
+/** 单项目白标覆盖选项：value 供下拉展示，override 传给后端（null 跟随租户配置）。 */
+export const DIAGNOSTIC_WHITE_LABEL_OPTIONS: Array<{ value: string; label: string; override: number | null }> = [
+  { value: 'inherit', label: '跟随品牌配置（默认）', override: null },
+  { value: 'white', label: '强制白标（隐藏我方品牌）', override: 1 },
+  { value: 'brand', label: '强制露出我方品牌', override: 0 }
+]
+
+export function whiteLabelOverrideValue(override?: number | null): string {
+  if (override === 1) return 'white'
+  if (override === 0) return 'brand'
+  return 'inherit'
+}
+
+export interface DiagnosticFollowUpLog {
+  id: number
+  followUpStatus: string
+  followUpStatusLabel: string
+  leadStatus?: string | null
+  note?: string | null
+  nextFollowUpAt?: string | null
+  createdByName?: string | null
+  createdAt?: string | null
+}
+
+export interface DiagnosticFollowUpDueItem {
+  id: number
+  name: string
+  brandName?: string
+  siteId?: number
+  status?: string
+  leadStatus?: string | null
+  followUpStatus: string
+  followUpStatusLabel: string
+  followUpNote?: string | null
+  nextFollowUpAt: string
+  overdue: boolean
 }
 
 export interface DiagnosticProjectDetail {
@@ -84,6 +152,13 @@ export interface DiagnosticProjectDetail {
     status: string
     statusLabel: string
     leadStatus?: string | null
+    followUpStatus?: string | null
+    followUpStatusLabel?: string | null
+    followUpNote?: string | null
+    nextFollowUpAt?: string | null
+    followUpOverdue?: boolean
+    followUpDueSoon?: boolean
+    whiteLabelOverride?: number | null
     createdBy?: number | null
     createdByName?: string | null
     createdAt?: string | null
@@ -94,6 +169,7 @@ export interface DiagnosticProjectDetail {
   running: boolean
   tasks: DiagnosticTaskSummary[]
   reports: DiagnosticReportMeta[]
+  followUps?: DiagnosticFollowUpLog[]
   platformOptions: DiagnosticPlatformOption[]
 }
 
@@ -169,6 +245,77 @@ export interface DiagnosticBrandConfig {
   whiteLabelEnabled?: boolean
 }
 
+export interface DiagnosticDeltaRow {
+  base: number | null
+  target: number | null
+  delta: number | null
+  improved?: boolean | null
+}
+
+export interface DiagnosticIssueBrief {
+  key: string
+  title: string
+  severity: string
+  severityLabel: string
+  dimensionLabel: string
+  observed: string
+  suggestion: string
+  baseSeverity?: string
+  severityChanged?: boolean
+}
+
+export interface DiagnosticCompareResult {
+  base: DiagnosticReportMeta
+  target: DiagnosticReportMeta
+  templateChanged: boolean
+  seo: {
+    baseMeasured: boolean
+    targetMeasured: boolean
+    score: DiagnosticDeltaRow
+    grade: { base: string; baseLabel: string; target: string; targetLabel: string }
+    issues: {
+      baseCount: number
+      targetCount: number
+      addedCount: number
+      resolvedCount: number
+      persistedCount: number
+      added: DiagnosticIssueBrief[]
+      resolved: DiagnosticIssueBrief[]
+      persisted: DiagnosticIssueBrief[]
+    }
+  }
+  geo: {
+    baseMeasured: boolean
+    targetMeasured: boolean
+    grade: { base: string; baseLabel: string; target: string; targetLabel: string }
+    metrics: Array<DiagnosticDeltaRow & { key: string; label: string; unit: string; baseDisplay: string; targetDisplay: string }>
+    calls: {
+      base: Record<string, number | null>
+      target: Record<string, number | null>
+    }
+    questionCount: DiagnosticDeltaRow
+  }
+  competitors: {
+    baseMeasured: boolean
+    targetMeasured: boolean
+    rows: Array<{
+      name: string
+      own: boolean
+      mentionRate: DiagnosticDeltaRow
+      recommendRate: DiagnosticDeltaRow
+      sov: DiagnosticDeltaRow
+    }>
+  }
+  summary: {
+    anyChanged: boolean
+    headline: { base: string; target: string; changed: boolean }
+    verdict: { base: string; target: string; changed: boolean }
+    findings: { base: string[]; target: string[]; changed: boolean }
+    opportunities: { base: string[]; target: string[]; changed: boolean }
+    actions: { base: string[]; target: string[]; changed: boolean }
+  }
+}
+
 export interface DiagnosticPublicPayload {
   meta: {
     version: number
@@ -188,7 +335,7 @@ export const diagnosticApi = {
     http.post<DiagnosticSiteOption>('/diagnostic/sites', payload),
 
   // ---------- 项目 ----------
-  projects: (params: { page?: number; size?: number; status?: string; keyword?: string }) =>
+  projects: (params: { page?: number; size?: number; status?: string; keyword?: string; followUp?: string }) =>
     http.get<{ records: DiagnosticProjectRow[]; total: number; page: number; size: number }>('/diagnostic/projects', { params }),
   createProject: (payload: Record<string, any>) =>
     http.post<DiagnosticProjectDetail>('/diagnostic/projects', payload),
@@ -202,6 +349,17 @@ export const diagnosticApi = {
     http.post<any>(`/diagnostic/projects/${id}/collect`, payload),
   geoEstimate: (id: number) => http.get<DiagnosticGeoEstimate>(`/diagnostic/projects/${id}/geo-estimate`),
 
+  // ---------- 销售跟进与提醒（P1 F-17） ----------
+  recordFollowUp: (
+    id: number,
+    payload: { followUpStatus?: string; note?: string; nextFollowUpAt?: string | null; leadStatus?: string }
+  ) => http.post<DiagnosticProjectDetail>(`/diagnostic/projects/${id}/follow-ups`, payload),
+  followUps: (id: number) => http.get<DiagnosticFollowUpLog[]>(`/diagnostic/projects/${id}/follow-ups`),
+  dueFollowUps: (days = 7) =>
+    http.get<DiagnosticFollowUpDueItem[]>('/diagnostic/follow-ups/due', { params: { days } }),
+  setWhiteLabelOverride: (id: number, whiteLabelOverride: number | null) =>
+    http.put<DiagnosticProjectDetail>(`/diagnostic/projects/${id}/white-label`, { whiteLabelOverride }),
+
   // ---------- 报告 ----------
   projectReports: (projectId: number) => http.get<DiagnosticReportMeta[]>(`/diagnostic/projects/${projectId}/reports`),
   generateReport: (projectId: number, templateType: string) =>
@@ -211,6 +369,10 @@ export const diagnosticApi = {
     http.put<DiagnosticReportViewResult>(`/diagnostic/reports/${reportId}`, payload),
   exportReportPdf: (reportId: number) =>
     http.get<Blob>(`/diagnostic/reports/${reportId}/export.pdf`, { responseType: 'blob' }),
+  compareReport: (reportId: number, baseReportId?: number) =>
+    http.get<DiagnosticCompareResult>(`/diagnostic/reports/${reportId}/compare`, {
+      params: baseReportId ? { baseReportId } : {}
+    }),
 
   // ---------- 分享 ----------
   createShare: (reportId: number, payload: { expiresInDays?: number; label?: string }) =>

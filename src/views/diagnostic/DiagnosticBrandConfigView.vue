@@ -85,6 +85,7 @@ onMounted(load)
         <p class="brand-sub">
           售前诊断报告默认以我方品牌（Logo、公司名、顾问联系方式、二维码与口径声明）对外展示；
           若由渠道/合作伙伴以自己的名义交付，可开启白标模式隐藏我方品牌。
+          新生成的报告会套用此处设置；单个项目可在工作台「本报告品牌露出」里单独覆盖白标开关。
         </p>
       </div>
       <div class="brand-actions">
@@ -105,8 +106,8 @@ onMounted(load)
             <a-form-item label="公司名称">
               <a-input v-model:value="form.companyName" placeholder="如：某某数字营销有限公司" :maxlength="120" />
             </a-form-item>
-            <a-form-item label="Logo 图片地址（URL）">
-              <a-input v-model:value="form.logoUrl" placeholder="https://...png" :maxlength="400" />
+            <a-form-item label="Logo 图片地址（URL，会嵌入 PDF 封面）">
+              <a-input v-model:value="form.logoUrl" placeholder="https://...png（建议 PNG/JPG 直链）" :maxlength="400" />
             </a-form-item>
             <a-form-item label="顾问姓名">
               <a-input v-model:value="form.contactName" placeholder="如：张顾问" :maxlength="60" />
@@ -117,8 +118,8 @@ onMounted(load)
             <a-form-item label="邮箱">
               <a-input v-model:value="form.email" placeholder="如：advisor@example.com" :maxlength="120" />
             </a-form-item>
-            <a-form-item label="微信二维码图片地址（URL）">
-              <a-input v-model:value="form.wechatQrUrl" placeholder="https://...png" :maxlength="400" />
+            <a-form-item label="微信二维码图片地址（URL，会嵌入 PDF 封面/页脚）">
+              <a-input v-model:value="form.wechatQrUrl" placeholder="https://...png（建议 PNG/JPG 直链）" :maxlength="400" />
             </a-form-item>
             <a-form-item label="水印文案（PDF 页面背景水印，留空不加）">
               <a-input v-model:value="form.watermarkText" placeholder="如：对外保密 / 售前诊断样稿" :maxlength="60" />
