@@ -351,10 +351,11 @@ describe('平台段与租户段分家', () => {
     expect(setupItems).toEqual(['门户上线', '站点设置', '页面搭建'])
   })
 
-  it('「诊断报告」整组仅超级管理员可见：租户管理员不见，超管切客户视角仍可见（售前内部工具）', () => {
+  it('「诊断报告」整组仅超级管理员可见，归平台管理段：租户管理员不见，超管切客户视角仍保留在平台段', () => {
     const def = MENU_GROUPS.find(g => g.key === 'diagnosis')
     expect(def?.superAdminOnly).toBe(true)
-    expect(def?.domain).toBe('tenant')
+    expect(def?.domain).toBe('platform')
+    expect(def?.keepsWhenViewingAsTenant).toBe(true)
     const groupLabels = (view: Parameters<typeof buildMenuSections>[1]) =>
       buildMenuSections(leaves, view).flatMap(section => section.groups.map(group => group.def.label))
     expect(groupLabels(TENANT)).not.toContain('诊断报告')
@@ -434,8 +435,8 @@ describe('平台段与租户段分家', () => {
     // 2026-12-14 起平台段第一组就是「站点与客户」（原「建站」组已删除），资产链紧跟其后
     expect(platformGroups.slice(0, 2), '「站点与客户」没有排在「建站资产」前面')
       .toEqual(['build-assets', 'build-library'])
-    expect(platformGroups, '平台段 7 组：GEO/SEO 独立成「搜索可见度」，其余顺序不变')
-      .toEqual(['build-assets', 'build-library', 'search-visibility', 'build-quality', 'billing', 'ai', 'system'])
+    expect(platformGroups, '平台段 8 组：GEO/SEO 独立成「搜索可见度」，诊断报告归平台管理段末尾')
+      .toEqual(['build-assets', 'build-library', 'search-visibility', 'build-quality', 'billing', 'ai', 'system', 'diagnosis'])
     expect(renderOrder('build-library'), '资产链顺序被路由声明顺序带乱了')
       .toEqual(['参考站摄取', '组件库', '骨架库', '样式库', '配方库'])
     // W-12：合同台账与站点/客户同组；2026-12-14 向导并进后排在栏目之后
@@ -655,14 +656,14 @@ describe('选中态与面包屑', () => {
 describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () => {
   const itemsOf = (key: string) => grouped.filter(leaf => leaf.group === key)
 
-  it('组数 = 15：租户 8 组 + 平台 7 组（2026-12-13 拆出建站资产，2026-12-14 删「建站」、GEO/SEO 独立；2026-12-24 加「诊断报告」）', () => {
+  it('组数 = 15：租户 7 组 + 平台 8 组（2026-12-13 拆出建站资产，2026-12-14 删「建站」、GEO/SEO 独立；2026-12-24 加「诊断报告」并归属平台管理段）', () => {
     expect(MENU_GROUPS).toHaveLength(15)
-    expect(MENU_GROUPS.filter(g => g.domain === 'tenant')).toHaveLength(8)
-    expect(MENU_GROUPS.filter(g => g.domain === 'platform')).toHaveLength(7)
+    expect(MENU_GROUPS.filter(g => g.domain === 'tenant')).toHaveLength(7)
+    expect(MENU_GROUPS.filter(g => g.domain === 'platform')).toHaveLength(8)
     // 顺序 = 界面上的上下顺序：租户段整体在前，平台段整体在后（两段分家这条不许被插队打破）
     const domains = MENU_GROUPS.map(g => g.domain)
-    expect(domains.slice(0, 8).every(d => d === 'tenant')).toBe(true)
-    expect(domains.slice(8).every(d => d === 'platform')).toBe(true)
+    expect(domains.slice(0, 7).every(d => d === 'tenant')).toBe(true)
+    expect(domains.slice(7).every(d => d === 'platform')).toBe(true)
   })
 
   it('项数账：清理模板入口后 63 项（租户 27 + 平台 36）', () => {
@@ -733,10 +734,11 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // 2026-12-23 清理模板入口：摘掉「软文模板」与超管「生成模板」两颗（主生成链路均不读这两张表）
     // ⇒ 租户段 28 → 27、平台段 37 → 36，总数 65 → 63。
     // 2026-12-24 品牌 SEO 与 GEO 售前诊断（Spec-品牌SEO与GEO售前诊断报告-V1）：加「诊断报告」组，
-    // 组内固定两颗「诊断项目」「报告品牌」⇒ 租户段 27 → 29，总数 63 → 65；平台段不变。
+    // 组内固定两颗「诊断项目」「报告品牌」⇒ 总数 63 → 65；同日按验收反馈整组迁入平台管理段
+    // ⇒ 租户段保持 27、平台段 36 → 38（总数不变）。
     expect(grouped).toHaveLength(65)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(29)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(36)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(27)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(38)
   })
 
   /**

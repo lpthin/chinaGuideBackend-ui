@@ -3,10 +3,14 @@
  * 报告品牌设置：默认展示我方品牌与联系方式（顾问式售前报告）；开启白标后，
  * 对外报告不再出现我方品牌信息，仅保留免责声明与水印。
  */
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { describeHttpError } from '../../api/http'
 import { diagnosticApi } from '../../api/diagnostic'
+import { useAuthStore } from '../../stores/auth'
+
+const auth = useAuthStore()
+const needsTenant = computed(() => auth.isSuperAdmin && auth.selectedTenantId === null)
 
 const loading = ref(false)
 const saving = ref(false)
@@ -26,6 +30,11 @@ const form = reactive({
 })
 
 async function load() {
+  if (needsTenant.value) {
+    loading.value = false
+    loadError.value = null
+    return
+  }
   loading.value = true
   loadError.value = null
   try {
@@ -89,17 +98,25 @@ onMounted(load)
         </p>
       </div>
       <div class="brand-actions">
-        <a-button @click="load">重新加载</a-button>
-        <a-button type="primary" :loading="saving" @click="save">保存设置</a-button>
+        <a-button :disabled="needsTenant" @click="load">重新加载</a-button>
+        <a-button type="primary" :loading="saving" :disabled="needsTenant" @click="save">保存设置</a-button>
       </div>
     </header>
+
+    <a-alert
+      v-if="needsTenant"
+      type="info"
+      show-icon
+      message="请先选择要服务的客户"
+      description="报告品牌设置按客户保存：请先在右上角「客户」中选中客户；选中后左侧「平台管理 → 诊断报告」仍会保留，返回本页即可配置。"
+    />
 
     <div v-if="loadError" class="brand-error">
       <span>{{ loadError }}</span>
       <a-button size="small" @click="load">重试</a-button>
     </div>
 
-    <a-spin :spinning="loading">
+    <a-spin v-else :spinning="loading">
       <a-card title="展示品牌" class="brand-card">
         <a-form layout="vertical" class="brand-form">
           <div class="brand-grid">

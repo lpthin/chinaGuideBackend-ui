@@ -7,6 +7,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import { describeHttpError } from '../../api/http'
+import { useAuthStore } from '../../stores/auth'
 import {
   DIAGNOSTIC_SECTION_OPTIONS,
   diagnosticApi,
@@ -19,6 +20,9 @@ import {
 } from '../../api/diagnostic'
 
 const router = useRouter()
+const auth = useAuthStore()
+// 平台管理端入口：超管在平台模式（尚未选客户）时可进入页面，但诊断数据按客户隔离，需先选客户。
+const needsTenant = computed(() => auth.isSuperAdmin && auth.selectedTenantId === null)
 
 const loading = ref(false)
 const loadError = ref<string | null>(null)
@@ -77,6 +81,13 @@ const columns = [
 ]
 
 async function load() {
+  if (needsTenant.value) {
+    loading.value = false
+    rows.value = []
+    total.value = 0
+    loadError.value = null
+    return
+  }
   loading.value = true
   loadError.value = null
   try {
@@ -97,6 +108,10 @@ async function load() {
 }
 
 async function loadDue() {
+  if (needsTenant.value) {
+    dueList.value = []
+    return
+  }
   try {
     dueList.value = await diagnosticApi.dueFollowUps(7)
   } catch (e) {
@@ -544,13 +559,21 @@ onMounted(() => {
         </p>
       </div>
       <div class="diag-head-actions">
-        <a-button @click="openTemplateLib">模板库</a-button>
-        <a-button @click="refreshAll">刷新</a-button>
-        <a-button type="primary" @click="openCreate">新建诊断项目</a-button>
+        <a-button :disabled="needsTenant" @click="openTemplateLib">模板库</a-button>
+        <a-button :disabled="needsTenant" @click="refreshAll">刷新</a-button>
+        <a-button type="primary" :disabled="needsTenant" @click="openCreate">新建诊断项目</a-button>
       </div>
     </header>
 
-    <div class="diag-toolbar">
+    <a-alert
+      v-if="needsTenant"
+      type="info"
+      show-icon
+      message="请先选择要服务的客户"
+      description="售前诊断按客户数据隔离：请先在右上角「客户」中选中客户；选中后左侧「平台管理 → 诊断报告」仍会保留，返回本页即可使用。"
+    />
+
+    <div v-if="!needsTenant" class="diag-toolbar">
       <a-select v-model:value="status" :options="statusOptions" style="width: 200px" @change="search" />
       <a-select v-model:value="followUpFilter" :options="followUpOptions" style="width: 180px" @change="search" />
       <a-input
@@ -586,6 +609,7 @@ onMounted(() => {
     </div>
 
     <a-table
+      v-if="!needsTenant"
       :row-key="rowKey"
       :columns="columns"
       :data-source="rows"

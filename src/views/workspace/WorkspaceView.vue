@@ -379,7 +379,23 @@ const isPlatformMode = computed(() => {
 
 const filteredMenuSections = computed(() => {
   const wanted = isPlatformMode.value ? 'platform' : 'tenant'
-  return menuSections.value.filter(section => section.domain === wanted)
+  if (isPlatformMode.value) {
+    return menuSections.value.filter(section => section.domain === wanted)
+  }
+  const visible = menuSections.value.filter(section => section.domain === 'tenant')
+  if (!auth.isSuperAdmin) {
+    return visible
+  }
+  // 超管选客户后进入租户视角：平台段大部分动作退场，但「诊断报告」这类必须替客户操作的
+  // 平台内部售前工具（组上 keepsWhenViewingAsTenant）仍留在平台管理段，避免选完客户入口消失。
+  const keptPlatform = menuSections.value
+    .filter(section => section.domain === 'platform')
+    .map(section => ({
+      ...section,
+      groups: section.groups.filter(group => group.def.keepsWhenViewingAsTenant === true)
+    }))
+    .filter(section => section.groups.length > 0)
+  return [...visible, ...keptPlatform]
 })
 
 /** 菜单最上方那颗固定项（工作台）：标签与图标同样来自那条路由，视图里不写死中文 */

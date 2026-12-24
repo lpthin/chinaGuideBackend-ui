@@ -89,6 +89,12 @@ export interface MenuGroupDef {
    * 只有站点设置、页面搭建这类租户也持码的项留下来。非超管仍然整组不见。</p>
    */
   superAdminOnly?: boolean
+  /**
+   * 平台段里少数「必须替某家客户操作」的售前工具：超管选中客户进入租户视角时，
+   * 平台段整体仍按视角规则不渲染，但这一组要留在平台段里继续可见（仅超管），
+   * 避免选完客户就找不到入口。当前只有「诊断报告」使用。
+   */
+  keepsWhenViewingAsTenant?: boolean
 }
 
 /**
@@ -121,12 +127,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // 企业信息（租户自己的内容底稿）已挪去「站点内容」，租户要填的东西不该锁在超管专属的组里。
   // 2026-12-11 W-10：超管切客户档时这一组仍摆出来（页面搭建必须点得到），组内超管专属项照旧退场。
   { key: 'site-setup', label: '搭建与设置', domain: 'tenant', superAdminOnly: true, icon: 'template', hint: '门户上线、站点设置、页面搭建：站点怎么搭起来、参数定在哪里（仅超级管理员可见）' },
-  // 2026-12-24 品牌 SEO 与 GEO 售前诊断（Spec-品牌SEO与GEO售前诊断报告-V1）：售前谈客户用的轻量工具，
-  // 放租户段末尾，不改动按使用频率排好的前七组。两项固定：诊断项目（列表+工作台）在前、报告品牌在后。
-  // 同日调整：仅超级管理员可见（组级 superAdminOnly）——平台内部售前工具，普通租户管理员不暴露；
-  // 仍留在租户段是因为超管需先选客户再操作，超管切客户视角时这面组闸照旧保留（同「搭建与设置」W-10 机制）。
-  { key: 'diagnosis', label: '诊断报告', domain: 'tenant', superAdminOnly: true, icon: 'file-search', hint: '售前诊断：基于公开信息采集官网 SEO 与 AI 可见度，生成并分享诊断报告，以及对外报告的品牌设置（仅超级管理员可见）' },
-  // ===== 平台管理（7 组 36 项）=====
+  // ===== 平台管理（8 组 38 项）=====
   // 「站点与客户」是**真实依赖**：建站点之前必须先有客户（后端 TenantGuard.requireTenantId
   // 没有租户就直接拒），栏目又是挂在站点上的，所以「新建站点」向导也归这一组。
   // 2026-12-14：原「建站」组整个删除——向导挪进本组，平台提示词并入「系统与告警 → 提示词模板」；
@@ -145,7 +146,12 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   { key: 'build-quality', label: '平台质量', domain: 'platform', icon: 'safety', hint: '页面巡检、整站组装、改版工单、配方质量与模型评测' },
   { key: 'billing', label: '计费', domain: 'platform', icon: 'account-book', hint: '账单、订单、钱包与发票' },
   { key: 'ai', label: 'AI 配置', domain: 'platform', icon: 'robot', hint: '模型、向量化与用量监控' },
-  { key: 'system', label: '系统与告警', domain: 'platform', icon: 'setting', hint: '账号权限、审计留痕、报警与待办' }
+  { key: 'system', label: '系统与告警', domain: 'platform', icon: 'setting', hint: '账号权限、审计留痕、报警与待办' },
+  // 2026-12-24 品牌 SEO 与 GEO 售前诊断（Spec-品牌SEO与GEO售前诊断报告-V1）：售前谈客户用的平台内部工具，
+  // 归平台管理段末尾；仅超级管理员可见（组级 superAdminOnly），普通租户管理员不暴露。
+  // 同日调整：超管选客户（租户视角）时平台段整体不渲染，组上挂 keepsWhenViewingAsTenant 让这组继续留在
+  // 平台管理段里，选完客户仍能从「平台管理 → 诊断报告」进入；平台模式下未选客户时页面会提示先选客户。
+  { key: 'diagnosis', label: '诊断报告', domain: 'platform', superAdminOnly: true, keepsWhenViewingAsTenant: true, icon: 'file-search', hint: '售前诊断：基于公开信息采集官网 SEO 与 AI 可见度，生成并分享诊断报告，以及对外报告的品牌设置（仅超级管理员可见）' }
 ]
 
 /**
