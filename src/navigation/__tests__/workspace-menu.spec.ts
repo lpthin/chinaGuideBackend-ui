@@ -644,17 +644,17 @@ describe('选中态与面包屑', () => {
 describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () => {
   const itemsOf = (key: string) => grouped.filter(leaf => leaf.group === key)
 
-  it('组数 = 14：租户 7 组 + 平台 7 组（2026-12-13 拆出建站资产，2026-12-14 删「建站」、GEO/SEO 独立）', () => {
-    expect(MENU_GROUPS).toHaveLength(14)
-    expect(MENU_GROUPS.filter(g => g.domain === 'tenant')).toHaveLength(7)
+  it('组数 = 15：租户 8 组 + 平台 7 组（2026-12-13 拆出建站资产，2026-12-14 删「建站」、GEO/SEO 独立；2026-12-24 加「诊断报告」）', () => {
+    expect(MENU_GROUPS).toHaveLength(15)
+    expect(MENU_GROUPS.filter(g => g.domain === 'tenant')).toHaveLength(8)
     expect(MENU_GROUPS.filter(g => g.domain === 'platform')).toHaveLength(7)
     // 顺序 = 界面上的上下顺序：租户段整体在前，平台段整体在后（两段分家这条不许被插队打破）
     const domains = MENU_GROUPS.map(g => g.domain)
-    expect(domains.slice(0, 7).every(d => d === 'tenant')).toBe(true)
-    expect(domains.slice(7).every(d => d === 'platform')).toBe(true)
+    expect(domains.slice(0, 8).every(d => d === 'tenant')).toBe(true)
+    expect(domains.slice(8).every(d => d === 'platform')).toBe(true)
   })
 
-  it('项数账：合并运营总览后 67 项（租户 30 + 平台 37）', () => {
+  it('项数账：清理模板入口后 63 项（租户 27 + 平台 36）', () => {
     // 16 组时是 39 + 34 = 73 项（再加固定两项 = 75）。P0 归组一个页面都没动；
     // P3 往下每摘一颗都要在这里减一个数，并且 `MENU_EXCLUDED` 里要多一行理由——
     // 以后谁借着「合并栏目」把页面从菜单里摘掉却不留地址、不留理由，这条会直接问他要。
@@ -719,9 +719,13 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // 旧地址改无名 redirect，菜单再摘一颗 ⇒ 租户段 30 → 29，总数 67 → 66；平台段不变。
     // 2026-12-20 删掉旧「内容案例」（case_info 平行表，门户不读）：路由改无名 redirect 并迁入客户案例
     // ⇒ 租户段 29 → 28，总数 66 → 65；平台段不变。
+    // 2026-12-23 清理模板入口：摘掉「软文模板」与超管「生成模板」两颗（主生成链路均不读这两张表）
+    // ⇒ 租户段 28 → 27、平台段 37 → 36，总数 65 → 63。
+    // 2026-12-24 品牌 SEO 与 GEO 售前诊断（Spec-品牌SEO与GEO售前诊断报告-V1）：加「诊断报告」组，
+    // 组内固定两颗「诊断项目」「报告品牌」⇒ 租户段 27 → 29，总数 63 → 65；平台段不变。
     expect(grouped).toHaveLength(65)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(28)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(37)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(29)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(36)
   })
 
   /**

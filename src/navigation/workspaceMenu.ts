@@ -121,6 +121,9 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // 企业信息（租户自己的内容底稿）已挪去「站点内容」，租户要填的东西不该锁在超管专属的组里。
   // 2026-12-11 W-10：超管切客户档时这一组仍摆出来（页面搭建必须点得到），组内超管专属项照旧退场。
   { key: 'site-setup', label: '搭建与设置', domain: 'tenant', superAdminOnly: true, icon: 'template', hint: '门户上线、站点设置、页面搭建：站点怎么搭起来、参数定在哪里（仅超级管理员可见）' },
+  // 2026-12-24 品牌 SEO 与 GEO 售前诊断（Spec-品牌SEO与GEO售前诊断报告-V1）：售前谈客户用的轻量工具，
+  // 放租户段末尾，不改动按使用频率排好的前七组。两项固定：诊断项目（列表+工作台）在前、报告品牌在后。
+  { key: 'diagnosis', label: '诊断报告', domain: 'tenant', icon: 'file-search', hint: '售前诊断：基于公开信息采集官网 SEO 与 AI 可见度，生成并分享诊断报告，以及对外报告的品牌设置' },
   // ===== 平台管理（7 组 36 项）=====
   // 「站点与客户」是**真实依赖**：建站点之前必须先有客户（后端 TenantGuard.requireTenantId
   // 没有租户就直接拒），栏目又是挂在站点上的，所以「新建站点」向导也归这一组。
@@ -139,7 +142,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   { key: 'search-visibility', label: '搜索可见度', domain: 'platform', icon: 'search', hint: 'GEO 与 SEO：品牌在 AI 答案里被谁引用（品牌引用探测）与全平台大盘（GEO 总览）；效果数字在客户站内看' },
   { key: 'build-quality', label: '平台质量', domain: 'platform', icon: 'safety', hint: '页面巡检、整站组装、改版工单、配方质量与模型评测' },
   { key: 'billing', label: '计费', domain: 'platform', icon: 'account-book', hint: '账单、订单、钱包与发票' },
-  { key: 'ai', label: 'AI 配置', domain: 'platform', icon: 'robot', hint: '模型、向量化、用量与生成模板' },
+  { key: 'ai', label: 'AI 配置', domain: 'platform', icon: 'robot', hint: '模型、向量化与用量监控' },
   { key: 'system', label: '系统与告警', domain: 'platform', icon: 'setting', hint: '账号权限、审计留痕、报警与待办' }
 ]
 
@@ -159,7 +162,6 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-articles': 'article',
   // 2026-11-16「页面即栏目」：文章分类这份副本已整体下线——`category` 表与 `article.category_id`
   // 都已删除（V218），租户侧的分类页、路由与接口一并移除；栏目只在「站点内容 → 栏目页」维护。
-  'workspace-article-templates': 'article',
   'workspace-media-library': 'article',
   // 知识库
   'workspace-knowledge-dashboard': 'knowledge',
@@ -199,6 +201,9 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   // 同一视图两种分支的先例是上面的「门户上线」：一项入口按谁能用它归组，不按名字像不像建站归组
   // （Spec-C §2.1 记过「建站项与租户内容混排」的老病，把它留在 build 组才是复发）。
   'workspace-portal-pages': 'site-setup',
+  // 品牌 SEO 与 GEO 售前诊断（Spec-品牌SEO与GEO售前诊断报告-V1）：诊断项目列表/工作台、报告品牌设置
+  'workspace-diagnosis': 'diagnosis',
+  'workspace-diagnosis-brand': 'diagnosis',
   // AI 增长（原「效果与经营」：原「效果与引用」7 项 + 原「运营管理」4 项，都是看结果、跟客户）
   'workspace-portal-analytics': 'site-effect',
   'workspace-portal-citations': 'site-effect',
@@ -269,7 +274,6 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-ai-usage': 'ai',
   // AI 调用日志（GEN-18）：与「用量监控」同族，都是 AI 配置中心里的只读页
   'workspace-ai-logs': 'ai',
-  'workspace-ai-article-templates': 'ai',
   // 系统与告警（原「系统管理」7 + 原「报警与待办」4）
   // Spec-H P3 / H-5：报警三件收成一颗「报警中心」（页内三 tab），10 → 8
   'workspace-system-prompt': 'system',
@@ -332,6 +336,8 @@ export const MENU_ITEM_ORDER: Record<string, string[]> = {
     'workspace-operation-customers',
     'workspace-operation-reports'
   ],
+  // 诊断报告：先看/建诊断项目（含工作台），再配对外报告品牌。
+  diagnosis: ['workspace-diagnosis', 'workspace-diagnosis-brand'],
   // 搜索可见度：先产能（跑一轮探测），再大盘（看整体现在什么样）。
   // 两条路由在 router 里隔了两百多行（探测 800 段、总览 1040 段），按声明顺序排出来恰好是对的；
   // 写死是为了以后挪路由时不再靠这个巧合。

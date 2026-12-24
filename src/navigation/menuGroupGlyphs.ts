@@ -95,6 +95,15 @@ export const MENU_GROUP_GLYPHS: Record<string, string> = {
     '<path d="M12 7.6V5" stroke="#c026d3" stroke-width="1.5" stroke-linecap="round"/>' +
     '<circle cx="12" cy="4.3" r="1.2" fill="#f0abfc"/>' +
     '<path d="M9.8 15.9c1.4.9 3 .9 4.4 0" stroke="#f5d0fe" stroke-width="1.4" stroke-linecap="round" fill="none"/>',
+  // 诊断报告（售前 SEO/GEO 诊断）：天蓝报告页 + 翠绿放大镜 + 琥珀星标
+  diagnosis:
+    '<path d="M6 3h8.2l4.8 4.8V19a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2z" fill="#0ea5e9"/>' +
+    '<path d="M14.2 3l4.8 4.8h-4.8V3z" fill="#bae6fd"/>' +
+    '<path d="M7.6 10.2h6M7.6 13.4h4.2" stroke="#e0f2fe" stroke-width="1.5" stroke-linecap="round"/>' +
+    '<circle cx="15.4" cy="15.6" r="3.1" fill="#22c55e"/>' +
+    '<circle cx="15.4" cy="15.6" r="1.2" fill="#dcfce7"/>' +
+    '<path d="M17.8 18l2 2" stroke="#15803d" stroke-width="2" stroke-linecap="round"/>' +
+    '<path d="M19.2 4.2l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6.6-1.5z" fill="#f59e0b"/>',
   // 系统与告警：石墨齿轮 + 天蓝轴心
   system:
     '<path d="M10.7 3.5h2.6l.4 2.1c.6.2 1.2.5 1.7.9l2-.8 1.3 2.2-1.6 1.4c.1.6.1 1.2 0 1.8l1.6 1.4-1.3 2.2-2-.8c-.5.4-1.1.7-1.7.9l-.4 2.1h-2.6l-.4-2.1a6 6 0 01-1.7-.9l-2 .8-1.3-2.2 1.6-1.4a6 6 0 010-1.8L4.3 7.9l1.3-2.2 2 .8c.5-.4 1.1-.7 1.7-.9l.4-2.1z" fill="#64748b"/>' +

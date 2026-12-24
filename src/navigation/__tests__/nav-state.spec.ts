@@ -211,9 +211,10 @@ describe('navState 菜单搜索', () => {
     expect(searchMenuHits(realEntries(), '')).toEqual([])
     expect(searchMenuHits(realEntries(), '   ')).toEqual([])
     expect(searchMenuHits(realEntries(), '  引用 ')).toEqual(searchMenuHits(realEntries(), '引用'))
-    // 英文那档同样不看大小写（「站点设置」的说明里写着 SEO/GEO）
+    // 英文那档同样不看大小写（「站点设置」的说明里写着 SEO/GEO；
+    // 2026-12-24 起的「诊断项目」说明里也写了 SEO，按界面顺序跟在其后）
     const upper = searchMenuHits(realEntries(), 'SEO')
-    expect(upper.map(hit => hit.label)).toEqual(['站点设置'])
+    expect(upper.map(hit => hit.label)).toEqual(['站点设置', '诊断项目'])
     expect(searchMenuHits(realEntries(), 'seo')).toEqual(upper)
   })
 

@@ -64,6 +64,13 @@ export const ROBOT_MODULE_CARDS: Record<string, RobotModuleCard> = {
       '页面搭建、企业信息、站点设置。门户上线只有平台侧进得来；' +
       '改了栏目或页面之后要重新生成，访客才会看到新版本。'
   },
+  diagnosis: {
+    title: '诊断报告',
+    text: '这里做售前品牌 SEO 与 GEO 诊断',
+    detail:
+      '先建诊断项目并采集官网，再确认预估消耗后探测 AI 平台可见度；' +
+      '报告可编辑、发布、导出 PDF 并通过带有效期的链接分享。'
+  },
   'site-effect': {
     title: 'AI 增长',
     text: '这里看流量、引用与 GEO 体检',
@@ -108,7 +115,7 @@ export const ROBOT_MODULE_CARDS: Record<string, RobotModuleCard> = {
   },
   ai: {
     title: 'AI 配置',
-    text: '模型、向量化、用量与生成模板的开关',
+    text: '模型、向量化与用量监控的开关',
     detail:
       '改模型或密钥会影响全站生成，属于高影响操作；' +
       '用量按调用记账，排查费用先看这里的明细。'

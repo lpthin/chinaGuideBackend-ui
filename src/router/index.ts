@@ -43,7 +43,6 @@ const KnowledgeTagView = () => import('../views/knowledge/KnowledgeTagView.vue')
 // ✍️ 文章系统模块
 const ArticleDetailView = () => import('../views/article/ArticleDetailView.vue')
 const ArticleEditView = () => import('../views/article/ArticleEditView.vue')
-const ArticleTemplateManageView = () => import('../views/article/ArticleTemplateManageView.vue')
 const ImageLibraryView = () => import('../views/article/ImageLibraryView.vue')
 
 // 📚 热词库模块（原热词管理→企业关键词生产体系，统一走 keyword SOT）
@@ -119,12 +118,17 @@ const GeoCampaignReportView = () => import('../views/geocampaign/GeoCampaignRepo
 // 顶层路由 + requiresAuth:false，刻意不挂进 /workspace 的 children（侧边菜单由那组 children 单源生成）。
 const GeoReportPublicView = () => import('../views/geocampaign/GeoReportPublicView.vue')
 
+// 📋 品牌 SEO 与 GEO 售前诊断（Spec-品牌SEO与GEO售前诊断报告-V1）：项目列表 / 工作台 / 报告品牌设置 + 公开只读报告页
+const DiagnosticProjectsView = () => import('../views/diagnostic/DiagnosticProjectsView.vue')
+const DiagnosticProjectDetailView = () => import('../views/diagnostic/DiagnosticProjectDetailView.vue')
+const DiagnosticBrandConfigView = () => import('../views/diagnostic/DiagnosticBrandConfigView.vue')
+const DiagnosticPublicReportView = () => import('../views/diagnostic/DiagnosticPublicReportView.vue')
+
 // 🤖 AI 配置模块
 const ModelConfigView = () => import('../views/ai/ModelConfigView.vue')
 const EmbeddingConfigView = () => import('../views/ai/EmbeddingConfigView.vue')
 const ModelUsageView = () => import('../views/ai/ModelUsageView.vue')
 const AiLogsView = () => import('../views/ai/AiLogsView.vue')
-const ArticleTemplateView = () => import('../views/ai/ArticleTemplateView.vue')
 // b5 模型评测台：内部选型记录（10 单 × 3 模型 × 6 维），读口沿用配方库
 const ModelEvalView = () => import('../views/ai/ModelEvalView.vue')
 
@@ -385,6 +389,13 @@ export const routes: RouteRecordRaw[] = [
     component: GeoReportPublicView,
     meta: { title: 'GEO 诊断报告（只读）', requiresAuth: false }
   },
+  // 售前诊断报告只读外链：令牌在地址里，无需登录；数据只来自 `/api/diagnostic/public/{令牌}` 两个 GET
+  {
+    path: '/diagnostic-report/:token',
+    name: 'diagnostic-public-report',
+    component: DiagnosticPublicReportView,
+    meta: { title: '售前诊断报告（只读）', requiresAuth: false }
+  },
   {
     path: '/workspace',
     name: 'workspace',
@@ -409,12 +420,6 @@ export const routes: RouteRecordRaw[] = [
         name: 'workspace-content-studio',
         component: ContentStudioView,
         meta: { title: '写稿工作台', desc: '找选题、写文章、自动写稿，一条流水线', icon: 'ai', requiredPermission: 'content:output:view' }
-      },
-      {
-        path: 'article-templates',
-        name: 'workspace-article-templates',
-        component: ArticleTemplateManageView,
-        meta: { title: '软文模板', icon: 'file-text', requiredPermission: 'article:manage' }
       },
       {
         path: 'review',
@@ -1101,6 +1106,37 @@ export const routes: RouteRecordRaw[] = [
       // 排名与竞品数字全是人工抄录，`/api/geoseo/keywords/{id}/check` 现在返回 501 NOT_IMPLEMENTED，
       // 留着地址等于留一个点了没反应、还会让人以为能接上的僵尸页。表保留，界面不保留。
 
+      // ===== 📋 品牌 SEO 与 GEO 售前诊断（Spec-品牌SEO与GEO售前诊断报告-V1）=====
+      {
+        path: 'diagnosis',
+        name: 'workspace-diagnosis',
+        component: DiagnosticProjectsView,
+        meta: {
+          title: '诊断项目',
+          desc: '售前诊断：公开信息采集官网 SEO 与 AI 可见度，生成并分享诊断报告',
+          icon: 'file-search',
+          requiredPermission: 'diagnostic:view'
+        }
+      },
+      {
+        path: 'diagnosis/brand-config',
+        name: 'workspace-diagnosis-brand',
+        component: DiagnosticBrandConfigView,
+        meta: {
+          title: '报告品牌',
+          desc: '对外报告上露出的我方品牌、联系方式、二维码与声明',
+          icon: 'edit',
+          requiredPermission: 'diagnostic:view'
+        }
+      },
+      {
+        path: 'diagnosis/:id',
+        name: 'workspace-diagnosis-detail',
+        component: DiagnosticProjectDetailView,
+        // hidden：从列表/新建结果进入的工作台，不占菜单格
+        meta: { title: '诊断工作台', hidden: true, requiredPermission: 'diagnostic:view' }
+      },
+
       // ===== 🤖 AI 配置中心 =====
       {
         path: 'ai/models',
@@ -1131,13 +1167,6 @@ export const routes: RouteRecordRaw[] = [
         name: 'workspace-ai-logs',
         component: AiLogsView,
         meta: { title: 'AI 日志', icon: 'audit', requiresSuperAdmin: true }
-      },
-      {
-        path: 'ai/article-templates',
-        name: 'workspace-ai-article-templates',
-        component: ArticleTemplateView,
-        // ai_article_template 是 AI 生成时真正读取的模板表，与「文章管理 > 软文模板」(article_template) 不是同一份数据
-        meta: { title: '生成模板', icon: 'article', requiresSuperAdmin: true }
       },
       {
         // 模型评测台（SPEC-T b5）：一批固定 10 个需求单 × 3 个模型 = 30 格，
