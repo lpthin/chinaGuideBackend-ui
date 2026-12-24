@@ -123,7 +123,9 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   { key: 'site-setup', label: '搭建与设置', domain: 'tenant', superAdminOnly: true, icon: 'template', hint: '门户上线、站点设置、页面搭建：站点怎么搭起来、参数定在哪里（仅超级管理员可见）' },
   // 2026-12-24 品牌 SEO 与 GEO 售前诊断（Spec-品牌SEO与GEO售前诊断报告-V1）：售前谈客户用的轻量工具，
   // 放租户段末尾，不改动按使用频率排好的前七组。两项固定：诊断项目（列表+工作台）在前、报告品牌在后。
-  { key: 'diagnosis', label: '诊断报告', domain: 'tenant', icon: 'file-search', hint: '售前诊断：基于公开信息采集官网 SEO 与 AI 可见度，生成并分享诊断报告，以及对外报告的品牌设置' },
+  // 同日调整：仅超级管理员可见（组级 superAdminOnly）——平台内部售前工具，普通租户管理员不暴露；
+  // 仍留在租户段是因为超管需先选客户再操作，超管切客户视角时这面组闸照旧保留（同「搭建与设置」W-10 机制）。
+  { key: 'diagnosis', label: '诊断报告', domain: 'tenant', superAdminOnly: true, icon: 'file-search', hint: '售前诊断：基于公开信息采集官网 SEO 与 AI 可见度，生成并分享诊断报告，以及对外报告的品牌设置（仅超级管理员可见）' },
   // ===== 平台管理（7 组 36 项）=====
   // 「站点与客户」是**真实依赖**：建站点之前必须先有客户（后端 TenantGuard.requireTenantId
   // 没有租户就直接拒），栏目又是挂在站点上的，所以「新建站点」向导也归这一组。

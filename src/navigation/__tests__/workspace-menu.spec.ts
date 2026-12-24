@@ -351,6 +351,17 @@ describe('平台段与租户段分家', () => {
     expect(setupItems).toEqual(['门户上线', '站点设置', '页面搭建'])
   })
 
+  it('「诊断报告」整组仅超级管理员可见：租户管理员不见，超管切客户视角仍可见（售前内部工具）', () => {
+    const def = MENU_GROUPS.find(g => g.key === 'diagnosis')
+    expect(def?.superAdminOnly).toBe(true)
+    expect(def?.domain).toBe('tenant')
+    const groupLabels = (view: Parameters<typeof buildMenuSections>[1]) =>
+      buildMenuSections(leaves, view).flatMap(section => section.groups.map(group => group.def.label))
+    expect(groupLabels(TENANT)).not.toContain('诊断报告')
+    expect(groupLabels(SUPER)).toContain('诊断报告')
+    expect(groupLabels({ ...SUPER, viewingAsTenant: true })).toContain('诊断报告')
+  })
+
   /**
    * 2026-11-11 拍板：超管切进某家租户（顶栏选了客户）= 租户视角。
    * 2026-12-11 W-10 修正：组级「搭建与设置」不再整组退场（否则页面搭建在客户档点不到），
