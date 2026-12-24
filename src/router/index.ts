@@ -97,7 +97,6 @@ const RevisionTicketView = () => import('../views/portal/RevisionTicketView.vue'
 const ReferenceSiteView = () => import('../views/portal/ReferenceSiteView.vue')
 const ThemePresetView = () => import('../views/portal/ThemePresetView.vue')
 const PortalHealthView = () => import('../views/portal/PortalHealthView.vue')
-const CitationProbeView = () => import('../views/portal/CitationProbeView.vue')
 const PortalCitationView = () => import('../views/analytics/PortalCitationView.vue')
 const PortalAnalyticsView = () => import('../views/analytics/PortalAnalyticsView.vue')
 const PortalLaunchView = () => import('../views/onboarding/PortalLaunchView.vue')
@@ -796,21 +795,6 @@ export const routes: RouteRecordRaw[] = [
           title: '整站组装',
           icon: 'rocket',
           requiredPermission: 'portal:build:assemble'
-        }
-      },
-      {
-        path: 'portal/citation-probes',
-        name: 'workspace-portal-citation-probes',
-        component: CitationProbeView,
-        // 2026-12-14 归组：从「平台质量」独立到平台段「搜索可见度」（GEO/SEO 主打栏目，
-        // 与 GEO 总览同组：一个跑数据、一个看大盘；效果数字仍在租户端「AI 增长」）。
-        // 发起权与整站组装同口径（决议 N4/N10 方案 B）：一轮探测是几十次外呼，钱从平台侧的
-        // 决策花出去，租户令牌打这个地址只会对着满屏 403 猜自己哪里做错了。
-        // 后端 CitationProbeController 的类级 portal:build:citation（V102 只授 SUPER_ADMIN）是执法者。
-        meta: {
-          title: '品牌引用探测',
-          icon: 'aim',
-          requiredPermission: 'portal:build:citation'
         }
       },
       {

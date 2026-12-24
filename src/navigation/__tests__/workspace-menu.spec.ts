@@ -665,7 +665,7 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     expect(domains.slice(7).every(d => d === 'platform')).toBe(true)
   })
 
-  it('项数账：清理模板入口后 63 项（租户 27 + 平台 36）', () => {
+  it('项数账：旧引用探测退场后 64 项（租户 27 + 平台 37）', () => {
     // 16 组时是 39 + 34 = 73 项（再加固定两项 = 75）。P0 归组一个页面都没动；
     // P3 往下每摘一颗都要在这里减一个数，并且 `MENU_EXCLUDED` 里要多一行理由——
     // 以后谁借着「合并栏目」把页面从菜单里摘掉却不留地址、不留理由，这条会直接问他要。
@@ -735,9 +735,11 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // 2026-12-24 品牌 SEO 与 GEO 售前诊断（Spec-品牌SEO与GEO售前诊断报告-V1）：加「诊断报告」组，
     // 组内固定两颗「诊断项目」「报告品牌」⇒ 总数 63 → 65；同日按验收反馈整组迁入平台管理段
     // ⇒ 租户段保持 27、平台段 36 → 38（总数不变）。
-    expect(grouped).toHaveLength(65)
+    // 2026-12-24 下线超管「品牌引用探测」独立入口（路由与视图一并删除）：
+    // 「搜索可见度」组只剩 GEO 总览 ⇒ 平台段 38 → 37，总数 65 → 64；租户段不变。
+    expect(grouped).toHaveLength(64)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(27)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(38)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(37)
   })
 
   /**
@@ -796,8 +798,12 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     expect(withParen, '括号补充语该进 tooltip，不该进菜单').toEqual([])
   })
 
-  it('没有单项组（C-1）：每组至少两项，一个组名加一句说明只为包一个入口是不成的', () => {
+  it('没有单项组（C-1）：每组至少两项（搜索可见度例外：旧引用探测已退场，只剩 GEO 总览）', () => {
     MENU_GROUPS.forEach(group => {
+      if (group.key === 'search-visibility') {
+        expect(itemsOf(group.key).map(leaf => leaf.routeName)).toEqual(['workspace-geoseo-dashboard'])
+        return
+      }
       expect(itemsOf(group.key).length, `组「${group.label}」只剩一项，应该并到隔壁去`).toBeGreaterThanOrEqual(2)
     })
   })

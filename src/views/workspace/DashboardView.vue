@@ -108,7 +108,7 @@
             <span class="st-label">被 AI 引用</span>
             <a-tooltip v-if="citation.data">
               <template #title>
-                <span>数据来自平台引用探测轮次（非全站埋点）<template v-if="citation.data.summary && citation.data.summary.probeCount > 0 && citation.data.summary.lastProbedAt">，截至 {{ formatDateTime(citation.data.summary.lastProbedAt) }}</template></span>
+                <span>数据来自 GEO 诊断轮次（非全站埋点）<template v-if="citation.data.summary && citation.data.summary.probeCount > 0 && citation.data.summary.lastProbedAt">，截至 {{ formatDateTime(citation.data.summary.lastProbedAt) }}</template></span>
                 <br v-if="citation.data.notice" />
                 <span v-if="citation.data.notice">{{ citation.data.notice }}</span>
                 <br v-if="citation.data.summary && citation.data.summary.lastProbeNotice" />
@@ -129,7 +129,7 @@
               </div>
               <div v-else class="st-value"><span class="st-plain">未探测</span></div>
               <div class="st-sub" v-if="citation.data.summary.probeCount > 0">
-                探测 {{ citation.data.summary.probeCount }} 轮 · 对象 {{ citation.data.summary.citedTargets }}/{{ citation.data.summary.totalTargets }}
+                诊断 {{ citation.data.summary.probeCount }} 轮 · 对象 {{ citation.data.summary.citedTargets }}/{{ citation.data.summary.totalTargets }}
               </div>
               <div class="st-sub" v-else>还没发起过任何一轮引用探测</div>
             </template>

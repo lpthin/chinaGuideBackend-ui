@@ -179,11 +179,12 @@ describe('navState 菜单搜索', () => {
     expect(hits.length).toBeGreaterThan(0)
     // 「只剩含引用的项」：命中的每一条，项名里都得真有这两个字（组说明不参与命中，见 searchMenuHits 的注释）
     hits.forEach(hit => expect(hit.label).toContain('引用'))
-    expect(hits.map(hit => hit.key)).toEqual(['portal/citations', 'portal/citation-probes'])
-    expect(hits.map(hit => hit.reason)).toEqual(['item', 'item'])
-    // 组名跟着出来，用户才知道这两条各在哪一组（一个租户看、一个超管看）
-    expect(hits.map(hit => hit.groupLabel)).toEqual(['AI 增长', '搜索可见度'])
-    expect(hits.map(hit => hit.domain)).toEqual(['tenant', 'platform'])
+    // 旧超管「品牌引用探测」入口已下线，只剩租户侧的「引用与来源」
+    expect(hits.map(hit => hit.key)).toEqual(['portal/citations'])
+    expect(hits.map(hit => hit.reason)).toEqual(['item'])
+    // 组名跟着出来，用户才知道它属于哪一组
+    expect(hits.map(hit => hit.groupLabel)).toEqual(['AI 增长'])
+    expect(hits.map(hit => hit.domain)).toEqual(['tenant'])
   })
 
   it('输入组名 = 找到这一组：带出它的全部项，`reason` 记的是组命中', () => {

@@ -69,7 +69,6 @@ const DATA = {
   todos: [
     { key: 'briefs', label: '待审建站提案', count: 2, route: 'workspace-portal-briefs' },
     { key: 'validation', label: '页面巡检不通过', count: 1, route: 'workspace-portal-health' },
-    { key: 'citation', label: '引用探测异常', count: 0, route: 'workspace-portal-citation-probes' },
     { key: 'wallet', label: '欠费/额度不足', count: 1, route: 'workspace-billing-wallet' },
     { key: 'ai', label: '模型调用失败', count: 0, route: 'workspace-ai-usage' },
   ],
@@ -105,7 +104,7 @@ beforeEach(() => {
 })
 
 describe('平台总览', () => {
-  it('数字带四格、五类待办、五段流水线与审计流都出', async () => {
+  it('数字带四格、四类待办、五段流水线与审计流都出', async () => {
     const wrapper = mountOverview()
     await flushPromises()
 
@@ -117,7 +116,7 @@ describe('平台总览', () => {
     expect(wrapper.text()).toContain('近 7 天 AI 成本')
     expect(wrapper.text()).toContain('¥3.50')
 
-    expect(wrapper.findAll('.po-todo')).toHaveLength(5)
+    expect(wrapper.findAll('.po-todo')).toHaveLength(4)
     expect(wrapper.findAll('.po-stage')).toHaveLength(5)
     expect(wrapper.findAll('.po-domain')).toHaveLength(6)
     expect(wrapper.findAll('.po-audit-row')).toHaveLength(2)

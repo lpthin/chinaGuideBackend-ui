@@ -47,7 +47,6 @@ const sources = import.meta.glob(
     '../../../views/analytics/PortalCitationView.vue',
     '../../../views/ai/EmbeddingConfigView.vue',
     '../../../views/ai/ModelConfigView.vue',
-    '../../../views/ai/ArticleTemplateView.vue',
     '../../../views/billing/WalletView.vue',
     '../../../views/billing/InvoiceView.vue',
     '../../../views/billing/OrdersView.vue',
@@ -56,7 +55,6 @@ const sources = import.meta.glob(
     '../../../views/workspace/AlertRuleManageView.vue',
     '../../../views/admin/PromptTemplatesView.vue',
     '../../../views/admin/CustomerManageView.vue',
-    '../../../views/portal/CitationProbeView.vue',
     '../../../views/portal/builder/SiteThemePanel.vue',
     '../../../copy/robot.ts'
   ],
@@ -232,13 +230,11 @@ const INLINE_PAGES_4 = [
   'billing/WalletView.vue',
   'billing/InvoiceView.vue',
   'billing/OrdersView.vue',
-  'ai/ArticleTemplateView.vue',
   'workspace/AccountSecurityView.vue',
   'workspace/AlertChannelView.vue',
   'workspace/AlertRuleManageView.vue',
   'admin/PromptTemplatesView.vue',
   'admin/CustomerManageView.vue',
-  'portal/CitationProbeView.vue',
   'portal/builder/SiteThemePanel.vue'
 ]
 

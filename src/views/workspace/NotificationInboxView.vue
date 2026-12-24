@@ -143,11 +143,12 @@ const authStore = useAuthStore()
  * 跳转目标要按当前账号的权限选：以前写死成平台侧页面（页面巡检 / 品牌引用探测），
  * 租户管理员点了会被路由守卫挡住——能看通知、却去不了处理的地方。
  * - 页面巡检只对超管开放（路由 requiresSuperAdmin + portal:build:health）；
- * - 品牌引用探测要 portal:build:citation（仅超管）；租户有 analytics:view 时去租户侧的「引用与来源」。
+ * - 旧品牌引用探测通知改跳 GEO 诊断台（路由 requiredPermission 是 geo:brand:view，超管跳过细粒度检查）；
+ *   租户有 analytics:view 时去租户侧的「引用与来源」。
  * 没有任何可去页面时不显示处理按钮，并在弹窗里说明原因。
  */
 const PLATFORM_HEALTH = { path: '/workspace/portal/health', action: '去页面巡检处理' }
-const PLATFORM_CITATION = { path: '/workspace/portal/citation-probes', action: '去品牌引用探测查看' }
+const PLATFORM_CITATION = { path: '/workspace/geo/diagnostic', action: '去 GEO 诊断台查看' }
 const TENANT_CITATION = { path: '/workspace/portal/citations', action: '去引用与来源查看' }
 
 const HEALTH_TARGETS = new Set(['portal_health', 'health:patrol'])
@@ -166,7 +167,7 @@ function targetOf(record: NotificationRecord | null) {
     return authStore.isSuperAdmin && authStore.hasPermission('portal:build:health') ? PLATFORM_HEALTH : null
   }
   if (kind === 'citation') {
-    if (authStore.isSuperAdmin || authStore.hasPermission('portal:build:citation')) return PLATFORM_CITATION
+    if (authStore.isSuperAdmin || authStore.hasPermission('geo:brand:view')) return PLATFORM_CITATION
     return authStore.hasPermission('analytics:view') ? TENANT_CITATION : null
   }
   return null

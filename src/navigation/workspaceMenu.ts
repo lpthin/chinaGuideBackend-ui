@@ -103,7 +103,7 @@ export interface MenuGroupDef {
  * 每一次摘都在**这里**留一行理由、并在 `MENU_EXCLUDED` 留一条——地址不断，菜单不再重复。
  */
 export const MENU_GROUPS: MenuGroupDef[] = [
-  // ===== 客户日常（7 组 32 项）=====
+  // ===== 客户日常（7 组 27 项）=====
   // 2026-12-22：把「AI 增长」再提到「AI 写稿」上方，先看经营结果再进写稿流水线。
   // 2026-12-21 拍板：原「效果与经营」改名「AI 增长」（更贴 AI 业务、不像传统报表）。
   // 组 key 仍是 site-effect（路由归组、折叠状态、图标都按 key 走，不随显示名变动）。
@@ -121,7 +121,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // 企业信息（租户自己的内容底稿）已挪去「站点内容」，租户要填的东西不该锁在超管专属的组里。
   // 2026-12-11 W-10：超管切客户档时这一组仍摆出来（页面搭建必须点得到），组内超管专属项照旧退场。
   { key: 'site-setup', label: '搭建与设置', domain: 'tenant', superAdminOnly: true, icon: 'template', hint: '门户上线、站点设置、页面搭建：站点怎么搭起来、参数定在哪里（仅超级管理员可见）' },
-  // ===== 平台管理（8 组 38 项）=====
+  // ===== 平台管理（8 组 37 项）=====
   // 「站点与客户」是**真实依赖**：建站点之前必须先有客户（后端 TenantGuard.requireTenantId
   // 没有租户就直接拒），栏目又是挂在站点上的，所以「新建站点」向导也归这一组。
   // 2026-12-14：原「建站」组整个删除——向导挪进本组，平台提示词并入「系统与告警 → 提示词模板」；
@@ -132,11 +132,11 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // 顺序由 MENU_ITEM_ORDER 写死——这五条路由在 router/index.ts 里隔了五百多行，靠声明顺序排出来一定是乱的。
   { key: 'build-library', label: '建站资产', domain: 'platform', icon: 'template', hint: '参考站拆解 → 组件 → 骨架 → 样式 → 配方：从原料到一套能直接建站的配方' },
   // 搜索可见度（2026-12-14）：GEO/SEO 是主打业务，从「平台质量」里独立成组。
-  // 组内两件都是平台侧「跑数据、看大盘」：引用探测是产能页（轮次、题库、逐次证据），
-  // GEO 总览是跨租户汇总（geo:overview:view 只授 SUPER_ADMIN，租户本来就看不见）。
+  // 旧的超管「品牌引用探测」独立入口已下线，这一组只剩 GEO 总览（跨租户汇总；
+  // geo:overview:view 只授 SUPER_ADMIN，租户本来就看不见）。
   // 效果数字仍然只在租户端看（引用与来源、可抓取性体检、诊断报告），这一组不摆第二份效果看板。
   // 组名受 ≤5 字符硬门约束，「GEO 与 SEO」全称写进 hint，菜单只留短名。
-  { key: 'search-visibility', label: '搜索可见度', domain: 'platform', icon: 'search', hint: 'GEO 与 SEO：品牌在 AI 答案里被谁引用（品牌引用探测）与全平台大盘（GEO 总览）；效果数字在客户站内看' },
+  { key: 'search-visibility', label: '搜索可见度', domain: 'platform', icon: 'search', hint: 'GEO 与 SEO：全平台大盘（GEO 总览）；效果数字在客户站内看' },
   { key: 'build-quality', label: '平台质量', domain: 'platform', icon: 'safety', hint: '页面巡检、整站组装、改版工单、配方质量与模型评测' },
   { key: 'billing', label: '计费', domain: 'platform', icon: 'account-book', hint: '账单、订单、钱包与发票' },
   { key: 'ai', label: 'AI 配置', domain: 'platform', icon: 'robot', hint: '模型、向量化与用量监控' },
@@ -244,9 +244,7 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-portal-sections': 'build-assets',
   // W-12 To B 台账：回答「谁快到期、谁欠续费、谁还没交付」，与站点/客户同组
   'workspace-contracts': 'build-assets',
-  // 搜索可见度：引用探测跑数据、GEO 总览看大盘，两项都在平台侧，且都与「效果」直接相关。
-  // 探测的发起权在 platform 段（portal:build:citation 只授 SUPER_ADMIN），总览的读码同理。
-  'workspace-portal-citation-probes': 'search-visibility',
+  // 搜索可见度：旧的超管品牌引用探测入口已退场，该组只剩 GEO 总览（读码只授 SUPER_ADMIN）。
   'workspace-geoseo-dashboard': 'search-visibility',
   // 平台质量（原样保留；**「整站组装」不挪回建站**——Spec-C N-2 已定它服务的是已上线站改版，
   // 挪回去等于推翻拍板）
@@ -339,10 +337,8 @@ export const MENU_ITEM_ORDER: Record<string, string[]> = {
   ],
   // 诊断报告：先看/建诊断项目（含工作台），再配对外报告品牌。
   diagnosis: ['workspace-diagnosis', 'workspace-diagnosis-brand'],
-  // 搜索可见度：先产能（跑一轮探测），再大盘（看整体现在什么样）。
-  // 两条路由在 router 里隔了两百多行（探测 800 段、总览 1040 段），按声明顺序排出来恰好是对的；
-  // 写死是为了以后挪路由时不再靠这个巧合。
-  'search-visibility': ['workspace-portal-citation-probes', 'workspace-geoseo-dashboard']
+  // 搜索可见度：旧引用探测已退场，只剩 GEO 总览；保留这条名单是为了明确该组仅此一项。
+  'search-visibility': ['workspace-geoseo-dashboard']
 }
 
 /**
@@ -641,7 +637,7 @@ export interface MenuSection {
  */
 const DOMAINS: Array<{ domain: MenuDomain; label: string; hint: string }> = [
   { domain: 'tenant', label: '客户日常', hint: '日常：填内容、看效果' },
-  { domain: 'platform', label: '平台管理', hint: '超级管理员动作：建站、开栏目、改样式、跑探测' }
+  { domain: 'platform', label: '平台管理', hint: '超级管理员动作：建站、开栏目、改样式、跑诊断' }
 ]
 
 /**

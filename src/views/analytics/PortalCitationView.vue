@@ -5,6 +5,9 @@
       <a-form-item label="站点">
         <a-select v-model:value="siteId" style="width: 220px" :options="siteOptions" @change="loadAll" />
       </a-form-item>
+      <a-form-item label="语言">
+        <a-select v-model:value="localeFilter" style="width: 140px" :options="localeOptions" @change="loadAll" />
+      </a-form-item>
       <a-form-item label="区间">
         <a-range-picker v-model:value="dateRange" :allow-clear="false" @change="loadAll" />
       </a-form-item>
@@ -15,7 +18,7 @@
 
     <!-- 「没查过」不等于「没人提」：空区间口径只占一行灰字，不占色块（SPEC-UI-11 B 类） -->
     <p v-if="summary && summary.probeCount === 0" class="scope-hint">
-      {{ summary.lastProbeNotice || '这个区间还没有跑过品牌引用探测：引用数为 0 表示「没查过」，不是「没人提」。' }}
+      {{ summary.lastProbeNotice || '这个区间还没有跑过 GEO 诊断：引用数为 0 表示「没查过」，不是「没人提」。' }}
     </p>
 
     <!--
@@ -48,7 +51,7 @@
           <div v-if="summary" class="summary">
             <div class="summary-grid">
               <div class="summary-tile">
-                <span class="summary-tile__label">探测轮数</span>
+                <span class="summary-tile__label">诊断轮数</span>
                 <span class="summary-tile__value">{{ summary.probeCount }}</span>
               </div>
               <div class="summary-tile">
@@ -56,7 +59,7 @@
                 <span class="summary-tile__value">
                   {{ summary.callCount }}<i>/</i>{{ summary.citedCallCount }}
                 </span>
-                <span class="summary-tile__sub">独立探测</span>
+                <span class="summary-tile__sub">GEO 诊断</span>
               </div>
               <div class="summary-tile">
                 <span class="summary-tile__label">问过几家模型</span>
@@ -85,11 +88,7 @@
               </span>
               <span class="summary-meta__item">
                 问过 / 应判定 <b>{{ summary.coveredTargets }} / {{ summary.totalTargets }}</b>
-                <span class="summary-meta__hint">（差值是发布得比最后一轮晚、还没进过探测的对象）</span>
-              </span>
-              <span v-if="summary.campaignCallCount > 0" class="summary-meta__item">
-                GEO 战役外呼（单列） <b>{{ summary.campaignCallCount }} / {{ summary.campaignCitedCallCount }}</b>
-                <span class="summary-meta__hint">来源：AEO 战役，不进引用率</span>
+                <span class="summary-meta__hint">（差值是发布得比最后一轮晚、还没进过诊断的对象）</span>
               </span>
             </div>
 
@@ -230,16 +229,23 @@ import PageTitle from '../../components/PageTitle.vue'
  *
  * 三条刻意：
  * 1. 0 与「没查过」是两件事：分母用的是当前已发布清单，所以一条引用都没有的行照样在，
- *    只是显示「查过，没提到」；压根没探过才显示「未覆盖」——把两者混成一个 0，
+ *    只是显示「查过，没提到」；压根没诊断过才显示「未覆盖」——把两者混成一个 0，
  *    租户就会以为自己做错了什么；
  * 2. 所有中文词（状态、强度、来源桶名）都来自 `/portal/citations/labels` 与响应里的 label 字段，
  *    TS 里不翻译（I-1）；
- * 3. 这一页全是 GET：租户侧没有任何改内容、改探测的口子，能做的只有看和复核证据。
+ * 3. 这一页全是 GET：租户侧没有任何改内容、改诊断的口子，能做的只有看和复核证据。
  */
 
 const siteId = ref<number | null>(null)
 const sites = ref<Array<{ id: number; name: string }>>([])
 const dateRange = ref<[Dayjs, Dayjs]>([dayjs().subtract(89, 'day'), dayjs()])
+/** V272：按站内语言筛（all=不区分语言） */
+const localeFilter = ref<string>('all')
+const localeOptions = [
+  { value: 'all', label: '全部语言' },
+  { value: 'zh-CN', label: '中文' },
+  { value: 'en', label: 'English' }
+]
 /** 展示区口径：流量来源（首位默认）/ 引用明细，同一张卡里切换，不再分成两块 */
 const view = ref<'citation' | 'traffic'>('traffic')
 const tab = ref('page')
@@ -250,7 +256,7 @@ const trafficLoading = ref(false)
 const loadError = ref<string | null>(null)
 const trafficError = ref<string | null>(null)
 const evidenceError = ref<string | null>(null)
-const targetEmptyTitle = '这个站点还没有已发布对象：探测的分母来自已发布、非演示的页面与文章'
+const targetEmptyTitle = '这个站点还没有已发布对象：诊断的分母来自已发布、非演示的页面与文章'
 
 const vocabulary = ref<CitationVocabulary | null>(null)
 const summary = ref<CitationSummary | null>(null)
@@ -432,12 +438,14 @@ function matchKindLabel(kind: string | null): string {
   return vocabulary.value?.matchKinds?.[kind] || kind
 }
 
-function rangeParams(): { siteId: number; from?: string; to?: string } {
-  return {
+function rangeParams(): { siteId: number; from?: string; to?: string; locale?: string } {
+  const params: { siteId: number; from?: string; to?: string; locale?: string } = {
     siteId: siteId.value as number,
     from: dateRange.value[0]?.format('YYYY-MM-DD'),
     to: dateRange.value[1]?.format('YYYY-MM-DD')
   }
+  if (localeFilter.value && localeFilter.value !== 'all') params.locale = localeFilter.value
+  return params
 }
 
 async function loadAll(): Promise<void> {
@@ -488,11 +496,13 @@ async function openEvidence(record: CitationTargetStat): Promise<void> {
   evidenceTitle.value = `引用证据：${record.label || record.url || ''}`
   evidence.value = []
   try {
-    evidence.value = await citationApi.evidence({
+    const evidenceParams: { siteId: number | null; targetType: string; targetId?: number | null; locale?: string } = {
       siteId: siteId.value,
       targetType: record.targetType,
       targetId: record.targetId
-    })
+    }
+    if (localeFilter.value && localeFilter.value !== 'all') evidenceParams.locale = localeFilter.value
+    evidence.value = await citationApi.evidence(evidenceParams)
   } catch (error) {
     evidenceError.value = (error as Error).message || '证据加载失败'
     logError('portal-citation-evidence', error)

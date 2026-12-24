@@ -253,7 +253,7 @@ describe('工作台 · 租户档（趋势图置顶 + 效果五块）', () => {
 
     expect(text).toContain('被 AI 引用')
     expect(text).toContain('17')
-    expect(text).toContain('数据来自平台引用探测轮次')
+    expect(text).toContain('数据来自 GEO 诊断轮次')
     expect(text).toContain('截至 2026-10-01 10:00')
 
     // Q1b：语义是「收录抓取」，界面上不许出现「被搜索引擎推荐」这种没有口的说法

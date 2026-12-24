@@ -37,7 +37,7 @@ vi.mock('../../../api/notifications', () => ({
 /** 当前登录态：默认按超管（持有两枚平台权限码）跑，个别用例再改成租户管理员 */
 const authState = {
   isSuperAdmin: true,
-  permissions: ['portal:build:health', 'portal:build:citation', 'analytics:view'] as string[],
+  permissions: ['portal:build:health', 'geo:brand:view', 'analytics:view'] as string[],
   hasPermission(code: string) {
     return authState.permissions.includes(code)
   }
@@ -165,7 +165,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   routerPush.mockReset()
   authState.isSuperAdmin = true
-  authState.permissions = ['portal:build:health', 'portal:build:citation', 'analytics:view']
+  authState.permissions = ['portal:build:health', 'geo:brand:view', 'analytics:view']
 })
 
 describe('取到的是接口那一份，取不到就说取不到', () => {
@@ -299,22 +299,22 @@ describe('点开待办：弹窗展示详情、自动已读，并可跳到处理�
     })
   })
 
-  it('品牌引用探测的通知跳到品牌引用探测页', async () => {
+  it('旧品牌引用探测通知改跳 GEO 诊断台', async () => {
     await mountView({
       records: [record(33, 'unread', { targetType: 'portal_citation', type: 'citation:probe', siteId: 1200 })]
     })
     click(byText('查看')[0])
     await flushPromises()
-    click(byText('去品牌引用探测查看')[0])
+    click(byText('去GEO诊断台查看')[0])
     await flushPromises()
 
     expect(routerPush).toHaveBeenCalledWith({
-      path: '/workspace/portal/citation-probes',
+      path: '/workspace/geo/diagnostic',
       query: { siteId: '1200' }
     })
   })
 
-  it('租户管理员看品牌引用探测通知：跳到租户侧「引用与来源」，不跳超管专属页', async () => {
+  it('租户管理员看旧引用探测通知：跳到租户侧「引用与来源」，不跳 GEO 诊断台', async () => {
     authState.isSuperAdmin = false
     authState.permissions = ['analytics:view']
     await mountView({
@@ -351,7 +351,7 @@ describe('点开待办：弹窗展示详情、自动已读，并可跳到处理�
 
     expect(document.body.textContent).toContain('本轮新发现 3 条待处理问题 34')
     expect(byText('去页面巡检处理')).toHaveLength(0)
-    expect(byText('去品牌引用探测查看')).toHaveLength(0)
+    expect(byText('去GEO诊断台查看')).toHaveLength(0)
   })
 })
 
