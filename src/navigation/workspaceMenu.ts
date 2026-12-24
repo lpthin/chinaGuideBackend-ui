@@ -89,12 +89,6 @@ export interface MenuGroupDef {
    * 只有站点设置、页面搭建这类租户也持码的项留下来。非超管仍然整组不见。</p>
    */
   superAdminOnly?: boolean
-  /**
-   * 平台段里少数「必须替某家客户操作」的售前工具：超管选中客户进入租户视角时，
-   * 平台段整体仍按视角规则不渲染，但这一组要留在平台段里继续可见（仅超管），
-   * 避免选完客户就找不到入口。当前只有「诊断报告」使用。
-   */
-  keepsWhenViewingAsTenant?: boolean
 }
 
 /**
@@ -147,11 +141,10 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   { key: 'billing', label: '计费', domain: 'platform', icon: 'account-book', hint: '账单、订单、钱包与发票' },
   { key: 'ai', label: 'AI 配置', domain: 'platform', icon: 'robot', hint: '模型、向量化与用量监控' },
   { key: 'system', label: '系统与告警', domain: 'platform', icon: 'setting', hint: '账号权限、审计留痕、报警与待办' },
-  // 2026-12-24 品牌 SEO 与 GEO 售前诊断（Spec-品牌SEO与GEO售前诊断报告-V1）：售前谈客户用的平台内部工具，
-  // 归平台管理段末尾；仅超级管理员可见（组级 superAdminOnly），普通租户管理员不暴露。
-  // 同日调整：超管选客户（租户视角）时平台段整体不渲染，组上挂 keepsWhenViewingAsTenant 让这组继续留在
-  // 平台管理段里，选完客户仍能从「平台管理 → 诊断报告」进入；平台模式下未选客户时页面会提示先选客户。
-  { key: 'diagnosis', label: '诊断报告', domain: 'platform', superAdminOnly: true, keepsWhenViewingAsTenant: true, icon: 'file-search', hint: '售前诊断：基于公开信息采集官网 SEO 与 AI 可见度，生成并分享诊断报告，以及对外报告的品牌设置（仅超级管理员可见）' }
+  // 2026-12-24 品牌 SEO 与 GEO 售前诊断（Spec-品牌SEO与GEO售前诊断报告-V1）：平台内部售前前置筛选工具，
+  // 面向尚未建租户的意向线索，数据归平台作用域、不跟客户租户绑定，因此直接归平台管理段末尾；
+  // 仅超级管理员可见（superAdminOnly），普通租户管理员不暴露，平台模式无需选择客户即可使用。
+  { key: 'diagnosis', label: '诊断报告', domain: 'platform', superAdminOnly: true, icon: 'file-search', hint: '售前诊断：基于公开信息采集官网 SEO 与 AI 可见度，生成并分享诊断报告，以及对外报告的品牌设置（平台内部工具，仅超级管理员可见）' }
 ]
 
 /**

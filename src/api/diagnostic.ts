@@ -10,17 +10,6 @@ export interface ApiResult<T = any> {
   [key: string]: T
 }
 
-export interface DiagnosticSiteOption {
-  id: number
-  name: string
-  code?: string
-  domain?: string | null
-  brandName?: string | null
-  industry?: string | null
-  status?: string | null
-  statusLabel?: string | null
-}
-
 export interface DiagnosticTaskSummary {
   taskType: string
   label: string
@@ -50,7 +39,7 @@ export interface DiagnosticProjectRow {
   brandName: string
   websiteUrl?: string | null
   websitePending: boolean
-  siteId: number
+  siteId?: number | null
   siteName?: string
   industry?: string | null
   status: string
@@ -120,7 +109,7 @@ export interface DiagnosticFollowUpDueItem {
   id: number
   name: string
   brandName?: string
-  siteId?: number
+  siteId?: number | null
   status?: string
   leadStatus?: string | null
   followUpStatus: string
@@ -134,7 +123,7 @@ export interface DiagnosticProjectDetail {
   project: {
     id: number
     tenantId: number
-    siteId: number
+    siteId?: number | null
     name: string
     brandName: string
     websiteUrl?: string | null
@@ -164,7 +153,7 @@ export interface DiagnosticProjectDetail {
     createdAt?: string | null
     updatedAt?: string | null
   }
-  site: Partial<DiagnosticSiteOption>
+  site: Record<string, any>
   websitePending: boolean
   running: boolean
   tasks: DiagnosticTaskSummary[]
@@ -489,11 +478,6 @@ export interface DiagnosticPublicPayload {
 }
 
 export const diagnosticApi = {
-  // ---------- 站点 ----------
-  sites: () => http.get<DiagnosticSiteOption[]>('/diagnostic/sites'),
-  createSite: (payload: { name: string; domain?: string; brandName?: string; industry?: string }) =>
-    http.post<DiagnosticSiteOption>('/diagnostic/sites', payload),
-
   // ---------- 项目 ----------
   projects: (params: { page?: number; size?: number; status?: string; keyword?: string; followUp?: string }) =>
     http.get<{ records: DiagnosticProjectRow[]; total: number; page: number; size: number }>('/diagnostic/projects', { params }),

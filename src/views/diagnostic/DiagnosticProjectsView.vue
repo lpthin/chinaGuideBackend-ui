@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
- * 售前诊断项目列表：新建（选客户站点或先建轻量待签约站点档案）、按状态筛选、进入工作台。
- * 口径：官网留空也能建档，只是 SEO / GEO 显示「未测」而不是 0。
+ * 售前诊断项目列表：新建售前线索项目（无需先建租户/站点）、按状态筛选、进入工作台。
+ * 口径：诊断数据归平台内部作用域，仅超级管理员使用；官网留空也能建档，只是 SEO / GEO 显示「未测」而不是 0。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import { describeHttpError } from '../../api/http'
-import { useAuthStore } from '../../stores/auth'
 import {
   DIAGNOSTIC_SECTION_OPTIONS,
   diagnosticApi,
@@ -15,14 +14,10 @@ import {
   resolveQuestionTemplate,
   type DiagnosticFollowUpDueItem,
   type DiagnosticProjectRow,
-  type DiagnosticSiteOption,
   type DiagnosticTemplate
 } from '../../api/diagnostic'
 
 const router = useRouter()
-const auth = useAuthStore()
-// 平台管理端入口：超管在平台模式（尚未选客户）时可进入页面，但诊断数据按客户隔离，需先选客户。
-const needsTenant = computed(() => auth.isSuperAdmin && auth.selectedTenantId === null)
 
 const loading = ref(false)
 const loadError = ref<string | null>(null)
@@ -71,7 +66,6 @@ const leadColor: Record<string, string> = {
 const columns = [
   { title: '项目 / 品牌', key: 'name', width: 230 },
   { title: '官网', key: 'website', width: 200 },
-  { title: '关联站点', key: 'site', width: 160 },
   { title: '状态', key: 'status', width: 120 },
   { title: '发送', key: 'lead', width: 90 },
   { title: '销售跟进', key: 'followUp', width: 180 },
@@ -81,13 +75,6 @@ const columns = [
 ]
 
 async function load() {
-  if (needsTenant.value) {
-    loading.value = false
-    rows.value = []
-    total.value = 0
-    loadError.value = null
-    return
-  }
   loading.value = true
   loadError.value = null
   try {
@@ -108,10 +95,6 @@ async function load() {
 }
 
 async function loadDue() {
-  if (needsTenant.value) {
-    dueList.value = []
-    return
-  }
   try {
     dueList.value = await diagnosticApi.dueFollowUps(7)
   } catch (e) {
@@ -135,17 +118,6 @@ function onTableChange(pagination: any) {
   page.value = pagination?.current || 1
   size.value = pagination?.pageSize || 10
   load()
-}
-
-const siteSelectOptions = computed(() =>
-  siteOptions.value.map((site) => ({
-    value: site.id,
-    label: `${site.name}${site.domain ? ' · ' + site.domain : ''}${site.status === 'candidate' ? '（待签约）' : ''}`
-  }))
-)
-
-function filterSiteOption(input: string, option: any): boolean {
-  return String(option?.label || '').toLowerCase().includes(input.toLowerCase())
 }
 
 const tablePagination = computed(() => ({
@@ -202,10 +174,7 @@ function confirmDelete(row: DiagnosticProjectRow) {
 
 const createOpen = ref(false)
 const creating = ref(false)
-const siteOptions = ref<DiagnosticSiteOption[]>([])
-const sitesLoading = ref(false)
 const form = reactive({
-  siteId: undefined as number | undefined,
   name: '',
   brandName: '',
   websiteUrl: '',
@@ -227,19 +196,7 @@ function splitList(text: string): string[] {
     .filter(Boolean)
 }
 
-async function loadSites() {
-  sitesLoading.value = true
-  try {
-    siteOptions.value = await diagnosticApi.sites()
-  } catch (e) {
-    message.error(describeHttpError(e))
-  } finally {
-    sitesLoading.value = false
-  }
-}
-
 function openCreate() {
-  form.siteId = undefined
   form.name = ''
   form.brandName = ''
   form.websiteUrl = ''
@@ -253,7 +210,6 @@ function openCreate() {
   form.internalNote = ''
   form.templateId = null
   createOpen.value = true
-  loadSites()
   if (!questionTemplates.value.length) loadTemplates()
 }
 
@@ -434,22 +390,9 @@ function confirmDeleteTemplate(tpl: DiagnosticTemplate) {
   })
 }
 
-function onSiteChange(value: number) {
-  const site = siteOptions.value.find((item) => item.id === value)
-  if (!site) return
-  if (!form.brandName && site.brandName) form.brandName = site.brandName
-  if (!form.brandName && site.name) form.brandName = site.name
-  if (!form.websiteUrl && site.domain) form.websiteUrl = `https://${site.domain}/`
-  if (!form.industry && site.industry) form.industry = site.industry
-}
-
 const competitorsOverflow = computed(() => splitList(form.competitorsText).length > 3)
 
 async function submitCreate() {
-  if (!form.siteId) {
-    message.warning('请选择关联客户站点；外部公司可先点「新建轻量站点档案」')
-    return
-  }
   if (!form.brandName.trim()) {
     message.warning('请填写公司/品牌名称')
     return
@@ -461,7 +404,6 @@ async function submitCreate() {
   creating.value = true
   try {
     const detail = await diagnosticApi.createProject({
-      siteId: form.siteId,
       name: form.name.trim() || undefined,
       brandName: form.brandName.trim(),
       websiteUrl: form.websiteUrl.trim() || undefined,
@@ -481,48 +423,6 @@ async function submitCreate() {
     message.error(describeHttpError(e))
   } finally {
     creating.value = false
-  }
-}
-
-// ------------------------------------------------------------------ 轻量站点档案
-
-const siteOpen = ref(false)
-const siteSaving = ref(false)
-const siteForm = reactive({ name: '', domain: '', brandName: '', industry: '' })
-
-function openSiteModal() {
-  siteForm.name = ''
-  siteForm.domain = ''
-  siteForm.brandName = ''
-  siteForm.industry = ''
-  siteOpen.value = true
-}
-
-async function submitSite() {
-  if (!siteForm.name.trim()) {
-    message.warning('请填写公司/站点名称')
-    return
-  }
-  siteSaving.value = true
-  try {
-    const created = await diagnosticApi.createSite({
-      name: siteForm.name.trim(),
-      domain: siteForm.domain.trim() || undefined,
-      brandName: siteForm.brandName.trim() || undefined,
-      industry: siteForm.industry.trim() || undefined
-    })
-    message.success('已建立轻量站点档案（待签约）')
-    siteOpen.value = false
-    await loadSites()
-    form.siteId = created.id
-    if (!form.brandName && created.brandName) form.brandName = created.brandName
-    if (!form.brandName && created.name) form.brandName = created.name
-    if (!form.websiteUrl && created.domain) form.websiteUrl = `https://${created.domain}/`
-    if (!form.industry && created.industry) form.industry = created.industry
-  } catch (e) {
-    message.error(describeHttpError(e))
-  } finally {
-    siteSaving.value = false
   }
 }
 
@@ -555,25 +455,17 @@ onMounted(() => {
         <h1>诊断项目</h1>
         <p class="diag-sub">
           用公开信息给潜在客户做一次品牌 SEO 与 GEO 售前诊断：先采集官网、生成买家问题集，确认预估后再探测 AI 平台可见度，
-          最后产出可分享的一页速诊或完整报告。
+          最后产出可分享的一页速诊或完整报告。项目归平台内部售前线索，无需先给意向客户建租户或站点。
         </p>
       </div>
       <div class="diag-head-actions">
-        <a-button :disabled="needsTenant" @click="openTemplateLib">模板库</a-button>
-        <a-button :disabled="needsTenant" @click="refreshAll">刷新</a-button>
-        <a-button type="primary" :disabled="needsTenant" @click="openCreate">新建诊断项目</a-button>
+        <a-button @click="openTemplateLib">模板库</a-button>
+        <a-button @click="refreshAll">刷新</a-button>
+        <a-button type="primary" @click="openCreate">新建诊断项目</a-button>
       </div>
     </header>
 
-    <a-alert
-      v-if="needsTenant"
-      type="info"
-      show-icon
-      message="请先选择要服务的客户"
-      description="售前诊断按客户数据隔离：请先在右上角「客户」中选中客户；选中后左侧「平台管理 → 诊断报告」仍会保留，返回本页即可使用。"
-    />
-
-    <div v-if="!needsTenant" class="diag-toolbar">
+    <div class="diag-toolbar">
       <a-select v-model:value="status" :options="statusOptions" style="width: 200px" @change="search" />
       <a-select v-model:value="followUpFilter" :options="followUpOptions" style="width: 180px" @change="search" />
       <a-input
@@ -609,7 +501,6 @@ onMounted(() => {
     </div>
 
     <a-table
-      v-if="!needsTenant"
       :row-key="rowKey"
       :columns="columns"
       :data-source="rows"
@@ -629,12 +520,6 @@ onMounted(() => {
         <template v-else-if="column.key === 'website'">
           <span v-if="!record.websitePending" class="cell-url">{{ record.websiteUrl }}</span>
           <a-tag v-else color="orange">官网待确认</a-tag>
-        </template>
-        <template v-else-if="column.key === 'site'">
-          <div class="cell-main">
-            <span>{{ record.siteName || '—' }}</span>
-            <span class="cell-sub">站点 #{{ record.siteId }}</span>
-          </div>
         </template>
         <template v-else-if="column.key === 'status'">
           <a-tag :color="statusColor[record.status] || 'default'">{{ record.statusLabel || record.status }}</a-tag>
@@ -698,21 +583,6 @@ onMounted(() => {
       @ok="submitCreate"
     >
       <a-form layout="vertical" class="diag-form">
-        <a-form-item label="关联客户站点" required>
-          <div class="site-row">
-            <a-select
-              v-model:value="form.siteId"
-              :loading="sitesLoading"
-              placeholder="选择已有站点，或先建轻量站点档案"
-              show-search
-              :filter-option="filterSiteOption"
-              :options="siteSelectOptions"
-              style="flex: 1"
-              @change="onSiteChange"
-            />
-            <a-button @click="openSiteModal">新建轻量站点档案</a-button>
-          </div>
-        </a-form-item>
         <div class="form-grid">
           <a-form-item label="公司 / 品牌名称" required>
             <a-input v-model:value="form.brandName" placeholder="如：深圳某某机器人有限公司" :maxlength="120" />
@@ -846,35 +716,6 @@ onMounted(() => {
             </a-button>
           </a-space>
         </div>
-      </a-form>
-    </a-modal>
-
-    <!-- 轻量站点档案 -->
-    <a-modal
-      v-model:open="siteOpen"
-      title="新建轻量站点档案（外部公司，待签约）"
-      :width="480"
-      :confirm-loading="siteSaving"
-      ok-text="建档并选中"
-      cancel-text="取消"
-      @ok="submitSite"
-    >
-      <a-form layout="vertical">
-        <a-form-item label="公司 / 站点名称" required>
-          <a-input v-model:value="siteForm.name" placeholder="如：某某机器人有限公司" :maxlength="120" />
-        </a-form-item>
-        <a-form-item label="官网域名（选填）">
-          <a-input v-model:value="siteForm.domain" placeholder="如：example.com" />
-        </a-form-item>
-        <a-form-item label="品牌名（选填，默认同公司名）">
-          <a-input v-model:value="siteForm.brandName" :maxlength="80" />
-        </a-form-item>
-        <a-form-item label="行业（选填）">
-          <a-input v-model:value="siteForm.industry" :maxlength="80" />
-        </a-form-item>
-        <p class="modal-hint">
-          轻量档案会以「待签约」状态挂到当前租户下；正式签约后沿用同一站点与诊断基线，数据不搬家。
-        </p>
       </a-form>
     </a-modal>
   </div>

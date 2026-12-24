@@ -1534,7 +1534,7 @@ onUnmounted(stopPoll)
           <div class="geo-block-head">
             <strong>探测平台</strong>
           </div>
-          <p v-if="!platformOptions.length" class="ws-empty">当前租户还没有可用的对话模型，请联系管理员配置 AI 模型。</p>
+          <p v-if="!platformOptions.length" class="ws-empty">平台还没有可用的对话模型，请联系管理员配置 AI 模型。</p>
           <template v-else>
             <a-checkbox-group v-model:value="geoPlatformIds" :options="platformCheckboxOptions" @change="markGeoDirty" />
             <p class="ws-hint">不勾选则默认使用全部可用平台；勾选后只探测勾选的平台。</p>

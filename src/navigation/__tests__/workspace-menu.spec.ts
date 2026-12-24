@@ -351,11 +351,10 @@ describe('平台段与租户段分家', () => {
     expect(setupItems).toEqual(['门户上线', '站点设置', '页面搭建'])
   })
 
-  it('「诊断报告」整组仅超级管理员可见，归平台管理段：租户管理员不见，超管切客户视角仍保留在平台段', () => {
+  it('「诊断报告」整组仅超级管理员可见，归平台管理段：平台内部售前工具，不跟客户租户绑定', () => {
     const def = MENU_GROUPS.find(g => g.key === 'diagnosis')
     expect(def?.superAdminOnly).toBe(true)
     expect(def?.domain).toBe('platform')
-    expect(def?.keepsWhenViewingAsTenant).toBe(true)
     const groupLabels = (view: Parameters<typeof buildMenuSections>[1]) =>
       buildMenuSections(leaves, view).flatMap(section => section.groups.map(group => group.def.label))
     expect(groupLabels(TENANT)).not.toContain('诊断报告')
