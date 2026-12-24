@@ -6,6 +6,7 @@
  * 不在前端重算分数或口径；未测项显示「未测」而不是 0。
  */
 import { computed } from 'vue'
+import { formatCompetitorDelta } from '../../../api/diagnostic'
 
 const props = defineProps<{ view: Record<string, any> }>()
 
@@ -38,6 +39,26 @@ const geoMatrix = computed<any[]>(() => asList(geo.value.matrix))
 const geoPlatforms = computed<any[]>(() => asList(geo.value.platforms))
 const geoEvidences = computed<any[]>(() => asList(geo.value.evidences))
 const competitorRows = computed<any[]>(() => asList(competitors.value.rows))
+const competitorComparison = computed<Record<string, any>>(() => competitors.value.comparison ?? {})
+const hasComparison = computed(() => competitorComparison.value.enhanced === true)
+const comparisonGaps = computed<any[]>(() => asList(competitorComparison.value.gaps))
+const comparisonHighlights = computed<string[]>(() =>
+  asList(competitorComparison.value.highlights).map((item) => String(item))
+)
+
+function gapFor(row: any): Record<string, any> | null {
+  const found = comparisonGaps.value.find(
+    (gap) => Boolean(gap?.own) === Boolean(row?.own) && String(gap?.name || '') === String(row?.name || '')
+  )
+  return found || null
+}
+
+function verdictClass(verdict: any): string {
+  if (verdict === '领先') return 'is-ahead'
+  if (verdict === '落后') return 'is-behind'
+  if (verdict === '持平') return 'is-even'
+  return 'is-unmeasured'
+}
 const quickActions = computed<any[]>(() => asList(actionPlan.value.quick))
 const d30Actions = computed<any[]>(() => asList(actionPlan.value.d30))
 const d90Actions = computed<any[]>(() => asList(actionPlan.value.d90))
@@ -460,7 +481,10 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
       <p class="rp-note">{{ competitors.note || '同一问题集、同一批平台、同一次回答中同时判定本品牌与竞品。' }}</p>
       <table v-if="competitorRows.length" class="rp-table">
         <thead>
-          <tr><th>品牌</th><th>提及次数</th><th>推荐次数</th><th>提及率</th><th>推荐率</th><th>声量份额</th></tr>
+          <tr>
+            <th>品牌</th><th>提及次数</th><th>推荐次数</th><th>提及率</th><th>推荐率</th><th>声量份额</th>
+            <th v-if="hasComparison">对比本品牌</th>
+          </tr>
         </thead>
         <tbody>
           <tr v-for="row in competitorRows" :key="row.name" :class="{ 'is-own': row.own }">
@@ -470,10 +494,28 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
             <td>{{ row.mentionRate === null || row.mentionRate === undefined ? '未测' : fmtPct(row.mentionRate) }}</td>
             <td>{{ row.recommendRate === null || row.recommendRate === undefined ? '未测' : fmtPct(row.recommendRate) }}</td>
             <td>{{ row.sov === null || row.sov === undefined ? '未测' : fmtPct(row.sov) }}</td>
+            <td v-if="hasComparison">
+              <template v-if="row.own">基准</template>
+              <template v-else>
+                <span class="cmp-verdict" :class="verdictClass(gapFor(row)?.verdict)">
+                  {{ gapFor(row)?.verdict || '未测' }}
+                </span>
+                <span class="cmp-diff">提及率 {{ formatCompetitorDelta(gapFor(row)?.ownMinusRow?.mentionRate) }}</span>
+              </template>
+            </td>
           </tr>
         </tbody>
       </table>
       <p v-else class="rp-empty">未配置竞品或尚未探测，暂无竞品对比数据。</p>
+      <template v-if="hasComparison">
+        <div v-if="comparisonHighlights.length" class="cmp-highlights">
+          <h3>对比要点</h3>
+          <ul>
+            <li v-for="line in comparisonHighlights" :key="line">{{ line }}</li>
+          </ul>
+        </div>
+        <p v-if="competitorComparison.note" class="rp-note">{{ competitorComparison.note }}</p>
+      </template>
       <template v-if="competitors.measured && competitorRows.some((row) => row.own)">
         <p class="rp-note">
           说明：竞品与本品牌使用同一问题集与同一批回答；提及率、推荐率分母均为已测量回答数，声量份额按全部目标品牌被提及次数计算。
@@ -1132,5 +1174,61 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   width: 84px;
   height: 84px;
   object-fit: contain;
+}
+
+.cmp-verdict {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  margin-right: 6px;
+
+  &.is-ahead {
+    background: #dcfce7;
+    color: #15803d;
+  }
+
+  &.is-behind {
+    background: #fee2e2;
+    color: #b91c1c;
+  }
+
+  &.is-even {
+    background: #e0e7ff;
+    color: #4338ca;
+  }
+
+  &.is-unmeasured {
+    background: #f1f5f9;
+    color: #64748b;
+  }
+}
+
+.cmp-diff {
+  font-size: 12px;
+  color: #475569;
+}
+
+.cmp-highlights {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+
+  h3 {
+    margin: 0 0 6px;
+    font-size: 13px;
+    color: #0f172a;
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12.5px;
+    line-height: 1.8;
+    color: #334155;
+  }
 }
 </style>

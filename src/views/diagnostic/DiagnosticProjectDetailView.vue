@@ -12,21 +12,27 @@ import QRCode from 'qrcode'
 import { describeHttpError } from '../../api/http'
 import {
   DIAGNOSTIC_FOLLOW_UP_STATUSES,
+  DIAGNOSTIC_POLISH_FIELD_LABELS,
   DIAGNOSTIC_WHITE_LABEL_OPTIONS,
   blobErrorMessage,
   diagnosticApi,
   diagnosticShareUrl,
   followUpStatusMeta,
+  resolveQuestionTemplate,
   saveBlobAsFile,
   whiteLabelOverrideValue,
   type DiagnosticCompareResult,
+  type DiagnosticCompetitorSuggestion,
+  type DiagnosticDigestResult,
   type DiagnosticFollowUpLog,
   type DiagnosticGeoEstimate,
+  type DiagnosticPolishResult,
   type DiagnosticProjectDetail,
   type DiagnosticReportMeta,
   type DiagnosticReportViewResult,
   type DiagnosticShareRow,
-  type DiagnosticTaskSummary
+  type DiagnosticTaskSummary,
+  type DiagnosticTemplate
 } from '../../api/diagnostic'
 import DiagnosticReportBody from './components/DiagnosticReportBody.vue'
 
@@ -341,6 +347,173 @@ const geoDirty = ref(false)
 const estimating = ref(false)
 const estimate = ref<DiagnosticGeoEstimate | null>(null)
 
+// ------------------------------------------------------------------ 模板库（P1 F-14）
+
+const questionTemplates = ref<DiagnosticTemplate[]>([])
+const reportTemplates = ref<DiagnosticTemplate[]>([])
+
+async function loadTemplates() {
+  try {
+    const [questionList, reportList] = await Promise.all([
+      diagnosticApi.templates('question_set'),
+      diagnosticApi.templates('report')
+    ])
+    questionTemplates.value = questionList || []
+    reportTemplates.value = reportList || []
+  } catch (e) {
+    // 模板库加载失败不阻塞工作台主流程
+  }
+}
+
+// ---------- 套用问题模板 ----------
+const qTemplateOpen = ref(false)
+const qTemplateId = ref<number | null>(null)
+const qTemplateMode = ref<'replace' | 'append'>('replace')
+const qTemplateApplying = ref(false)
+
+const qTemplateOptions = computed(() =>
+  questionTemplates.value.map((item) => ({
+    value: item.id,
+    label: `${item.name}${item.industry ? `（${item.industry}）` : ''}${item.isSystem ? ' · 内置' : ' · 自定义'}`
+  }))
+)
+
+const qTemplatePreview = computed(() => {
+  const tpl = questionTemplates.value.find((item) => item.id === qTemplateId.value)
+  if (!tpl) return []
+  return resolveQuestionTemplate(tpl.questions || [], {
+    brandName: project.value?.brandName,
+    industry: project.value?.industry || tpl.industry,
+    region: project.value?.region,
+    keyword: project.value?.keywords?.[0]
+  })
+})
+
+function openQuestionTemplate() {
+  if (!questionTemplates.value.length) {
+    loadTemplates()
+    message.info('模板库加载中，请稍后再试')
+    return
+  }
+  qTemplateId.value = questionTemplates.value[0]?.id ?? null
+  qTemplateMode.value = 'replace'
+  qTemplateOpen.value = true
+}
+
+async function applyQuestionTemplate() {
+  if (!qTemplateId.value) {
+    message.warning('请选择一个问题集模板')
+    return
+  }
+  qTemplateApplying.value = true
+  try {
+    const res = await diagnosticApi.applyTemplate(projectId.value, {
+      templateId: qTemplateId.value,
+      mode: qTemplateMode.value
+    })
+    detail.value = res
+    applyGeoFromProject(res)
+    estimate.value = null
+    qTemplateOpen.value = false
+    message.success(
+      qTemplateMode.value === 'append'
+        ? '已按模板追加问题并保存，请重新查看预估后再执行探测'
+        : '已按模板替换问题并保存，请重新查看预估后再执行探测'
+    )
+  } catch (e) {
+    message.error(describeHttpError(e))
+  } finally {
+    qTemplateApplying.value = false
+  }
+}
+
+// ---------- 保存当前问题集为模板 ----------
+const saveQTemplateOpen = ref(false)
+const saveQTemplateSaving = ref(false)
+const saveQTemplateForm = reactive({ name: '', industry: '', description: '' })
+
+function openSaveQuestionTemplate() {
+  if (!cleanQuestions().length) {
+    message.warning('当前问题集为空，请先添加问题后再保存为模板')
+    return
+  }
+  saveQTemplateForm.name = `${project.value?.industry || project.value?.brandName || '项目'}问题集`
+  saveQTemplateForm.industry = project.value?.industry || ''
+  saveQTemplateForm.description = ''
+  saveQTemplateOpen.value = true
+}
+
+async function submitSaveQuestionTemplate() {
+  const name = saveQTemplateForm.name.trim()
+  if (!name) {
+    message.warning('请填写模板名称')
+    return
+  }
+  saveQTemplateSaving.value = true
+  try {
+    await diagnosticApi.createTemplate({
+      type: 'question_set',
+      name,
+      industry: saveQTemplateForm.industry.trim(),
+      description: saveQTemplateForm.description.trim(),
+      questions: cleanQuestions()
+    })
+    await loadTemplates()
+    saveQTemplateOpen.value = false
+    message.success(`已保存为自定义问题模板「${name}」`)
+  } catch (e) {
+    message.error(describeHttpError(e))
+  } finally {
+    saveQTemplateSaving.value = false
+  }
+}
+
+// ---------- 竞品自动推荐（P1 F-15） ----------
+const compSuggestOpen = ref(false)
+const compSuggestLoading = ref(false)
+const compSuggestSaving = ref(false)
+const compSuggest = ref<DiagnosticCompetitorSuggestion | null>(null)
+const compSuggestSelected = ref<string[]>([])
+const compSuggestMode = ref<'merge' | 'replace'>('merge')
+
+async function openCompetitorSuggest() {
+  compSuggestOpen.value = true
+  compSuggestLoading.value = true
+  compSuggest.value = null
+  compSuggestSelected.value = []
+  compSuggestMode.value = 'merge'
+  try {
+    compSuggest.value = await diagnosticApi.competitorSuggestions(projectId.value)
+  } catch (e) {
+    message.error(describeHttpError(e))
+  } finally {
+    compSuggestLoading.value = false
+  }
+}
+
+async function applySuggestedCompetitors() {
+  if (!compSuggestSelected.value.length) {
+    message.warning('请勾选至少 1 个竞品后再写入项目')
+    return
+  }
+  compSuggestSaving.value = true
+  try {
+    const res = await diagnosticApi.applyCompetitors(projectId.value, {
+      names: compSuggestSelected.value,
+      mode: compSuggestMode.value
+    })
+    detail.value = res
+    applyGeoFromProject(res)
+    estimate.value = null
+    compSuggestOpen.value = false
+    message.success('已写入所选竞品；竞品变化后需重新查看预估并执行 GEO 探测')
+  } catch (e) {
+    message.error(describeHttpError(e))
+  } finally {
+    compSuggestSaving.value = false
+  }
+}
+
 const platformCheckboxOptions = computed(() =>
   platformOptions.value.map((item) => ({
     value: item.platformId,
@@ -476,11 +649,31 @@ function confirmGeo() {
 // ------------------------------------------------------------------ 报告工作台
 
 const templateType = ref<'one_page' | 'full'>('one_page')
+const selectedReportTemplateId = ref<number | null>(null)
 const generating = ref(false)
 const reportData = ref<DiagnosticReportViewResult | null>(null)
 const reportLoading = ref(false)
 const savingReport = ref(false)
 const exporting = ref(false)
+
+const reportTemplateOptions = computed(() => [
+  { value: null as number | null, label: '不使用模板库（按左侧版式）' },
+  ...reportTemplates.value.map((item) => ({
+    value: item.id as number | null,
+    label: `${item.name}${item.isSystem ? ' · 内置' : ' · 自定义'}（${templateLabel(item.templateType)}）`
+  }))
+])
+
+const selectedReportTemplate = computed(() =>
+  reportTemplates.value.find((item) => item.id === selectedReportTemplateId.value) || null
+)
+
+function onReportTemplateChange() {
+  const tpl = selectedReportTemplate.value
+  if (tpl?.templateType === 'one_page' || tpl?.templateType === 'full') {
+    templateType.value = tpl.templateType
+  }
+}
 
 /** 工作台是 a-card 组件，ref 拿到的是组件实例没有 scrollIntoView；直接按工作台根类名滚动 */
 function scrollToWorkbench() {
@@ -506,7 +699,9 @@ const editor = reactive({
   internalNote: '',
   sectionVisibility: {} as Record<string, boolean>,
   templateType: 'one_page',
-  status: 'draft'
+  status: 'draft',
+  /** AI 润色标记（字段 -> 来源信息），随保存提交；人工改写字段时移除。 */
+  aiAssist: {} as Record<string, Record<string, any>>
 })
 
 function initEditor(data: DiagnosticReportViewResult) {
@@ -530,6 +725,35 @@ function initEditor(data: DiagnosticReportViewResult) {
   editor.sectionVisibility = visibility
   editor.templateType = String(view.templateType || data.report?.templateType || 'one_page')
   editor.status = String(data.report?.status || 'draft')
+  const aiMap: Record<string, Record<string, any>> = {}
+  const rawAi = editable.aiAssist
+  if (rawAi && typeof rawAi === 'object') {
+    for (const [field, marker] of Object.entries(rawAi)) {
+      if (marker && typeof marker === 'object') {
+        aiMap[field] = { ...(marker as Record<string, any>) }
+      }
+    }
+  }
+  editor.aiAssist = aiMap
+}
+
+type EditorTextField = 'headline' | 'verdict' | 'findings' | 'opportunities' | 'actions'
+
+const editorFieldValue: Record<EditorTextField, { key: 'headline' | 'verdict' | 'findingsText' | 'opportunitiesText' | 'actionsText'; multiline: boolean }> = {
+  headline: { key: 'headline', multiline: false },
+  verdict: { key: 'verdict', multiline: true },
+  findings: { key: 'findingsText', multiline: true },
+  opportunities: { key: 'opportunitiesText', multiline: true },
+  actions: { key: 'actionsText', multiline: true }
+}
+
+/** 人工编辑字段后移除该字段的 AI 生成标记（采用 AI 建议时会重新写入）。 */
+function clearAiMarker(field: EditorTextField) {
+  if (editor.aiAssist && editor.aiAssist[field]) {
+    const next = { ...editor.aiAssist }
+    delete next[field]
+    editor.aiAssist = next
+  }
 }
 
 const currentReportId = computed(() => reportData.value?.report?.id ?? null)
@@ -723,6 +947,156 @@ function removeAnnotation(index: number) {
   editor.annotations.splice(index, 1)
 }
 
+// ------------------------------------------------------------------ 报告文案 AI 润色（P1 F-18）
+
+const polishOpen = ref(false)
+const polishing = ref(false)
+const polishField = ref<EditorTextField>('headline')
+const polishOriginal = ref('')
+const polishDraft = ref('')
+const polishInstruction = ref('')
+const polishResult = ref<DiagnosticPolishResult | null>(null)
+
+function polishFieldLabel(field: string): string {
+  return DIAGNOSTIC_POLISH_FIELD_LABELS[field] || field
+}
+
+function openPolish(field: EditorTextField) {
+  if (!currentReportId.value) {
+    message.warning('请先生成或打开一份报告')
+    return
+  }
+  const mapping = editorFieldValue[field]
+  const text = String(editor[mapping.key] || '').trim()
+  if (!text) {
+    message.warning('请先填写内容后再进行 AI 润色')
+    return
+  }
+  polishField.value = field
+  polishOriginal.value = text
+  polishDraft.value = ''
+  polishInstruction.value = ''
+  polishResult.value = null
+  polishOpen.value = true
+  runPolish()
+}
+
+async function runPolish() {
+  const id = currentReportId.value
+  if (!id || polishing.value) return
+  const mapping = editorFieldValue[polishField.value]
+  const currentText = String(editor[mapping.key] || '').trim()
+  const sourceText = currentText || polishOriginal.value
+  if (!sourceText) {
+    message.warning('当前字段为空，无法润色')
+    return
+  }
+  polishing.value = true
+  try {
+    const res = await diagnosticApi.polishReport(id, {
+      field: polishField.value,
+      text: sourceText,
+      instruction: polishInstruction.value.trim()
+    })
+    polishResult.value = res
+    polishOriginal.value = res.original
+    polishDraft.value = res.suggestion
+  } catch (e) {
+    message.error(describeHttpError(e))
+  } finally {
+    polishing.value = false
+  }
+}
+
+function adoptPolish() {
+  const res = polishResult.value
+  if (!res) return
+  const mapping = editorFieldValue[polishField.value]
+  let nextText = polishDraft.value.trim()
+  if (!nextText) {
+    message.warning('润色建议为空，无法采纳')
+    return
+  }
+  if (!mapping.multiline) {
+    nextText = nextText.replace(/\n+/g, ' ')
+  }
+  editor[mapping.key] = nextText
+  if (res.aiGenerated) {
+    editor.aiAssist = {
+      ...editor.aiAssist,
+      [polishField.value]: {
+        aiGenerated: true,
+        provider: res.provider || '',
+        modelName: res.modelName || '',
+        modelLabel: res.modelLabel || 'AI 模型',
+        aiCallLogId: res.aiCallLogId ?? null,
+        generatedAt: res.generatedAt || new Date().toISOString()
+      }
+    }
+    message.success('已采纳 AI 建议并标注 AI 来源；请点击保存报告后生效')
+  } else {
+    const next = { ...editor.aiAssist }
+    delete next[polishField.value]
+    editor.aiAssist = next
+    message.info('已填入本地规则整理建议（非 AI 生成，不添加 AI 标记）；请点击保存报告后生效')
+  }
+  polishOpen.value = false
+}
+
+// ------------------------------------------------------------------ 摘要自动生成微信版/邮件版（P1 F-19）
+
+const digestOpen = ref(false)
+const digestChannel = ref<'wechat' | 'email'>('wechat')
+const digestLoading = ref(false)
+const digestWechat = ref<DiagnosticDigestResult | null>(null)
+const digestEmail = ref<DiagnosticDigestResult | null>(null)
+
+const activeDigest = computed(() => (digestChannel.value === 'email' ? digestEmail.value : digestWechat.value))
+
+async function openDigest() {
+  const id = currentReportId.value
+  if (!id) {
+    message.warning('请先生成或打开一份报告')
+    return
+  }
+  digestOpen.value = true
+  digestWechat.value = null
+  digestEmail.value = null
+  digestLoading.value = true
+  try {
+    const [wechat, email] = await Promise.all([
+      diagnosticApi.reportDigest(id, 'wechat'),
+      diagnosticApi.reportDigest(id, 'email')
+    ])
+    digestWechat.value = wechat
+    digestEmail.value = email
+  } catch (e) {
+    message.error(describeHttpError(e))
+  } finally {
+    digestLoading.value = false
+  }
+}
+
+async function copyText(text?: string | null) {
+  const value = String(text || '')
+  if (!value) return
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value)
+    } else {
+      const el = document.createElement('textarea')
+      el.value = value
+      document.body.appendChild(el)
+      el.select()
+      document.execCommand('copy')
+      el.remove()
+    }
+    message.success('已复制到剪贴板')
+  } catch (e) {
+    message.error('复制失败，请手动选中文本复制')
+  }
+}
+
 function buildReportPayload(status: string) {
   return {
     templateType: editor.templateType,
@@ -736,14 +1110,19 @@ function buildReportPayload(status: string) {
       .filter((item) => item.text.trim())
       .map((item) => ({ section: item.section, text: item.text.trim() })),
     sectionVisibility: { ...editor.sectionVisibility },
-    internalNote: editor.internalNote
+    internalNote: editor.internalNote,
+    aiAssist: { ...editor.aiAssist }
   }
 }
 
 async function generateReport() {
   generating.value = true
   try {
-    const res = await diagnosticApi.generateReport(projectId.value, templateType.value)
+    const res = await diagnosticApi.generateReport(
+      projectId.value,
+      templateType.value,
+      selectedReportTemplateId.value
+    )
     reportData.value = res
     initEditor(res)
     await loadShares(res.report.id)
@@ -914,7 +1293,10 @@ function isPublished(): boolean {
   return reportData.value?.report?.status === 'published'
 }
 
-onMounted(() => load())
+onMounted(() => {
+  load()
+  loadTemplates()
+})
 onUnmounted(stopPoll)
 </script>
 
@@ -1100,7 +1482,15 @@ onUnmounted(stopPoll)
         <div class="geo-block">
           <div class="geo-block-head">
             <strong>买家问题集</strong>
-            <a-button size="small" :disabled="project.status === 'archived'" @click="addQuestion">添加问题</a-button>
+            <a-space size="small">
+              <a-button size="small" :disabled="project.status === 'archived'" @click="openQuestionTemplate">
+                套用问题模板
+              </a-button>
+              <a-button size="small" :disabled="project.status === 'archived'" @click="openSaveQuestionTemplate">
+                保存为模板
+              </a-button>
+              <a-button size="small" :disabled="project.status === 'archived'" @click="addQuestion">添加问题</a-button>
+            </a-space>
           </div>
           <p v-if="!geoQuestions.length" class="ws-empty">暂无问题；保存后查看预估时会按品牌/行业/地区自动生成建议问题。</p>
           <div v-for="(q, index) in geoQuestions" :key="`q-${index}`" class="geo-row">
@@ -1118,9 +1508,14 @@ onUnmounted(stopPoll)
         <div class="geo-block">
           <div class="geo-block-head">
             <strong>竞品对比（最多 3 个，选填）</strong>
-            <a-button size="small" :disabled="project.status === 'archived' || geoCompetitors.length >= 3" @click="addCompetitor">
-              添加竞品
-            </a-button>
+            <a-space size="small">
+              <a-button size="small" :disabled="project.status === 'archived'" @click="openCompetitorSuggest">
+                智能推荐竞品
+              </a-button>
+              <a-button size="small" :disabled="project.status === 'archived' || geoCompetitors.length >= 3" @click="addCompetitor">
+                添加竞品
+              </a-button>
+            </a-space>
           </div>
           <p v-if="!geoCompetitors.length" class="ws-empty">不填竞品也能探测；填了会同步统计竞品被提及情况与声量份额。</p>
           <div v-for="(c, index) in geoCompetitors" :key="`c-${index}`" class="geo-row">
@@ -1210,7 +1605,14 @@ onUnmounted(stopPoll)
               { value: 'one_page', label: '一页速诊（适合初次接触/微信发送）' },
               { value: 'full', label: '完整版（含证据、方法论与行动计划）' }
             ]"
-            style="width: 320px"
+            style="width: 300px"
+          />
+          <span class="ws-lead-label">模板库</span>
+          <a-select
+            v-model:value="selectedReportTemplateId"
+            :options="reportTemplateOptions"
+            style="width: 260px"
+            @change="onReportTemplateChange"
           />
           <a-button type="primary" :loading="generating" :disabled="project.websitePending || project.status === 'archived'" @click="generateReport">
             生成新版本报告
@@ -1218,6 +1620,10 @@ onUnmounted(stopPoll)
           <a-button :disabled="reports.length < 2" @click="openCompare()">版本对比</a-button>
           <span class="ws-hint">每次生成都是一个新版本；历史版本保留快照，可随时对比差异。</span>
         </div>
+        <p v-if="selectedReportTemplate" class="ws-hint">
+          使用模板「{{ selectedReportTemplate.name }}」：{{ selectedReportTemplate.description || '按模板的版式与默认章节开关生成' }}。
+          生成后仍可在工作台调整章节显示。
+        </p>
 
         <p v-if="!reports.length" class="ws-empty">还没有报告。采集完成后选模板生成一页速诊或完整版。</p>
         <a-table
@@ -1277,6 +1683,7 @@ onUnmounted(stopPoll)
         </template>
         <template #extra>
           <a-space wrap>
+            <a-button size="small" @click="openDigest">微信/邮件摘要</a-button>
             <a-button size="small" :loading="exporting" @click="exportPdf">导出 PDF</a-button>
             <a-button size="small" :loading="savingReport" @click="saveReport(false)">保存编辑</a-button>
             <a-button size="small" type="primary" :loading="savingReport" @click="saveReport(true)">
@@ -1326,21 +1733,95 @@ onUnmounted(stopPoll)
 
             <div class="wb-block">
               <h4>结论与摘要（外发可见）</h4>
+              <p class="ws-hint">
+                AI 辅助润色只生成建议，不会自动覆盖；采纳后会标注「AI 润色」，并在对外报告免责声明中注明。人工改写字段会自动移除该标记。
+              </p>
               <a-form layout="vertical" size="small">
-                <a-form-item label="结论标题">
-                  <a-input v-model:value="editor.headline" :maxlength="120" />
+                <a-form-item>
+                  <template #label>
+                    <span class="ai-field-label">
+                      结论标题
+                      <a-tag v-if="editor.aiAssist.headline" color="purple">AI 润色</a-tag>
+                      <a-button size="small" type="link" style="padding: 0" @click="openPolish('headline')">AI 润色</a-button>
+                    </span>
+                  </template>
+                  <a-input
+                    v-model:value="editor.headline"
+                    :maxlength="120"
+                    @input="clearAiMarker('headline')"
+                  />
+                  <p v-if="editor.aiAssist.headline" class="ws-hint">
+                    来源：{{ editor.aiAssist.headline.modelLabel || 'AI 模型' }}
+                  </p>
                 </a-form-item>
-                <a-form-item label="总体判断">
-                  <a-textarea v-model:value="editor.verdict" :rows="2" :maxlength="400" />
+                <a-form-item>
+                  <template #label>
+                    <span class="ai-field-label">
+                      总体判断
+                      <a-tag v-if="editor.aiAssist.verdict" color="purple">AI 润色</a-tag>
+                      <a-button size="small" type="link" style="padding: 0" @click="openPolish('verdict')">AI 润色</a-button>
+                    </span>
+                  </template>
+                  <a-textarea
+                    v-model:value="editor.verdict"
+                    :rows="2"
+                    :maxlength="400"
+                    @input="clearAiMarker('verdict')"
+                  />
+                  <p v-if="editor.aiAssist.verdict" class="ws-hint">
+                    来源：{{ editor.aiAssist.verdict.modelLabel || 'AI 模型' }}
+                  </p>
                 </a-form-item>
-                <a-form-item label="核心发现（每行一条）">
-                  <a-textarea v-model:value="editor.findingsText" :rows="3" />
+                <a-form-item>
+                  <template #label>
+                    <span class="ai-field-label">
+                      核心发现（每行一条）
+                      <a-tag v-if="editor.aiAssist.findings" color="purple">AI 润色</a-tag>
+                      <a-button size="small" type="link" style="padding: 0" @click="openPolish('findings')">AI 润色</a-button>
+                    </span>
+                  </template>
+                  <a-textarea
+                    v-model:value="editor.findingsText"
+                    :rows="3"
+                    @input="clearAiMarker('findings')"
+                  />
+                  <p v-if="editor.aiAssist.findings" class="ws-hint">
+                    来源：{{ editor.aiAssist.findings.modelLabel || 'AI 模型' }}
+                  </p>
                 </a-form-item>
-                <a-form-item label="优先机会（每行一条）">
-                  <a-textarea v-model:value="editor.opportunitiesText" :rows="3" />
+                <a-form-item>
+                  <template #label>
+                    <span class="ai-field-label">
+                      优先机会（每行一条）
+                      <a-tag v-if="editor.aiAssist.opportunities" color="purple">AI 润色</a-tag>
+                      <a-button size="small" type="link" style="padding: 0" @click="openPolish('opportunities')">AI 润色</a-button>
+                    </span>
+                  </template>
+                  <a-textarea
+                    v-model:value="editor.opportunitiesText"
+                    :rows="3"
+                    @input="clearAiMarker('opportunities')"
+                  />
+                  <p v-if="editor.aiAssist.opportunities" class="ws-hint">
+                    来源：{{ editor.aiAssist.opportunities.modelLabel || 'AI 模型' }}
+                  </p>
                 </a-form-item>
-                <a-form-item label="建议先做的事（每行一条）">
-                  <a-textarea v-model:value="editor.actionsText" :rows="3" />
+                <a-form-item>
+                  <template #label>
+                    <span class="ai-field-label">
+                      建议先做的事（每行一条）
+                      <a-tag v-if="editor.aiAssist.actions" color="purple">AI 润色</a-tag>
+                      <a-button size="small" type="link" style="padding: 0" @click="openPolish('actions')">AI 润色</a-button>
+                    </span>
+                  </template>
+                  <a-textarea
+                    v-model:value="editor.actionsText"
+                    :rows="3"
+                    @input="clearAiMarker('actions')"
+                  />
+                  <p v-if="editor.aiAssist.actions" class="ws-hint">
+                    来源：{{ editor.aiAssist.actions.modelLabel || 'AI 模型' }}
+                  </p>
                 </a-form-item>
               </a-form>
             </div>
@@ -1450,6 +1931,202 @@ onUnmounted(stopPoll)
             <a-textarea v-model:value="editForm.internalNote" :rows="2" :maxlength="500" />
           </a-form-item>
         </a-form>
+      </a-modal>
+
+      <!-- 套用问题集模板（P1 F-14） -->
+      <a-modal v-model:open="qTemplateOpen" title="套用问题集模板" :width="680" :footer="null">
+        <div v-if="!questionTemplates.length" class="ws-empty">暂无可用问题模板。</div>
+        <template v-else>
+          <a-form layout="vertical" size="small">
+            <a-form-item label="选择模板">
+              <a-select v-model:value="qTemplateId" :options="qTemplateOptions" style="width: 100%" />
+            </a-form-item>
+            <a-form-item label="写入方式">
+              <a-radio-group v-model:value="qTemplateMode">
+                <a-radio value="replace">覆盖现有问题</a-radio>
+                <a-radio value="append">追加到现有问题（去重，最多 20 条）</a-radio>
+              </a-radio-group>
+            </a-form-item>
+          </a-form>
+          <p class="ws-hint">
+            将按当前项目的品牌/行业/地区/关键词替换模板占位符；套用会直接保存到项目问题集，本地未保存的问题修改会被覆盖。
+          </p>
+          <div class="tpl-preview">
+            <div v-for="(q, index) in qTemplatePreview" :key="`tpl-q-${index}`" class="tpl-preview-row">
+              <span class="geo-index">{{ index + 1 }}</span>
+              <span>{{ q }}</span>
+            </div>
+          </div>
+          <div style="text-align: right; margin-top: 12px">
+            <a-space>
+              <a-button @click="qTemplateOpen = false">取消</a-button>
+              <a-button type="primary" :loading="qTemplateApplying" @click="applyQuestionTemplate">套用并保存</a-button>
+            </a-space>
+          </div>
+        </template>
+      </a-modal>
+
+      <!-- 保存当前问题集为模板 -->
+      <a-modal
+        v-model:open="saveQTemplateOpen"
+        title="保存当前问题集为模板"
+        :width="560"
+        :confirm-loading="saveQTemplateSaving"
+        ok-text="保存模板"
+        cancel-text="取消"
+        @ok="submitSaveQuestionTemplate"
+      >
+        <a-form layout="vertical" size="small">
+          <a-form-item label="模板名称" required>
+            <a-input v-model:value="saveQTemplateForm.name" :maxlength="120" placeholder="如：机器人集成商问题集" />
+          </a-form-item>
+          <a-form-item label="行业标签（选填，用于套用模板时回填项目行业）">
+            <a-input v-model:value="saveQTemplateForm.industry" :maxlength="80" />
+          </a-form-item>
+          <a-form-item label="模板说明（选填）">
+            <a-textarea v-model:value="saveQTemplateForm.description" :rows="2" :maxlength="500" />
+          </a-form-item>
+        </a-form>
+        <p class="ws-hint">将保存当前问题集中的 {{ cleanQuestions().length }} 条问题（已保存到编辑区的内容为准）。</p>
+      </a-modal>
+
+      <!-- 竞品自动推荐（P1 F-15） -->
+      <a-modal v-model:open="compSuggestOpen" title="智能推荐竞品" :width="680" :footer="null">
+        <a-spin :spinning="compSuggestLoading">
+          <template v-if="compSuggest">
+            <a-alert type="info" show-icon :message="compSuggest.note" :description="compSuggest.disclaimer" />
+            <p v-if="compSuggest.matchedPack" class="ws-hint" style="margin-top: 8px">
+              匹配行业参考：{{ compSuggest.matchedPack.name }}
+              <template v-if="compSuggest.matchedPack.matchedTriggers.length">
+                （命中：{{ compSuggest.matchedPack.matchedTriggers.join('、') }}）
+              </template>
+            </p>
+            <p v-if="compSuggest.existingCompetitors.length" class="ws-hint">
+              项目已有竞品：{{ compSuggest.existingCompetitors.join('、') }}（候选已自动排除）
+            </p>
+            <div v-if="!compSuggest.candidates.length" class="ws-empty">
+              未匹配到候选；请完善行业/关键词后重试，或直接手动填写竞品。
+            </div>
+            <a-checkbox-group v-else v-model:value="compSuggestSelected" class="comp-cand-list">
+              <label v-for="c in compSuggest.candidates" :key="c.name" class="comp-cand">
+                <a-checkbox :value="c.name" />
+                <div class="comp-cand-main">
+                  <div>
+                    <strong>{{ c.name }}</strong>
+                    <a-tag style="margin-left: 6px">{{ c.confidenceLabel }}</a-tag>
+                    <a-tag color="blue">{{ c.sourceLabel }}</a-tag>
+                  </div>
+                  <div class="ws-hint">{{ c.reason }}</div>
+                </div>
+              </label>
+            </a-checkbox-group>
+            <template v-if="compSuggest.candidates.length">
+              <a-radio-group v-model:value="compSuggestMode" size="small" style="margin-top: 10px">
+                <a-radio value="merge">合并到现有竞品</a-radio>
+                <a-radio value="replace">覆盖现有竞品</a-radio>
+              </a-radio-group>
+              <p class="ws-hint">确认写入不会自动扣费；竞品最多 3 个，写入后请重新查看 GEO 预估再执行探测。</p>
+              <div style="text-align: right; margin-top: 10px">
+                <a-space>
+                  <a-button @click="compSuggestOpen = false">取消</a-button>
+                  <a-button
+                    type="primary"
+                    :loading="compSuggestSaving"
+                    :disabled="!compSuggestSelected.length"
+                    @click="applySuggestedCompetitors"
+                  >
+                    写入所选竞品（{{ compSuggestSelected.length }}）
+                  </a-button>
+                </a-space>
+              </div>
+            </template>
+          </template>
+        </a-spin>
+      </a-modal>
+
+      <!-- 报告文案 AI 润色（P1 F-18） -->
+      <a-modal
+        v-model:open="polishOpen"
+        :title="`AI 润色建议 · ${polishFieldLabel(polishField)}`"
+        :width="720"
+        :footer="null"
+      >
+        <a-spin :spinning="polishing">
+          <template v-if="polishResult">
+            <a-alert
+              :type="polishResult.aiGenerated ? 'success' : 'warning'"
+              show-icon
+              :message="polishResult.aiGenerated ? `AI 生成（${polishResult.modelLabel}）` : '本地规则整理（非 AI 生成）'"
+              :description="polishResult.notice"
+            />
+            <div class="polish-block">
+              <div class="ws-lead-label">原文</div>
+              <div class="polish-original">{{ polishResult.original }}</div>
+            </div>
+            <div class="polish-block">
+              <div class="ws-lead-label">润色建议（可继续手工修改）</div>
+              <a-textarea v-model:value="polishDraft" :rows="polishResult.field === 'headline' ? 2 : 4" />
+            </div>
+            <div class="polish-requery">
+              <a-input
+                v-model:value="polishInstruction"
+                placeholder="可选：补充润色要求（例如更简洁、突出行动建议），然后点击重新生成"
+                :maxlength="200"
+              />
+              <a-button :loading="polishing" @click="runPolish">重新生成</a-button>
+            </div>
+            <p class="ws-hint">
+              AI 建议不会直接覆盖报告；点击「采纳」后写入编辑区并标注 AI 来源，再点击保存报告才会生效。
+              <template v-if="polishResult.usage">
+                本次用量：输入 {{ polishResult.usage.promptTokens }} / 输出 {{ polishResult.usage.completionTokens }} tokens。
+              </template>
+            </p>
+            <div style="text-align: right; margin-top: 10px">
+              <a-space>
+                <a-button @click="polishOpen = false">放弃</a-button>
+                <a-button type="primary" @click="adoptPolish">
+                  {{ polishResult.aiGenerated ? '采纳 AI 建议并标注' : '填入编辑区（非 AI）' }}
+                </a-button>
+              </a-space>
+            </div>
+          </template>
+          <div v-else class="ws-loading-box" style="min-height: 160px"></div>
+        </a-spin>
+      </a-modal>
+
+      <!-- 摘要自动生成微信版/邮件版（P1 F-19） -->
+      <a-modal v-model:open="digestOpen" title="报告摘要（微信版 / 邮件版）" :width="760" :footer="null">
+        <a-alert
+          type="info"
+          show-icon
+          message="摘要基于当前报告最新已保存内容生成，不包含内部批注、内部备注与销售跟进信息；如刚编辑了未保存内容，请先保存报告。"
+        />
+        <div class="digest-toolbar">
+          <a-radio-group v-model:value="digestChannel" button-style="solid" size="small">
+            <a-radio-button value="wechat">微信版</a-radio-button>
+            <a-radio-button value="email">邮件版</a-radio-button>
+          </a-radio-group>
+          <a-button size="small" :disabled="!activeDigest?.text" @click="copyText(activeDigest?.text)">复制正文</a-button>
+          <a-button
+            v-if="digestChannel === 'email'"
+            size="small"
+            :disabled="!activeDigest?.subject"
+            @click="copyText(activeDigest?.subject)"
+          >
+            复制主题
+          </a-button>
+          <a-button size="small" type="primary" ghost @click="openDigest">刷新</a-button>
+        </div>
+        <a-spin :spinning="digestLoading">
+          <template v-if="activeDigest">
+            <div v-if="digestChannel === 'email'" class="digest-subject">主题：{{ activeDigest.subject }}</div>
+            <a-textarea :value="activeDigest.text" :rows="14" readonly />
+            <p class="ws-hint">
+              {{ activeDigest.note }}（{{ activeDigest.channelLabel }} · 约 {{ activeDigest.charCount }} 字 · V{{ activeDigest.version }}）
+            </p>
+          </template>
+          <div v-else class="ws-loading-box" style="min-height: 180px"></div>
+        </a-spin>
       </a-modal>
 
       <!-- 版本对比弹窗（P1 F-16） -->
@@ -2428,5 +3105,87 @@ onUnmounted(stopPoll)
   .section-toggles {
     grid-template-columns: 1fr;
   }
+}
+
+/* P1 第二批：模板库、竞品推荐、AI 润色与摘要弹窗 */
+.ai-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tpl-preview {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fafafa;
+}
+
+.tpl-preview-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+
+.comp-cand-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  width: 100%;
+}
+
+.comp-cand {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.comp-cand-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.polish-block {
+  margin-top: 12px;
+}
+
+.polish-original {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fafafa;
+  border: 1px solid #f0f0f0;
+  white-space: pre-wrap;
+  line-height: 1.7;
+  color: #555;
+}
+
+.polish-requery {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.digest-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0 10px;
+}
+
+.digest-subject {
+  margin-bottom: 8px;
+  font-weight: 600;
 }
 </style>

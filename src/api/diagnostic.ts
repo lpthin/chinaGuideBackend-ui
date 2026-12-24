@@ -316,6 +316,166 @@ export interface DiagnosticCompareResult {
   }
 }
 
+/** 模板库（P1 F-14）：question_set 行业问题集 / report 报告模板；isSystem 为平台内置只读。 */
+export interface DiagnosticTemplate {
+  id: number
+  type: 'question_set' | 'report'
+  name: string
+  industry?: string | null
+  description?: string | null
+  isSystem: boolean
+  editable: boolean
+  createdByName?: string | null
+  createdAt?: string | null
+  updatedAt?: string | null
+  questions: string[]
+  questionCount: number
+  templateType?: string | null
+  sectionVisibility?: Record<string, boolean> | null
+}
+
+export interface DiagnosticTemplatePayload {
+  type: 'question_set' | 'report'
+  name: string
+  industry?: string | null
+  description?: string | null
+  questions?: string[]
+  templateType?: string | null
+  sectionVisibility?: Record<string, boolean> | null
+}
+
+export interface DiagnosticCompetitorCandidate {
+  name: string
+  source: string
+  sourceLabel: string
+  confidence: string
+  confidenceLabel: string
+  reason: string
+  selected: boolean
+}
+
+export interface DiagnosticCompetitorSuggestion {
+  projectId: number
+  brandName: string
+  industry: string
+  region?: string | null
+  keywords: string[]
+  existingCompetitors: string[]
+  matchedPack: { key: string; name: string; matchedTriggers: string[]; score: number } | null
+  candidates: DiagnosticCompetitorCandidate[]
+  count: number
+  autoApplied: boolean
+  quotaConsumed: number
+  note: string
+  disclaimer: string
+  generatedAt?: string | null
+}
+
+/** 报告文案 AI 润色建议（P1 F-18）：adopted 恒为 false，需人工确认后随报告保存提交 aiAssist 标记。 */
+export interface DiagnosticPolishResult {
+  field: string
+  fieldLabel: string
+  index: number | null
+  original: string
+  suggestion: string
+  items?: string[]
+  aiGenerated: boolean
+  source: 'ai' | 'rule_fallback'
+  provider?: string
+  modelName?: string
+  modelLabel: string
+  aiCallLogId?: number | null
+  generatedAt?: string | null
+  adopted?: boolean
+  sameAsOriginal?: boolean
+  fallbackReason?: string
+  notice: string
+  usage?: { promptTokens: number; completionTokens: number; estimatedTokens: number }
+}
+
+/** 摘要自动生成微信版/邮件版（P1 F-19）：基于当前报告对外视图，不含内部批注/备注。 */
+export interface DiagnosticDigestResult {
+  channel: 'wechat' | 'email'
+  channelLabel: string
+  reportId: number
+  projectId?: number | null
+  version: number
+  templateType: string
+  templateLabel: string
+  reportDate: string
+  generatedAt: string
+  source: string
+  aiGenerated: boolean
+  excludesInternal: boolean
+  title?: string
+  subject?: string
+  text: string
+  charCount: number
+  note: string
+}
+
+export const DIAGNOSTIC_SECTION_OPTIONS: Array<{ key: string; label: string }> = [
+  { key: 'seo', label: 'SEO 体检' },
+  { key: 'geo', label: 'AI 可见度（GEO）' },
+  { key: 'competitors', label: '竞品对比' },
+  { key: 'actionPlan', label: '行动计划' },
+  { key: 'methodology', label: '方法论与口径' },
+  { key: 'evidence', label: '证据附录' }
+]
+
+export const DIAGNOSTIC_POLISH_FIELD_LABELS: Record<string, string> = {
+  headline: '核心结论标题',
+  verdict: '综合判断',
+  findings: '关键发现',
+  opportunities: '机会点',
+  actions: '行动建议'
+}
+
+/** 模板占位符渲染（与后端 DiagnosticTemplateService.renderQuestions 保持一致）。 */
+export function resolveQuestionTemplate(
+  questions: string[],
+  context: { brandName?: string | null; industry?: string | null; region?: string | null; keyword?: string | null }
+): string[] {
+  const industry = (context.industry ?? '').trim() || '相关行业'
+  const brand = (context.brandName ?? '').trim() || '该品牌'
+  const region = (context.region ?? '').trim() || '本地'
+  const keyword = (context.keyword ?? '').trim() || industry
+  const map: Record<string, string> = {
+    '{industry}': industry,
+    '{region}': region,
+    '{brand}': brand,
+    '{keyword}': keyword
+  }
+  const result: string[] = []
+  for (const raw of questions ?? []) {
+    let text = String(raw ?? '')
+    for (const [key, value] of Object.entries(map)) {
+      text = text.split(key).join(value)
+    }
+    text = text.replace(/\s{2,}/g, ' ').trim()
+    if (text && !result.includes(text)) result.push(text.slice(0, 300))
+  }
+  return result
+}
+
+/** 竞品对比模板增强：差异（本品牌 - 对方，比例为 0~1 小数）转可读文本；缺失/未测返回「未测」，不显示 0。 */
+export function formatCompetitorDelta(diff?: number | null): string {
+  if (diff === null || diff === undefined || Number.isNaN(Number(diff))) return '未测'
+  const pts = Math.round(Number(diff) * 1000) / 10
+  const sign = pts > 0 ? '+' : ''
+  return `${sign}${pts} 个百分点`
+}
+
+/** 摘要渠道标签。 */
+export function diagnosticDigestChannelLabel(channel: string): string {
+  return channel === 'email' ? '邮件版' : '微信版'
+}
+
+/** 报告模板来源标签：用于生成记录与工作台提示。 */
+export function diagnosticTemplateTypeLabel(templateType?: string | null): string {
+  return templateType === 'one_page' ? '一页速诊' : '完整诊断'
+}
+
 export interface DiagnosticPublicPayload {
   meta: {
     version: number
@@ -360,13 +520,39 @@ export const diagnosticApi = {
   setWhiteLabelOverride: (id: number, whiteLabelOverride: number | null) =>
     http.put<DiagnosticProjectDetail>(`/diagnostic/projects/${id}/white-label`, { whiteLabelOverride }),
 
+  // ---------- 模板库（P1 F-14） ----------
+  templates: (type?: 'question_set' | 'report') =>
+    http.get<DiagnosticTemplate[]>('/diagnostic/templates', { params: type ? { type } : {} }),
+  createTemplate: (payload: DiagnosticTemplatePayload) =>
+    http.post<DiagnosticTemplate>('/diagnostic/templates', payload),
+  updateTemplate: (id: number, payload: DiagnosticTemplatePayload) =>
+    http.put<DiagnosticTemplate>(`/diagnostic/templates/${id}`, payload),
+  deleteTemplate: (id: number) => http.delete<void>(`/diagnostic/templates/${id}`),
+  applyTemplate: (projectId: number, payload: { templateId: number; mode?: 'replace' | 'append' }) =>
+    http.post<DiagnosticProjectDetail>(`/diagnostic/projects/${projectId}/apply-template`, payload),
+
+  // ---------- 竞品自动推荐（P1 F-15） ----------
+  competitorSuggestions: (projectId: number) =>
+    http.get<DiagnosticCompetitorSuggestion>(`/diagnostic/projects/${projectId}/competitor-suggestions`),
+  applyCompetitors: (projectId: number, payload: { names: string[]; mode?: 'merge' | 'replace' }) =>
+    http.post<DiagnosticProjectDetail>(`/diagnostic/projects/${projectId}/competitors/apply`, payload),
+
   // ---------- 报告 ----------
   projectReports: (projectId: number) => http.get<DiagnosticReportMeta[]>(`/diagnostic/projects/${projectId}/reports`),
-  generateReport: (projectId: number, templateType: string) =>
-    http.post<DiagnosticReportViewResult>(`/diagnostic/projects/${projectId}/reports`, { templateType }),
+  generateReport: (projectId: number, templateType: string, templateId?: number | null) =>
+    http.post<DiagnosticReportViewResult>(`/diagnostic/projects/${projectId}/reports`, {
+      templateType,
+      ...(templateId ? { templateId } : {})
+    }),
   report: (reportId: number) => http.get<DiagnosticReportViewResult>(`/diagnostic/reports/${reportId}`),
   updateReport: (reportId: number, payload: Record<string, any>) =>
     http.put<DiagnosticReportViewResult>(`/diagnostic/reports/${reportId}`, payload),
+  polishReport: (
+    reportId: number,
+    payload: { field: string; index?: number | null; text?: string; instruction?: string }
+  ) => http.post<DiagnosticPolishResult>(`/diagnostic/reports/${reportId}/polish`, payload),
+  reportDigest: (reportId: number, channel: 'wechat' | 'email') =>
+    http.get<DiagnosticDigestResult>(`/diagnostic/reports/${reportId}/digest`, { params: { channel } }),
   exportReportPdf: (reportId: number) =>
     http.get<Blob>(`/diagnostic/reports/${reportId}/export.pdf`, { responseType: 'blob' }),
   compareReport: (reportId: number, baseReportId?: number) =>

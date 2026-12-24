@@ -8,11 +8,14 @@ import { useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import { describeHttpError } from '../../api/http'
 import {
+  DIAGNOSTIC_SECTION_OPTIONS,
   diagnosticApi,
   followUpStatusMeta,
+  resolveQuestionTemplate,
   type DiagnosticFollowUpDueItem,
   type DiagnosticProjectRow,
-  type DiagnosticSiteOption
+  type DiagnosticSiteOption,
+  type DiagnosticTemplate
 } from '../../api/diagnostic'
 
 const router = useRouter()
@@ -196,8 +199,10 @@ const form = reactive({
   targetMarket: '',
   keywordsText: '',
   competitorsText: '',
+  questionsText: '',
   contactInfo: '',
-  internalNote: ''
+  internalNote: '',
+  templateId: null as number | null
 })
 
 function splitList(text: string): string[] {
@@ -228,10 +233,190 @@ function openCreate() {
   form.targetMarket = ''
   form.keywordsText = ''
   form.competitorsText = ''
+  form.questionsText = ''
   form.contactInfo = ''
   form.internalNote = ''
+  form.templateId = null
   createOpen.value = true
   loadSites()
+  if (!questionTemplates.value.length) loadTemplates()
+}
+
+// ---------- 模板库（P1 F-14） ----------
+const questionTemplates = ref<DiagnosticTemplate[]>([])
+const reportTemplates = ref<DiagnosticTemplate[]>([])
+const templatesLoading = ref(false)
+
+const questionTemplateOptions = computed(() => [
+  { value: null as number | null, label: '不套用模板（留空则采集时自动生成买家问题）' },
+  ...questionTemplates.value.map((item) => ({
+    value: item.id as number | null,
+    label: `${item.name}${item.industry ? `（${item.industry}）` : ''}${item.isSystem ? ' · 内置' : ' · 自定义'}`
+  }))
+])
+
+function onCreateTemplateChange() {
+  const tpl = questionTemplates.value.find((item) => item.id === form.templateId)
+  if (!tpl) return
+  if (!form.industry.trim() && tpl.industry) {
+    form.industry = tpl.industry
+  }
+  const resolved = resolveQuestionTemplate(tpl.questions || [], {
+    brandName: form.brandName,
+    industry: form.industry || tpl.industry,
+    region: form.region,
+    keyword: splitList(form.keywordsText)[0]
+  })
+  form.questionsText = resolved.join('\n')
+}
+
+async function loadTemplates() {
+  templatesLoading.value = true
+  try {
+    const [questionList, reportList] = await Promise.all([
+      diagnosticApi.templates('question_set'),
+      diagnosticApi.templates('report')
+    ])
+    questionTemplates.value = questionList || []
+    reportTemplates.value = reportList || []
+  } catch (e) {
+    message.error(describeHttpError(e))
+  } finally {
+    templatesLoading.value = false
+  }
+}
+
+// ---------- 模板库管理弹窗 ----------
+const templateLibOpen = ref(false)
+const tplTab = ref<'question_set' | 'report'>('question_set')
+const tplSaving = ref(false)
+const tplEditingId = ref<number | null>(null)
+const tplForm = reactive({
+  name: '',
+  industry: '',
+  description: '',
+  questionsText: '',
+  templateType: 'full' as 'full' | 'one_page',
+  sectionVisibility: {
+    seo: true,
+    geo: true,
+    competitors: true,
+    actionPlan: true,
+    methodology: true,
+    evidence: true
+  } as Record<string, boolean>
+})
+
+const tplTabList = computed(() =>
+  tplTab.value === 'question_set' ? questionTemplates.value : reportTemplates.value
+)
+
+function openTemplateLib() {
+  templateLibOpen.value = true
+  resetTplForm()
+  loadTemplates()
+}
+
+function resetTplForm() {
+  tplEditingId.value = null
+  tplForm.name = ''
+  tplForm.industry = ''
+  tplForm.description = ''
+  tplForm.questionsText = ''
+  tplForm.templateType = 'full'
+  tplForm.sectionVisibility = {
+    seo: true,
+    geo: true,
+    competitors: true,
+    actionPlan: true,
+    methodology: true,
+    evidence: true
+  }
+}
+
+function startEditTemplate(tpl: DiagnosticTemplate) {
+  if (!tpl.editable) {
+    message.info('平台内置模板为只读，可新建自定义模板复制内容')
+    return
+  }
+  tplTab.value = tpl.type
+  tplEditingId.value = tpl.id
+  tplForm.name = tpl.name
+  tplForm.industry = tpl.industry || ''
+  tplForm.description = tpl.description || ''
+  tplForm.questionsText = (tpl.questions || []).join('\n')
+  tplForm.templateType = tpl.templateType === 'one_page' ? 'one_page' : 'full'
+  const visibility: Record<string, boolean> = {}
+  for (const opt of DIAGNOSTIC_SECTION_OPTIONS) {
+    visibility[opt.key] = tpl.sectionVisibility?.[opt.key] !== false
+  }
+  tplForm.sectionVisibility = visibility
+}
+
+async function submitTemplateForm() {
+  const name = tplForm.name.trim()
+  if (!name) {
+    message.warning('请填写模板名称')
+    return
+  }
+  const questions = splitList(tplForm.questionsText)
+  if (tplTab.value === 'question_set' && !questions.length) {
+    message.warning('问题集模板至少需要 1 条问题（每行一条）')
+    return
+  }
+  tplSaving.value = true
+  try {
+    const payload =
+      tplTab.value === 'question_set'
+        ? {
+            type: 'question_set' as const,
+            name,
+            industry: tplForm.industry.trim() || null,
+            description: tplForm.description.trim() || null,
+            questions
+          }
+        : {
+            type: 'report' as const,
+            name,
+            description: tplForm.description.trim() || null,
+            templateType: tplForm.templateType,
+            sectionVisibility: { ...tplForm.sectionVisibility }
+          }
+    if (tplEditingId.value) {
+      await diagnosticApi.updateTemplate(tplEditingId.value, payload)
+      message.success('模板已更新')
+    } else {
+      await diagnosticApi.createTemplate(payload)
+      message.success('自定义模板已创建')
+    }
+    await loadTemplates()
+    resetTplForm()
+  } catch (e) {
+    message.error(describeHttpError(e))
+  } finally {
+    tplSaving.value = false
+  }
+}
+
+function confirmDeleteTemplate(tpl: DiagnosticTemplate) {
+  if (!tpl.editable) return
+  Modal.confirm({
+    title: `删除自定义模板「${tpl.name}」？`,
+    content: '删除后不影响已生成的项目与报告；平台内置模板保持只读。',
+    okText: '删除',
+    okType: 'danger',
+    cancelText: '取消',
+    async onOk() {
+      try {
+        await diagnosticApi.deleteTemplate(tpl.id)
+        message.success('模板已删除')
+        if (tplEditingId.value === tpl.id) resetTplForm()
+        await loadTemplates()
+      } catch (e) {
+        message.error(describeHttpError(e))
+      }
+    }
+  })
 }
 
 function onSiteChange(value: number) {
@@ -270,6 +455,7 @@ async function submitCreate() {
       targetMarket: form.targetMarket.trim() || undefined,
       keywords: splitList(form.keywordsText),
       competitors: splitList(form.competitorsText),
+      questions: splitList(form.questionsText),
       contactInfo: form.contactInfo.trim() || undefined,
       internalNote: form.internalNote.trim() || undefined
     })
@@ -358,6 +544,7 @@ onMounted(() => {
         </p>
       </div>
       <div class="diag-head-actions">
+        <a-button @click="openTemplateLib">模板库</a-button>
         <a-button @click="refreshAll">刷新</a-button>
         <a-button type="primary" @click="openCreate">新建诊断项目</a-button>
       </div>
@@ -525,6 +712,22 @@ onMounted(() => {
         <a-form-item label="核心关键词（逗号或换行分隔，用于生成买家问题）">
           <a-input v-model:value="form.keywordsText" placeholder="如：焊接机器人, 自动化产线, 工业机器人集成" />
         </a-form-item>
+        <a-form-item label="从模板预填买家问题（选填）">
+          <a-select
+            v-model:value="form.templateId"
+            :options="questionTemplateOptions"
+            :loading="templatesLoading"
+            style="width: 100%"
+            @change="onCreateTemplateChange"
+          />
+        </a-form-item>
+        <a-form-item label="买家问题集（选填，每行一条；留空则采集时自动生成）">
+          <a-textarea
+            v-model:value="form.questionsText"
+            :rows="4"
+            placeholder="选择上方模板可自动预填并按品牌/行业/地区替换占位符，也可直接手工输入"
+          />
+        </a-form-item>
         <a-form-item label="竞品名称（最多 3 个，选填；用同一问题集同步对比）">
           <a-input v-model:value="form.competitorsText" placeholder="如：竞品A, 竞品B" :status="competitorsOverflow ? 'error' : ''" />
           <div v-if="competitorsOverflow" class="field-error">最多填写 3 个竞品</div>
@@ -535,6 +738,90 @@ onMounted(() => {
         <a-form-item label="内部备注（选填，仅内部可见，绝不进入报告与分享页）">
           <a-textarea v-model:value="form.internalNote" :rows="2" placeholder="如：来源渠道、客户关注点、报价意向" :maxlength="500" />
         </a-form-item>
+      </a-form>
+    </a-modal>
+
+    <!-- 模板库管理（P1 F-14） -->
+    <a-modal v-model:open="templateLibOpen" title="诊断模板库" :width="820" :footer="null">
+      <a-radio-group v-model:value="tplTab" button-style="solid" style="margin-bottom: 12px" @change="resetTplForm">
+        <a-radio-button value="question_set">行业问题模板</a-radio-button>
+        <a-radio-button value="report">报告模板</a-radio-button>
+      </a-radio-group>
+
+      <a-spin :spinning="templatesLoading">
+        <div v-if="!tplTabList.length" class="tpl-empty">暂无模板</div>
+        <div v-else class="tpl-list">
+          <div v-for="tpl in tplTabList" :key="tpl.id" class="tpl-card">
+            <div class="tpl-card-main">
+              <div class="tpl-card-title">
+                <strong>{{ tpl.name }}</strong>
+                <a-tag :color="tpl.isSystem ? 'blue' : 'green'">{{ tpl.isSystem ? '平台内置 · 只读' : '自定义' }}</a-tag>
+                <a-tag v-if="tpl.industry">{{ tpl.industry }}</a-tag>
+                <a-tag v-if="tpl.type === 'report'">{{ templateLabel(tpl.templateType) }}</a-tag>
+                <a-tag v-else>{{ tpl.questionCount }} 条问题</a-tag>
+              </div>
+              <div v-if="tpl.description" class="tpl-card-desc">{{ tpl.description }}</div>
+              <div v-if="tpl.type === 'question_set' && tpl.questions?.length" class="tpl-card-desc">
+                示例：{{ tpl.questions.slice(0, 2).join(' / ') }}{{ tpl.questions.length > 2 ? ' …' : '' }}
+              </div>
+              <div v-if="tpl.type === 'report' && tpl.sectionVisibility" class="tpl-card-desc">
+                默认模块：
+                {{ DIAGNOSTIC_SECTION_OPTIONS.map((o) => `${o.label}${tpl.sectionVisibility?.[o.key] === false ? '（隐藏）' : '（显示）'}`).join('、') }}
+              </div>
+            </div>
+            <a-space v-if="tpl.editable" size="small">
+              <a-button size="small" type="link" @click="startEditTemplate(tpl)">编辑</a-button>
+              <a-button size="small" type="link" danger @click="confirmDeleteTemplate(tpl)">删除</a-button>
+            </a-space>
+          </div>
+        </div>
+      </a-spin>
+
+      <a-divider orientation="left">{{ tplEditingId ? '编辑自定义模板' : '新建自定义模板' }}</a-divider>
+      <a-form layout="vertical" size="small">
+        <div class="form-grid">
+          <a-form-item :label="`${tplTab === 'question_set' ? '问题集' : '报告'}模板名称`" required>
+            <a-input v-model:value="tplForm.name" :maxlength="120" placeholder="如：机器人集成商问题集" />
+          </a-form-item>
+          <a-form-item v-if="tplTab === 'question_set'" label="行业标签（选填，套用时可回填项目行业）">
+            <a-input v-model:value="tplForm.industry" :maxlength="80" />
+          </a-form-item>
+          <a-form-item v-else label="默认版式">
+            <a-select
+              v-model:value="tplForm.templateType"
+              :options="[
+                { value: 'full', label: '完整版' },
+                { value: 'one_page', label: '一页速诊' }
+              ]"
+            />
+          </a-form-item>
+        </div>
+        <a-form-item label="模板说明（选填）">
+          <a-input v-model:value="tplForm.description" :maxlength="500" />
+        </a-form-item>
+        <template v-if="tplTab === 'question_set'">
+          <a-form-item label="问题列表（每行一条，最多 20 条；支持 {industry} {region} {brand} {keyword} 占位符）">
+            <a-textarea v-model:value="tplForm.questionsText" :rows="4" />
+          </a-form-item>
+        </template>
+        <template v-else>
+          <a-form-item label="默认显示的章节">
+            <div class="tpl-sections">
+              <label v-for="opt in DIAGNOSTIC_SECTION_OPTIONS" :key="opt.key" class="tpl-section-item">
+                <a-checkbox v-model:checked="tplForm.sectionVisibility[opt.key]" />
+                <span>{{ opt.label }}</span>
+              </label>
+            </div>
+          </a-form-item>
+        </template>
+        <div style="text-align: right">
+          <a-space>
+            <a-button v-if="tplEditingId" @click="resetTplForm">取消编辑</a-button>
+            <a-button type="primary" :loading="tplSaving" @click="submitTemplateForm">
+              {{ tplEditingId ? '保存修改' : '新建自定义模板' }}
+            </a-button>
+          </a-space>
+        </div>
       </a-form>
     </a-modal>
 
@@ -715,12 +1002,71 @@ onMounted(() => {
   line-height: 1.7;
 }
 
+/* P1 F-14 模板库弹窗 */
+.tpl-empty {
+  color: #64748b;
+  font-size: 13px;
+  padding: 16px 0;
+}
+
+.tpl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 300px;
+  overflow: auto;
+}
+
+.tpl-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.tpl-card-main {
+  min-width: 0;
+}
+
+.tpl-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tpl-card-desc {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.6;
+}
+
+.tpl-sections {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 12px;
+}
+
+.tpl-section-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 @media (max-width: 760px) {
   .diag-head {
     flex-direction: column;
   }
 
   .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tpl-sections {
     grid-template-columns: 1fr;
   }
 }
