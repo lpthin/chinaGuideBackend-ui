@@ -113,6 +113,8 @@ const GeoBrandDiagnosisWizardView = () => import('../views/geobrand/GeoBrandDiag
 const GeoCampaignWorkbenchView = () => import('../views/geocampaign/GeoCampaignWorkbenchView.vue')
 const GeoDiagnosticWorkbenchView = () => import('../views/geocampaign/GeoDiagnosticWorkbenchView.vue')
 const GeoCampaignReportView = () => import('../views/geocampaign/GeoCampaignReportView.vue')
+const GeoV2WorkbenchView = () => import('../views/geoV2/GeoV2WorkbenchView.vue')
+const GeoV2RunView = () => import('../views/geoV2/GeoV2RunView.vue')
 // 🔓 诊断报告的只读外链（Spec-G G6）：令牌就在地址里，形状跟 /brief/:token 同一条路 ——
 // 顶层路由 + requiresAuth:false，刻意不挂进 /workspace 的 children（侧边菜单由那组 children 单源生成）。
 const GeoReportPublicView = () => import('../views/geocampaign/GeoReportPublicView.vue')
@@ -1075,6 +1077,24 @@ export const routes: RouteRecordRaw[] = [
       { path: 'geo/brand', redirect: { path: '/workspace/geo/diagnostic', query: { tab: 'brand' } } },
       { path: 'geo/diagnosis', redirect: { path: '/workspace/geo/diagnostic', query: { tab: 'wizard' } } },
       { path: 'geo/campaign', redirect: { path: '/workspace/geo/diagnostic', query: { tab: 'campaign' } } },
+      // ===== GEO v2 单次诊断（SPEC-GEO与SEO诊断模块对标升级-V2）=====
+      {
+        path: 'geo/v2',
+        name: 'workspace-geo-v2',
+        component: GeoV2WorkbenchView,
+        meta: {
+          title: 'GEO 单次诊断',
+          desc: '多平台 × 多端 × 多模式：可见度题/口碑题双轨、逐题证据、独立 HTML 报告与分享链接',
+          icon: 'chart',
+          requiredPermission: 'geo:brand:view'
+        }
+      },
+      {
+        path: 'geo/v2/runs/:runId',
+        name: 'workspace-geo-v2-run',
+        component: GeoV2RunView,
+        meta: { title: 'GEO 诊断结果', hidden: true, requiredPermission: 'geo:brand:view' }
+      },
       {
         path: 'geo/campaign/run/:runId/report',
         name: 'workspace-geo-campaign-report',

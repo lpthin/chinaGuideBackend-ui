@@ -215,6 +215,7 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   // /workspace/geo/diagnostic?tab=seo&section=crawlability（收藏夹与文档链接不断）。
   // GEO 诊断工作台（Spec-H P3 / H-4）：品牌档案/诊断向导/诊断工作台三颗收成一颗，页内三 tab
   'workspace-geo-diagnostic': 'site-effect',
+  'workspace-geo-v2': 'site-effect',
   // 原「运营总览」已并入经营大盘（原访问统计）页（栏目分布提前到热门页面前），旧地址在 router 里重定向，不再占菜单项
   'workspace-operation-reports': 'site-effect',
   'workspace-operation-customers': 'site-effect',
@@ -331,6 +332,7 @@ export const MENU_ITEM_ORDER: Record<string, string[]> = {
   'site-effect': [
     'workspace-portal-analytics',
     'workspace-geo-diagnostic',
+    'workspace-geo-v2',
     'workspace-portal-citations',
     'workspace-operation-customers',
     'workspace-operation-reports'
