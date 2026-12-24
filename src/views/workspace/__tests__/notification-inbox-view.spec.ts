@@ -310,7 +310,7 @@ describe('点开待办：弹窗展示详情、自动已读，并可跳到处理�
 
     expect(routerPush).toHaveBeenCalledWith({
       path: '/workspace/geo/diagnostic',
-      query: { siteId: '1200' }
+      query: { tab: 'campaign', siteId: '1200' }
     })
   })
 

@@ -147,9 +147,15 @@ const authStore = useAuthStore()
  *   租户有 analytics:view 时去租户侧的「引用与来源」。
  * 没有任何可去页面时不显示处理按钮，并在弹窗里说明原因。
  */
-const PLATFORM_HEALTH = { path: '/workspace/portal/health', action: '去页面巡检处理' }
-const PLATFORM_CITATION = { path: '/workspace/geo/diagnostic', action: '去 GEO 诊断台查看' }
-const TENANT_CITATION = { path: '/workspace/portal/citations', action: '去引用与来源查看' }
+type NotificationTarget = { path: string; query?: Record<string, string>; action: string }
+const PLATFORM_HEALTH: NotificationTarget = { path: '/workspace/portal/health', action: '去页面巡检处理' }
+// GEO 诊断台是诊断工作台容器里的第二颗 tab（key=campaign），不带 tab 会默认落到排第一的 SEO 诊断台
+const PLATFORM_CITATION: NotificationTarget = {
+  path: '/workspace/geo/diagnostic',
+  query: { tab: 'campaign' },
+  action: '去 GEO 诊断台查看'
+}
+const TENANT_CITATION: NotificationTarget = { path: '/workspace/portal/citations', action: '去引用与来源查看' }
 
 const HEALTH_TARGETS = new Set(['portal_health', 'health:patrol'])
 const CITATION_TARGETS = new Set(['portal_citation', 'citation:probe'])
@@ -327,7 +333,7 @@ function goSolve() {
   const record = activeRecord.value
   if (!target || !record) return
   detailOpen.value = false
-  const query: Record<string, string> = {}
+  const query: Record<string, string> = { ...(target.query ?? {}) }
   if (record.siteId !== null && record.siteId !== undefined) query.siteId = String(record.siteId)
   if (record.targetId !== null && record.targetId !== undefined) query.targetId = String(record.targetId)
   void router.push({ path: target.path, query })

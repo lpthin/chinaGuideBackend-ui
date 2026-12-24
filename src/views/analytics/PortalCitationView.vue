@@ -204,6 +204,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import dayjs, { type Dayjs } from 'dayjs'
 import * as echarts from 'echarts'
 import { portalSitesApi } from '../../api/portalSites'
@@ -236,6 +237,7 @@ import PageTitle from '../../components/PageTitle.vue'
  * 3. 这一页全是 GET：租户侧没有任何改内容、改诊断的口子，能做的只有看和复核证据。
  */
 
+const route = useRoute()
 const siteId = ref<number | null>(null)
 const sites = ref<Array<{ id: number; name: string }>>([])
 const dateRange = ref<[Dayjs, Dayjs]>([dayjs().subtract(89, 'day'), dayjs()])
@@ -524,7 +526,9 @@ async function initPage(): Promise<void> {
     const [labels, list] = await Promise.all([citationApi.labels(), portalSitesApi.listMine()])
     vocabulary.value = labels
     sites.value = contentSitesOf(list).map((site) => ({ id: site.id, name: site.name }))
-    siteId.value = sites.value[0]?.id ?? null
+    // 从待办/通知跳进来会带 ?siteId=…：命中本租户清单就选它，否则退回第一站
+    const wanted = Number(route.query.siteId)
+    siteId.value = sites.value.find((site) => site.id === wanted)?.id ?? sites.value[0]?.id ?? null
   } catch (error) {
     loadError.value = (error as Error).message || '页面初始化失败'
     logError('portal-citation-init', error)

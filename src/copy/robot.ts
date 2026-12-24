@@ -94,9 +94,9 @@ export const ROBOT_MODULE_CARDS: Record<string, RobotModuleCard> = {
   },
   'search-visibility': {
     title: '搜索可见度',
-    text: '这里跑引用探测、看 GEO 大盘',
+    text: '这里看 GEO 大盘与诊断入口',
     detail:
-      'GEO 与 SEO 的生产侧：品牌引用探测负责跑轮次、收证据，GEO 总览看全客户大盘。' +
+      'GEO 与 SEO 的生产侧：GEO 诊断负责跑轮次、收证据，GEO 总览看全客户大盘。' +
       '效果数字不在这里——客户在自己站内的「AI 增长」看引用、体检与诊断报告。'
   },
   'build-quality': {
