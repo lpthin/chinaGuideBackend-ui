@@ -59,9 +59,25 @@ function verdictClass(verdict: any): string {
   if (verdict === '持平') return 'is-even'
   return 'is-unmeasured'
 }
-const quickActions = computed<any[]>(() => asList(actionPlan.value.quick))
-const d30Actions = computed<any[]>(() => asList(actionPlan.value.d30))
-const d90Actions = computed<any[]>(() => asList(actionPlan.value.d90))
+// 后端新视图的 actionPlan 是 [{ key, label, items }] 数组；兼容旧的 { quick, d30, d90 } 对象形状
+const planSections = computed<any[]>(() => {
+  const raw: any = actionPlan.value
+  if (Array.isArray(raw)) {
+    return raw
+      .map((section: any) => ({
+        key: String(section?.key || section?.label || ''),
+        label: String(section?.label || ''),
+        items: asList(section?.items)
+      }))
+      .filter((section) => section.items.length > 0)
+  }
+  const legacy = [
+    { key: 'quick', label: '快速见效（本周内）', items: asList(raw?.quick) },
+    { key: 'd30', label: '30 天', items: asList(raw?.d30) },
+    { key: 'd90', label: '90 天', items: asList(raw?.d90) }
+  ]
+  return legacy.filter((section) => section.items.length > 0)
+})
 const limitations = computed<string[]>(() => asList(methodology.value.limitations).map((item) => String(item)))
 const dataSources = computed<string[]>(() => asList(methodology.value.dataSources).map((item) => String(item)))
 const sample = computed<Record<string, any>>(() => methodology.value.sample ?? {})
@@ -442,7 +458,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
               <td>{{ platform.platformName }}</td>
               <td>{{ platform.modelName || '—' }}</td>
               <td>{{ platform.successCalls ?? 0 }} / {{ platform.failedCalls ?? 0 }}</td>
-              <td>{{ platform.mentionCount ?? 0 }}</td>
+              <td>{{ platform.mentionCount ?? platform.mentioned ?? 0 }}</td>
               <td>{{ platform.mentionRate === null || platform.mentionRate === undefined ? '未测' : fmtPct(platform.mentionRate) }}</td>
             </tr>
           </tbody>
@@ -526,29 +542,11 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
     <!-- 行动计划 -->
     <section v-if="show('actionPlan')" class="rp-section">
       <h2>行动计划</h2>
-      <div v-if="!quickActions.length && !d30Actions.length && !d90Actions.length" class="rp-empty">暂无可执行的行动项。</div>
+      <div v-if="!planSections.length" class="rp-empty">暂无可执行的行动项。</div>
       <template v-else>
-        <div v-if="quickActions.length" class="rp-plan">
-          <h3>快速见效（本周内）</h3>
-          <div v-for="(item, index) in quickActions" :key="`q-${index}`" class="rp-plan-item">
-            <strong>{{ item.title }}</strong>
-            <p><b>依据：</b>{{ item.basis }}</p>
-            <p><b>动作：</b>{{ item.action }}</p>
-            <p><b>预期：</b>{{ item.expected }}</p>
-          </div>
-        </div>
-        <div v-if="d30Actions.length" class="rp-plan">
-          <h3>30 天</h3>
-          <div v-for="(item, index) in d30Actions" :key="`d30-${index}`" class="rp-plan-item">
-            <strong>{{ item.title }}</strong>
-            <p><b>依据：</b>{{ item.basis }}</p>
-            <p><b>动作：</b>{{ item.action }}</p>
-            <p><b>预期：</b>{{ item.expected }}</p>
-          </div>
-        </div>
-        <div v-if="d90Actions.length" class="rp-plan">
-          <h3>90 天</h3>
-          <div v-for="(item, index) in d90Actions" :key="`d90-${index}`" class="rp-plan-item">
+        <div v-for="section in planSections" :key="section.key" class="rp-plan">
+          <h3>{{ section.label || section.key }}</h3>
+          <div v-for="(item, index) in section.items" :key="`${section.key}-${index}`" class="rp-plan-item">
             <strong>{{ item.title }}</strong>
             <p><b>依据：</b>{{ item.basis }}</p>
             <p><b>动作：</b>{{ item.action }}</p>
