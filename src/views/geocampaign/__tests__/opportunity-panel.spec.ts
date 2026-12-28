@@ -144,7 +144,7 @@ async function quote(wrapper: ReturnType<typeof mount>) {
 }
 
 async function tickConfirm(wrapper: ReturnType<typeof mount>) {
-  await wrapper.find('input[type="checkbox"]').setValue(true)
+  await wrapper.find('.geo-opp__confirm input[type="checkbox"]').setValue(true)
   await flushPromises()
 }
 
@@ -251,12 +251,42 @@ describe('先看价再点头', () => {
     await openPanel(wrapper)
     await quote(wrapper)
     expect(wrapper.find('.geo-opp__notice').text()).toContain('达到每日上限 10 份')
-    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
+    expect(wrapper.find('.geo-opp__confirm input[type="checkbox"]').exists()).toBe(false)
     const primary = wrapper.find('.geo-opp__confirm-actions button')
     expect(primary.text()).toContain('这一发不会受理')
     await primary.trigger('click')
     await flushPromises()
     expect(geoCampaignApi.opportunityDraft).not.toHaveBeenCalled()
+  })
+})
+
+describe('批量勾选与一键修复', () => {
+  it('全选后先看预估，确认后才逐条产出草稿', async () => {
+    const wrapper = await mountPanel([
+      row({ id: 1, questionText: '题一' }),
+      row({ id: 2, questionText: '题二' }),
+    ])
+    expect(wrapper.text()).toContain('一键修复所选（0条）')
+    expect(buttonByText(wrapper, '一键修复所选（0条）').attributes('disabled')).toBeDefined()
+
+    await wrapper.find('[data-action="select-all-opportunities"] input').setValue(true)
+    expect(wrapper.text()).toContain('一键修复全部（2条）')
+    await buttonByText(wrapper, '一键修复全部（2条）').trigger('click')
+    await flushPromises()
+
+    expect(geoCampaignApi.opportunityEstimate).toHaveBeenCalledTimes(2)
+    expect(geoCampaignApi.opportunityDraft).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('合计预估 4800 token')
+    expect(wrapper.find('[data-action="confirm-batch-fix"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.find('.geo-opp__batch-panel input[type="checkbox"]').setValue(true)
+    await wrapper.find('[data-action="confirm-batch-fix"]').trigger('click')
+    await flushPromises()
+
+    expect(geoCampaignApi.opportunityDraft).toHaveBeenCalledTimes(2)
+    expect(geoCampaignApi.opportunityDraft).toHaveBeenCalledWith(1, 'PAGE', true)
+    expect(geoCampaignApi.opportunityDraft).toHaveBeenCalledWith(2, 'PAGE', true)
+    expect(notificationMock.success).toHaveBeenCalled()
   })
 })
 

@@ -7,9 +7,11 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { message } from 'ant-design-vue'
 import { describeHttpError } from '../../api/http'
+import { useAuthStore } from '../../stores/auth'
 import seoDiagnosticApi from '../../api/seoDiagnostic'
-import type { SeoIssueRow, SeoOverview } from '../../api/seoDiagnostic'
+import type { SeoAutoFixResult, SeoIssueRow, SeoOverview } from '../../api/seoDiagnostic'
 import ExplainHint from '../../components/ExplainHint.vue'
 import StateBlock from '../../components/StateBlock.vue'
 import StatusTag from '../../components/StatusTag.vue'
@@ -34,6 +36,14 @@ import {
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
+/** 一键修复会写入页面/文章元信息并调模型，写闸挂页面管理码（portal:page:manage） */
+const canFixIssues = computed(
+  () => authStore.isSuperAdmin || authStore.hasPermission('portal:page:manage')
+)
+const selectedIssueCodes = ref<string[]>([])
+const fixingIssues = ref(false)
+const fixResult = ref<SeoAutoFixResult | null>(null)
 
 const days = ref(30)
 const loading = ref(false)
@@ -161,7 +171,7 @@ const kpiCards = computed<KpiCard[]>(() => {
 const issueSummary = computed(() => {
   const o = overview.value
   if (!o) return ''
-  return `共识别 ${o.counts.issues} 类问题，涉及 ${o.counts.urls} 个 URL；点卡片看明细筛选，点「去修复」直达受影响项并按行处理`
+  return `共识别 ${o.counts.issues} 类问题，涉及 ${o.counts.urls} 个 URL；勾选后点「一键修复所选」由 AI 补齐元信息，也可点卡片看明细或单条「去修复」`
 })
 
 async function loadOverview() {
@@ -170,6 +180,8 @@ async function loadOverview() {
   try {
     const res = await seoDiagnosticApi.overview({ days: days.value })
     overview.value = res
+    const existing = new Set((res.topIssues ?? []).map(issue => String(issue.code)))
+    selectedIssueCodes.value = selectedIssueCodes.value.filter(code => existing.has(code))
     applySectionFromRoute()
   } catch (e) {
     loadError.value = describeHttpError(e)
@@ -233,6 +245,63 @@ function fixIssue(issue: SeoIssueRow) {
 /** 内容与站内结构页签的「去处理」：带着 issue 码跳到页面 SEO 明细并按该问题筛选 */
 function onLocateIssue(issue: SeoIssueRow) {
   focusIssue(issue)
+}
+
+function isIssueSelected(issue: SeoIssueRow): boolean {
+  return selectedIssueCodes.value.includes(String(issue.code))
+}
+
+function toggleIssueSelection(issue: SeoIssueRow) {
+  const code = String(issue.code)
+  selectedIssueCodes.value = isIssueSelected(issue)
+    ? selectedIssueCodes.value.filter(item => item !== code)
+    : [...selectedIssueCodes.value, code]
+}
+
+const allIssuesSelected = computed(() => {
+  const all = overview.value?.topIssues ?? []
+  return all.length > 0 && selectedIssueCodes.value.length === all.length
+})
+
+const someIssuesSelected = computed(() => {
+  const all = overview.value?.topIssues ?? []
+  return selectedIssueCodes.value.length > 0 && selectedIssueCodes.value.length < all.length
+})
+
+function toggleSelectAllIssues(checked: boolean) {
+  selectedIssueCodes.value = checked
+    ? (overview.value?.topIssues ?? []).map(issue => String(issue.code))
+    : []
+}
+
+const fixIssuesButtonText = computed(() => {
+  const total = overview.value?.topIssues.length ?? 0
+  if (allIssuesSelected.value) return `一键修复全部（${total}条）`
+  return `一键修复所选（${selectedIssueCodes.value.length}条）`
+})
+
+/** 一键修复所选：AI 批量补 SEO 元信息（标题/描述/关键词/摘要），结构化数据走确定性补齐 */
+async function fixSelectedIssues() {
+  if (!selectedIssueCodes.value.length || fixingIssues.value) return
+  fixingIssues.value = true
+  loadError.value = null
+  try {
+    const res = await seoDiagnosticApi.autoFix([...selectedIssueCodes.value])
+    fixResult.value = res
+    if (res.fixedCount > 0) {
+      message.success(`已修复 ${res.fixedCount} 项${res.skippedCount || res.failedCount ? `，跳过 ${res.skippedCount} 项，失败 ${res.failedCount} 项` : ''}`)
+    } else if (res.failedCount > 0) {
+      message.warning('所选问题修复失败，原因见下方说明')
+    } else {
+      message.info('所选问题需要人工处理，处理方式见下方说明')
+    }
+    selectedIssueCodes.value = []
+    reloadAll()
+  } catch (e) {
+    message.error(describeHttpError(e) || '一键修复失败')
+  } finally {
+    fixingIssues.value = false
+  }
 }
 
 function dimensionLabel(key: string): string {
@@ -482,6 +551,56 @@ onMounted(() => {
             next="发布新内容后回来刷新即可复检"
           />
           <div v-else class="seo-issues">
+            <div class="seo-issues__bar">
+              <template v-if="canFixIssues">
+                <span data-action="select-all-issues">
+                  <a-checkbox
+                    :checked="allIssuesSelected"
+                    :indeterminate="someIssuesSelected"
+                    :disabled="fixingIssues"
+                    @change="(e: any) => toggleSelectAllIssues(!!e.target.checked)"
+                  >
+                    全选（{{ overview.topIssues.length }} 条）
+                  </a-checkbox>
+                </span>
+                <a-button
+                  size="small"
+                  type="primary"
+                  :loading="fixingIssues"
+                  :disabled="!selectedIssueCodes.length || fixingIssues"
+                  data-action="fix-selected-issues"
+                  @click="fixSelectedIssues"
+                >
+                  {{ fixIssuesButtonText }}
+                </a-button>
+                <span v-if="!selectedIssueCodes.length" class="seo-issues__hint">
+                  勾选要修复的问题，或勾全选后点一键修复（AI 补齐 SEO 元信息，会消耗模型配额）
+                </span>
+              </template>
+              <span v-else class="seo-issues__hint">
+                一键修复需要页面管理权限（portal:page:manage）
+              </span>
+            </div>
+
+            <a-alert
+              v-if="fixResult"
+              type="info"
+              show-icon
+              closable
+              class="seo-issues__result"
+              :message="`一键修复完成：成功 ${fixResult.fixedCount} 项，跳过 ${fixResult.skippedCount} 项，失败 ${fixResult.failedCount} 项`"
+              @close="fixResult = null"
+            >
+              <template #description>
+                <div v-for="(item, idx) in fixResult.skipped" :key="`skip-${idx}`">
+                  跳过「{{ item.title || item.code }}」：{{ item.reason }}
+                </div>
+                <div v-for="(item, idx) in fixResult.failed" :key="`fail-${idx}`">
+                  失败「{{ item.title || item.kind }}」：{{ item.reason }}
+                </div>
+              </template>
+            </a-alert>
+
             <div
               v-for="issue in overview.topIssues"
               :key="issue.code"
@@ -492,6 +611,13 @@ onMounted(() => {
               @keydown.enter.prevent="focusIssue(issue)"
             >
               <div class="seo-issue__top">
+                <span v-if="canFixIssues" class="seo-issue__check" @click.stop>
+                  <a-checkbox
+                    :checked="isIssueSelected(issue)"
+                    :disabled="fixingIssues"
+                    @change="() => toggleIssueSelection(issue)"
+                  />
+                </span>
                 <a-tag :color="severityMeta(issue.severity).color">{{ severityMeta(issue.severity).label }}</a-tag>
                 <a-tag :color="categoryMeta(issue.category).color">{{ categoryMeta(issue.category).label }}</a-tag>
                 <span class="seo-issue__title">{{ issue.title }}</span>
@@ -963,6 +1089,23 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
+
+  &__bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  &__hint {
+    color: var(--admin-text-muted, #8a94a6);
+    font-size: var(--admin-font-size-caption);
+  }
+
+  &__result {
+    margin-bottom: 4px;
+  }
 }
 
 .seo-issue {
@@ -977,6 +1120,12 @@ onMounted(() => {
   text-align: left;
   cursor: pointer;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &__check {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
 
   &__actions {
     display: flex;

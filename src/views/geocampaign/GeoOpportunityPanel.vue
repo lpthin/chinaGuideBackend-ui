@@ -73,8 +73,124 @@ const dismissing = ref(false)
 const drawerOpen = ref(false)
 const drawerRow = ref<GeoOpportunity | null>(null)
 
+/** 勾选清单 + 一键修复所选：先逐条取预估（不调模型），确认后再批量产出草稿 */
+const selectedIds = ref<number[]>([])
+const batchWorking = ref(false)
+const batchQuotes = ref<Array<{ row: GeoOpportunity; estimate: GeoOpportunityEstimate }>>([])
+const batchRejected = ref<Array<{ row: GeoOpportunity; reason: string }>>([])
+const batchConfirmChecked = ref(false)
+
 const rows = computed(() => list.value?.items ?? [])
 const active = computed(() => rows.value.find((row) => row.id === activeId.value) ?? null)
+
+function canBatchRow(row: GeoOpportunity): boolean {
+  return !isSettledState(row.state) && !!row.actionType
+}
+
+const selectableRows = computed(() => rows.value.filter(canBatchRow))
+const selectedRows = computed(() =>
+  rows.value.filter(row => selectedIds.value.includes(row.id) && canBatchRow(row))
+)
+const allRowsSelected = computed(
+  () => selectableRows.value.length > 0 && selectedRows.value.length === selectableRows.value.length
+)
+const someRowsSelected = computed(
+  () => selectedRows.value.length > 0 && selectedRows.value.length < selectableRows.value.length
+)
+const batchButtonText = computed(() => {
+  if (allRowsSelected.value) return `一键修复全部（${selectableRows.value.length}条）`
+  return `一键修复所选（${selectedRows.value.length}条）`
+})
+const batchTotalTokens = computed(() =>
+  batchQuotes.value.reduce((sum, quote) => sum + (quote.estimate.estimatedTokens || 0), 0)
+)
+
+function isRowSelected(row: GeoOpportunity): boolean {
+  return selectedIds.value.includes(row.id)
+}
+
+function toggleRowSelection(row: GeoOpportunity) {
+  if (!canBatchRow(row)) return
+  selectedIds.value = isRowSelected(row)
+    ? selectedIds.value.filter(id => id !== row.id)
+    : [...selectedIds.value, row.id]
+}
+
+function toggleSelectAllRows(checked: boolean) {
+  selectedIds.value = checked ? selectableRows.value.map(row => row.id) : []
+}
+
+function cancelBatchFix() {
+  batchQuotes.value = []
+  batchRejected.value = []
+  batchConfirmChecked.value = false
+}
+
+/** 先逐条看预估：每个动作走自己的估价口（一次模型都不调），不受理的列出来 */
+async function previewBatchFix() {
+  const targets = selectedRows.value
+  if (!targets.length || batchWorking.value) return
+  batchWorking.value = true
+  batchQuotes.value = []
+  batchRejected.value = []
+  batchConfirmChecked.value = false
+  try {
+    for (const row of targets) {
+      try {
+        const data = await geoCampaignApi.opportunityEstimate(row.id, row.actionType)
+        if (data.notice) {
+          batchRejected.value.push({ row, reason: data.notice })
+        } else {
+          batchQuotes.value.push({ row, estimate: data })
+        }
+      } catch (e) {
+        batchRejected.value.push({ row, reason: describeHttpError(e) })
+      }
+    }
+    if (!batchQuotes.value.length) {
+      notification.warning({
+        message: '所选机会暂不能修复',
+        description: batchRejected.value
+          .map(item => `「${item.row.questionText}」：${item.reason}`)
+          .join('；'),
+      })
+    }
+  } finally {
+    batchWorking.value = false
+  }
+}
+
+/** 逐条产出草稿：每条仍走原来的 confirm 口，草稿≠已发布的那句 nextStep 汇总里照念 */
+async function executeBatchFix() {
+  if (!batchQuotes.value.length || !batchConfirmChecked.value || batchWorking.value) return
+  batchWorking.value = true
+  const quotes = [...batchQuotes.value]
+  let ok = 0
+  const failures: string[] = []
+  for (const quote of quotes) {
+    try {
+      await geoCampaignApi.opportunityDraft(quote.row.id, quote.row.actionType, true)
+      ok += 1
+    } catch (e) {
+      failures.push(`「${quote.row.questionText}」：${describeHttpError(e)}`)
+    }
+  }
+  batchWorking.value = false
+  cancelBatchFix()
+  selectedIds.value = []
+  if (failures.length) {
+    notification.warning({
+      message: `一键修复完成：成功 ${ok} 条，失败 ${failures.length} 条`,
+      description: failures.slice(0, 5).join('；'),
+    })
+  } else {
+    notification.success({
+      message: `已产出 ${ok} 条草稿`,
+      description: '走完这一发只是把草稿产出来；它发布之后，下一轮跑到这道题才会把这一条验证掉。',
+    })
+  }
+  await load()
+}
 const keys = computed(() => actionKeys(props.vocabulary))
 const lines = computed(() => (estimate.value ? estimateLines(estimate.value) : []))
 const gate = computed(() => draftGate({
@@ -97,6 +213,8 @@ async function load() {
   error.value = null
   try {
     list.value = await geoCampaignApi.opportunities(props.runId, includeResolved.value)
+    const selectableIds = new Set((list.value?.items ?? []).filter(canBatchRow).map(row => row.id))
+    selectedIds.value = selectedIds.value.filter(id => selectableIds.has(id))
   } catch (e) {
     error.value = describeHttpError(e)
     logError('geocampaign/机会清单', e)
@@ -200,6 +318,8 @@ function openTrace(row: GeoOpportunity) {
 
 watch(() => props.runId, () => {
   activeId.value = null
+  selectedIds.value = []
+  cancelBatchFix()
   resetQuote()
   void load()
 }, { immediate: true })
@@ -230,9 +350,73 @@ watch(includeResolved, () => void load())
       title="这一份清单里没有还差着的题"
       next="要么这一轮的题全被覆盖并被引用了（那是好事），要么这一轮的机会那一段没算出来——回报告「没测到的部分」看轮次上留的那句原因，或重跑一轮" />
 
-    <table v-else-if="list" class="geo-opp__table">
+    <div v-if="list && rows.length" class="geo-opp__fixbar">
+      <span data-action="select-all-opportunities">
+        <a-checkbox
+          :checked="allRowsSelected"
+          :indeterminate="someRowsSelected"
+          :disabled="batchWorking"
+          @change="(e: any) => toggleSelectAllRows(!!e.target.checked)"
+        >
+          全选（{{ selectableRows.length }} 条）
+        </a-checkbox>
+      </span>
+      <a-button
+        size="small"
+        type="primary"
+        :loading="batchWorking"
+        :disabled="!selectedRows.length || batchWorking"
+        data-action="fix-selected-opportunities"
+        @click="previewBatchFix"
+      >
+        {{ batchButtonText }}
+      </a-button>
+      <span v-if="!selectedRows.length" class="geo-opp__meta">
+        勾选要修复的机会问题，或勾全选后点一键修复（先看预估再确认，成内容会调模型）
+      </span>
+    </div>
+
+    <div v-if="batchQuotes.length || batchRejected.length" class="geo-opp__batch-panel">
+      <div class="geo-opp__panel-title">
+        确认一键修复所选机会（{{ batchQuotes.length }} 条可执行）
+      </div>
+      <ul class="geo-opp__batch-list">
+        <li v-for="quote in batchQuotes" :key="quote.row.id">
+          <span class="geo-opp__question">{{ quote.row.questionText }}</span>
+          <span class="geo-opp__meta">
+            {{ quote.estimate.actionLabel || quote.row.actionLabel || quote.row.actionType }}
+            · 预估 {{ quote.estimate.estimatedTokens }} token · 调用 {{ quote.estimate.callCount }} 次
+          </span>
+        </li>
+      </ul>
+      <p v-if="batchRejected.length" class="geo-opp__notice">
+        以下暂不受理：{{ batchRejected.map(item => `「${item.row.questionText}」：${item.reason}`).join('；') }}
+      </p>
+      <p class="geo-opp__panel-note">
+        合计预估 {{ batchTotalTokens }} token（估算不是账单）；确认后逐条产出草稿，草稿≠已发布。
+      </p>
+      <a-checkbox v-if="batchQuotes.length" v-model:checked="batchConfirmChecked">
+        {{ DRAFT_CONFIRM_TEXT }}
+      </a-checkbox>
+      <div class="geo-opp__confirm-actions">
+        <a-button
+          danger
+          type="primary"
+          :disabled="!batchConfirmChecked || batchWorking"
+          :loading="batchWorking"
+          data-action="confirm-batch-fix"
+          @click="executeBatchFix"
+        >
+          确认修复所选（{{ batchQuotes.length }}条）
+        </a-button>
+        <a-button :disabled="batchWorking" @click="cancelBatchFix">取消</a-button>
+      </div>
+    </div>
+
+    <table v-if="list && rows.length" class="geo-opp__table">
       <thead>
         <tr>
+          <th></th>
           <th>用户会这么问 AI 的原话</th>
           <th>差在哪一步</th>
           <th>这一轮的观测</th>
@@ -243,6 +427,14 @@ watch(includeResolved, () => void load())
       </thead>
       <tbody>
         <tr v-for="row in rows" :key="row.id" :data-active="row.id === activeId ? '1' : '0'">
+          <td>
+            <a-checkbox
+              v-if="canBatchRow(row)"
+              :checked="isRowSelected(row)"
+              :disabled="batchWorking"
+              @change="() => toggleRowSelection(row)"
+            />
+          </td>
           <td>
             <div class="geo-opp__question">{{ row.questionText }}</div>
             <div class="geo-opp__meta">核心词 {{ row.coreWord || PH_DASH }} · 第 {{ row.runId }} 轮算出</div>
@@ -356,6 +548,30 @@ watch(includeResolved, () => void load())
 <style scoped lang="less">
 .geo-opp {
   margin-bottom: var(--admin-space-2);
+
+  &__fixbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0;
+  }
+
+  &__batch-panel {
+    margin: 8px 0 12px;
+    padding: 12px;
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card, 12px);
+    background: var(--admin-surface-soft, #fafbfc);
+  }
+
+  &__batch-list {
+    margin: 8px 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
   padding: var(--admin-space-3);
   background: var(--admin-surface);
   border: 1px solid var(--admin-border-soft);

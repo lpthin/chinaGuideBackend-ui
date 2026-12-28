@@ -102,17 +102,31 @@
 
           <template v-if="coverage.snapshotEnabled">
             <div v-if="coverage.missing.length" class="audit-coverage__fixbar">
-              <a-button
-                v-if="canFixSnapshot"
-                size="small"
-                type="primary"
-                :loading="healing"
-                :disabled="healing || rebuilding || !!rebuildingEntryKey"
-                data-action="heal-missing"
-                @click="healMissingSnapshots"
-              >
-                一键补齐全部缺失快照（{{ coverage.missing.length }} 条）
-              </a-button>
+              <template v-if="canFixSnapshot">
+                <span data-action="select-all-missing">
+                  <a-checkbox
+                    :checked="allMissingSelected"
+                    :indeterminate="someMissingSelected"
+                    :disabled="healing || rebuilding || !!rebuildingEntryKey"
+                    @change="(e: any) => toggleSelectAllMissing(!!e.target.checked)"
+                  >
+                    全选（{{ coverage.missing.length }} 条）
+                  </a-checkbox>
+                </span>
+                <a-button
+                  size="small"
+                  type="primary"
+                  :loading="healing"
+                  :disabled="!selectedMissingEntries.length || healing || rebuilding || !!rebuildingEntryKey"
+                  data-action="fix-selected-missing"
+                  @click="fixSelectedMissing"
+                >
+                  {{ fixMissingButtonText }}
+                </a-button>
+                <span v-if="!selectedMissingEntries.length" class="audit-coverage__missing-hint">
+                  勾选要修复的问题，或直接勾全选后再点一键修复
+                </span>
+              </template>
               <span v-else class="audit-coverage__missing-hint">
                 补齐快照需要页面管理权限（portal:page:manage）
               </span>
@@ -146,6 +160,13 @@
                   class="audit-coverage__missing-line"
                   :data-status="entry.status"
                 >
+                  <a-checkbox
+                    v-if="canFixSnapshot"
+                    class="audit-coverage__missing-check"
+                    :checked="isMissingSelected(entry)"
+                    :disabled="healing || rebuilding || !!rebuildingEntryKey"
+                    @change="() => toggleMissingSelection(entry)"
+                  />
                   <a-tag :color="missingTagColor(entry.status)" class="audit-coverage__missing-status">
                     {{ missingStatusLabel(entry.status) }}
                   </a-tag>
@@ -354,6 +375,8 @@ const coverage = ref<SnapshotCoverage | null>(null)
 const verdictFilter = ref<string | null>(null)
 /** 缺失清单按状态筛选 */
 const missingFilter = ref<MissingStatusFilter>('all')
+/** 缺失清单勾选：只对勾选的条目执行一键修复 */
+const selectedMissingKeys = ref<string[]>([])
 
 const rows = computed(() => displayRows(vocabulary.value, snapshot.value))
 const visibleRows = computed(() => filterRowsByVerdict(rows.value, verdictFilter.value))
@@ -379,6 +402,41 @@ const missingChips = computed<Array<{ key: MissingStatusFilter; text: string }>>
 
 function entryKey(entry: MissingEntry): string {
   return `${entry.locale}|${entry.path}`
+}
+
+function isMissingSelected(entry: MissingEntry): boolean {
+  return selectedMissingKeys.value.includes(entryKey(entry))
+}
+
+const selectedMissingEntries = computed(() =>
+  (coverage.value?.missing ?? []).filter(entry => isMissingSelected(entry))
+)
+
+const allMissingSelected = computed(() => {
+  const all = coverage.value?.missing ?? []
+  return all.length > 0 && selectedMissingEntries.value.length === all.length
+})
+
+const someMissingSelected = computed(() => {
+  const all = coverage.value?.missing ?? []
+  return selectedMissingEntries.value.length > 0 && selectedMissingEntries.value.length < all.length
+})
+
+const fixMissingButtonText = computed(() => {
+  const total = coverage.value?.missing.length ?? 0
+  if (allMissingSelected.value) return `一键修复全部（${total}条）`
+  return `一键修复所选（${selectedMissingEntries.value.length}条）`
+})
+
+function toggleMissingSelection(entry: MissingEntry) {
+  const key = entryKey(entry)
+  selectedMissingKeys.value = isMissingSelected(entry)
+    ? selectedMissingKeys.value.filter(item => item !== key)
+    : [...selectedMissingKeys.value, key]
+}
+
+function toggleSelectAllMissing(checked: boolean) {
+  selectedMissingKeys.value = checked ? (coverage.value?.missing ?? []).map(entryKey) : []
 }
 
 /**
@@ -460,6 +518,7 @@ async function loadAll() {
   loadError.value = null
   verdictFilter.value = null
   missingFilter.value = 'all'
+  selectedMissingKeys.value = []
   try {
     const [v, s] = await Promise.all([geoCrawlabilityApi.vocabulary(), geoCrawlabilityApi.latest()])
     vocabulary.value = v
@@ -493,7 +552,53 @@ async function refreshCoverageOnly() {
   const siteId = coverage.value?.siteId ?? snapshot.value?.siteId
   if (siteId == null) return
   const next = await portalSnapshotApi.coverage(siteId).catch(() => null)
-  if (next) coverage.value = next
+  if (next) {
+    coverage.value = next
+    // 修好的条目从清单里消失后，勾选项里不能残留不存在的 key
+    const existing = new Set(next.missing.map(entryKey))
+    selectedMissingKeys.value = selectedMissingKeys.value.filter(key => existing.has(key))
+  }
+}
+
+/** 勾选名单 + 一键修复：按勾选项逐条重建（幂等、不调模型、不花配额），最后汇总成功/失败数 */
+async function fixSelectedMissing() {
+  const site = coverage.value?.siteId
+  const entries = selectedMissingEntries.value
+  if (!site || !entries.length || healing.value) return
+  healing.value = true
+  loadError.value = null
+  let updated = 0
+  let failed = 0
+  let skippedNoSlug = 0
+  try {
+    for (const entry of entries) {
+      if (!entry.slug) {
+        skippedNoSlug += 1
+        continue
+      }
+      try {
+        const result = await portalSnapshotApi.rebuild(site, entry.locale, entry.slug, 10)
+        if (result.failed > 0) {
+          failed += result.failed
+        } else if (result.updated > 0) {
+          updated += 1
+        } else {
+          failed += 1
+        }
+      } catch (error) {
+        failed += 1
+        logError('geoseo-crawlability-fix-selected', error)
+      }
+    }
+    if (failed > 0) {
+      message.warning(`修复完成：成功 ${updated} 条，失败 ${failed} 条${skippedNoSlug > 0 ? `，缺定位跳过 ${skippedNoSlug} 条` : ''}`)
+    } else {
+      message.success(`已修复 ${updated} 条首包快照${skippedNoSlug > 0 ? `，缺定位跳过 ${skippedNoSlug} 条` : ''}`)
+    }
+    await refreshAfterSnapshotFix()
+  } finally {
+    healing.value = false
+  }
 }
 
 /** 快照修完：先刷新覆盖率；有平台跑码的账号再跑一轮体检让 ssr_first_packet 读数跟上 */
@@ -502,34 +607,6 @@ async function refreshAfterSnapshotFix() {
   if (canRun.value) {
     await runOnce()
     await refreshCoverageOnly()
-  }
-}
-
-/**
- * 一键补齐全部缺失快照：枚举已发布页面 × 启用语言重建（幂等、不调模型、不花配额）。
- * 修完自动重读覆盖率；有体检跑码再跑一轮，让「首包」那一行也升档。
- */
-async function healMissingSnapshots() {
-  const site = coverage.value?.siteId
-  if (!site || healing.value) return
-  healing.value = true
-  loadError.value = null
-  try {
-    const result = await portalSnapshotApi.rebuild(site, null, null, 500)
-    message.success(
-      `补齐快照：扫描 ${result.scanned} 页，更新 ${result.updated} 档，失败 ${result.failed} 档` +
-        (result.remaining > 0 ? `，剩余 ${result.remaining} 页` : '')
-    )
-    if (result.failed > 0) {
-      message.warning('仍有生成失败的档，缺失清单里可见原因')
-    }
-    missingFilter.value = 'all'
-    await refreshAfterSnapshotFix()
-  } catch (error) {
-    message.error(describeHttpError(error) || '补齐缺失快照失败')
-    logError('geoseo-crawlability-heal', error)
-  } finally {
-    healing.value = false
   }
 }
 
@@ -763,6 +840,10 @@ onMounted(() => {
       margin-left: auto;
       padding: 0;
       height: auto;
+      flex-shrink: 0;
+    }
+
+    &-check {
       flex-shrink: 0;
     }
   }

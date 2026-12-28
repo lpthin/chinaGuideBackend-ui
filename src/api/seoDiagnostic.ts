@@ -410,6 +410,24 @@ export interface SeoDisconnectResult {
   message: string
 }
 
+/** 一键修复回执：成功/失败/跳过三类，每类带明细，界面把原因念给用户 */
+export interface SeoAutoFixResult {
+  fixedCount: number
+  failedCount: number
+  skippedCount: number
+  fixed: Array<{
+    kind?: string
+    id?: number
+    title?: string | null
+    path?: string | null
+    fields?: string[]
+    dimension?: string
+    note?: string
+  }>
+  failed: Array<{ kind?: string; id?: number; title?: string | null; reason?: string }>
+  skipped: Array<{ code?: string; title?: string | null; reason?: string }>
+}
+
 const external = '/seo/external'
 
 export const seoDiagnosticApi = {
@@ -446,6 +464,14 @@ export const seoDiagnosticApi = {
   },
   sync(provider: string, params?: { siteId?: number; days?: number }) {
     return http.post<SeoSyncResult>(`${external}/connections/${provider}/sync`, undefined, { params })
+  },
+  /** 一键修复所选问题：AI 补齐 SEO 元信息，返回成功/失败/跳过明细 */
+  autoFix(issueCodes: string[]) {
+    return http.post<SeoAutoFixResult>('/seo/diagnostic/auto-fix', { issueCodes })
+  },
+  /** GEO 总览「待优化建议」一键修复：按勾选维度批量补文章元信息/摘要/结构化数据 */
+  autoFixDimensions(dimensions: string[]) {
+    return http.post<SeoAutoFixResult>('/seo/diagnostic/auto-fix-dimensions', { dimensions })
   }
 }
 

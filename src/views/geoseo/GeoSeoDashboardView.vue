@@ -42,6 +42,54 @@
         <!-- 3. 待优化建议列表 -->
         <section class="admin-card">
           <div class="admin-sec">待优化建议</div>
+          <div v-if="sortedSuggestions.length" class="suggestion-bar">
+            <template v-if="canFixSuggestions">
+              <span data-action="select-all-suggestions">
+                <a-checkbox
+                  :checked="allSuggestionsSelected"
+                  :indeterminate="someSuggestionsSelected"
+                  :disabled="fixingSuggestions"
+                  @change="(e: any) => toggleSelectAllSuggestions(!!e.target.checked)"
+                >
+                  全选（{{ selectableSuggestions.length }} 条）
+                </a-checkbox>
+              </span>
+              <a-button
+                size="small"
+                type="primary"
+                :loading="fixingSuggestions"
+                :disabled="!selectedSuggestionKeys.length || fixingSuggestions"
+                data-action="fix-selected-suggestions"
+                @click="fixSelectedSuggestions"
+              >
+                {{ fixSuggestionsButtonText }}
+              </a-button>
+              <span v-if="!selectedSuggestionKeys.length" class="suggestion-bar__hint">
+                勾选要修复的建议，或勾全选后点一键修复（AI 补文章元信息/摘要，会消耗模型配额）
+              </span>
+            </template>
+            <span v-else class="suggestion-bar__hint">
+              一键修复需要页面管理权限（portal:page:manage）
+            </span>
+          </div>
+          <a-alert
+            v-if="fixResult"
+            type="info"
+            show-icon
+            closable
+            class="suggestion-result"
+            :message="`一键修复完成：成功 ${fixResult.fixedCount} 项，跳过 ${fixResult.skippedCount} 项，失败 ${fixResult.failedCount} 项`"
+            @close="fixResult = null"
+          >
+            <template #description>
+              <div v-for="(item, idx) in fixResult.skipped" :key="`skip-${idx}`">
+                跳过「{{ item.title || item.code }}」：{{ item.reason }}
+              </div>
+              <div v-for="(item, idx) in fixResult.failed" :key="`fail-${idx}`">
+                失败「{{ item.title || item.kind }}」：{{ item.reason }}
+              </div>
+            </template>
+          </a-alert>
           <data-table
             :data-source="sortedSuggestions"
             :columns="suggestionColumns"
@@ -52,7 +100,15 @@
             size="middle"
           >
             <template #bodyCell="{ column, record, index }">
-              <template v-if="column.key === 'severity'">
+              <template v-if="column.key === 'selection'">
+                <a-checkbox
+                  v-if="canFixSuggestions"
+                  :checked="isSuggestionSelected(record)"
+                  :disabled="fixingSuggestions || !record.dimension"
+                  @change="() => toggleSuggestionSelection(record)"
+                />
+              </template>
+              <template v-else-if="column.key === 'severity'">
                 <a-tag :color="getSeverityColor(record.severity)">
                   {{ getSeverityLabel(record.severity) }}
                 </a-tag>
@@ -77,6 +133,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { message } from 'ant-design-vue'
 import {
   FileTextOutlined,
   CheckCircleOutlined,
@@ -89,6 +146,8 @@ import FoldNote from '../../components/FoldNote.vue'
 import { METRIC_HARD_RULES } from '../../copy/metrics'
 import { logError } from '../../utils/errorLog'
 import { geoDashboardApi } from '../../api/geoseo'
+import { seoDiagnosticApi, type SeoAutoFixResult } from '../../api/seoDiagnostic'
+import { useAuthStore } from '../../stores/auth'
 import type { GeoDashboard } from '../../types/geoseo'
 import PageTitle from '../../components/PageTitle.vue'
 
@@ -130,10 +189,94 @@ const loadData = async () => {
 }
 
 const suggestionColumns = [
+  { title: '', key: 'selection', width: 44 },
   { title: '严重程度', key: 'severity', width: 120 },
   { title: '建议', key: 'message' },
   { title: '操作', key: 'actions', width: 150 }
 ]
+
+type SuggestionRow = GeoDashboard['suggestions'][number]
+const authStore = useAuthStore()
+const canFixSuggestions = computed(
+  () => authStore.isSuperAdmin || authStore.hasPermission('portal:page:manage')
+)
+const selectedSuggestionKeys = ref<string[]>([])
+const fixingSuggestions = ref(false)
+const fixResult = ref<SeoAutoFixResult | null>(null)
+
+function suggestionKey(record: SuggestionRow): string {
+  return String(record.message || '')
+}
+
+function isSuggestionSelected(record: SuggestionRow): boolean {
+  return selectedSuggestionKeys.value.includes(suggestionKey(record))
+}
+
+function toggleSuggestionSelection(record: SuggestionRow) {
+  if (!record.dimension) return
+  const key = suggestionKey(record)
+  selectedSuggestionKeys.value = isSuggestionSelected(record)
+    ? selectedSuggestionKeys.value.filter(item => item !== key)
+    : [...selectedSuggestionKeys.value, key]
+}
+
+const selectableSuggestions = computed(() =>
+  sortedSuggestions.value.filter(item => !!item.dimension)
+)
+
+const selectedSuggestions = computed(() =>
+  sortedSuggestions.value.filter(item => !!item.dimension && isSuggestionSelected(item))
+)
+
+const allSuggestionsSelected = computed(
+  () => selectableSuggestions.value.length > 0
+    && selectedSuggestions.value.length === selectableSuggestions.value.length
+)
+
+const someSuggestionsSelected = computed(
+  () => selectedSuggestions.value.length > 0
+    && selectedSuggestions.value.length < selectableSuggestions.value.length
+)
+
+function toggleSelectAllSuggestions(checked: boolean) {
+  selectedSuggestionKeys.value = checked
+    ? selectableSuggestions.value.map(suggestionKey)
+    : []
+}
+
+const fixSuggestionsButtonText = computed(() => {
+  if (allSuggestionsSelected.value) {
+    return `一键修复全部（${selectableSuggestions.value.length}条）`
+  }
+  return `一键修复所选（${selectedSuggestions.value.length}条）`
+})
+
+/** 一键修复所选建议：按勾选维度批量补文章元信息/摘要/结构化数据，返回成功与跳过原因 */
+async function fixSelectedSuggestions() {
+  const selected = selectedSuggestions.value
+  if (!selected.length || fixingSuggestions.value) return
+  fixingSuggestions.value = true
+  loadError.value = null
+  try {
+    const dimensions = [...new Set(selected.map(item => item.dimension).filter((d): d is string => !!d))]
+    const res = await seoDiagnosticApi.autoFixDimensions(dimensions)
+    fixResult.value = res
+    if (res.fixedCount > 0) {
+      message.success(`已修复 ${res.fixedCount} 项${res.skippedCount || res.failedCount ? `，跳过 ${res.skippedCount} 项，失败 ${res.failedCount} 项` : ''}`)
+    } else if (res.failedCount > 0) {
+      message.warning('所选建议修复失败，原因见下方说明')
+    } else {
+      message.info('所选建议需要人工处理，处理方式见下方说明')
+    }
+    selectedSuggestionKeys.value = []
+    await loadData()
+  } catch (error) {
+    message.error((error as Error).message || '一键修复失败')
+    logError('geoseo-dashboard-fix', error)
+  } finally {
+    fixingSuggestions.value = false
+  }
+}
 
 /** 建议落到能改它的页面：品牌权威 → 企业信息，其余（llmsSummary/schema/SEO 元信息/正文）→ 文章列表逐篇改 */
 function suggestionActionLabel(record: { dimension?: string }): string {
@@ -237,5 +380,22 @@ onMounted(() => {
   margin-top: 2px;
   font-size: var(--admin-font-size-caption);
   color: var(--admin-text-secondary);
+}
+
+.suggestion-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+
+  &__hint {
+    color: var(--admin-text-muted, #8a94a6);
+    font-size: var(--admin-font-size-caption);
+  }
+}
+
+.suggestion-result {
+  margin-bottom: 8px;
 }
 </style>

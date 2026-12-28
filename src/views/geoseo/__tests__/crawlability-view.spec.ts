@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { Button, Card, Collapse, CollapsePanel, Descriptions, DescriptionsItem, Spin, Tag } from 'ant-design-vue'
+import { Button, Card, Checkbox, Collapse, CollapsePanel, Descriptions, DescriptionsItem, Spin, Tag } from 'ant-design-vue'
 import GeoCrawlabilityView from '../GeoCrawlabilityView.vue'
 import { geoCrawlabilityApi } from '../../../api/geoCrawlability'
 import type {
@@ -49,6 +49,7 @@ const PASS_THROUGH = (name: string) => ({ name, template: '<div><slot /></div>' 
 
 const globalStubs = {
   'a-button': Button,
+  'a-checkbox': Checkbox,
   'a-card': Card,
   'a-tag': Tag,
   'a-spin': Spin,
@@ -406,17 +407,21 @@ describe('计数条能筛选六项', () => {
 })
 
 describe('首包正文覆盖率：缺失项能筛选、能一键补或单行重建', () => {
-  it('缺失清单把英文状态说成人话，并给出一键补齐按钮', async () => {
-    snapshotMocks.rebuild.mockResolvedValue({ scanned: 2, updated: 2, failed: 0, remaining: 0 })
+  it('缺失清单把英文状态说成人话，全选后一键修复所选逐条补齐', async () => {
+    snapshotMocks.rebuild.mockResolvedValue({ scanned: 1, updated: 1, failed: 0, remaining: 0 })
     const wrapper = await mountView(['seo:audit:view', 'portal:page:manage'], [item()], { coverage: COVERAGE })
     const text = wrapper.text()
     expect(text).toContain('未生成')
     expect(text).toContain('内容已过期')
     expect(text).toContain('关于我们')
-    expect(text).toContain('一键补齐全部缺失快照（2 条）')
-    await wrapper.find('[data-action="heal-missing"]').trigger('click')
+    expect(text).toContain('一键修复所选（0条）')
+    expect(wrapper.find('[data-action="fix-selected-missing"]').attributes('disabled')).toBeDefined()
+    await wrapper.find('[data-action="select-all-missing"] input').setValue(true)
+    expect(wrapper.text()).toContain('一键修复全部（2条）')
+    await wrapper.find('[data-action="fix-selected-missing"]').trigger('click')
     await flushPromises()
-    expect(snapshotMocks.rebuild).toHaveBeenCalledWith(3, null, null, 500)
+    expect(snapshotMocks.rebuild).toHaveBeenCalledWith(3, 'zh-CN', 'about', 10)
+    expect(snapshotMocks.rebuild).toHaveBeenCalledWith(3, 'zh-CN', 'news', 10)
     expect(snapshotMocks.coverage).toHaveBeenCalledTimes(2)
   })
 
