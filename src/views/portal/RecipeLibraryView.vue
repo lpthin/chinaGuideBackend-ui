@@ -1,6 +1,7 @@
 <template>
   <PageShell
     class="recipe-library"
+    :embedded="embedded"
     title="配方库"
     subtitle="配方 = 设计系统 + 页面蓝图 + 变量契约 + 素材许可；只引用骨架与皮肤，不复制渲染 layout。"
   >
@@ -475,6 +476,7 @@
 </template>
 
 <script setup lang="ts">
+defineProps<{ embedded?: boolean }>()
 import { computed, onMounted, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import PageShell from '../../components/PageShell.vue'

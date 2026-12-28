@@ -25,6 +25,7 @@ export const SITE_INFO_FIELD_KEYS = [
   'robots',
   'llms_summary',
   'geo_citation_summary',
+  'geo_citation_summary_en',
   'privacy_notice',
   'privacy_version',
   'llms_txt_template'

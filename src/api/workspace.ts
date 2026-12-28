@@ -325,17 +325,33 @@ export const columnGapApi = {
 
 // ==================== 内容审核 API ====================
 export const reviewApi = {
-  // 获取待审核列表；relevance='unjudged' 筛「相关性未判定」，locale 按源稿语言筛（都在后端分页里收口）
-  pendingList: (params: { page?: number; size?: number; tenantId?: number; relevance?: string; locale?: string }) =>
-    http.get<PageResult<ReviewItem>>('/workspace/reviews/pending', { params }),
+  // 获取待审核列表；relevance='unjudged' 筛「相关性未判定」；
+  // 带 siteId/sourceLocale 时审核以站点默认语言（中文源）为主，否则沿用旧 locale（展示版本语言）
+  pendingList: (params: {
+    page?: number
+    size?: number
+    tenantId?: number
+    relevance?: string
+    locale?: string
+    siteId?: number
+    sourceLocale?: string
+  }) => http.get<PageResult<ReviewItem>>('/workspace/reviews/pending', { params }),
 
   // 提交审核
   submitForReview: (articleId: number, tenantId?: number) =>
     http.post<{ articleId: number; status: string; submittedAt: string }>(`/workspace/articles/${articleId}/submit-review`, null, { params: { tenantId } }),
 
   // 通过审核；未知相关性（unknown）时由界面带上 confirmRelevance=true 表示人已确认与站点业务相关
+  // 中文源通过后若有缺译/过期，后端会返回 translationTask（异步自动补译）
   approve: (articleId: number, comment?: string, tenantId?: number, confirmRelevance?: boolean) =>
-    http.post<{ articleId: number; status: string; approvedAt: string; comment: string }>(`/workspace/reviews/${articleId}/approve`, {
+    http.post<{
+      articleId: number
+      status: string
+      approvedAt?: string
+      reviewedAt?: string
+      comment: string
+      translationTask?: { status: string; targetLocales?: string[]; reason?: string; message?: string }
+    }>(`/workspace/reviews/${articleId}/approve`, {
       comment: comment || '',
       confirmRelevance: confirmRelevance === true,
     }, { params: { tenantId } }),
@@ -346,14 +362,36 @@ export const reviewApi = {
       reason: reason || ''
     }, { params: { tenantId } }),
 
-  // 获取审核统计
-  getReviewStats: (tenantId?: number) =>
+  // 获取审核统计；带 siteId/sourceLocale 时按站点源语言口径统计
+  getReviewStats: (tenantId?: number, options?: { siteId?: number; sourceLocale?: string }) =>
     http.get<{
       rejectDistribution: { name: string; value: number }[]
       pendingCount: number
       rejectedCount: number
       approvedCount: number
-    }>('/workspace/reviews/stats', tenantId ? { params: { tenantId } } : {}),
+      sourceLocale?: string
+    }>('/workspace/reviews/stats', (tenantId != null || options)
+      ? {
+          params: {
+            ...(tenantId != null ? { tenantId } : {}),
+            ...(options?.siteId ? { siteId: options.siteId } : {}),
+            ...(options?.sourceLocale ? { sourceLocale: options.sourceLocale } : {}),
+          }
+        }
+      : {}),
+
+  // 某篇文章当前各语言译文状态与最近一次自动补译任务
+  translationStatus: (articleId: number, tenantId?: number) =>
+    http.get<{
+      articleId: number
+      sourceLocale?: string
+      enabledLocales?: string[]
+      localeStatuses?: Record<string, string>
+      pendingLocales?: string[]
+      lastTask?: { status?: string; targetLocales?: string[]; message?: string }
+    }>(`/workspace/reviews/${articleId}/translation-status`, {
+      params: tenantId != null ? { tenantId } : undefined,
+    }),
 
   // 单篇 AI 预审：模型给出原创度/质量分与风险点，结果落库后由待审列表返回
   preReview: (articleId: number, tenantId?: number) =>

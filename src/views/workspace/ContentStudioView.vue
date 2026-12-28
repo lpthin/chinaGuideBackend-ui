@@ -28,6 +28,10 @@ const auth = useAuthStore()
 
 /** 「自动写稿」原来是一扇带权限的路由，收进 tab 后按同一枚权限码决定这颗 tab 露不露 */
 const canReadAuto = computed(() => auth.isSuperAdmin || auth.hasPermission('content:output:view'))
+/** 「写文章」会触发 AI 生成并写入文章，只读角色（如 VIEWER）不展示这一颗 tab */
+const canWriteArticles = computed(() => auth.isSuperAdmin
+  || auth.hasPermission('content:output:manage')
+  || auth.hasPermission('article:manage'))
 
 const activeTab = ref<StudioTab>('topics')
 const topicView = ref<TopicView>('keywords')
@@ -42,7 +46,10 @@ function readTab(): StudioTab {
   if (tab === 'auto') {
     return canReadAuto.value ? 'auto' : 'topics'
   }
-  return tab === 'writing' ? 'writing' : 'topics'
+  if (tab === 'writing') {
+    return canWriteArticles.value ? 'writing' : 'topics'
+  }
+  return 'topics'
 }
 
 function syncFromQuery() {
@@ -82,7 +89,7 @@ watch(() => [route.query.tab, route.query.view], syncFromQuery)
         <KeywordLibraryView v-if="topicView === 'keywords'" embedded />
         <ClusterPanel v-else embedded />
       </a-tab-pane>
-      <a-tab-pane key="writing" tab="写文章">
+      <a-tab-pane v-if="canWriteArticles" key="writing" tab="写文章">
         <ArticleGeneratePanel embedded />
       </a-tab-pane>
       <a-tab-pane v-if="canReadAuto" key="auto" tab="自动写稿">

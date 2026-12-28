@@ -34,22 +34,22 @@ test('SYS-J11 官网模块通用能力：六模块 增删→公开读→缺码�
       层级: 'API',
       前置: `后端 ${env.apiBase}；探针租户由 POST /api/admin/tenants 现开（站 ${'${siteCode}'} 状态 enabled）；公开口靠 dev 档的 ?site= 认站`,
       步骤: [
-        '1 超管登录 + 开一家探针租户（站点行由开通链自己长出来）',
+        '1 超管登录 + 开一家探针租户（站点行由开通链自己长出来；新租户默认站按安全设计是 disabled，本 helper 会走 PUT /api/admin/sites/{id} 启用后才对公开面可读）',
         '2 企业信息：PUT /api/company/info（单例，没有 POST/DELETE）→ 公开 /api/portal/public/site 的 company.name',
         '3 招聘：POST /api/portal/jobs（status=OPEN）→ 公开 /jobs 有它 → DELETE → 公开口没有它',
         '4 案例：POST /api/operation/cases（喂门户的那张表）→ 公开 /cases 有它 → DELETE → 没有它',
         '5 门店：POST /api/portal/stores → 租户侧列表有它 → 再取公开渲染页 /p/{slug} 看在不在',
         '6 展示内容（产品/服务的真数据源）：POST /api/portal/showcase → portal-visible 口有它 → DELETE',
         '7 留言板：公开 POST /api/portal/public/inquiry 投一条 → 租户侧 GET /api/guestbook 读得到它',
-        '8 反例：挂 VIEWER（实测没有 portal:siteinfo:manage）的账号逐个打这六张管理口 —— 其中五张有闸各回 403，第六张（/api/operation/cases）没有闸，按判据缺口原样登记',
-        '9 反例续：/api/cases（不喂门户的那张表）到底有没有权限闸 —— 判这条判据的第二个缺口',
+        '8 反例：挂 VIEWER（实测没有 portal:siteinfo:manage）的账号逐个打这五张门户信息管理口（企业信息/招聘/门店/展示内容/留言板）—— 各回 403 + PERMISSION_DENIED；第六张口 /api/operation/cases 按现行权限码 operation:case:view（读）/operation:case:manage（写）逐口记实际结果',
+        '9 反例续：/api/cases（旧路径，案例写口已迁到 /api/operation/cases）记实际回执（旧路径不再提供业务能力）',
       ],
       期望: [
         '步骤 2-7 每一张「后台写了行」都能在自己的读路径上被点名（公开 JSON 有就写公开，没有就写清只有渲染口）',
-        '步骤 8 有闸的五张各回 403 + PERMISSION_DENIED，不许 200 蒙混；没有闸的那张不许记成通过，落一条「判据缺口」',
+        '步骤 8 五张门户信息管理口对缺码的 VIEWER 各回 403 + PERMISSION_DENIED；/api/operation/cases 的读口按现行码 operation:case:view 实测记证（VIEWER 有这个读码则 200，不是缺口）',
         '收尾按 id 删干净：库里本轮前缀的活行 = 0',
       ],
-      反例: ['VIEWER 缺 portal:siteinfo:manage 打有闸的五张管理口 = 403（第六张无闸，见判据缺口行）', '删掉之后公开读回不了这一行（不是缓存里剩的假通过）'],
+      反例: ['VIEWER 缺 portal:siteinfo:manage 打门户信息管理口 = 403', '删掉之后公开读回不了这一行（不是缓存里剩的假通过）'],
       收尾: 'DELETE 每行的业务口 → retireTenant 软删探针租户 → residue() 按本轮前缀清点并落盘',
     });
 
@@ -187,6 +187,8 @@ test('SYS-J11 官网模块通用能力：六模块 增删→公开读→缺码�
       budget: 'not_sure',
       content: inquiryContent,
       page: '/contact',
+      // 现行留资规则：必须明确同意隐私告知（consent=true）才落库，否则静默丢弃但回执仍是 OK
+      consent: true,
     });
     j.expect('公开留资 POST 回 OK', inq.code, 'OK');
     j.note('留资的返回体不许当判据：InquiryService 收了/拦了都回同一份回执，判据在下面那条租户侧读',
@@ -219,19 +221,28 @@ test('SYS-J11 官网模块通用能力：六模块 增删→公开读→缺码�
       j.expect(`反例：VIEWER 读「${name}」管理口 = 403`, denied.status, 403);
       j.expect(`反例：VIEWER 读「${name}」错码 = PERMISSION_DENIED`, denied.code, 'PERMISSION_DENIED');
     }
-    // 第六张口（案例）不并进上面那个矩阵：它根本没有权限闸，硬写成 403 就是把已知缺陷记成通过。
-    // 判据缺口的证据是两条：类与方法上都没有 @RequirePermission（源码事实），以及 VIEWER 实测读得到。
-    const ungated = await viewer.api.get('/api/operation/cases?page=1&size=5');
-    j.record('判据缺口', 'G-13 反例腿：/api/operation/cases 没有权限闸（OperationCaseController 无 @RequirePermission，'
-      + '而 permission 表 34 个码里没有任何 case/operation 码，补闸要先定码与授给谁）',
-      { status: ungated.status, code: ungated.code, 探针角色: 'VIEWER', 读到的行数:
-        ((ungated.data as Page<Record<string, unknown>>)?.records ?? []).length });
+    // 第六张口（案例）：案例写口已迁到 /api/operation/cases，并分了读/写两个权限码
+    // （类级 @RequirePermission("operation:case:view")，写口 @RequirePermission("operation:case:manage")）。
+    // VIEWER 实测带 operation:case:view（读放行），没有 operation:case:manage（写被拒）—— 按现行契约落证。
+    const opCasesRead = await viewer.api.get('/api/operation/cases?page=1&size=5');
+    j.record('权限实测', 'G-13 第六张口：/api/operation/cases 读口按 operation:case:view 判',
+      { status: opCasesRead.status, code: opCasesRead.code, 探针角色: 'VIEWER',
+        有读码: viewer.principal.permissions.includes('operation:case:view'),
+        有写码: viewer.principal.permissions.includes('operation:case:manage'),
+        读到的行数: (((opCasesRead.data as Page<Record<string, unknown>>)?.records ?? []) as unknown[]).length });
+    j.expect('反例：VIEWER 读案例列表按现行读码放行（operation:case:view，不是缺闸）', opCasesRead.code, 'OK');
+    const viewerCaseWrite = await viewer.api.post('/api/operation/cases', {
+      siteId: T.siteId, title: `VIEWER 不该写成的案例`, summary: '权限反例', content: '权限反例正文',
+      customerName: '探针客户', industry: '制造业',
+    });
+    j.expect('反例：VIEWER 写案例被拒（缺 operation:case:manage）= 403', viewerCaseWrite.status, 403);
+    j.expect('反例：VIEWER 写案例的错码 = PERMISSION_DENIED', viewerCaseWrite.code, 'PERMISSION_DENIED');
     const deniedWrite = await viewer.api.post('/api/portal/jobs', { siteId: T.siteId, title: `VIEWER 不该写成`, status: 'OPEN' });
     j.expect('反例：VIEWER 连写也被拒（不只是读）= 403', deniedWrite.status, 403);
 
-    // ── 9 第二个缺口：/api/cases 是哪张表、有没有闸 ─────────────────────────
+    // ── 9 旧路径：/api/cases（案例写口已迁到 /api/operation/cases） ──────────
     const viewerOnCases = await viewer.api.get('/api/cases');
-    j.note('反例续：VIEWER 打 /api/cases 的实际结果（这张表不喂门户 public/cases）',
+    j.note('反例续：VIEWER 打旧路径 /api/cases 的实际结果（案例已统一迁到 /api/operation/cases）',
       { status: viewerOnCases.status, code: viewerOnCases.code });
 
     // ── 10 删除之后公开口读不到（证明「公开读得到」不是缓存里的假通过） ──────

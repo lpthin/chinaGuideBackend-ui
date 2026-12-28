@@ -12,10 +12,10 @@ const readerInteractionOpen = ref(false)
 let requestSeq = 0
 
 export function useReaderInteractionOpen() {
-  /** 按租户重取开通态；没租户、平台档或读取失败一律按没开通处理 */
-  async function refreshReaderInteraction(tenantId?: number | null) {
+  /** 按租户重取开通态；没租户、平台档、无读取权限或读取失败一律按没开通处理 */
+  async function refreshReaderInteraction(tenantId?: number | null, allowed = true) {
     const seq = ++requestSeq
-    if (tenantId == null || tenantId <= 0) {
+    if (!allowed || tenantId == null || tenantId <= 0) {
       readerInteractionOpen.value = false
       return
     }

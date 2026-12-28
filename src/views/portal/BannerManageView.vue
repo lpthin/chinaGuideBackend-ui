@@ -38,11 +38,22 @@
           style="width: 140px"
           placeholder="选择状态"
           allowClear
-          @change="loadData"
+          @change="onFilterChange"
         >
           <a-select-option value="ENABLED">展示中</a-select-option>
           <a-select-option value="DISABLED">已停用</a-select-option>
         </a-select>
+        <content-locale-filter
+          v-if="siteOptions.length && scopedSiteId"
+          :site-id="scopedSiteId ?? null"
+          :locale="localeFilter"
+          :translation-state="translationStateFilter"
+          :default-locale="currentSiteLocale.defaultLocale"
+          :enabled-locales="currentSiteLocale.enabledLocales"
+          :summary="localeSummary"
+          @update:locale="onLocaleChange"
+          @update:translation-state="onTranslationStateChange"
+        />
       </template>
 
       <template #actions>
@@ -75,7 +86,11 @@
           </div>
         </template>
         <template v-if="column.key === 'title'">
-          <div class="banner-title">{{ record.title }} <DemoFlag :is-demo="record.isDemo" /></div>
+          <div class="banner-title">
+            {{ record.titleInLocale || record.title }}
+            <span v-if="record.translationState" class="locale-state-inline">{{ localeStateText(record.translationState) }}</span>
+            <DemoFlag :is-demo="record.isDemo" />
+          </div>
           <div class="banner-subtitle" v-if="record.subtitle">{{ record.subtitle }}</div>
           <div class="banner-subtitle" v-if="record.linkUrl">跳转到 {{ record.linkUrl }}</div>
         </template>
@@ -242,8 +257,11 @@ import {
   PlusOutlined,
 } from '@ant-design/icons-vue'
 import { bannerApi } from '../../api/portal'
+import { portalSitesApi } from '../../api/portalSites'
 import { portalTranslationApi } from '../../api/portalTranslations'
 import type { Banner, BannerForm, BannerQuery } from '../../types/portal'
+import ContentLocaleFilter from '../../components/ContentLocaleFilter.vue'
+import { localeStateText } from '../../utils/localeStamps'
 import { describeHttpError } from '../../api/http'
 import RecordListPage from '../../components/RecordListPage.vue'
 import { formatDateTime, formatNumber } from '../../utils/format'
@@ -278,22 +296,62 @@ const scopedSiteId = computed<number | undefined>(() => {
 })
 
 /** 站点下拉：与「内容工作台」跳转口径共用 ?site=，在这里也能直接切换站点维度 */
-const siteOptions = ref<Array<{ id: number; name: string; archived?: boolean }>>([])
+const siteOptions = ref<Array<{
+  id: number
+  name: string
+  archived?: boolean
+  defaultLocale?: string
+  enabledLocales?: string[]
+}>>([])
+
+/** 查看语言（站点内）；未选语言时保持旧列表口径，选了才按语言/四态过滤 */
+const localeFilter = ref('')
+const translationStateFilter = ref('ok')
+const localeSummary = ref<Record<string, number>>({})
+
+const currentSiteLocale = computed(() => {
+  const site = siteOptions.value.find(s => s.id === scopedSiteId.value)
+  const enabled = site?.enabledLocales ?? []
+  return { defaultLocale: site?.defaultLocale || enabled[0] || '', enabledLocales: enabled }
+})
+
+function onLocaleChange(value: string) {
+  localeFilter.value = value || ''
+  translationStateFilter.value = 'ok'
+  pagination.page = 1
+  loadData()
+  loadStats()
+}
+
+function onTranslationStateChange(value: string) {
+  translationStateFilter.value = value || 'ok'
+  pagination.page = 1
+  loadData()
+}
+
+function onFilterChange() {
+  pagination.page = 1
+  loadData()
+}
 
 async function loadSiteOptions() {
   try {
-    const mod: any = await import('../../api')
-    const api = mod.siteApi
-    if (!api?.list) return
-    const res = await api.list({ page: 1, size: 100 })
-    const rows = Array.isArray(res) ? res : (res?.records || res?.data || [])
+    const res = await portalSitesApi.listOptions()
+    const rows = Array.isArray(res) ? res : []
     siteOptions.value = rows
       .filter((s: any) => s?.id != null)
-      .map((s: any) => ({
-        id: Number(s.id),
-        name: String(s.name || s.code || s.id),
-        archived: s.status === 'archived' || s.isArchived === true,
-      }))
+      .map((s: any) => {
+        const enabledLocales = Array.isArray(s.enabledLocales)
+          ? s.enabledLocales.map((x: any) => String(x).trim()).filter(Boolean)
+          : String(s.enabledLocales || '').split(',').map((x: string) => x.trim()).filter(Boolean)
+        return {
+          id: Number(s.id),
+          name: String(s.name || s.code || s.id),
+          archived: s.status === 'archived' || s.isArchived === true,
+          defaultLocale: String(s.defaultLocale || enabledLocales[0] || '').trim(),
+          enabledLocales,
+        }
+      })
   } catch {
     // 站点清单只是辅助筛选项，读不到就不显示下拉，不挡主列表
   }
@@ -308,6 +366,10 @@ function onSiteScopeChange(value: number | undefined) {
 
 watch(scopedSiteId, () => {
   pagination.page = 1
+  // 换站点时旧语言可能不在新站启用清单里，回到「全部语言」由用户重选
+  localeFilter.value = ''
+  translationStateFilter.value = 'ok'
+  localeSummary.value = {}
   loadData()
   loadStats()
 })
@@ -548,15 +610,18 @@ async function loadData() {
   emptyReason.value = null
   readFailed.value = ''
   try {
+    const localeMode = !!scopedSiteId.value && !!localeFilter.value
     const params: BannerQuery = {
       page: pagination.page,
       size: pagination.size,
       status: queryParams.status || undefined,
       siteId: scopedSiteId.value,
+      ...(localeMode ? { locale: localeFilter.value, translationState: translationStateFilter.value || 'ok' } : {}),
     }
     const result = await bannerApi.list(params)
     bannerList.value = result.records || []
     pagination.total = result.total || 0
+    localeSummary.value = localeMode ? ((result as any).translationSummary || {}) : {}
     emptyLine.value = result.emptyLine || ''
     emptyReason.value = asEmptyReason(result.emptyReason)
     // 「这一页翻过了头」不是一句解释就完事：翻回第一页再读一遍，最多多发一发
@@ -612,6 +677,17 @@ onMounted(() => {
 </script>
 
 <style scoped lang="less">
+.locale-state-inline {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #1d39c4;
+  background: rgba(29, 57, 196, 0.08);
+}
+
 .banner-manage-page {
   width: 100%;
 

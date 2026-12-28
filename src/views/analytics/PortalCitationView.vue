@@ -1,6 +1,6 @@
 <template>
   <div class="portal-citation-page">
-    <PageTitle />
+    <PageTitle v-if="!embedded" />
     <a-form layout="inline" class="filter-bar">
       <a-form-item label="站点">
         <a-select v-model:value="siteId" style="width: 220px" :options="siteOptions" @change="loadAll" />
@@ -236,6 +236,9 @@ import PageTitle from '../../components/PageTitle.vue'
  *    TS 里不翻译（I-1）；
  * 3. 这一页全是 GET：租户侧没有任何改内容、改诊断的口子，能做的只有看和复核证据。
  */
+
+/** 嵌入经营大盘的「引用与来源」页签时隐藏自己的页头，筛选与两块明细照旧 */
+defineProps<{ embedded?: boolean }>()
 
 const route = useRoute()
 const siteId = ref<number | null>(null)
@@ -515,6 +518,15 @@ async function openEvidence(record: CitationTargetStat): Promise<void> {
 
 onMounted(async () => {
   await initPage()
+})
+
+// 同一页签内从通知/工作台带着新的 ?siteId= 跳进来时，页面实例被复用，跟着换站重读
+watch(() => route.query.siteId, (value) => {
+  const wanted = Number(value)
+  if (!wanted || wanted === siteId.value) return
+  if (!sites.value.some((site) => site.id === wanted)) return
+  siteId.value = wanted
+  void loadAll()
 })
 
 /** 站点清单与词表是这一页所有数字的前置：读不到就没有 siteId，也就不发后面那几发 */

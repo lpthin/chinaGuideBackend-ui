@@ -162,6 +162,31 @@ export const companyInfoApi = {
   update: (data: CompanyInfoForm, tenantId?: number | null) =>
     http.put<CompanyInfo>('/company/info', data, { params: tenantId ? { tenantId } : {} }),
 
+  /** P1 语言档：按查看语言取企业信息（非默认语言优先返回译文，缺译回退源文并带四态） */
+  getLocalized: (tenantId: number | null | undefined, locale: string) =>
+    http.get<any>('/company/info', {
+      params: { ...(tenantId ? { tenantId } : {}), locale, translationState: 'all' },
+    }),
+
+  /** 保存某一非默认语言的企业信息译文（portal_company_info_translation，一行一语言） */
+  saveTranslation: (
+    locale: string,
+    data: {
+      companyName?: string
+      shortName?: string
+      address?: string
+      cityName?: string
+      provinceName?: string
+      introduction?: string
+      business?: string
+      culture?: string
+      copyrightText?: string
+    },
+    tenantId?: number | null
+  ) => http.put<any>('/company/info/translation', data, {
+    params: { locale, ...(tenantId ? { tenantId } : {}) },
+  }),
+
   /**
    * 省份清单（Spec-Q P3）：唯一出处是后端 `CompanyProvinceOptions`，界面一格省名都不抄。
    * 与 `get` 不同，这一发不分租户——它是代码资产，不是哪家企业的 data。
@@ -195,6 +220,12 @@ export interface LegalPage {
   /** 公开地址，页脚写死的就是 /p/privacy 与 /p/terms */
   path: string
   updatedAt: string | null
+  /** P1 语言档：法务页在 portal_page_translation 里的译文状态 */
+  pageId?: number
+  locale?: string
+  sourceLocale?: string
+  translationState?: string
+  localeStatuses?: Record<string, string>
 }
 
 export interface LegalPageForm {
@@ -209,6 +240,18 @@ export interface LegalPageForm {
 export const legalPageApi = {
   list: (tenantId?: number | null) =>
     http.get<LegalPage[]>('/portal/legal', { params: tenantId ? { tenantId } : {} }),
+
+  /** P1：按查看语言读法务页（非默认语言取 portal_page_translation 译文，缺译回退源文并带四态） */
+  listLocalized: (tenantId: number | null | undefined, locale: string, translationState = 'all') =>
+    http.get<LegalPage[]>('/portal/legal', {
+      params: { ...(tenantId ? { tenantId } : {}), locale, translationState },
+    }),
+
+  /** P1：保存某一非默认语言的法务页译文四格（写 portal_page_translation，不碰源页） */
+  saveTranslation: (slug: string, locale: string, data: LegalPageForm, tenantId?: number | null) =>
+    http.put<LegalPage>(`/portal/legal/${slug}/translation`, data, {
+      params: { locale, ...(tenantId ? { tenantId } : {}) },
+    }),
 
   save: (slug: string, data: LegalPageForm, tenantId?: number | null) =>
     http.put<LegalPage>(`/portal/legal/${slug}`, data, { params: tenantId ? { tenantId } : {} }),

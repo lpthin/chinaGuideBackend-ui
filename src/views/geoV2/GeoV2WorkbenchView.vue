@@ -10,6 +10,9 @@ import {
   type GeoV2Question, type GeoV2Pools, type GeoV2RunSummary
 } from '../../api/geoV2'
 
+/** 嵌在诊断工作台的 GEO 诊断台分段里时隐藏自己的页头，只留内部切换按钮 */
+defineProps<{ embedded?: boolean }>()
+
 const router = useRouter()
 const tab = ref<'new' | 'brand' | 'runs'>('new')
 const loading = ref(false)
@@ -197,35 +200,34 @@ function competitorPayload() {
 }
 
 // ---------- 平台矩阵 ----------
-function isOverseasSelected(key: string): boolean {
-  const p = platforms.value.find((x) => x.key === key)
-  return !!p?.overseas && Boolean(matrix[key] && (matrix[key].WEB || matrix[key].APP))
-}
+// 聊天模型统一走接口调用，网页/手机没有实际差异：界面只选平台与模式，内部统一记为 WEB 端。
 function hasOverseasOther(key: string): boolean {
-  return platforms.value.some((p) => p.overseas && p.key !== key && matrix[p.key] && (matrix[p.key].WEB || matrix[p.key].APP))
+  return platforms.value.some((p) => p.overseas && p.key !== key && Boolean(matrix[p.key]?.WEB))
 }
-function toggleChannel(p: GeoV2Platform, ch: 'WEB' | 'APP') {
-  if (!p.available) { message.warning(`${p.name}：${p.reason || '待接入'}`); return }
-  if (!matrix[p.key]) { matrix[p.key] = {} }
-  if (p.overseas && !matrix[p.key][ch] && hasOverseasOther(p.key)) {
+function togglePlatform(p: GeoV2Platform) {
+  if (!p.available) { message.warning(`${p.name}：${p.reason || '不可用'}`); return }
+  if (p.overseas && !matrix[p.key]?.WEB && hasOverseasOther(p.key)) {
     message.warning('海外平台最多选择 1 个'); return
   }
-  if (matrix[p.key][ch]) { delete matrix[p.key][ch] } else { matrix[p.key][ch] = 'FAST' }
-  if (!matrix[p.key].WEB && !matrix[p.key].APP) { delete matrix[p.key] }
+  if (!matrix[p.key]) { matrix[p.key] = {} }
+  if (matrix[p.key].WEB) { delete matrix[p.key].WEB } else { matrix[p.key].WEB = 'FAST' }
+  if (!matrix[p.key].WEB) { delete matrix[p.key] }
   refreshEstimate()
 }
-function supportsWeb(p: GeoV2Platform) { return p.channels.includes('WEB') }
-function supportsApp(p: GeoV2Platform) { return p.channels.includes('APP') }
 function supportsExpert(p: GeoV2Platform) { return !p.overseas }
-function toggleMode(p: GeoV2Platform, ch: 'WEB' | 'APP', mode: 'FAST' | 'EXPERT') {
-  if (!matrix[p.key]?.[ch]) { return }
+function selectMode(p: GeoV2Platform, mode: 'FAST' | 'EXPERT') {
+  if (!p.available) { message.warning(`${p.name}：${p.reason || '不可用'}`); return }
   if (mode === 'EXPERT' && !supportsExpert(p)) { message.warning(`${p.name} 当前未开放专家模式`); return }
-  if (p.overseas && hasOverseasOther(p.key)) { message.warning('海外平台最多选择 1 个'); return }
-  matrix[p.key][ch] = mode
+  if (p.overseas && !matrix[p.key]?.WEB && hasOverseasOther(p.key)) { message.warning('海外平台最多选择 1 个'); return }
+  if (!matrix[p.key]) { matrix[p.key] = {} }
+  matrix[p.key].WEB = mode
   refreshEstimate()
 }
-function isChannelOn(p: GeoV2Platform, ch: 'WEB' | 'APP') {
-  return !!(matrix[p.key] && matrix[p.key][ch])
+function isPlatformOn(p: GeoV2Platform) {
+  return Boolean(matrix[p.key]?.WEB)
+}
+function cellLabel(label: string | null | undefined) {
+  return String(label || '').replace(' · 网页', '').replace(' · 手机', '')
 }
 
 // ---------- 预估 / 创建 ----------
@@ -294,9 +296,9 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="geo-v2-page">
+  <div class="geo-v2-page" :class="{ 'geo-v2-page--embedded': embedded }">
     <header class="page-head">
-      <div>
+      <div v-if="!embedded">
         <h1>GEO 品牌诊断</h1>
         <p>多平台 × 多端 × 多模式单次诊断：可见度题看“是否被推荐”，口碑题看“AI 如何评价你”，产出可离线打开的独立 HTML 报告。</p>
       </div>
@@ -413,43 +415,46 @@ onMounted(async () => {
           <div class="card-head">
             <div>
               <h2>选择平台</h2>
-              <p class="muted">网页和手机可多选，同一平台同一端使用相同模式；海外平台最多选择 1 个。未接入的平台如实标注「待接入」，不会伪造调用。</p>
+              <p class="muted">平台清单与平台端「模型配置」里启用的聊天模型一一对应，新增或停用聊天模型后这里同步变化。聊天模型统一走接口调用，不区分网页/手机端；可多选平台，同一平台按所选模式（快速/专家）调用；海外平台最多选择 1 个。</p>
             </div>
           </div>
-          <h3 class="group-title">国内平台</h3>
-          <div class="platform-grid">
-            <div v-for="p in domestic" :key="p.key" class="platform-card" :class="{ off: !p.available, sel: !!matrix[p.key] }">
-              <div class="p-head">
-                <span class="p-name">{{ p.name }}</span>
-                <span class="p-points">♥ {{ p.fastPoints }} / 专家 {{ p.expertPoints }}</span>
-              </div>
-              <div v-if="!p.available" class="unavailable">{{ p.reason || '待接入：未绑定可用模型' }}</div>
-              <template v-else>
-                <div class="ch-row">
-                  <span class="ch-label">网页</span>
-                  <button class="seg" :class="{ on: isChannelOn(p, 'WEB') }" @click="toggleChannel(p, 'WEB')">选中</button>
-                  <button v-if="supportsWeb(p)" class="pill" :class="{ on: matrix[p.key]?.WEB === 'FAST' }" @click="matrix[p.key] = matrix[p.key] || {}; matrix[p.key].WEB = matrix[p.key].WEB || 'FAST'; toggleMode(p, 'WEB', 'FAST')">快速</button>
-                  <button v-if="supportsWeb(p)" class="pill" :class="{ on: matrix[p.key]?.WEB === 'EXPERT' }" @click="matrix[p.key] = matrix[p.key] || {}; matrix[p.key].WEB = matrix[p.key].WEB || 'FAST'; toggleMode(p, 'WEB', 'EXPERT')">专家</button>
+          <div v-if="!platforms.length" class="empty">平台端暂未启用聊天模型，请先到「模型配置」启用聊天模型后再刷新。</div>
+          <template v-else>
+            <template v-if="domestic.length">
+              <h3 class="group-title">国内平台</h3>
+              <div class="platform-grid">
+                <div v-for="p in domestic" :key="p.key" class="platform-card" :class="{ off: !p.available, sel: !!matrix[p.key] }">
+                  <div class="p-head">
+                    <span class="p-name">{{ p.name }}</span>
+                    <span class="p-points">♥ {{ p.fastPoints }} / 专家 {{ p.expertPoints }}</span>
+                  </div>
+                  <div v-if="p.modelName" class="p-model">{{ p.modelName }}</div>
+                  <div v-if="!p.available" class="unavailable">{{ p.reason || '不可用' }}</div>
+                  <template v-else>
+                    <div class="ch-row">
+                      <button class="seg" :class="{ on: isPlatformOn(p) }" @click="togglePlatform(p)">选中</button>
+                      <button class="pill" :class="{ on: matrix[p.key]?.WEB === 'FAST' }" @click="selectMode(p, 'FAST')">快速</button>
+                      <button v-if="supportsExpert(p)" class="pill" :class="{ on: matrix[p.key]?.WEB === 'EXPERT' }" @click="selectMode(p, 'EXPERT')">专家</button>
+                    </div>
+                  </template>
                 </div>
-                <div class="ch-row">
-                  <span class="ch-label">手机</span>
-                  <button class="seg" :class="{ on: isChannelOn(p, 'APP') }" @click="toggleChannel(p, 'APP')">选中</button>
-                  <button v-if="supportsApp(p)" class="pill" :class="{ on: matrix[p.key]?.APP === 'FAST' }" @click="matrix[p.key] = matrix[p.key] || {}; matrix[p.key].APP = matrix[p.key].APP || 'FAST'; toggleMode(p, 'APP', 'FAST')">快速</button>
-                  <button v-if="supportsApp(p)" class="pill" :class="{ on: matrix[p.key]?.APP === 'EXPERT' }" @click="matrix[p.key] = matrix[p.key] || {}; matrix[p.key].APP = matrix[p.key].APP || 'FAST'; toggleMode(p, 'APP', 'EXPERT')">专家</button>
-                </div>
-              </template>
-            </div>
-          </div>
-          <h3 class="group-title">海外平台（海外平台最多选择 1 个）</h3>
-          <div class="platform-grid">
-            <div v-for="p in overseas" :key="p.key" class="platform-card" :class="{ off: !p.available, sel: !!matrix[p.key] }">
-              <div class="p-head"><span class="p-name">{{ p.name }}</span><span class="p-points">海外 · WEB</span></div>
-              <div v-if="!p.available" class="unavailable">{{ p.reason || '待接入：未绑定可用模型' }}</div>
-              <div v-else class="ch-row"><span class="ch-label">网页</span>
-                <button class="pill" :class="{ on: matrix[p.key]?.WEB === 'FAST' }" @click="toggleChannel(p, 'WEB')">快速</button>
               </div>
-            </div>
-          </div>
+            </template>
+            <template v-if="overseas.length">
+              <h3 class="group-title">海外平台（海外平台最多选择 1 个）</h3>
+              <div class="platform-grid">
+                <div v-for="p in overseas" :key="p.key" class="platform-card" :class="{ off: !p.available, sel: !!matrix[p.key] }">
+                  <div class="p-head"><span class="p-name">{{ p.name }}</span><span class="p-points">海外 · ♥ {{ p.fastPoints }}</span></div>
+                  <div v-if="p.modelName" class="p-model">{{ p.modelName }}</div>
+                  <div v-if="!p.available" class="unavailable">{{ p.reason || '不可用' }}</div>
+                  <div v-else class="ch-row">
+                    <button class="seg" :class="{ on: isPlatformOn(p) }" @click="togglePlatform(p)">选中</button>
+                    <button class="pill" :class="{ on: matrix[p.key]?.WEB === 'FAST' }" @click="selectMode(p, 'FAST')">快速</button>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </template>
         </div>
 
         <!-- 预估与确认 -->
@@ -463,7 +468,7 @@ onMounted(async () => {
               <span>预计消耗 <strong>{{ estimate.totalPoints }}</strong> 灵感值</span>
             </div>
             <div v-if="estimate.breakdown?.length" class="est-break">
-              <span v-for="b in estimate.breakdown" :key="b.key">{{ b.label }}：{{ b.questionCount }} 题 / {{ b.subtotal }} 灵感值</span>
+              <span v-for="b in estimate.breakdown" :key="b.key">{{ cellLabel(b.label) }}：{{ b.questionCount }} 题 / {{ b.subtotal }} 灵感值</span>
             </div>
             <div v-if="estimate.overCallLimit" class="warn">计划调用 {{ estimate.totalCalls }} 次，超过单轮上限 {{ estimate.maxCallsPerRun }} 次，请减少组合或题目。</div>
           </div>
@@ -552,6 +557,8 @@ onMounted(async () => {
 
 <style scoped>
 .geo-v2-page { max-width: 1180px; margin: 0 auto; padding: 20px 20px 60px; color: #1b2430; }
+.geo-v2-page--embedded { max-width: none; margin: 0; padding: 0; }
+.geo-v2-page--embedded .page-head { justify-content: flex-start; margin-bottom: 14px; }
 .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
 .page-head h1 { font-size: 22px; margin: 0 0 6px; }
 .page-head p { margin: 0; color: #5b6b7f; font-size: 13px; max-width: 720px; line-height: 1.6; }
@@ -599,6 +606,7 @@ textarea { resize: vertical; line-height: 1.5; }
 .platform-card.off { opacity: .72; background: #f7f8fa; }
 .p-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .p-name { font-weight: 600; font-size: 14px; }
+.p-model { font-size: 12px; color: #8b98aa; margin: -4px 0 8px; }
 .p-points { font-size: 11.5px; color: #b76e00; }
 .unavailable { font-size: 12px; color: #8b98aa; padding-top: 2px; }
 .ch-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }

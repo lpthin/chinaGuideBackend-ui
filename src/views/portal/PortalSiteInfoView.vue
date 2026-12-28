@@ -480,7 +480,10 @@
             </p>
             <p v-else-if="basisOf(aiFillField.key) && !basisReady(aiFillField.key)" class="ss-ai__blocked">
               {{ basisOf(aiFillField.key)?.blockedReason || '这一项现在还缺资料，暂时不能生成。' }}
-              <router-link v-if="aiFillField.key === 'geo_citation_summary'" to="/workspace/portal/citations">
+              <router-link
+                v-if="aiFillField.key === 'geo_citation_summary'"
+                to="/workspace/portal/analytics?tab=citations"
+              >
                 去「引用与来源」
               </router-link>
             </p>
@@ -660,6 +663,7 @@ const robotsSaveBlocked = computed(() => robotsBlocking.value.length > 0)
 
 const summaryField = computed(() => fieldOf('llms_summary'))
 const citationField = computed(() => fieldOf('geo_citation_summary'))
+const enCitationField = computed(() => fieldOf('geo_citation_summary_en'))
 const privacyField = computed(() => fieldOf('privacy_notice'))
 const versionField = computed(() => fieldOf('privacy_version'))
 const templateField = computed(() => fieldOf('llms_txt_template'))
@@ -939,8 +943,18 @@ const steps = computed<SiteStep[]>(() => {
       stateTone: isFilled('geo_citation_summary') ? 'ok' : 'warn'
     },
     {
-      key: 'robots',
+      key: 'citation_en',
       no: '03',
+      title: labelOf('geo_citation_summary_en', '引用摘要（英文档）'),
+      desc: '英文站 AI 引用时优先使用的事实摘要；未填不拿中文冒充。',
+      render: 'text',
+      field: enCitationField.value,
+      stateText: '',
+      stateTone: isFilled('geo_citation_summary_en') ? 'ok' : 'warn'
+    },
+    {
+      key: 'robots',
+      no: '04',
       title: labelOf(ROBOTS_KEY, '抓取授权'),
       desc: '决定哪几家 AI 能抓取这一站；没勾的会明确拒绝。',
       render: 'robots',
@@ -950,7 +964,7 @@ const steps = computed<SiteStep[]>(() => {
     },
     {
       key: 'privacy',
-      no: '04',
+      no: '05',
       title: labelOf('privacy_notice', '隐私告知'),
       desc: '站点页脚与表单下方展示的正文。',
       render: 'privacy',
@@ -960,7 +974,7 @@ const steps = computed<SiteStep[]>(() => {
     },
     {
       key: 'locales',
-      no: '05',
+      no: '06',
       title: '语言设置',
       desc: '默认语言决定根路径，其余语言带前缀。',
       render: 'locales',
@@ -969,7 +983,7 @@ const steps = computed<SiteStep[]>(() => {
     },
     {
       key: 'appendix',
-      no: '06',
+      no: '07',
       title: '索引与模板',
       desc: '逐页 SEO 与模板归页面搭建；这里只核对缺项。',
       render: 'appendix',

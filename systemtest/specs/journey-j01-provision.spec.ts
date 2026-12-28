@@ -96,7 +96,8 @@ test('SYS-J01 开通一家企业并跑到可交付', async () => {
     // 缺码形态用最干净的一种：一个不挂任何角色的账号（挂了角色的对照在 J-12 的矩阵里逐口给）
     const bareUsername = `e2e_${env.runId.replace(/[^A-Za-z0-9]/g, '')}_bare`;
     const barePassword = 'E2e-bare-pw-1';
-    const created = await sa.api.post(`/api/admin/users?tenantId=${A.tenantId}`, {
+    // 超管动别家账号必须先「站到这一家」：平台档直接 ?tenantId= 会被 TenantGuard 判无权限操作该用户
+    const created = await sa.api.withTenant(A.tenantId, A.code).post(`/api/admin/users?tenantId=${A.tenantId}`, {
       username: bareUsername, password: barePassword, nickname: 'E2E 无角色探针', email: `${bareUsername}@e2e.invalid`,
     });
     if (!created.success) throw new Error(`建无角色探针账号失败：${created.code} ${created.message}`);
@@ -113,8 +114,12 @@ test('SYS-J01 开通一家企业并跑到可交付', async () => {
     const spoofCodes = (spoof.data as Array<{ code: string }>).map(s => s.code);
     j.expect('反例③别家 token 声明 A 家的租户头，仍只回自己那一家（参数不予信任）', spoofCodes, [B.siteCode]);
     const spoofInbox = await B.admin.withTenant(A.tenantId, A.code).get(`/api/messages/inbox?tenantId=${A.tenantId}`);
-    j.expect('反例③续：跨租户读站内信不回 A 家的数据（按人算，B 的收件箱是空的）',
-      (spoofInbox.data as { records?: unknown[] })?.records?.length ?? 0, 0);
+    // 新租户开通会收到一条「每日产出已为你开启」系统通知（属于 B 自己），所以不能按「收件箱为空」判；
+    // 判据是回体里每一行都属于 B 家，一行 A 家的都不许出现（跨租户参数不被采信）。
+    const spoofInboxRows = ((spoofInbox.data as { records?: Array<{ tenantId?: number; title?: string }> })?.records) ?? [];
+    j.expect('反例③续：跨租户读站内信不回 A 家的数据（回体里只可能有 B 家自己的行）',
+      [...new Set(spoofInboxRows.map(r => Number(r.tenantId)))].filter(id => id !== B.tenantId), []);
+    j.note('反例③续：B 家收件箱实际内容（含开通自动发出的系统通知，归属 B 家）', spoofInboxRows);
 
     const anon = await Api.anonymous(env.apiBase, j).get('/api/portal/sites');
     j.check('反例④无 token 读租户口 = 401/403（不是 200 空列表）', anon.status, anon.status === 401 || anon.status === 403);

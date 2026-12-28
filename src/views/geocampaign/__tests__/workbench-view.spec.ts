@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import GeoCampaignWorkbenchView from '../GeoCampaignWorkbenchView.vue'
 import { geoCampaignApi, type GeoCampaign } from '../../../api/geoCampaign'
 import { geoBrandApi } from '../../../api/geoBrand'
-import { siteApi } from '../../../api/workspace'
+import { portalSitesApi } from '../../../api/portalSites'
 
 /**
  * GEO 诊断工作台（Spec-F §10-1，P2）。
@@ -30,8 +30,8 @@ vi.mock('ant-design-vue', async () => {
   return { ...actual, notification: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }
 })
 
-vi.mock('../../../api/workspace', () => ({
-  siteApi: { list: vi.fn() },
+vi.mock('../../../api/portalSites', () => ({
+  portalSitesApi: { listOptions: vi.fn() },
 }))
 
 vi.mock('../../../api/geoBrand', async (importOriginal) => {
@@ -166,7 +166,7 @@ function rowText(wrapper: ReturnType<typeof mount>) {
 beforeEach(() => {
   vi.clearAllMocks()
   pushSpy.mockReset()
-  vi.mocked(siteApi.list).mockResolvedValue([{ id: 3, name: '纳欣口腔官网' }] as never)
+  vi.mocked(portalSitesApi.listOptions).mockResolvedValue([{ id: 3, name: '纳欣口腔官网', code: 'naxin', status: 'enabled', primary: true, defaultLocale: 'zh-CN', enabledLocales: 'zh-CN' }] as never)
   vi.mocked(geoBrandApi.listProfiles).mockResolvedValue({
     records: [{ id: 7, brandName: '纳欣口腔', siteId: 3 }], total: 1, page: 1, size: 100,
   } as never)
@@ -187,7 +187,10 @@ describe('没有档案 = 第①步的入口，不是一页空白', () => {
     expect(wrapper.text()).toContain('从第①步开始')
     expect(geoCampaignApi.listCampaigns).not.toHaveBeenCalled()
     await buttonsByText(wrapper, '从第①步开始')[0].trigger('click')
-    expect(pushSpy).toHaveBeenCalledWith({ name: 'workspace-geo-brand-wizard', query: {} })
+    expect(pushSpy).toHaveBeenCalledWith({
+      path: '/workspace/geo/diagnostic',
+      query: { tab: 'campaign', section: 'wizard' },
+    })
   })
 
   it('词表读不到不拦整页：账还是那一本账，只是标签退回原样字符串', async () => {
@@ -322,15 +325,18 @@ describe('「跑新一轮」是跳转，不是执行（§6.2 两段式）', () =
     const wrapper = await mountView()
     await buttonsByText(wrapper, '跑新一轮')[0].trigger('click')
     expect(pushSpy).toHaveBeenCalledWith({
-      name: 'workspace-geo-brand-wizard',
-      query: { profileId: '7', step: 'platform', campaignId: '12' },
+      path: '/workspace/geo/diagnostic',
+      query: { tab: 'campaign', section: 'wizard', profileId: '7', step: 'platform', campaignId: '12' },
     })
     expect(geoCampaignApi.run).not.toHaveBeenCalled()
     expect(geoCampaignApi.estimate).not.toHaveBeenCalled()
   })
 
   it('换站点会重新取档案与计划：列表跟着筛选走，不留在上一个站点的账上', async () => {
-    vi.mocked(siteApi.list).mockResolvedValue([{ id: 3, name: 'A 站' }, { id: 9, name: 'B 站' }] as never)
+    vi.mocked(portalSitesApi.listOptions).mockResolvedValue([
+      { id: 3, name: 'A 站', code: 'a', status: 'enabled', primary: true, defaultLocale: 'zh-CN', enabledLocales: 'zh-CN' },
+      { id: 9, name: 'B 站', code: 'b', status: 'enabled', primary: false, defaultLocale: 'zh-CN', enabledLocales: 'zh-CN' },
+    ] as never)
     const wrapper = await mountView()
     const siteOption = wrapper
       .findAll('.select-stub')[0]

@@ -177,10 +177,11 @@ describe('navState 菜单搜索', () => {
   it('判据那一档：输入「引用」只剩含「引用」的项，且带得出它属于哪一组', () => {
     const hits = searchMenuHits(realEntries(), '引用')
     expect(hits.length).toBeGreaterThan(0)
-    // 「只剩含引用的项」：命中的每一条，项名里都得真有这两个字（组说明不参与命中，见 searchMenuHits 的注释）
-    hits.forEach(hit => expect(hit.label).toContain('引用'))
-    // 旧超管「品牌引用探测」入口已下线，只剩租户侧的「引用与来源」
-    expect(hits.map(hit => hit.key)).toEqual(['portal/citations'])
+    // 「只剩含引用的项」：命中的每一条，项名或项说明里都得真有这两个字（组说明不参与命中，见 searchMenuHits 的注释）
+    hits.forEach(hit => expect(`${hit.label}${hit.tip ?? ''}`).toContain('引用'))
+    // 旧超管「品牌引用探测」入口已下线；租户侧「引用与来源」2026-12-26 并入经营大盘，
+    // 菜单里没有独立项了，靠经营大盘项说明里的「引用与来源」命中
+    expect(hits.map(hit => hit.key)).toEqual(['portal/analytics'])
     expect(hits.map(hit => hit.reason)).toEqual(['item'])
     // 组名跟着出来，用户才知道它属于哪一组
     expect(hits.map(hit => hit.groupLabel)).toEqual(['AI 增长'])
@@ -212,10 +213,10 @@ describe('navState 菜单搜索', () => {
     expect(searchMenuHits(realEntries(), '')).toEqual([])
     expect(searchMenuHits(realEntries(), '   ')).toEqual([])
     expect(searchMenuHits(realEntries(), '  引用 ')).toEqual(searchMenuHits(realEntries(), '引用'))
-    // 英文那档同样不看大小写（「站点设置」的说明里写着 SEO/GEO；
-    // 2026-12-24 起的「诊断项目」说明里也写了 SEO，按界面顺序跟在其后）
+    // 英文那档同样不看大小写（「诊断工作台」的说明里写着 SEO 与 GEO；
+    // 「站点设置」的说明里写着 SEO/GEO；2026-12-24 起的「诊断项目」说明里也写了 SEO，按界面顺序跟在其后）
     const upper = searchMenuHits(realEntries(), 'SEO')
-    expect(upper.map(hit => hit.label)).toEqual(['站点设置', '诊断项目'])
+    expect(upper.map(hit => hit.label)).toEqual(['诊断工作台', '站点设置', '诊断项目'])
     expect(searchMenuHits(realEntries(), 'seo')).toEqual(upper)
   })
 

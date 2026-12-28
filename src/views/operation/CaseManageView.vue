@@ -50,6 +50,16 @@
         <!-- 筛选原塞在卡片 #title 槽（.ant-card-head-title 是 overflow:hidden，窄容器被裁切堆行），改用 FilterBar：筛选靠左、动作靠右 -->
         <filter-bar>
           <a-select
+            v-if="siteOptions.length"
+            :value="siteFilter"
+            style="width: 160px"
+            placeholder="全部站点"
+            allow-clear
+            @change="onSiteFilterChange"
+          >
+            <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">{{ s.name }}</a-select-option>
+          </a-select>
+          <a-select
             v-model:value="queryParams.industry"
             style="width: 150px"
             placeholder="选择行业"
@@ -89,6 +99,18 @@
           </template>
         </filter-bar>
 
+        <content-locale-filter
+          v-if="siteOptions.length && siteFilter"
+          :site-id="siteFilter ?? null"
+          :locale="localeFilter"
+          :translation-state="translationStateFilter"
+          :default-locale="currentSiteLocale.defaultLocale"
+          :enabled-locales="currentSiteLocale.enabledLocales"
+          :summary="localeSummary"
+          @update:locale="onLocaleChange"
+          @update:translation-state="onTranslationStateChange"
+        />
+
         <!-- 后端这五张口（新增/编辑/删除/批量删除/AI 起草）挂的是 operation:case:manage，
              缺码的人只摆「查看」；不说这句等于让人以为页面坏了 -->
         <a-alert v-if="!canManage" type="info" show-icon style="margin-bottom: 12px"
@@ -124,7 +146,11 @@
                 <img v-if="record.customerLogo" :src="record.customerLogo" class="case-logo" />
                 <div class="case-logo-placeholder" v-else>{{ record.customerName?.charAt(0) }}</div>
                 <div style="flex: 1; margin-left: 12px">
-                  <div class="case-title">{{ record.title }} <DemoFlag :is-demo="record.isDemo" /></div>
+                  <div class="case-title">
+                    {{ record.titleInLocale || record.title }}
+                    <span v-if="record.translationState" class="locale-state-inline">{{ localeStateText(record.translationState) }}</span>
+                    <DemoFlag :is-demo="record.isDemo" />
+                  </div>
                   <div class="case-client">{{ record.customerName }}</div>
                 </div>
               </div>
@@ -148,6 +174,12 @@
                 <a-button type="link" size="small" @click="viewDetail(record)">查看</a-button>
                 <template v-if="canManage">
                   <a-button type="link" size="small" @click="editCase(record)">编辑</a-button>
+                  <a-button
+                    v-if="siteFilter && localeFilter && (record.translationState === 'missing' || record.translationState === 'failed')"
+                    type="link"
+                    size="small"
+                    @click="translateCase(record)"
+                  >去翻译</a-button>
                   <a-button type="link" size="small" @click="openDraftModal(record)">AI 起草</a-button>
                   <a-button type="link" size="small" danger @click="handleDelete(record.id)">删除</a-button>
                 </template>
@@ -167,6 +199,13 @@
       @cancel="modalVisible = false"
     >
       <a-form :model="editForm" layout="vertical">
+        <a-form-item v-if="siteOptions.length" label="所属站点" required>
+          <a-select v-model:value="editForm.siteId" placeholder="选择所属站点">
+            <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">
+              {{ s.name }}{{ s.primary ? '（主站）' : '' }}
+            </a-select-option>
+          </a-select>
+        </a-form-item>
         <a-row :gutter="16">
           <a-col :span="12">
             <a-form-item label="客户名称" required>
@@ -329,6 +368,10 @@ import {
   PlusOutlined,
 } from '@ant-design/icons-vue'
 import { customerCaseApi } from '../../api/operation'
+import { portalSitesApi } from '../../api/portalSites'
+import { portalTranslationApi } from '../../api/portalTranslations'
+import ContentLocaleFilter from '../../components/ContentLocaleFilter.vue'
+import { localeStateText } from '../../utils/localeStamps'
 import type { CaseDraftEstimate } from '../../api/operation'
 import type { CustomerCase, CustomerCaseForm } from '../../types/operation'
 import { describeHttpError } from '../../api/http'
@@ -397,6 +440,73 @@ const queryParams = reactive({
   keyword: '',
 })
 
+/** P1 语言筛选：站点 + 查看语言 + 四态；未选语言时保持旧列表口径 */
+const siteOptions = ref<Array<{ id: number; name: string; primary?: boolean; defaultLocale?: string; enabledLocales?: string[] }>>([])
+const siteFilter = ref<number | undefined>(undefined)
+/** 表单默认站点：优先当前筛选站点，其次主站，最后第一套可选站 */
+function defaultFormSiteId(): number | undefined {
+  return siteFilter.value ?? siteOptions.value.find(s => s.primary)?.id ?? siteOptions.value[0]?.id
+}
+const localeFilter = ref('')
+const translationStateFilter = ref('ok')
+const localeSummary = ref<Record<string, number>>({})
+const currentSiteLocale = computed(() => {
+  const site = siteOptions.value.find(s => s.id === siteFilter.value)
+  const enabled = site?.enabledLocales ?? []
+  return { defaultLocale: site?.defaultLocale || enabled[0] || '', enabledLocales: enabled }
+})
+
+async function loadSiteOptions() {
+  try {
+    const res = await portalSitesApi.listOptions()
+    const rows = Array.isArray(res) ? res : []
+    siteOptions.value = rows.filter((s: any) => s?.id != null).map((s: any) => {
+      const enabledLocales = Array.isArray(s.enabledLocales)
+        ? s.enabledLocales.map((x: any) => String(x).trim()).filter(Boolean)
+        : String(s.enabledLocales || '').split(',').map((x: string) => x.trim()).filter(Boolean)
+      return {
+        id: Number(s.id),
+        name: String(s.name || s.code || s.id),
+        primary: s.primary === true,
+        defaultLocale: String(s.defaultLocale || enabledLocales[0] || '').trim(),
+        enabledLocales,
+      }
+    })
+  } catch {
+    siteOptions.value = []
+  }
+}
+
+function onSiteFilterChange(value: unknown) {
+  siteFilter.value = value == null || value === '' ? undefined : Number(value)
+  localeFilter.value = ''
+  translationStateFilter.value = 'ok'
+  localeSummary.value = {}
+  handleQueryChange()
+}
+
+function onLocaleChange(value: string) {
+  localeFilter.value = value || ''
+  translationStateFilter.value = 'ok'
+  handleQueryChange()
+}
+
+function onTranslationStateChange(value: string) {
+  translationStateFilter.value = value || 'ok'
+  handleQueryChange()
+}
+
+async function translateCase(record: CustomerCase) {
+  if (!localeFilter.value) return
+  try {
+    await portalTranslationApi.translate('case', record.id, localeFilter.value)
+    message.success('已触发翻译')
+    loadCaseList()
+  } catch (error) {
+    message.error(describeHttpError(error))
+  }
+}
+
 const paginationConfig = reactive({
   current: 1,
   pageSize: 10,
@@ -436,6 +546,7 @@ const readFailed = ref('')
 
 const editForm = reactive<CustomerCaseForm>({
   tenantId: 0,
+  siteId: undefined,
   customerName: '',
   customerLogo: '',
   industry: '',
@@ -506,10 +617,16 @@ async function loadCaseList() {
     if (queryParams.industry) params.industry = queryParams.industry
     if (queryParams.status) params.status = queryParams.status
     if (queryParams.keyword) params.keyword = queryParams.keyword
+    if (siteFilter.value) params.siteId = siteFilter.value
+    if (siteFilter.value && localeFilter.value) {
+      params.locale = localeFilter.value
+      params.translationState = translationStateFilter.value || 'ok'
+    }
 
     const res = await customerCaseApi.list(params)
     caseList.value = res.records || []
     paginationConfig.total = res.total || 0
+    localeSummary.value = siteFilter.value && localeFilter.value ? ((res as any).translationSummary || {}) : {}
     emptyLine.value = res.emptyLine || ''
     emptyReason.value = asEmptyReason(res.emptyReason)
     // 「这一页翻过了头」不是一句解释就完事：人多半是要看这一档的案例，所以界面自己翻回第一页再读一遍。
@@ -579,6 +696,7 @@ function editCase(record: CustomerCase) {
   Object.assign(editForm, {
     id: record.id,
     tenantId: record.tenantId,
+    siteId: record.siteId ?? defaultFormSiteId(),
     customerName: record.customerName,
     customerLogo: record.customerLogo,
     industry: record.industry,
@@ -656,6 +774,7 @@ function resetForm() {
   const tenantId = requestedTenantId.value
   editForm.id = undefined
   editForm.tenantId = tenantId ?? 0
+  editForm.siteId = defaultFormSiteId()
   editForm.customerName = ''
   editForm.customerLogo = ''
   editForm.industry = ''
@@ -671,6 +790,10 @@ function resetForm() {
 async function handleSave() {
   if (requestedTenantId.value === null) {
     message.warning('当前没有选定客户，保存这一发没发出去。请在右上角选一家客户。')
+    return
+  }
+  if (siteOptions.value.length && !editForm.siteId) {
+    message.warning('请选择所属站点')
     return
   }
   try {
@@ -716,10 +839,16 @@ async function handleDelete(id: number) {
 }
 
 watch(requestedTenantId, () => {
+  siteFilter.value = undefined
+  localeFilter.value = ''
+  translationStateFilter.value = 'ok'
+  localeSummary.value = {}
+  loadSiteOptions()
   loadAll()
 })
 
 onMounted(() => {
+  loadSiteOptions()
   loadAll()
 })
 </script>
@@ -809,6 +938,17 @@ onMounted(() => {
   font-size: 20px;
   font-weight: 600;
   color: #fff;
+}
+
+.locale-state-inline {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #1d39c4;
+  background: rgba(29, 57, 196, 0.08);
 }
 
 .case-title {

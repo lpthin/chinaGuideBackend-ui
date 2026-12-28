@@ -2,7 +2,8 @@ import { test } from '@playwright/test';
 import { Api } from '../lib/api';
 import { Db } from '../lib/db';
 import { Journal } from '../lib/journal';
-import { provisionTenant, retireTenant, residue } from '../lib/seed';
+import { configureSiteProfile, enableNewsSection, pickColumnPage, provisionTenant, retireTenant, residue } from '../lib/seed';
+import { ensurePublishPureContent } from '../lib/publish';
 import { env } from '../lib/env';
 
 /**
@@ -108,13 +109,13 @@ test('SYS-J06 爬虫面四口：robots/llms/llms-full/sitemap 与库里的已发
       步骤: [
         '1 开 A/B 两家探针租户，A 生成一篇中英双语草稿 → 人改标题 → 提审 → 通过 → 发布',
         '2 匿名（不带 token）按 ?site=A 站码 取四口原文，逐字留进证据',
-        '3 robots：通用段 Allow、六个 AI 词条逐段放行、Sitemap 行指向本站基址；与后台 /api/geoseo/config/preview/robots 逐字相同（同源那条纪律在爬虫侧落一次地）',
+        '3 robots：通用段 Allow、六个 AI 词条逐段放行、Sitemap 行指向本站基址；与后台 GET /api/portal/site-info 的 fields.robots.structured.exportedText 逐字相同（同源那条纪律在爬虫侧落一次地）',
         '4 llms.txt：站点抬头 + Articles 条目；条目的标题必须等于库里 zh-CN 那一版的标题（G-06 的爬虫侧），地址必须是 /news/{slug} 形制',
         '5 sitemap：每条 <loc> 都是绝对地址且都落在本站基址下；/news/{slug} 集合与库里已发布文章全等；页面集合与 portal_page 已发布非演示行全等；不出现 /article/{id}、/articles/、/category/ 那三种历史死链形制',
         '6 llms-full.txt：同一篇的 ## 标题、URL、正文都在，且与 llms.txt 同址',
         '7 交叉对账：llms.txt 里每一个链接要么在 sitemap 里，要么是 /news?category= 那条形制；公开列表口的 id 集合与 sitemap 的 /news/ 集合一致',
         '8 反例①：unpublish 之后同四口再取一次 —— 这一篇从 llms/llms-full/sitemap/公开列表里全部消失，页面那 7 条不受影响',
-        '9 反例②：把 B 家站点状态改成 candidate 再取四口，且额外带一枚假 reviewToken —— 输出与「域名根本没绑站」逐字节相同',
+        '9 反例②：把 B 家站点按合法流转 disabled→archived→candidate 改成候选再取四口，且额外带一枚假 reviewToken —— 输出与「域名根本没绑站」逐字节相同',
         '10 改判留痕：information_schema 里没有任何 static 表；发布驱动只剩 dynamic-portal 的启动日志',
         '11 ★覆写档（客户手贴原文）：相对/空的 Sitemap 当场拒且库里不动；合法那份逐字对外；只列一家 ⇒ 其余五家在 structured.warnings 里逐家点名；{sitemap} 占位导成本站绝对地址；提交 crawlers 回到勾选档并清空覆写那列',
       ],
@@ -137,15 +138,24 @@ test('SYS-J06 爬虫面四口：robots/llms/llms-full/sitemap 与库里的已发
 
     const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password);
     A = await provisionTenant(sa.api, db, j, tag);
-    B = await provisionTenant(sa.api, db, j, `${tag}B`);
+    // B 只做「候选站」反例：先保持 disabled（不启用），后面走 disabled→archived→candidate 的合法流转
+    B = await provisionTenant(sa.api, db, j, `${tag}B`, { enableSite: false });
     const admin = A.admin;
+    // 现行发布规则前置：站点业务画像齐全 + 文章必须挂已发布栏目页（页面即栏目，审核通过前置）
+    await configureSiteProfile(sa.api, j, A, {
+      industry: '企业数字营销与内容增长', description: '面向企业市场部的官网内容更新与 SEO/GEO 实操指南站点',
+      coreProducts: '企业官网内容运营,SEO 优化,GEO 诊断',
+    });
+    await enableNewsSection(sa.api, j, A);
+    const column = await pickColumnPage(admin, A, j);
+    j.check('探针站有可挂的已发布内容页（页面即栏目）', column, column.id > 0);
     base = `http://${A.siteCode.toLowerCase()}.localhost`;
     j.note('两家探针租户与期望基址（基址来自 SiteResolver.baseUrlOf 的 {code}.{rootDomain} 约定，不是请求 origin）',
       { A: { tenantId: A.tenantId, siteId: A.siteId, siteCode: A.siteCode }, B: { tenantId: B.tenantId, siteCode: B.siteCode }, base });
 
     // ── 1 生成一篇有中英两版、且被人改过标题的文章 ─────────────────────────
     const gen = await admin.post('/api/workspace/articles/generate-async', {
-      keyword: '企业官网多久更新一次内容对SEO有影响吗', targetLocales: ['en-US'],
+      keyword: '企业官网多久更新一次内容对SEO有影响吗', targetLocales: ['en-US'], columnPageId: column.id,
     });
     j.expect('提交生成回 OK', gen.code, 'OK');
     const taskId = Number((gen.data as Record<string, unknown>)?.taskId ?? 0);
@@ -178,11 +188,18 @@ test('SYS-J06 爬虫面四口：robots/llms/llms-full/sitemap 与库里的已发
     j.check('两版标题确实不是一个字符串（否则「爬虫抓到哪一版」测不出东西）',
       { zhTitle, enTitle }, zhTitle !== enTitle);
 
+    // 语言纯度预检：生成稿来源段可能含整行英文，发布口硬拦且无 confirm 旁路；提审前清掉
+    await ensurePublishPureContent(admin, db, j, articleId);
+
     const submit = await admin.post(`/api/workspace/articles/${articleId}/submit-review`);
     j.expect('提审回 OK', submit.code, 'OK');
-    const approve = await admin.post(`/api/workspace/reviews/${articleId}/approve`, { comment: 'SEO 四口探针，可以发' });
+    // confirmRelevance: 没有 AI 预审记录时协议要求人显式确认「与本站业务相关」
+    const approve = await admin.post(`/api/workspace/reviews/${articleId}/approve`, {
+      comment: 'SEO 四口探针，可以发', confirmRelevance: true,
+    });
     j.expect('人工通过回 OK', approve.code, 'OK');
-    const publish = await admin.post(`/api/workspace/publish/${articleId}`);
+    // 人改过源稿标题 → 按产品口径由人确认「接受旧译文发布」（en-US 译稿保留，爬虫侧仍须取中文源语言版）
+    const publish = await admin.post(`/api/workspace/publish/${articleId}`, { confirmStaleTranslations: true });
     j.expect('发布回 OK', publish.code, 'OK');
     const published = await db.rows<{ status: string; slug: string | null; site_id: number }>(
       'SELECT status, slug, site_id FROM article WHERE id = ?', [articleId]);
@@ -217,14 +234,18 @@ test('SYS-J06 爬虫面四口：robots/llms/llms-full/sitemap 与库里的已发
       (first.robots.body.match(/Disallow: \//g) ?? []).length, 0);
     j.expect(`Sitemap 行指向本站基址（${base}/sitemap.xml）`,
       first.robots.body.includes(`Sitemap: ${base}/sitemap.xml`), true);
-    // 超管在平台档直接 ?tenantId= 指过去，SiteInfoService 那一路按「当前站的归属」比身份，判的是「无权限操作该站点」；
-    // 站到这一家里去（界面右上角切租户做的就是这件事）才读得到预览。两向都在这里落一次地。
-    const previewPlatform = await sa.api.get(`/api/geoseo/config/preview/robots?tenantId=${A.tenantId}`);
-    j.expect('反例③平台档直接指别家的租户号被拦', previewPlatform.code, 'FORBIDDEN');
-    const preview = await sa.api.withTenant(A.tenantId, A.code)
-      .get(`/api/geoseo/config/preview/robots?tenantId=${A.tenantId}`);
-    j.expect('后台预览（站到这一家之后）回 OK', preview.code, 'OK');
-    j.expect('后台预览那份与爬虫抓到的逐字相同（RobotsTxtPolicy 单源）', String(preview.data), first.robots.body);
+    // 管理侧预览已归并到「网站信息」读口：GET /api/portal/site-info → fields.robots.structured.exportedText。
+    // 超管在平台档没有租户上下文（令牌里 tenantId=0）→ 明确拒：TenantGuard 把 0 当「选中的客户」，
+    // 服务端回 TENANT_NOT_FOUND「客户 0 不存在」；站到这一家里去（界面右上角切租户）才读得到。
+    // （P3-02 错误码语义尚未统一，这里只钉「必须被拒、不许回 OK」，接受任一租户拒绝码。）
+    const previewPlatform = await sa.api.get('/api/portal/site-info');
+    j.expect('反例③平台档直接读别家的网站信息被拦（不认 OK）',
+      ['TENANT_NOT_FOUND', 'TENANT_REQUIRED', 'FORBIDDEN', 'UNAUTHORIZED', 'PERMISSION_DENIED'].includes(previewPlatform.code), true);
+    const previewRes = await sa.api.withTenant(A.tenantId, A.code).get('/api/portal/site-info');
+    j.expect('后台预览（站到这一家之后）回 OK', previewRes.code, 'OK');
+    const previewRobots = ((previewRes.data as Record<string, unknown>)?.fields as Record<string, Record<string, unknown>>)?.robots;
+    const exportedText = String((previewRobots?.structured as Record<string, unknown>)?.exportedText ?? '');
+    j.expect('后台预览那份与爬虫抓到的逐字相同（RobotsTxtPolicy 单源）', exportedText, first.robots.body);
 
     // ── 4 llms.txt ────────────────────────────────────────────────────────
     j.expect('llms 开头是站点抬头 # <站名>', first.llms.body.startsWith('# '), true);
@@ -261,7 +282,9 @@ test('SYS-J06 爬虫面四口：robots/llms/llms-full/sitemap 与库里的已发
       `SELECT slug, page_kind, status, is_demo FROM portal_page
        WHERE tenant_id = ? AND site_id = ? AND status = 'published' AND is_demo = 0 AND del_flag = '0' ORDER BY nav_sort, id`,
       [A.tenantId, A.siteId]);
-    j.expect('骨架页有已发布的（开通链自己长出来的那 7 页）', dbPages.length, 7);
+    // 当前 seed 骨架：home/about/services/cases/news/contact/jobs/privacy/terms = 9 个已发布非演示页。
+    // 骨架若增减，这里会红——正好提醒同步预期（门禁就该钉住形状）。
+    j.expect('骨架页有已发布的（开通链自己长出来的那 9 页）', dbPages.length, 9);
     const expectedPages = dbPages.map(p => pagePath(p.slug, p.page_kind)).sort();
     const actualPages = locs.filter(p => !p.startsWith('/news/') && !p.startsWith('/cases/')).sort();
     j.expect('页面集合与 portal_page 已发布非演示行全等（不多不少）', actualPages, expectedPages);
@@ -327,9 +350,12 @@ test('SYS-J06 爬虫面四口：robots/llms/llms-full/sitemap 与库里的已发
     // ── 9 反例②：候选站的爬虫面 = 「根本没绑站」 ───────────────────────────
     // 参照档先取：?site= 指到一个不存在的站码 ⇒ SiteResolver 落空 ⇒ 按「没有站」渲染
     const none = await four('e2e-no-such-site-code');
-    const toCandidate = await sa.api.withTenant(B.tenantId, B.code)
-      .put(`/api/admin/sites/${B.siteId}`, { status: 'candidate' });
-    j.expect('反例②把 B 家站点改成候选（本轮对探针行的一次写，随租户软删一起收尾）', toCandidate.code, 'OK');
+    // 状态流转白名单：disabled → archived → candidate（enabled 不能直接改 candidate；B 是以 disabled 开通的）
+    const bScoped = sa.api.withTenant(B.tenantId, B.code);
+    const toArchived = await bScoped.put(`/api/admin/sites/${B.siteId}`, { status: 'archived' });
+    j.expect('反例②a B 家站点先归档（disabled → archived 合法流转）', toArchived.code, 'OK');
+    const toCandidate = await bScoped.put(`/api/admin/sites/${B.siteId}`, { status: 'candidate' });
+    j.expect('反例②把 B 家站点改成候选（archived → candidate，本轮对探针行的一次写随租户软删收尾）', toCandidate.code, 'OK');
     // SiteService.update 在状态流转时 evictAll()，所以这里不需要等缓存过期
     const bSite = await db.rows<{ status: string }>('SELECT status FROM site WHERE id = ?', [B.siteId]);
     j.expect('反例②库里状态 = candidate', bSite[0]?.status, 'candidate');

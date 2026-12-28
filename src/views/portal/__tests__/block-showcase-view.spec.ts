@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { Button, Input, InputNumber, Select, Textarea } from 'ant-design-vue'
 import BlockShowcaseView from '../BlockShowcaseView.vue'
-import { blockDefsApi, type BlockDefRow } from '../../../api/blockDefs'
+import { blockDefsApi, type BlockDefRow, type BlockUsageRow } from '../../../api/blockDefs'
 
 /** 参考站「已沉淀成 X」的回指会带 ?blockKey=：组件库要把关键词填好，只剩那一行 */
 const routeQuery = vi.hoisted(() => ({ current: {} as Record<string, string> }))
@@ -45,6 +45,7 @@ vi.mock('../../../api/blockDefs', () => ({
     create: vi.fn(),
     update: vi.fn(),
     setEnabled: vi.fn(),
+    usage: vi.fn(),
     remove: vi.fn()
   },
   default: { blockDefsApi: {} }
@@ -226,8 +227,8 @@ interface MountOptions {
   categories?: string[] | Error
   rendererOptions?: string[] | Error
   schemaPrefill?: string | Error
-  /** 2026-11-22 拍板：代码声明那一族默认隐藏（来源筛选默认「只看界面添加」）。
-   *  要看到两族/代码族的老用例把这一位打开——只动前置，断言与文案一律不动。 */
+  usage?: BlockUsageRow[] | Error
+  /** 兼容旧用例：组件库现在默认展示全部，两族一开始就都在。 */
   showBoth?: boolean
 }
 
@@ -246,6 +247,11 @@ async function mountView(options: MountOptions = {}) {
   put('categories', options.categories ?? ['content', 'layout'])
   put('rendererOptions', options.rendererOptions ?? ['genericCard'])
   put('schemaPrefill', options.schemaPrefill ?? '{"type":"object","properties":{"heading":{"type":"string"}}}')
+  if (options.usage instanceof Error) {
+    vi.mocked(blockDefsApi.usage).mockRejectedValue(options.usage)
+  } else {
+    vi.mocked(blockDefsApi.usage).mockResolvedValue(options.usage ?? [])
+  }
 
   const wrapper = mount(BlockShowcaseView, {
     attachTo: document.body,
@@ -274,13 +280,6 @@ async function mountView(options: MountOptions = {}) {
     }
   })
   await flushPromises()
-  if (options.showBoth) {
-    const select = wrapper.findAllComponents({ name: 'ASelect' })
-      .find(node => (node.props('options') || []).some((option: any) => option?.label === '两族都看'))
-    expect(select, '来源筛选下拉应挂在筛选条上').toBeTruthy()
-    select!.vm.$emit('update:value', 'all')
-    await flushPromises()
-  }
   return wrapper
 }
 
@@ -361,8 +360,8 @@ describe('清单、两族与启用状态只有一处来源', () => {
     expect(blockDefsApi.list).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).toContain('刚加的区块')
     expect(wrapper.text()).toContain('另一个区块')
-    expect(cardOf('brand-new-block').textContent).toContain('代码声明')
-    expect(cardOf('another-one').textContent).toContain('界面添加')
+    expect(cardOf('brand-new-block').textContent).toContain('视觉组件')
+    expect(cardOf('another-one').textContent).toContain('卡片预设')
     // 预览搬进了详情弹窗（卡片平铺收成列表）：逐行点「看样式」，弹窗里那一格预览喂的就是接口回的那一行
     openDetail('brand-new-block')
     await flushPromises()
@@ -421,8 +420,8 @@ describe('清单、两族与启用状态只有一处来源', () => {
         row({ id: 4, blockKey: 'zzz-manual-looking', name: '自称人工', source: 'code', rendererKey: 'genericCard' })
       ]
     })
-    expect(cardOf('hero').textContent).toContain('界面添加')
-    expect(cardOf('zzz-manual-looking').textContent).toContain('代码声明')
+    expect(cardOf('hero').textContent).toContain('卡片预设')
+    expect(cardOf('zzz-manual-looking').textContent).toContain('视觉组件')
   })
 })
 
@@ -513,7 +512,7 @@ describe('新建抽屉：分类、渲染器与默认字段结构各有各的读�
       rendererOptions: ['genericCard'],
       schemaPrefill: '{"type":"object","properties":{"demo":{"type":"string"}}}'
     })
-    clickButton('新建组件')
+    clickButton('新建卡片预设')
     await flushPromises()
     const selects = wrapper.findAllComponents(SELECT_STUB)
     const category = selects.find(node => (node.props('options') as any[]).some(o => o.value === 'social'))
@@ -534,7 +533,7 @@ describe('新建抽屉：分类、渲染器与默认字段结构各有各的读�
       row({ id: 99, blockKey: 'fresh-card', name: '新鲜一格', source: 'manual', enabled: false })
     )
     await mountView({ rows: [] })
-    clickButton('新建组件')
+    clickButton('新建卡片预设')
     await flushPromises()
     const blockKeyInput = document.querySelector('input[placeholder^="小写字母开头"]') as HTMLInputElement
     blockKeyInput.value = '  fresh-card  '
@@ -560,7 +559,7 @@ describe('新建抽屉：分类、渲染器与默认字段结构各有各的读�
     vi.mocked(blockDefsApi.create)
       .mockRejectedValue(new Error('这一格只认 {"$data":…} 绑定：人工组件没有专属数据源，建出来就是填不满的空壳'))
     await mountView({ rows: [] })
-    clickButton('新建组件')
+    clickButton('新建卡片预设')
     await flushPromises()
     clickButton('存为未启用')
     await flushPromises()
@@ -571,7 +570,7 @@ describe('新建抽屉：分类、渲染器与默认字段结构各有各的读�
 
   it('读口没取全时新建按钮按不下去，并说明是哪一个读口坏了', async () => {
     const wrapper = await mountView({ rows: [], categories: new Error('没有权限执行该操作') })
-    const create = [...document.querySelectorAll('button')].find(b => (b.textContent || '').includes('新建组件'))
+    const create = [...document.querySelectorAll('button')].find(b => (b.textContent || '').includes('新建卡片预设'))
     expect(create, '新建按钮要还在，只是按下不了').toBeTruthy()
     expect(create!.disabled).toBe(true)
     expect(wrapper.text()).toContain('新建要用到的读口有一个或多个没取到')
@@ -743,7 +742,26 @@ describe('过滤只是少显示', () => {
     expect(wrapper.text()).toContain('没有组件匹配这些条件')
   })
 
-  it('来源筛选同样只少显示：只看界面添加时代码族那一格不摆，反向同理', async () => {
+  it('详情里能反查被哪些模板使用：同一模板多页合并，模板名与页数都来自接口', async () => {
+    await mountView({
+      rows: [row({ id: 90, blockKey: 'used-block', source: 'code' })],
+      usage: [
+        { skeletonKey: 'dental-blue', skeletonName: '口腔 · 蓝白', status: 'published', pageKey: 'home', pageTitle: '首页' },
+        { skeletonKey: 'dental-blue', skeletonName: '口腔 · 蓝白', status: 'published', pageKey: 'services', pageTitle: '服务' },
+        { skeletonKey: 'law-editorial', skeletonName: '律所 · 编辑', status: 'draft', pageKey: 'home', pageTitle: '首页' }
+      ]
+    })
+    openDetail('used-block')
+    await flushPromises()
+    expect(blockDefsApi.usage).toHaveBeenCalledWith('used-block')
+    const usage = document.querySelector('.block-library__usage')?.textContent || ''
+    expect(usage).toContain('2 套模板')
+    expect(usage).toContain('3 处页面引用')
+    expect(usage).toContain('口腔 · 蓝白 · 2 页')
+    expect(usage).toContain('律所 · 编辑（草稿） · 1 页')
+  })
+
+  it('来源筛选同样只少显示：切到卡片预设时视觉组件不摆，反向同理', async () => {
     const wrapper = await mountView({
       rows: [
         row({ id: 71, blockKey: 'code-side', source: 'code' }),

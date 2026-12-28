@@ -76,8 +76,7 @@ const PortalContentWorkbenchView = () => import('../views/portal/PortalContentWo
 const PortalMaterialsView = () => import('../views/portal/PortalMaterialsView.vue')
 const SectionManageView = () => import('../views/portal/SectionManageView.vue')
 const BlockShowcaseView = () => import('../views/portal/BlockShowcaseView.vue')
-const SkeletonLibraryView = () => import('../views/portal/SkeletonLibraryView.vue')
-const RecipeLibraryView = () => import('../views/portal/RecipeLibraryView.vue')
+const TemplateCenterView = () => import('../views/portal/TemplateCenterView.vue')
 // b4 配方质量看板：与配方库同两枚权限码、同样只给平台超管
 const RecipeQualityView = () => import('../views/portal/RecipeQualityView.vue')
 const AssembleJobView = () => import('../views/portal/AssembleJobView.vue')
@@ -94,10 +93,7 @@ const PageBuilderView = () => import('../views/portal/PageBuilderView.vue')
 // 发布前体检（W-05）：站点级阻塞项一屏读完，修法只给两个幂等动作
 const PublishReadinessView = () => import('../views/portal/PublishReadinessView.vue')
 const RevisionTicketView = () => import('../views/portal/RevisionTicketView.vue')
-const ReferenceSiteView = () => import('../views/portal/ReferenceSiteView.vue')
-const ThemePresetView = () => import('../views/portal/ThemePresetView.vue')
 const PortalHealthView = () => import('../views/portal/PortalHealthView.vue')
-const PortalCitationView = () => import('../views/analytics/PortalCitationView.vue')
 const PortalAnalyticsView = () => import('../views/analytics/PortalAnalyticsView.vue')
 const PortalLaunchView = () => import('../views/onboarding/PortalLaunchView.vue')
 const SupportTicketView = () => import('../views/portal/SupportTicketView.vue')
@@ -113,7 +109,6 @@ const GeoBrandDiagnosisWizardView = () => import('../views/geobrand/GeoBrandDiag
 const GeoCampaignWorkbenchView = () => import('../views/geocampaign/GeoCampaignWorkbenchView.vue')
 const GeoDiagnosticWorkbenchView = () => import('../views/geocampaign/GeoDiagnosticWorkbenchView.vue')
 const GeoCampaignReportView = () => import('../views/geocampaign/GeoCampaignReportView.vue')
-const GeoV2WorkbenchView = () => import('../views/geoV2/GeoV2WorkbenchView.vue')
 const GeoV2RunView = () => import('../views/geoV2/GeoV2RunView.vue')
 // 🔓 诊断报告的只读外链（Spec-G G6）：令牌就在地址里，形状跟 /brief/:token 同一条路 ——
 // 顶层路由 + requiresAuth:false，刻意不挂进 /workspace 的 children（侧边菜单由那组 children 单源生成）。
@@ -728,32 +723,27 @@ export const routes: RouteRecordRaw[] = [
         }
       },
       {
-        path: 'portal/skeletons',
-        name: 'workspace-portal-skeletons',
-        component: SkeletonLibraryView,
-        // 读骨架用 preset 那个码（与后端 SkeletonAdminController 的读口一致）；
-        // 「应用到站点」那一发要 build:manage，界面按同一个码决定给不给这个面板
+        path: 'portal/templates',
+        name: 'workspace-portal-templates',
+        component: TemplateCenterView,
+        // 建站资产收敛（2026-12-25）：骨架库、样式库、配方库、参考站摄取四个一级入口合并为模板中心的 tab；
+        // 旧路由全部 redirect 过来并带 tab 参数，地址与收藏夹不断。
         meta: {
-          title: '骨架库',
-          desc: '整站结构：页面 layout 是结构的唯一真相，发布后才能用于建站',
+          title: '模板中心',
+          desc: '建站资产唯一入口：模板库（整站结构）、风格主题、行业配置与参考站导入（实验）',
           icon: 'template',
           requiredPermission: 'portal:build:preset'
         }
       },
       {
-        // 模板配方库（SPEC-T T-07）：配方是建站的上游资产（设计系统 + 页面蓝图 + 变量 + 素材许可），
-        // 只引用骨架与皮肤、不复制渲染 layout。读口 portal:recipe:read；
-        // 后端 TemplateRecipeController 整类还要求平台超管（checkSuperAdmin），所以路由也挂上 requiresSuperAdmin。
+        path: 'portal/skeletons',
+        name: 'workspace-portal-skeletons',
+        redirect: to => ({ name: 'workspace-portal-templates', query: { ...to.query, tab: 'skeletons' } })
+      },
+      {
         path: 'portal/recipes',
         name: 'workspace-portal-recipes',
-        component: RecipeLibraryView,
-        meta: {
-          title: '配方库',
-          desc: '行业配方：设计系统、页面蓝图、变量契约与素材许可；复用骨架与皮肤，不复制渲染版式',
-          icon: 'template',
-          requiredPermission: 'portal:recipe:read',
-          requiresSuperAdmin: true
-        }
+        redirect: to => ({ name: 'workspace-portal-templates', query: { ...to.query, tab: 'recipes' } })
       },
       {
         // 配方质量看板（SPEC-T b4）：只算质量指标（一次通过率/自动与人工返工/死链/人工抽检分），
@@ -947,27 +937,12 @@ export const routes: RouteRecordRaw[] = [
       {
         path: 'portal/reference-sites',
         name: 'workspace-portal-reference-sites',
-        component: ReferenceSiteView,
-        // 摄取别人站点这条路的入口权限（V81 已发）：菜单显隐、路由守卫、后端 @RequirePermission 同一个码
-        meta: {
-          title: '参考站摄取',
-          desc: '资产链的原料入口：采集与拆解参考站，产出组件、骨架、样式与配方证据',
-          icon: 'global',
-          requiredPermission: 'portal:build:reference'
-        }
+        redirect: to => ({ name: 'workspace-portal-templates', query: { ...to.query, tab: 'reference' } })
       },
       {
         path: 'portal/presets',
         name: 'workspace-portal-presets',
-        component: ThemePresetView,
-        // 整页都是写动作（沉淀/应用/建页/删除），所以按写权限挡；promote 那一半另有更小的权限码，
-        // 由界面按 auth.hasPermission('portal:template:promote') 决定是否出现入口。
-        meta: {
-          title: '样式库',
-          desc: '皮肤与平台模板：样式变量是唯一真相；平台模板另带来源网址与人工确认',
-          icon: 'template',
-          requiredPermission: 'portal:build:preset'
-        }
+        redirect: to => ({ name: 'workspace-portal-templates', query: { ...to.query, tab: 'presets' } })
       },
       {
         path: 'portal/health',
@@ -991,12 +966,24 @@ export const routes: RouteRecordRaw[] = [
         component: PortalAnalyticsView,
         // 补齐权限码（原来只有菜单在判、路由不判）：后端 AnalyticsController 的类级就是 analytics:view，
         // 菜单显隐、路由守卫、后端三处读同一个码才是「看不见的人也是进不去的人」。
-        meta: { title: '经营大盘', icon: 'chart', requiredPermission: 'analytics:view' }
+        // 2026-12-26：「引用与来源」并入本页的「引用与来源」页签（?tab=citations），说明里保留这组词，
+        // 菜单搜索输入「引用」仍能定位到本页。
+        meta: {
+          title: '经营大盘',
+          desc: '门户访问与抓取、流量来源、AI 引用与来源明细',
+          icon: 'chart',
+          requiredPermission: 'analytics:view'
+        }
       },
       {
         path: 'portal/citations',
         name: 'workspace-portal-citations',
-        component: PortalCitationView,
+        // 2026-12-26：引用与来源并入经营大盘的「引用与来源」页签，独立入口退场；旧地址保留 redirect，
+        // 收藏夹、通知与工作台旧链接不断，siteId 等参数原样带过去。
+        redirect: to => ({
+          name: 'workspace-portal-analytics',
+          query: { ...to.query, tab: 'citations' }
+        }),
         // 问题七：「谁把我带来的、AI 有没有提到我」要交给租户自己看。这一屏背后只有 GET，
         // 挂的是后端 CitationStatsController 的类级 analytics:view——SITE_ADMIN 本来就有这一码。
         // 以前这条只有「菜单按码隐藏、路由不判」：拿不到码的账号敲地址仍能进来对着空数据猜，
@@ -1059,29 +1046,45 @@ export const routes: RouteRecordRaw[] = [
         }
       },
       // ===== 🧭 GEO 诊断工作台（Spec-H P3 / H-4）=====
-      // 把「品牌档案 / 诊断向导 / 诊断工作台」三颗收成一颗，页内三 tab。
-      // 容器挂 `geo/diagnostic`，三个老地址变成无名 redirect，带 `?tab=…` 落到对应 tab。
+      // 2026-12-26 再收一层：顶部只剩「SEO 诊断台 / GEO 诊断台」两 tab；原「品牌档案」「诊断向导」
+      // 与独立的「GEO 单次诊断」全部并进 GEO 诊断台，页内二级分段切
+      // 「诊断计划 / 品牌档案 / 诊断向导 / 单次诊断」。老地址全部保留 redirect，
+      // 落到对应 `tab=campaign&section=…`，收藏夹、文档与结果页返回不断。
       {
         path: 'geo/diagnostic',
         name: 'workspace-geo-diagnostic',
         component: GeoDiagnosticWorkbenchView,
         meta: {
           title: '诊断工作台',
-          desc: 'GEO 品牌诊断：档案 / 向导 / 计划与轮次，同一件事的三面',
+          desc: 'SEO 与 GEO 诊断：GEO 诊断台内含诊断计划、品牌档案、诊断向导与单次诊断',
           icon: 'chart',
           requiredPermission: 'geo:brand:view'
         }
       },
       // redirect 的目标必须写绝对路径：vue-router 把不带前导斜杠的 path 当根级路径解析，
       // 写成 'geo/diagnostic' 会跳到 /geo/diagnostic 而落到 404（全站普查实测「页面未找到」）。
-      { path: 'geo/brand', redirect: { path: '/workspace/geo/diagnostic', query: { tab: 'brand' } } },
-      { path: 'geo/diagnosis', redirect: { path: '/workspace/geo/diagnostic', query: { tab: 'wizard' } } },
-      { path: 'geo/campaign', redirect: { path: '/workspace/geo/diagnostic', query: { tab: 'campaign' } } },
+      {
+        path: 'geo/brand',
+        redirect: { path: '/workspace/geo/diagnostic', query: { tab: 'campaign', section: 'brand' } }
+      },
+      {
+        path: 'geo/diagnosis',
+        redirect: { path: '/workspace/geo/diagnostic', query: { tab: 'campaign', section: 'wizard' } }
+      },
+      {
+        path: 'geo/campaign',
+        redirect: { path: '/workspace/geo/diagnostic', query: { tab: 'campaign' } }
+      },
       // ===== GEO v2 单次诊断（SPEC-GEO与SEO诊断模块对标升级-V2）=====
+      // 2026-12-26 并入「诊断工作台 → GEO 诊断台 → 单次诊断」分段，独立菜单退场；
+      // 保留路由名，GEO 诊断结果页的「返回/再跑一次」仍按名字跳回本分段。
       {
         path: 'geo/v2',
         name: 'workspace-geo-v2',
-        component: GeoV2WorkbenchView,
+        redirect: {
+          path: '/workspace/geo/diagnostic',
+          query: { tab: 'campaign', section: 'v2' }
+        },
         meta: {
           title: 'GEO 单次诊断',
           desc: '多平台 × 多端 × 多模式：可见度题/口碑题双轨、逐题证据、独立 HTML 报告与分享链接',

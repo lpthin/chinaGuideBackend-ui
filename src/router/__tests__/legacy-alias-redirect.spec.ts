@@ -14,14 +14,16 @@ import { routes } from '../index'
 
 const CHILDREN = routes.find(r => r.path === '/workspace')!.children ?? []
 
-const ALIASES: Array<[string, string, string]> = [
+const ALIASES: Array<[string, string, string, string?]> = [
   ['alert/rules', '/workspace/alert/center', 'rules'],
   ['alert/records', '/workspace/alert/center', 'records'],
   ['alert/channels', '/workspace/alert/center', 'channels'],
-  ['geo/brand', '/workspace/geo/diagnostic', 'brand'],
-  ['geo/diagnosis', '/workspace/geo/diagnostic', 'wizard'],
+  // 2026-12-26 品牌档案 / 诊断向导 / 单次诊断并进「GEO 诊断台」的二级分段
+  ['geo/brand', '/workspace/geo/diagnostic', 'campaign', 'brand'],
+  ['geo/diagnosis', '/workspace/geo/diagnostic', 'campaign', 'wizard'],
   ['geo/campaign', '/workspace/geo/diagnostic', 'campaign'],
-  ['geoseo/crawlability', '/workspace/geo/diagnostic', 'seo'],
+  ['geo/v2', '/workspace/geo/diagnostic', 'campaign', 'v2'],
+  ['geoseo/crawlability', '/workspace/geo/diagnostic', 'seo', 'crawlability'],
 ]
 
 function targetPaths(): string[] {
@@ -36,7 +38,7 @@ function targetPaths(): string[] {
 }
 
 describe('老地址 redirect 的形状', () => {
-  it('七条都在，且目标全是 /workspace 打头的绝对路径', () => {
+  it('八条都在，且目标全是 /workspace 打头的绝对路径', () => {
     const paths = targetPaths()
     for (const [alias, target] of ALIASES) {
       const record = CHILDREN.find(c => c.path === alias)
@@ -49,12 +51,15 @@ describe('老地址 redirect 的形状', () => {
     }
   })
 
-  it('目标那一页真的存在，且带着要落的那个 tab', () => {
+  it('目标那一页真的存在，且带着要落的那个 tab 与分段', () => {
     const realPaths = CHILDREN.map(c => c.path)
-    for (const [alias, target, tab] of ALIASES) {
+    for (const [alias, target, tab, section] of ALIASES) {
       expect(realPaths, `${target} 是 ${alias} 的目标，它得有路由`).toContain(target.replace('/workspace/', ''))
       const redirect = (CHILDREN.find(c => c.path === alias) as { redirect: { query?: Record<string, string> } }).redirect
       expect(redirect.query?.tab, `${alias} 得落到 ${tab} 这一格`).toBe(tab)
+      if (section) {
+        expect(redirect.query?.section, `${alias} 得落到 ${tab} 下的 ${section} 分段`).toBe(section)
+      }
     }
   })
 })

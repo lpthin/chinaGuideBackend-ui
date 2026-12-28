@@ -26,7 +26,18 @@
           style="width: 220px"
           placeholder="选择站点"
           :options="siteOptions"
-          @change="loadRows"
+          @change="onSiteChange"
+        />
+        <content-locale-filter
+          v-if="siteOptions.length && siteId"
+          :site-id="siteId ?? null"
+          :locale="localeFilter"
+          :translation-state="translationStateFilter"
+          :default-locale="currentSiteLocale.defaultLocale"
+          :enabled-locales="currentSiteLocale.enabledLocales"
+          :summary="localeSummary"
+          @update:locale="onLocaleChange"
+          @update:translation-state="onTranslationStateChange"
         />
       </template>
 
@@ -70,7 +81,8 @@
         </template>
         <template v-if="column.key === 'content'">
           <div class="showcase-title">
-            {{ record.title }}
+            {{ (record as any).titleInLocale || record.title }}
+            <a-tag v-if="(record as any).translationState" color="blue">{{ localeStateText((record as any).translationState) }}</a-tag>
             <!-- 本期核心动机：示意内容必须让客户看得见它是示意的 -->
             <a-tag v-if="record.isDemo" color="orange">示意</a-tag>
           </div>
@@ -184,6 +196,8 @@ import RecordListPage from '../../components/RecordListPage.vue'
 import { portalSitesApi } from '../../api/portalSites'
 import { contentSitesOf } from '../../utils/portalSites'
 import { portalTranslationApi } from '../../api/portalTranslations'
+import ContentLocaleFilter from '../../components/ContentLocaleFilter.vue'
+import { localeStateText } from '../../utils/localeStamps'
 import { useAuthStore } from '../../stores/auth'
 import {
   portalShowcaseApi,
@@ -231,10 +245,38 @@ const rows = ref<ShowcaseItem[]>([])
 const loading = ref(false)
 const loadError = ref('')
 
-const sites = ref<Array<{ id: number; name: string }>>([])
+const sites = ref<Array<{ id: number; name: string; defaultLocale?: string; enabledLocales?: string[] }>>([])
 const siteId = ref<number | undefined>(undefined)
 const siteError = ref('')
 const siteOptions = computed(() => sites.value.map(site => ({ value: site.id, label: site.name })))
+
+/** P1：站点内按查看语言/四态筛选；未选语言保持旧列表口径（不破既有调用与测试） */
+const localeFilter = ref('')
+const translationStateFilter = ref('ok')
+const localeSummary = ref<Record<string, number>>({})
+const currentSiteLocale = computed(() => {
+  const site = sites.value.find(s => s.id === siteId.value)
+  const enabled = site?.enabledLocales ?? []
+  return { defaultLocale: site?.defaultLocale || enabled[0] || '', enabledLocales: enabled }
+})
+
+function onSiteChange() {
+  localeFilter.value = ''
+  translationStateFilter.value = 'ok'
+  localeSummary.value = {}
+  loadRows()
+}
+
+function onLocaleChange(value: string) {
+  localeFilter.value = value || ''
+  translationStateFilter.value = 'ok'
+  loadRows()
+}
+
+function onTranslationStateChange(value: string) {
+  translationStateFilter.value = value || 'ok'
+  loadRows()
+}
 
 /** 缩略图：库里只有 mediaId，地址按 id 现取；FAILED 是「取失败了」，与「没配图」分开显示 */
 const FAILED = '__failed__'
@@ -350,7 +392,18 @@ async function loadSites() {
     // 租户侧自己的站点口：/api/admin/sites 要 portal:build:manage（V93：租户不做建站），
     // 以前这一页无条件打它，租户档就是一条 403 摆在这里
     const list = contentSitesOf(await portalSitesApi.listMine())
-    sites.value = (list || []).map((site) => ({ id: site.id, name: site.name }))
+    const localesOf = (raw: any): string[] => Array.isArray(raw)
+      ? raw.map((v: any) => String(v).trim()).filter(Boolean)
+      : String(raw || '').split(',').map((v: string) => v.trim()).filter(Boolean)
+    sites.value = (list || []).map((site: any) => {
+      const enabledLocales = localesOf(site.enabledLocales)
+      return {
+        id: site.id,
+        name: site.name,
+        defaultLocale: String(site.defaultLocale || enabledLocales[0] || '').trim(),
+        enabledLocales,
+      }
+    })
     // 交棒链接（D5-3）带着 ?siteId= 指到这一页：只有这个号真的在可选清单里才采用——
     // 不在就回落原有默认（单站自动选中），绝不选中一个列表里没有的站（那等于往拿不到的 id 上写数据）
     const wanted = Number(route.query.siteId)
@@ -368,7 +421,17 @@ async function loadRows() {
   loading.value = true
   loadError.value = ''
   try {
-    rows.value = await portalShowcaseApi.list(siteId.value ?? null)
+    const localeMode = !!siteId.value && !!localeFilter.value
+    const result: any = localeMode
+      ? await portalShowcaseApi.list(siteId.value ?? null, null, localeFilter.value, translationStateFilter.value || 'ok')
+      : await portalShowcaseApi.list(siteId.value ?? null)
+    if (localeMode && result && !Array.isArray(result) && Array.isArray(result.records)) {
+      rows.value = result.records
+      localeSummary.value = result.translationSummary || {}
+    } else {
+      rows.value = result
+      localeSummary.value = {}
+    }
   } catch (error: any) {
     // 读失败只说读失败；空列表走表格里那句「还没有内容」，两者不许互相冒充
     loadError.value = error?.message || '展示内容读取失败'
@@ -559,7 +622,11 @@ async function toggleEnabled(record: ShowcaseItem) {
 async function translateShowcase(record: ShowcaseItem) {
   translatingId.value = record.id
   try {
-    await portalTranslationApi.translate('showcase', record.id)
+    if (localeFilter.value) {
+      await portalTranslationApi.translate('showcase', record.id, localeFilter.value)
+    } else {
+      await portalTranslationApi.translate('showcase', record.id)
+    }
     message.success('译文已生成')
   } catch (error: any) {
     message.error(error?.message || '翻译失败')

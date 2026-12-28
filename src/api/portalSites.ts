@@ -31,7 +31,29 @@ export interface MySite {
   primary: boolean
 }
 
+/**
+ * 站点选择器选项（后端 `TenantSiteOptionController`，`/api/portal/site-options`）。
+ *
+ * <p>只带下拉需要的字段与语言方案；任何已登录的租户成员都可读自己租户的站点，
+ * 不需要 `portal:siteinfo:manage`（内容/案例/招聘/知识库/GEO 等页面的角色不一定有该码）。</p>
+ */
+export interface SiteOption {
+  id: number
+  code: string
+  name: string
+  status: string
+  primary: boolean
+  defaultLocale: string | null
+  enabledLocales: string | null
+}
+
 export const portalSitesApi = {
   /** 当前租户可见的那几套站点（候选与归档站后端已经过滤，这里不传任何参数） */
   listMine: () => http.get<MySite[]>('/portal/sites'),
+  /**
+   * 站点下拉选项（最小字段只读口）。
+   * @param params.scope 传 `content` 时只返回对访客开放且交付口径内的站点（与旧 admin/sites?scope=content 对齐）
+   */
+  listOptions: (params?: { scope?: 'content' }) =>
+    http.get<SiteOption[]>('/portal/site-options', { params }),
 }

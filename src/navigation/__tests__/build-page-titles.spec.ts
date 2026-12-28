@@ -42,13 +42,10 @@ function componentFileOf(routeName: string): string {
 }
 
 describe('建站组的每一页都有一行标题，且标题就是菜单上那几个字', () => {
-  it('建站资产五项 + 「站点与客户」里的新建站点向导都真的对着一个视图文件（加页面就得进这一条用例）', () => {
+  it('建站资产两项（模板中心、组件库）+ 「站点与客户」里的新建站点向导都真的对着一个视图文件（加页面就得进这一条用例）', () => {
     expect(buildLeaves.map(leaf => leaf.routeName).sort()).toEqual([
       'workspace-portal-blocks',
-      'workspace-portal-presets',
-      'workspace-portal-recipes',
-      'workspace-portal-reference-sites',
-      'workspace-portal-skeletons',
+      'workspace-portal-templates',
       'workspace-portal-wizard'
     ])
   })

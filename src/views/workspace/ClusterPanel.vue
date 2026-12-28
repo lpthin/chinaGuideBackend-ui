@@ -59,7 +59,7 @@
             </a-select>
           </div>
 
-          <div class="toolbar__actions">
+          <div v-if="canManageKeywords" class="toolbar__actions">
             <a-button
               danger
               size="large"
@@ -93,11 +93,11 @@
           :columns="tableColumns"
           :data-source="filteredClusters"
           :loading="loading"
-          :row-selection="{
+          :row-selection="canManageKeywords ? {
             selectedRowKeys: selectedClusterKeys,
             onChange: (keys: (string | number)[]) => selectedClusterKeys = keys,
             preserveSelectedRowKeys: true,
-          }"
+          } : undefined"
           :pagination="{ pageSize: 8, showSizeChanger: true, pageSizeOptions: ['8', '16', '32'] }"
           :row-key="(record: any) => record.id"
           size="middle"
@@ -113,7 +113,7 @@
               :retry="loadData"
               :empty-line="clustersEmptyLine"
               :empty-reason="clustersEmptyReason"
-              can-create
+              :can-create="canManageKeywords"
               create-label="一键智能蒸馏"
               @create="distillAll"
             />
@@ -182,12 +182,12 @@
 
             <template v-else-if="column.key === 'actions'">
               <a-space size="small">
-                <a-tooltip title="查看/编辑内容建议">
+                <a-tooltip v-if="canManageKeywords" title="查看/编辑内容建议">
                   <a-button type="link" size="small" @click="openSuggestionModal(record)">
                     <BulbOutlined />
                   </a-button>
                 </a-tooltip>
-                <a-tooltip title="生成文章">
+                <a-tooltip v-if="canManageKeywords" title="生成文章">
                   <a-button type="link" size="small" @click="generateSingleArticle(record)">
                     <EditOutlined />
                   </a-button>
@@ -197,7 +197,7 @@
                     <EyeOutlined />
                   </a-button>
                 </a-tooltip>
-                <a-dropdown :trigger="['click']">
+                <a-dropdown v-if="canManageKeywords" :trigger="['click']">
                   <template #overlay>
                     <a-menu>
                       <a-menu-item danger @click="deleteCluster(record)">
@@ -653,6 +653,8 @@ defineProps<{ embedded?: boolean }>()
 
 const authStore = useAuthStore()
 const router = useRouter()
+/** 只读角色（如 VIEWER 只有 keyword:view）可以看聚类结果，但不展示蒸馏/生成/删除等写入口 */
+const canManageKeywords = computed(() => authStore.isSuperAdmin || authStore.hasPermission('keyword:manage'))
 
 watch(() => authStore.selectedTenantId, () => {
   loadData()

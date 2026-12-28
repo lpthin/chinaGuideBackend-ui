@@ -1,31 +1,6 @@
 // 文章系统模块类型定义
 import type { EmptyCauseFields } from './emptyResult'
 
-// 文章模板
-export interface ArticleTemplate {
-  id: number
-  tenantId: number
-  name: string
-  description: string
-  contentTemplate: string
-  variables: string
-  variableList?: TemplateVariable[]
-  useCount: number
-  status: string
-  version?: string
-  createdAt: string
-  updatedAt: string
-}
-
-export interface TemplateVariable {
-  name: string
-  label: string
-  type: 'text' | 'textarea' | 'select' | 'number'
-  required: boolean
-  defaultValue?: string
-  options?: string[]
-}
-
 // 文章
 export interface Article {
   id: number
@@ -60,6 +35,39 @@ export interface Article {
   publishedAt?: string
   createdAt?: string
   updatedAt?: string
+  /** 当前展示版本（源语言档或目标语言可用译文）的 SEO / GEO 字段 */
+  seoTitle?: string
+  seoDescription?: string
+  seoKeywords?: string
+  llmsSummary?: string | null
+  geoCitationSummary?: string | null
+  /** 源语言（空值按站点默认语言归一） */
+  sourceLocale?: string
+  /** 这一行实际展示的语言：目标语言无可用译文时回退源语言 */
+  displayLocale?: string
+  /** 当前查看语言下的标题；缺译/失败时回退源语言标题 */
+  titleInLocale?: string
+  /** 当前查看语言的译文状态：ok / stale / missing / failed */
+  translationState?: 'ok' | 'stale' | 'missing' | 'failed' | string
+  /** 各启用语言的状态映射（ok / stale / missing / failed） */
+  localeStatuses?: Record<string, string>
+}
+
+export interface ArticleLocaleMeta {
+  selected?: string
+  defaultLocale?: string
+  enabledLocales?: string[]
+  applied?: boolean
+  sourceLocale?: string
+}
+
+export interface ArticleTranslationSummary {
+  total?: number
+  ok?: number
+  stale?: number
+  missing?: number
+  failed?: number
+  sourceLocale?: string
 }
 
 /**
@@ -91,6 +99,12 @@ export interface ArticleLocaleVersion {
   title?: string
   summary?: string
   contentMd?: string
+  /** 这一档语言各自的 SEO / GEO（article_version 行上按 locale 分家） */
+  seoTitle?: string
+  seoDescription?: string
+  keywords?: string
+  llmsSummary?: string | null
+  geoCitationSummary?: string | null
   /** source（源语言）/ translated（机器译过）/ 空 */
   translationStatus?: string
   aiModel?: string
@@ -103,6 +117,10 @@ export interface ArticleLocaleEdit {
   title?: string
   summary?: string
   contentMd?: string
+  seoTitle?: string
+  seoDescription?: string
+  llmsSummary?: string
+  geoCitationSummary?: string
 }
 
 // 图片库
@@ -150,17 +168,20 @@ export interface ArticleQuery {
   tenantId: number
   /** 按站点筛选（后台列表站点维度过滤） */
   siteId?: number
+  /** 查看语言：必须与 siteId 一起传，按站点启用语言校验 */
+  locale?: string
+  /** 译文四态筛选：ok / stale / missing / failed / all */
+  translationState?: string
   /** 按栏目页筛选（页面即栏目） */
   columnPageId?: number | null
   status?: string
   keyword?: string
-  page?: number
-  size?: number
-}
-
-export interface ArticleTemplateQuery {
-  tenantId: number
-  status?: string
+  /** 关键词检索范围：title / content / all */
+  searchType?: string
+  authorId?: number
+  tag?: string
+  startDate?: string
+  endDate?: string
   page?: number
   size?: number
 }
@@ -174,17 +195,6 @@ export interface ImageLibraryQuery {
 }
 
 // 创建/更新表单
-export interface ArticleTemplateForm {
-  id?: number
-  tenantId: number
-  name: string
-  description?: string
-  contentTemplate: string
-  variables?: string
-  status?: string
-  version?: string
-}
-
 export interface ArticleForm {
   id?: number
   tenantId?: number
@@ -260,4 +270,6 @@ export interface PageResult<T> extends EmptyCauseFields {
   page: number
   size: number
   pages: number
+  localeMeta?: ArticleLocaleMeta | null
+  translationSummary?: ArticleTranslationSummary | null
 }

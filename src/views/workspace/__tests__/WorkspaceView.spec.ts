@@ -542,11 +542,12 @@ describe('WorkspaceView 侧边菜单', () => {
 
     await typeIntoMenuSearch(wrapper, '引用')
     const items = wrapper.findAll('.menu-item-stub').map(node => node.text().trim())
-    // 命中面跟着档走：「品牌引用探测」在平台段，租户档搜不到它
+    // 命中面跟着档走：「品牌引用探测」在平台段，租户档搜不到它；
+    // 2026-12-26 引用与来源并入经营大盘后，靠项说明里的「引用与来源」命中经营大盘
     expect(items).toHaveLength(1)
     // 判据的后半句：每一项都带着它属于哪一组（不然命中两条看不出来源）
-    expect(items).toContain('引用与来源AI 增长')
-    expect(items.every(text => text.includes('引用'))).toBe(true)
+    // 命中面含项说明：经营大盘的项名不含「引用」，靠说明里的「引用与来源」命中
+    expect(items).toContain('经营大盘AI 增长')
     // 「只剩」：两段树这时一项都不该在（组、组标题、段标题全部退场）
     expect(wrapper.findAll('.ant-submenu-stub')).toHaveLength(0)
     expect(wrapper.findAll('.menu-group-title')).toHaveLength(0)
@@ -668,10 +669,10 @@ describe('WorkspaceView 侧边菜单', () => {
     const hitsMenu = wrapper.findAllComponents({ name: 'AMenu' })
       .find(node => (node.attributes('class') || '').includes('sidebar-menu--hits'))!
     // antd 的菜单点击事件带的是那一项的 key，这里发的是真实形状（不是替界面猜一个）
-    hitsMenu.vm.$emit('click', { key: 'portal/citations' })
+    hitsMenu.vm.$emit('click', { key: 'portal/analytics' })
     await flushPromises()
 
-    expect(testRouter.currentRoute.value.path).toBe('/workspace/portal/citations')
+    expect(testRouter.currentRoute.value.path).toBe('/workspace/portal/analytics')
     // 跳完不留搜索态：树回来了，而且「选中了却看不见」不能发生 ⇒ 目标组被打开
     expect(wrapper.findAll('.ant-submenu-stub').length).toBeGreaterThan(0)
     const tenant = wrapper.findAllComponents({ name: 'AMenu' })

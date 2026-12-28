@@ -68,6 +68,11 @@ test('W-09C 合同台账与报警中心可用，质量阈值两级规则在列',
 
     await page.goto(`${env.uiBase}/workspace/alert/center?tab=rules`, { waitUntil: 'domcontentloaded' });
     await settle(page);
+    // 规则表按新→旧排、每页 10 条，库里累计 62 条（含历史各租户的「每日产出未完成」），
+    // 两条 V256 质量阈值规则（id 19/20）落在后面页 —— 用屏上自带的规则名称筛选把它们捞到第一页再判。
+    await page.getByPlaceholder('请输入规则名称').fill('质量阈值');
+    await page.getByRole('button', { name: '搜索' }).first().click();
+    await settle(page);
     const rulesText = await page.locator('body').innerText();
     j.check('报警中心规则页装配出 V256 两级质量阈值规则',
       { warning: rulesText.includes('质量阈值初级告警'), critical: rulesText.includes('质量阈值高级告警') },

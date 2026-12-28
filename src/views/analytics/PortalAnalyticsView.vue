@@ -1,8 +1,8 @@
 <template>
   <div class="portal-analytics-page">
-    <PageTitle description="门户访问与抓取情况">
+    <PageTitle :description="activeView === 'citations' ? '流量来源与 AI 引用明细' : '门户访问与抓取情况'">
       <template #extra>
-        <div class="header-tools">
+        <div v-if="activeView === 'visits'" class="header-tools">
           <a-select
             v-if="scopes.multiSite"
             v-model:value="siteFilter"
@@ -34,7 +34,15 @@
       </template>
     </PageTitle>
 
-    <div class="analytics-content">
+    <!-- 2026-12-26：「引用与来源」并入本页，原独立菜单退场；顶部切两套口径，旧地址 redirect 到 citations -->
+    <div class="view-switch-row">
+      <a-radio-group v-model:value="activeView" button-style="solid" class="view-switch">
+        <a-radio-button value="visits">访问与抓取</a-radio-button>
+        <a-radio-button value="citations">引用与来源</a-radio-button>
+      </a-radio-group>
+    </div>
+
+    <div v-show="activeView === 'visits'" class="analytics-content">
       <!-- 平台档的前置条件：挡着读数，留在屏上；口径全文在页头问号（ROBOT_PAGE_CARDS） -->
       <p v-if="missingTenant" class="scope-banner">
         <span class="scope-banner__dot"></span>
@@ -239,11 +247,16 @@
         </section>
       </a-spin>
     </div>
+
+    <div v-if="activeView === 'citations'" class="analytics-content">
+      <PortalCitationView embedded />
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useAuthStore } from '../../stores/auth'
@@ -264,11 +277,19 @@ import type {
   AnalyticsTrendResult,
 } from '../../api/analytics'
 import PageTitle from '../../components/PageTitle.vue'
+import PortalCitationView from './PortalCitationView.vue'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
+const route = useRoute()
+const router = useRouter()
 const authStore = useAuthStore()
 const robot = useRobotNotices()
+
+/** 顶部口径：访问与抓取（原经营大盘）/ 引用与来源（原独立页，2026-12-26 并入） */
+const activeView = ref<'visits' | 'citations'>(
+  route.query.tab === 'citations' ? 'citations' : 'visits',
+)
 
 const TOP_OPTIONS = [
   { label: '前 10', value: 10 },
@@ -674,6 +695,42 @@ function retryLoad(): void {
   }
 }
 
+/** 把当前口径写回地址栏，刷新/分享后还停在同一页签；siteId 等其它参数原样保留 */
+function syncViewQuery(view: 'visits' | 'citations'): void {
+  if (view === 'citations') {
+    if (route.query.tab === 'citations') return
+    router.replace({ query: { ...route.query, tab: 'citations' } })
+    return
+  }
+  if (route.query.tab === undefined) return
+  const rest = { ...route.query }
+  delete rest.tab
+  router.replace({ query: rest })
+}
+
+watch(activeView, async (next) => {
+  syncViewQuery(next)
+  if (next === 'citations') return
+  // 从引用页签切回访问口径：之前没拉过就补拉；拉过则把图表按当前容器宽度重画
+  if (!loaded.value && !loading.value) {
+    await bootstrap()
+    return
+  }
+  await nextTick()
+  if (chart) {
+    chart.resize()
+    renderTrend()
+  } else {
+    renderTrend()
+  }
+})
+
+// 地址栏 query 被外部改（旧地址 redirect、通知链接）时，页签跟着切
+watch(() => route.query.tab, (tab) => {
+  const next = tab === 'citations' ? 'citations' : 'visits'
+  if (next !== activeView.value) activeView.value = next
+})
+
 onMounted(() => {
   // 口径卡与数据无关，挂载就说一句；同会话只说一次，全文靠页头问号复看
   const card = ROBOT_PAGE_CARDS['analytics.scope']
@@ -681,7 +738,8 @@ onMounted(() => {
     { key: 'analytics.scope', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
     { ready: true },
   )
-  bootstrap()
+  // 引用页签自带取数，访问口径留到切回来时再拉
+  if (activeView.value === 'visits') bootstrap()
   window.addEventListener('resize', handleResize)
 })
 
@@ -691,8 +749,12 @@ onBeforeUnmount(() => {
   chart = null
 })
 
-watch(dateRange, () => loadAll())
-watch(topSize, () => loadHuman())
+watch(dateRange, () => {
+  if (activeView.value === 'visits') loadAll()
+})
+watch(topSize, () => {
+  if (activeView.value === 'visits') loadHuman()
+})
 watch(() => authStore.selectedTenantId, async () => {
   requestSeq++
   loading.value = false
@@ -701,7 +763,7 @@ watch(() => authStore.selectedTenantId, async () => {
   localeFilter.value = ''
   loadError.value = null
   resetData()
-  await bootstrap()
+  if (activeView.value === 'visits') await bootstrap()
 })
 </script>
 
@@ -788,6 +850,12 @@ watch(() => authStore.selectedTenantId, async () => {
       background: var(--admin-fill-hover);
     }
   }
+}
+
+/* 顶部口径切换：访问与抓取 / 引用与来源 */
+.view-switch-row {
+  max-width: 1200px;
+  margin: 0 auto 12px;
 }
 
 .analytics-content {

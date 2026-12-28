@@ -126,7 +126,7 @@ export async function collectRobotSignals(
         priority: 'p2',
         text: card.text(citation.citedTargets, citation.totalTargets),
         detail: card.detail,
-        to: '/workspace/portal/citations'
+        to: '/workspace/portal/analytics?tab=citations'
       })
     }
   }

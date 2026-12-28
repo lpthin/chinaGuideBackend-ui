@@ -1,6 +1,6 @@
 <template>
   <div class="reference-site-page">
-    <PageTitle />
+    <PageTitle :embedded="embedded" />
     <FilterBar class="reference-site-page__filter">
       <a-form-item label="状态">
         <a-select
@@ -15,13 +15,39 @@
       <template #actions>
         <a-space>
           <a-button :loading="loading" :disabled="loading" @click="reload">刷新</a-button>
-          <a-button type="primary" @click="openCreateModal">新建摄取任务</a-button>
+          <a-tooltip :title="capabilitiesReady ? '' : '核心依赖未就绪：先按上方依赖体检处理'">
+            <a-button type="primary" :disabled="!capabilitiesReady" @click="openCreateModal">新建摄取任务</a-button>
+          </a-tooltip>
         </a-space>
       </template>
     </FilterBar>
 
     <!-- 「摄取的是结构、不是搬网页」的口径已搬进引导机器人（SPEC-UI-11 R-6）：
          首访说一句，全文留在页头问号里。 -->
+
+    <!-- 依赖体检前置：先摆清四道开关、截图 sidecar、视觉模型；核心依赖没就绪时不让建了也白建 -->
+    <a-alert
+      v-if="capabilities"
+      class="reference-site-page__capabilities"
+      :type="capabilitiesReady ? 'success' : 'warning'"
+      show-icon
+    >
+      <template #message>
+        <span>
+          依赖体检：{{ capabilitiesReady ? '核心依赖已就绪' : '核心依赖未就绪，已禁用新建任务' }}
+        </span>
+        <span class="reference-site-page__flags">
+          抓取 {{ flagText(capabilities.crawlEnabled) }} · AI 摄取 {{ flagText(capabilities.analyzeEnabled) }} ·
+          截图服务 {{ sidecarText }} · 视觉模型 {{ flagText(capabilities.visionModelReady) }}
+        </span>
+      </template>
+      <template #description>
+        <ul v-if="!capabilitiesReady" class="reference-site-page__guidance">
+          <li v-for="(line, index) in capabilities.guidance" :key="index">{{ line }}</li>
+        </ul>
+        <span v-else>实验功能仍依赖具体模式：按网址抓取需要抓取开关，上传截图需要视觉模型；未满足的模式在任务里会被后端拒绝。</span>
+      </template>
+    </a-alert>
 
     <!-- 静态选项词表没读到只说明一行，不占色块（B 类） -->
     <p v-if="staticOptionsNote" class="scope-hint">{{ staticOptionsNote }}</p>
@@ -121,6 +147,7 @@
 </template>
 
 <script setup lang="ts">
+defineProps<{ embedded?: boolean }>()
 import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { LoadingOutlined } from '@ant-design/icons-vue'
@@ -134,6 +161,7 @@ import {
   referenceModeLabel,
   referenceStatusColor,
   REFERENCE_MAX_PAGES_LIMIT,
+  type ReferenceCapabilities,
   type ReferenceSite,
   type ReferenceVocabularies
 } from '../../api/referenceSites'
@@ -175,6 +203,34 @@ const statusFilter = ref<string | undefined>(undefined)
 const blocks = ref<PortalBlockMeta[]>([])
 const sites = ref<Array<{ id: number; name: string }>>([])
 const staticOptionsNote = ref('')
+const capabilities = ref<ReferenceCapabilities | null>(null)
+
+/** 核心链路：要么抓 URL（抓取开关），要么看图（视觉模型），且都必须开 AI 摄取；都不通就别让人白建任务 */
+const capabilitiesReady = computed(() => {
+  const caps = capabilities.value
+  if (!caps) return true
+  return caps.analyzeEnabled && (caps.crawlEnabled || caps.visionModelReady)
+})
+
+const sidecarText = computed(() => {
+  const caps = capabilities.value
+  if (!caps) return '未知'
+  if (!caps.sidecarConfigured) return '未配置'
+  return caps.sidecarReachable ? '可达' : '不可达'
+})
+
+function flagText(value: boolean) {
+  return value ? '已开' : '未开'
+}
+
+async function loadCapabilities() {
+  try {
+    capabilities.value = await portalReferenceApi.capabilities()
+  } catch {
+    // 体检读不到按“未知”处理：不假称就绪，也不拦死任务；真实报错会在创建时由后端返回
+    capabilities.value = null
+  }
+}
 
 const detailOpen = ref(false)
 const drawer = ref<InstanceType<typeof ReferenceTaskDrawer> | null>(null)
@@ -214,7 +270,7 @@ function onTableChange(pagination: { current?: number; pageSize?: number }) {
 }
 
 async function reload() {
-  await Promise.all([loadVocabularies(), loadTasks(), loadStaticOptions()])
+  await Promise.all([loadVocabularies(), loadTasks(), loadStaticOptions(), loadCapabilities()])
 }
 
 async function loadTasks() {
@@ -281,6 +337,10 @@ function openCreateModal() {
 }
 
 async function createTask() {
+  if (!capabilitiesReady.value) {
+    message.warning('核心依赖未就绪，先按页面顶部依赖体检处理')
+    return
+  }
   if (createForm.mode === 'url' && !createForm.sourceUrl.trim()) {
     message.warning('按网址抓取必须填参考站地址')
     return
@@ -326,11 +386,26 @@ onMounted(async () => {
     message.error((error as Error).message || '状态词表加载失败')
   }
   await loadVocabularies()
-  await Promise.all([loadTasks(), loadStaticOptions()])
+  await Promise.all([loadTasks(), loadStaticOptions(), loadCapabilities()])
 })
 </script>
 
 <style scoped lang="less">
+.reference-site-page__capabilities {
+  margin-bottom: 12px;
+
+  .reference-site-page__flags {
+    margin-left: 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-dense);
+  }
+
+  .reference-site-page__guidance {
+    margin: 0;
+    padding-left: 18px;
+  }
+}
+
 /* 前置条件与清单说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;

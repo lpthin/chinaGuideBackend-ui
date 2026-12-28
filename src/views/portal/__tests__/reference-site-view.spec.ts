@@ -1373,14 +1373,14 @@ describe('任务抽屉的「这条任务的产出」：参考站把料送去哪�
     await openDrawer(wrapper, task('done'))
 
     expect(buttons(wrapper, '去组件库')).toHaveLength(1)
-    expect(buttons(wrapper, '去骨架库洗成骨架')).toHaveLength(1)
-    expect(buttons(wrapper, '去样式库')).toHaveLength(1)
-    expect(buttons(wrapper, '去配方库')).toHaveLength(1)
+    expect(buttons(wrapper, '去模板库洗成骨架')).toHaveLength(1)
+    expect(buttons(wrapper, '去风格主题')).toHaveLength(1)
+    expect(buttons(wrapper, '去行业配置')).toHaveLength(1)
 
-    await buttons(wrapper, '去骨架库洗成骨架')[0].trigger('click')
+    await buttons(wrapper, '去模板库洗成骨架')[0].trigger('click')
     expect(routerPush).toHaveBeenCalledWith({
-      name: 'workspace-portal-skeletons',
-      query: { distillTaskId: '7' }
+      name: 'workspace-portal-templates',
+      query: { tab: 'skeletons', distillTaskId: '7' }
     })
   })
 
@@ -1389,7 +1389,7 @@ describe('任务抽屉的「这条任务的产出」：参考站把料送去哪�
     const wrapper = await mountView()
     await openDrawer(wrapper, task('needs_human'))
 
-    const skeletonButton = buttons(wrapper, '去骨架库洗成骨架')[0]
+    const skeletonButton = buttons(wrapper, '去模板库洗成骨架')[0]
     expect((skeletonButton.element as HTMLButtonElement).disabled).toBe(true)
     expect(wrapper.text()).toContain('任务到「映射已就绪」才能洗成骨架')
     expect(wrapper.text()).toContain('先按上面的「标记为已处理」')
@@ -1406,9 +1406,9 @@ describe('任务抽屉的「这条任务的产出」：参考站把料送去哪�
     await openDrawer(wrapper, task('done'))
 
     expect(buttons(wrapper, '去组件库')).toHaveLength(1)
-    expect(buttons(wrapper, '去骨架库洗成骨架')).toHaveLength(0)
-    expect(buttons(wrapper, '去样式库')).toHaveLength(0)
-    expect(buttons(wrapper, '去配方库')).toHaveLength(0)
+    expect(buttons(wrapper, '去模板库洗成骨架')).toHaveLength(0)
+    expect(buttons(wrapper, '去风格主题')).toHaveLength(0)
+    expect(buttons(wrapper, '去行业配置')).toHaveLength(0)
   })
 
   it('生成草稿页成功后记住那张页：样式行改口说「草稿页 #12 已生成」', async () => {

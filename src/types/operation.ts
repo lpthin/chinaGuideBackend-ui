@@ -76,6 +76,7 @@ export interface DeviceDistributionItem {
 export interface CustomerCase {
   id: number
   tenantId: number
+  siteId?: number | null
   customerName: string
   customerLogo: string
   industry: string
@@ -101,6 +102,12 @@ export interface CustomerCase {
   isDemo?: boolean
   createdAt: string
   updatedAt: string
+  /** 语言模式（P1）：源语言、实际展示语言、按语言标题与四态 */
+  sourceLocale?: string
+  displayLocale?: string
+  titleInLocale?: string
+  translationState?: string
+  localeStatuses?: Record<string, string>
 }
 
 // 数据报表
@@ -153,6 +160,9 @@ export interface CustomerCaseQuery {
   industry?: string
   status?: string
   keyword?: string
+  siteId?: number
+  locale?: string
+  translationState?: string
   page?: number
   size?: number
 }
@@ -168,6 +178,8 @@ export interface DataReportQuery {
 export interface CustomerCaseForm {
   id?: number
   tenantId: number
+  /** 所属站点：多站租户必须绑定，避免内容落到所有站点 */
+  siteId?: number
   customerName: string
   customerLogo?: string
   industry?: string

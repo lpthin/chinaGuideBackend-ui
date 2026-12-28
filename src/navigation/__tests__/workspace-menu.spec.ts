@@ -437,7 +437,7 @@ describe('平台段与租户段分家', () => {
     expect(platformGroups, '平台段 8 组：GEO/SEO 独立成「搜索可见度」，诊断报告归平台管理段末尾')
       .toEqual(['build-assets', 'build-library', 'search-visibility', 'build-quality', 'billing', 'ai', 'system', 'diagnosis'])
     expect(renderOrder('build-library'), '资产链顺序被路由声明顺序带乱了')
-      .toEqual(['参考站摄取', '组件库', '骨架库', '样式库', '配方库'])
+      .toEqual(['模板中心', '组件库'])
     // W-12：合同台账与站点/客户同组；2026-12-14 向导并进后排在栏目之后
     expect(renderOrder('build-assets'), '组内应当是 客户 → 站点 → 栏目 → 新建站点 → 合同台账')
       .toEqual(['客户开通', '站点清单', '栏目开通', '新建站点', '合同台账'])
@@ -613,10 +613,11 @@ describe('选中态与面包屑', () => {
 
   it('G1：SEO/GEO 这一族每一项都带读码——「看得见、点进去 403」不再可能发生', () => {
     const geoFamily = grouped.filter(leaf =>
-      /^(workspace-geoseo-|workspace-geo-)/.test(leaf.routeName) || leaf.routeName === 'workspace-portal-citations')
+      /^(workspace-geoseo-|workspace-geo-)/.test(leaf.routeName))
     // H-4 把品牌档案/诊断向导/诊断工作台三颗收成一颗「诊断工作台」，所以从 ≥6 降到 ≥4；
-    // 可抓取性体检收编进 SEO 诊断台（独立菜单项摘掉）后再从 ≥4 降到 ≥3
-    expect(geoFamily.length).toBeGreaterThanOrEqual(3)
+    // 可抓取性体检收编进 SEO 诊断台（独立菜单项摘掉）后再从 ≥4 降到 ≥3；
+    // 2026-12-26 GEO 单次诊断并入诊断工作台后再从 ≥3 降到 ≥2（只剩 GEO 总览 + 诊断工作台）
+    expect(geoFamily.length).toBeGreaterThanOrEqual(2)
     geoFamily.forEach(leaf => {
       // 这一族一项都不靠「没写权限要求 = 人人可见」兜底：
       // 之前 geoseo/dashboard 正是因为 meta 里没有 requiredPermission，被 collectMenuLeaves
@@ -665,7 +666,7 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     expect(domains.slice(7).every(d => d === 'platform')).toBe(true)
   })
 
-  it('项数账：旧引用探测退场后 64 项（租户 27 + 平台 37）', () => {
+  it('项数账：引用与来源、GEO 单次诊断并入后 60 项（租户 26 + 平台 34）', () => {
     // 16 组时是 39 + 34 = 73 项（再加固定两项 = 75）。P0 归组一个页面都没动；
     // P3 往下每摘一颗都要在这里减一个数，并且 `MENU_EXCLUDED` 里要多一行理由——
     // 以后谁借着「合并栏目」把页面从菜单里摘掉却不留地址、不留理由，这条会直接问他要。
@@ -737,9 +738,15 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // ⇒ 租户段保持 27、平台段 36 → 38（总数不变）。
     // 2026-12-24 下线超管「品牌引用探测」独立入口（路由与视图一并删除）：
     // 「搜索可见度」组只剩 GEO 总览 ⇒ 平台段 38 → 37，总数 65 → 64；租户段不变。
-    expect(grouped).toHaveLength(64)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(27)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(37)
+    // 2026-12-25 建站资产收敛：骨架库/样式库/配方库/参考站摄取四个一级入口
+    // 合并为「模板中心」一个入口（净减 3 项）⇒ 平台段 37 → 35、总数 64 → 62；租户段不变。
+    // 2026-12-26 引用与来源并入经营大盘的「引用与来源」页签，独立菜单摘掉一颗
+    // （旧地址 redirect 保留，见 MENU_EXCLUDED）⇒ 租户段 28 → 27、总数 62 → 61；平台段不变（34）。
+    // 2026-12-26 GEO 单次诊断并入诊断工作台的 GEO 诊断台 → 单次诊断分段，独立菜单再摘一颗
+    // （旧地址 redirect 与路由名保留，见 MENU_EXCLUDED）⇒ 租户段 27 → 26、总数 61 → 60；平台段不变（34）。
+    expect(grouped).toHaveLength(60)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(26)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(34)
   })
 
   /**
@@ -985,24 +992,26 @@ describe('Spec-H P3 / H-4：GEO 诊断工作台三收一', () => {
     })
   })
 
-  it('老三个地址在路由表里还在（redirect），收藏夹与文档链接不断', () => {
+  it('老地址在路由表里还在（redirect），收藏夹与文档链接不断', () => {
     const workspace = routes.find(route => route.name === 'workspace')
     const childPaths = (workspace?.children ?? []).map(child => child.path)
     expect(childPaths).toContain('geo/brand')
     expect(childPaths).toContain('geo/diagnosis')
     expect(childPaths).toContain('geo/campaign')
+    expect(childPaths).toContain('geo/v2')
     expect(childPaths).toContain('geo/diagnostic')
-    // 老三个没名字（无名 redirect）
+    // 老三个没名字（无名 redirect）；geo/v2 保留路由名（GEO 诊断结果页的「返回/再跑一次」按名字跳回单次诊断分段）
     const childNames = (workspace?.children ?? []).map(child => child.name)
     expect(childNames).not.toContain('workspace-geo-brand')
     expect(childNames).not.toContain('workspace-geo-brand-wizard')
     expect(childNames).not.toContain('workspace-geo-campaign')
+    expect(childNames).toContain('workspace-geo-v2')
     expect(childNames).toContain('workspace-geo-diagnostic')
   })
 
-  it('效果与经营组从 11 降到 5（−6：诊断三收一 −2，GEO 总览迁平台段 −1，运营总览并入经营大盘 −1，可抓取性体检收编进 SEO 诊断台 −1，客户案例迁入站点内容 −1）', () => {
+  it('效果与经营组只剩 4 项：经营大盘、诊断工作台、客户管理、数据报表', () => {
     const siteEffectItems = grouped.filter(leaf => leaf.group === 'site-effect')
-    expect(siteEffectItems).toHaveLength(5)
+    expect(siteEffectItems).toHaveLength(4)
     const labels = siteEffectItems.map(leaf => leaf.label)
     expect(labels).not.toContain('GEO 总览')
     expect(labels).not.toContain('运营总览')
@@ -1011,8 +1020,10 @@ describe('Spec-H P3 / H-4：GEO 诊断工作台三收一', () => {
     // 2026-12-20：客户案例迁去「站点内容」——它维护的是门户访客读到的内容，不是经营分析
     expect(labels).not.toContain('客户案例')
     expect(labels).toContain('诊断工作台')
+    // 2026-12-26：品牌档案 / 诊断向导 / GEO 单次诊断全部并进诊断工作台的 GEO 诊断台，不再单占菜单项
     expect(labels).not.toContain('品牌档案')
     expect(labels).not.toContain('诊断向导')
+    expect(labels).not.toContain('GEO 单次诊断')
     // 2026-12-20 拍板：原「访问统计」改叫「经营大盘」（访问统计不够大气）
     expect(labels).toContain('经营大盘')
     expect(labels).not.toContain('访问统计')
@@ -1023,7 +1034,7 @@ describe('Spec-H P3 / H-4：GEO 诊断工作台三收一', () => {
     const group = sections.flatMap(section => section.groups).find(item => item.def.key === 'site-effect')
     expect(group, '效果与经营组不在菜单里').toBeTruthy()
     const labels = group!.items.map(item => item.label)
-    expect(labels).toHaveLength(5)
+    expect(labels).toHaveLength(4)
     expect(labels[0]).toBe('经营大盘')
     expect(group!.items[1].routeName).toBe('workspace-geo-diagnostic')
     expect(labels[1]).toBe('诊断工作台')

@@ -1,7 +1,15 @@
 <template>
   <div class="reference-site-page__mappings">
     <!-- 置信度口径只占一行灰字，不占色块（SPEC-UI-11 B 类） -->
-    <p class="scope-hint">模型给的置信度只是排序依据，没人点过「确认」的映射不会进草稿页</p>
+    <div class="reference-site-page__mapping-toolbar">
+      <p class="scope-hint">模型给的置信度只是排序依据，没人点过「确认」的映射不会进草稿页</p>
+      <a-space>
+        <a-tooltip :title="reviewableCount ? '让 AI 逐条复核待确认的映射，自动通过或打回' : '没有待确认的已映射行'">
+          <a-button :loading="reviewing" :disabled="!reviewableCount" @click="runAutoReview">AI 自动审核</a-button>
+        </a-tooltip>
+        <a-button :disabled="!previewPages.length" @click="openPreview">预览</a-button>
+      </a-space>
+    </div>
     <DataTable
       :data-source="mappings"
       :columns="mappingColumns"
@@ -11,10 +19,16 @@
       :pagination="false"
       row-key="id"
       size="small"
-      :scroll="{ x: 980 }"
+      :scroll="{ x: 1240 }"
     >
       <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'mappedBlockKey'">
+        <template v-if="column.key === 'observedBlock'">
+          <div class="reference-site-page__observed">
+            <span class="reference-site-page__text">{{ record.observedBlock || '—' }}</span>
+            <a-button size="small" type="link" @click="openBlockPreview(record)">预览</a-button>
+          </div>
+        </template>
+        <template v-else-if="column.key === 'mappedBlockKey'">
           <span>{{ blockName(record.mappedBlockKey) }}</span>
           <div class="reference-site-page__muted">{{ record.mappedBlockKey || '未映射' }}</div>
         </template>
@@ -102,6 +116,78 @@
         </p>
       </a-form>
     </a-modal>
+
+    <!-- ---------------- 单个区块预览：观察线索 + 我方映射区块实渲 ---------------- -->
+    <a-modal
+      v-model:open="blockPreviewOpen"
+      :title="`区块预览 · ${blockPreviewTarget?.observedBlock || ''}`"
+      :footer="null"
+      width="860px"
+    >
+      <div v-if="blockPreviewTarget" class="reference-site-page__block-preview">
+        <div class="reference-site-page__block-preview-meta">
+          <div>
+            <strong>参考站观察到的区块：</strong>
+            {{ observedSectionOf(blockPreviewTarget)?.evidence || blockPreviewTarget.note || '抓取时没有留下这一格的文字线索' }}
+          </div>
+          <div v-if="observedStructureText(blockPreviewTarget)" class="reference-site-page__muted">
+            结构线索：{{ observedStructureText(blockPreviewTarget) }}
+          </div>
+          <div class="reference-site-page__muted">
+            映射到：{{ blockName(blockPreviewTarget.mappedBlockKey) }}
+            <template v-if="blockPreviewTarget.mappedBlockKey">（{{ blockPreviewTarget.mappedBlockKey }}）</template>
+          </div>
+        </div>
+        <div v-if="blockPreviewBlock" class="reference-site-page__block-preview-frame">
+          <PortalViewportPreview :blocks="[blockPreviewBlock]" :theme="null" :shell="shell" />
+        </div>
+        <a-empty v-else description="这条还没映射到现有区块，暂时没有我方区块预览" />
+        <div class="reference-site-page__block-preview-actions">
+          <a-button size="small" @click="openPagePreviewFor(blockPreviewTarget)">查看参考站整页截图</a-button>
+        </div>
+        <pre v-if="blockPreviewTarget.propsSuggestionJson" class="reference-site-page__props-json">{{ formattedProps(blockPreviewTarget) }}</pre>
+      </div>
+    </a-modal>
+
+    <!-- ---------------- 参考站页面预览 ---------------- -->
+    <a-modal v-model:open="previewOpen" title="参考站页面预览" :footer="null" width="960px">
+      <div class="reference-site-page__preview-toolbar">
+        <a-select
+          v-if="previewPages.length > 1"
+          v-model:value="previewPageId"
+          style="width: 280px"
+          :options="previewPageOptions"
+        />
+        <a-space>
+          <a-button
+            v-for="item in previewViewportOptions"
+            :key="item.value"
+            size="small"
+            :type="previewViewport === item.value ? 'primary' : 'default'"
+            @click="setPreviewViewport(item.value)"
+          >{{ item.label }}</a-button>
+        </a-space>
+        <a-button
+          v-if="previewPage?.url"
+          type="link"
+          :href="previewPage.url"
+          target="_blank"
+          rel="noopener noreferrer"
+        >在新窗口打开原站</a-button>
+      </div>
+      <div class="reference-site-page__preview-body">
+        <img
+          v-if="previewShotUrl"
+          :src="previewShotUrl"
+          :alt="`${previewViewportLabel}预览截图`"
+          class="reference-site-page__preview-image"
+        />
+        <a-empty v-else description="这一页还没有对应视口的截图，可以先点右上角去原站查看" />
+      </div>
+      <p class="reference-site-page__muted">
+        预览来自参考站抓取时保存的截图，仅用于核对映射；不会改动参考站内容。
+      </p>
+    </a-modal>
   </div>
 </template>
 
@@ -109,7 +195,17 @@
 import { computed, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import DataTable from '../../../components/DataTable.vue'
-import { portalReferenceApi, propsSuggestionOf, type ReferenceMapping } from '../../../api/referenceSites'
+import '@/styles/portal-preview.less'
+import {
+  portalReferenceApi,
+  propsSuggestionOf,
+  type ReferenceMapping,
+  type ReferencePage
+} from '../../../api/referenceSites'
+import type { RenderedBlock } from '../../../portal/api/portalPublic'
+import PortalViewportPreview from '../../../portal/blocks/PortalViewportPreview.vue'
+import { demoPropsFor, demoShell } from '../../../portal/blocks/blockDemo'
+import { resolveRenderer } from '../../../portal/blocks/registry'
 import { formatDateTime } from '../../../utils/format'
 import type { PortalBlockMeta } from '../../../api/portalPages'
 
@@ -133,19 +229,97 @@ const props = defineProps<{
   retry?: () => unknown
   /** /portal/blocks 那一份：区块显示名与可绑定的数据路径都从它读，界面不自己声明 */
   blocks: PortalBlockMeta[]
+  /** 参考站页面清单与截图地址：预览弹窗按页、按视口展示抓取时保存的截图 */
+  pages?: ReferencePage[]
+  shotUrls?: Record<number, string>
 }>()
 
 const emit = defineEmits<{ (e: 'verified'): void }>()
 
 const mappingColumns = [
-  { title: '观察到的区块', dataIndex: 'observedBlock', key: 'observedBlock', width: 180 },
-  { title: '映射到', key: 'mappedBlockKey', width: 170 },
-  { title: '模型置信度', key: 'confidence', width: 140 },
+  { title: '观察到的区块', dataIndex: 'observedBlock', key: 'observedBlock', width: 200 },
+  { title: '映射到', key: 'mappedBlockKey', width: 180 },
+  { title: '模型置信度', key: 'confidence', width: 130 },
   { title: '建议内容', key: 'props', width: 220 },
-  { title: '人工确认', key: 'verified', width: 140 },
-  { title: '备注', key: 'note', width: 180 },
+  { title: '人工确认', key: 'verified', width: 150 },
+  { title: '备注', key: 'note', width: 200 },
   { title: '操作', key: 'op', width: 130, fixed: 'right' as const }
 ]
+
+const reviewing = ref(false)
+const reviewableCount = computed(
+  () => props.mappings.filter(mapping => !mapping.humanVerified && !!mapping.mappedBlockKey).length
+)
+
+const previewOpen = ref(false)
+const previewPageId = ref<number | null>(null)
+const previewViewport = ref<'desktop' | 'tablet' | 'mobile'>('desktop')
+const previewViewportOptions = [
+  { label: '桌面', value: 'desktop' },
+  { label: '平板', value: 'tablet' },
+  { label: '手机', value: 'mobile' }
+]
+const previewPages = computed(() => props.pages || [])
+const previewPageOptions = computed(() =>
+  previewPages.value.map(page => ({
+    value: page.id,
+    label: page.routePath || page.url || `第 ${page.id} 号页面`
+  }))
+)
+const previewPage = computed(() =>
+  previewPages.value.find(page => page.id === previewPageId.value) || previewPages.value[0] || null
+)
+const previewViewportLabel = computed(
+  () => previewViewportOptions.find(item => item.value === previewViewport.value)?.label || '桌面'
+)
+const previewShotUrl = computed(() => {
+  const page = previewPage.value
+  if (!page) return ''
+  const shotId = previewViewport.value === 'desktop'
+    ? page.shotDesktopId
+    : previewViewport.value === 'tablet'
+      ? page.shotTabletId
+      : page.shotMobileId
+  return shotId ? props.shotUrls?.[shotId] || '' : ''
+})
+
+interface ObservedSection {
+  role?: string
+  evidence?: string
+  structure?: Record<string, unknown>
+}
+
+const shell = demoShell()
+const blockPreviewOpen = ref(false)
+const blockPreviewTarget = ref<ReferenceMapping | null>(null)
+const blockPreviewMeta = computed(() => {
+  const target = blockPreviewTarget.value
+  if (!target?.mappedBlockKey) return null
+  return props.blocks.find(block => block.blockKey === target.mappedBlockKey) || null
+})
+/** 我方映射区块的实渲预览：演示值打底、映射建议字段覆盖，能看出这一格大概长什么样 */
+const blockPreviewBlock = computed<RenderedBlock | null>(() => {
+  const target = blockPreviewTarget.value
+  const meta = blockPreviewMeta.value
+  if (!target || !meta) return null
+  const rendererKey = meta.rendererKey || meta.blockKey
+  if (!resolveRenderer(rendererKey)) return null
+  const suggested = propsSuggestionOf(target)
+  const demo = demoPropsFor(meta, 0)
+  const previewProps: Record<string, unknown> = { ...demo }
+  for (const [key, value] of Object.entries(suggested)) {
+    // `$data` 是门户运行时绑定，静态预览里接不到真数据源：保留演示值，别用绑定对象把列表覆盖成空
+    const isBinding = !!value && typeof value === 'object' && '$data' in (value as Record<string, unknown>)
+    if (isBinding && key in demo) continue
+    previewProps[key] = value
+  }
+  return {
+    instanceId: `mapping-preview-${target.id}`,
+    blockKey: meta.blockKey,
+    rendererKey,
+    props: previewProps
+  }
+})
 
 const verifyOpen = ref(false)
 const verifying = ref(false)
@@ -196,6 +370,86 @@ function displayValue(value: unknown): string {
   return String(value)
 }
 
+async function runAutoReview() {
+  if (!props.referenceId || !reviewableCount.value) return
+  reviewing.value = true
+  try {
+    const result = await portalReferenceApi.autoReview(props.referenceId)
+    const parts = [`AI 自动审核完成：通过 ${result.accepted} 条，打回 ${result.rejected} 条`]
+    if (result.skippedVerified) parts.push(`已确认跳过 ${result.skippedVerified} 条`)
+    if (result.skippedUnmapped) parts.push(`未映射跳过 ${result.skippedUnmapped} 条`)
+    if (result.unresolved) parts.push(`未给出结论 ${result.unresolved} 条`)
+    if (result.failures?.length) {
+      message.warning(`${parts.join('，')}；另有 ${result.failures.length} 个问题：${result.failures[0]}`)
+    } else {
+      message.success(parts.join('，'))
+    }
+    emit('verified')
+  } catch (error) {
+    message.error((error as Error).message || 'AI 自动审核失败')
+  } finally {
+    reviewing.value = false
+  }
+}
+
+function openPreview() {
+  if (!previewPages.value.length) return
+  const mappedPageIds = new Set(props.mappings.map(mapping => mapping.referencePageId))
+  const preferred = previewPages.value.find(page => mappedPageIds.has(page.id)) || previewPages.value[0]
+  previewPageId.value = preferred.id
+  previewOpen.value = true
+}
+
+function setPreviewViewport(value: string) {
+  if (value === 'desktop' || value === 'tablet' || value === 'mobile') {
+    previewViewport.value = value
+  }
+}
+
+function observedSectionOf(mapping: ReferenceMapping): ObservedSection | null {
+  const page = previewPages.value.find(item => item.id === mapping.referencePageId)
+  if (!page?.observedSectionsJson) return null
+  try {
+    const parsed = JSON.parse(page.observedSectionsJson) as { sections?: ObservedSection[] }
+    const sections = Array.isArray(parsed?.sections) ? parsed.sections : []
+    return sections.find(section => section?.role === mapping.observedBlock) || null
+  } catch {
+    return null
+  }
+}
+
+function observedStructureText(mapping: ReferenceMapping): string {
+  const structure = observedSectionOf(mapping)?.structure
+  if (!structure) return ''
+  const parts: string[] = []
+  if (structure.tag) parts.push(`容器 ${String(structure.tag)}`)
+  if (structure.name) parts.push(`class ${String(structure.name)}`)
+  if (typeof structure.images === 'number') parts.push(`${structure.images} 张图`)
+  if (typeof structure.buttons === 'number') parts.push(`${structure.buttons} 个按钮`)
+  if (typeof structure.links === 'number') parts.push(`${structure.links} 个链接`)
+  if (typeof structure.textLength === 'number') parts.push(`文字约 ${structure.textLength} 字`)
+  return parts.join(' · ')
+}
+
+function openBlockPreview(mapping: ReferenceMapping) {
+  blockPreviewTarget.value = mapping
+  blockPreviewOpen.value = true
+}
+
+function openPagePreviewFor(mapping: ReferenceMapping) {
+  previewPageId.value = mapping.referencePageId
+  blockPreviewOpen.value = false
+  previewOpen.value = true
+}
+
+function formattedProps(mapping: ReferenceMapping): string {
+  try {
+    return JSON.stringify(propsSuggestionOf(mapping), null, 2)
+  } catch {
+    return mapping.propsSuggestionJson || ''
+  }
+}
+
 function openVerifyModal(mapping: ReferenceMapping, accept: boolean) {
   verifyTarget.value = mapping
   verifyAccept.value = accept
@@ -234,13 +488,96 @@ async function submitVerify() {
 <style scoped lang="less">
 /* 口径说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
-  margin-bottom: 16px;
+  margin-bottom: 0;
   color: var(--admin-text-muted);
   font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
 .reference-site-page {
+  &__mapping-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+
+  &__observed {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  &__block-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  &__block-preview-meta {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--admin-bg-subtle, #fafafa);
+    font-size: var(--admin-font-size-dense);
+    line-height: 22px;
+  }
+
+  &__block-preview-frame {
+    max-height: 52vh;
+    overflow: auto;
+    border: 1px solid var(--admin-border-color, #f0f0f0);
+    border-radius: 8px;
+  }
+
+  &__block-preview-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  &__props-json {
+    margin: 0;
+    padding: 10px 12px;
+    max-height: 160px;
+    overflow: auto;
+    border-radius: 8px;
+    background: var(--admin-bg-subtle, #fafafa);
+    font-size: 12px;
+    line-height: 18px;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  &__preview-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  &__preview-body {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 240px;
+    max-height: 66vh;
+    padding: 12px;
+    border: 1px solid var(--admin-border-color, #f0f0f0);
+    border-radius: 8px;
+    background: var(--admin-bg-subtle, #fafafa);
+    overflow: auto;
+  }
+
+  /* 参考站截图是整页长图：按弹窗宽度铺满、纵向滚动看细节，不压成一条细线 */
+  &__preview-image {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
   &__muted {
     color: var(--admin-text-muted);
     font-size: var(--admin-font-size-caption);

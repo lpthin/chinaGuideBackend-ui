@@ -10,7 +10,7 @@ import { useAuthStore } from '../../../stores/auth'
  *
  * 这一屏原来「没选客户就把租户号当 undefined」：请求头不带客户号，后端按 1 号家回——
  * 读的是 1 号家的词与任务，生成的文章与额度也落进 1 号家。
- * 现在没选客户就一口不发：四张统计卡念「—」、五个读口都不调、模板管理按钮是灰的。
+ * 现在没选客户就一口不发：四张统计卡念「—」、五个读口都不调。
  */
 
 vi.mock('../../../api', () => ({
@@ -25,7 +25,6 @@ vi.mock('../../../api', () => ({
 }))
 
 vi.mock('../../../api/operation', () => ({ customerCaseApi: { list: vi.fn() } }))
-vi.mock('../../../api/articleTemplate', () => ({ articleTemplateApi: { create: vi.fn() } }))
 vi.mock('echarts', () => ({
   init: vi.fn(() => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn() })),
   graphic: { LinearGradient: class {} },
@@ -71,12 +70,6 @@ function statValues(wrapper: ReturnType<typeof mount>) {
   return wrapper.findAll('.stat-card__value').map(node => node.text())
 }
 
-function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
-  const buttons = wrapper.findAll('button').filter(node => node.text().includes(text))
-  expect(buttons.length, `要有「${text}」按钮`).toBeGreaterThan(0)
-  return buttons[0]
-}
-
 beforeEach(() => {
   vi.clearAllMocks()
   ;(dashboardApi.getStats as any).mockResolvedValue({ totalArticles: 9, draftCount: 3, publishedCount: 5, pendingReview: 1 })
@@ -87,7 +80,7 @@ beforeEach(() => {
 })
 
 describe('超管没选客户时这一屏一口不发', () => {
-  it('平台模式：五个读口都不调，四张统计卡念「—」，模板管理是灰的，屏上说清为什么', async () => {
+  it('平台模式：五个读口都不调，四张统计卡念「—」，屏上说清为什么', async () => {
     setAuth({ superAdmin: true, selectedTenantId: null })
     const wrapper = await mountView()
 
@@ -98,7 +91,6 @@ describe('超管没选客户时这一屏一口不发', () => {
     expect(articleApi.getGenerationTasks).not.toHaveBeenCalled()
     expect(statValues(wrapper)).toEqual(['—', '—', '—', '—'])
     expect(wrapper.find('.scope-hint').text()).toContain('当前没有选定客户')
-    expect(buttonByText(wrapper, '模板管理').attributes('disabled')).toBeDefined()
   })
 
   it('选了一家客户：五个读口都带这一家的编号去读，统计卡摆真数', async () => {
@@ -111,6 +103,5 @@ describe('超管没选客户时这一屏一口不发', () => {
     expect(articleApi.getGenerationTasks).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 15 }))
     expect(wrapper.find('.scope-hint').exists()).toBe(false)
     expect(statValues(wrapper)).toEqual(['9篇', '3篇', '5篇', '1篇'])
-    expect(buttonByText(wrapper, '模板管理').attributes('disabled')).toBeUndefined()
   })
 })

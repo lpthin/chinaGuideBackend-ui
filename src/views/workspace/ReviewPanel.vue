@@ -118,6 +118,15 @@
             </div>
             <div class="list-tools-actions">
               <a-select
+                v-if="siteOptions.length"
+                :value="siteFilter"
+                class="site-filter"
+                placeholder="全部站点"
+                allow-clear
+                :options="siteSelectOptions"
+                @change="handleSiteChange"
+              />
+              <a-select
                 :value="languageFilter"
                 class="lang-filter"
                 :options="languageFilterOptions"
@@ -271,7 +280,13 @@
             <h2 class="read-title">{{ currentArticle.title }}</h2>
             <div class="read-meta">
               <span><UserOutlined /> 审核人：{{ currentArticle.reviewer || '未分配' }}</span>
-              <span><GlobalOutlined /> 语言：{{ languageLabel(currentArticle.sourceLocale) }}</span>
+              <span><GlobalOutlined /> 源语言：{{ languageLabel(currentArticle.sourceLocale) }}</span>
+              <span v-if="currentArticle.localeStatuses">
+                译文：
+                <template v-for="(state, locale) in currentArticle.localeStatuses" :key="locale">
+                  {{ langName(String(locale)) }}·{{ localeStateText(String(state)) }}；
+                </template>
+              </span>
               <span><FolderOutlined /> 所属栏目：{{ currentArticle.columnName || '未挂栏目' }}</span>
               <span><FileTextOutlined /> {{ currentArticle.wordCount }} 字</span>
             </div>
@@ -639,9 +654,10 @@ import { reviewApi } from '../../api'
 import { articleApi } from '../../api/workspace'
 import type { ReadinessResult } from '../../types/workspace'
 import { portalPagesApi } from '../../api/portalPages'
+import { portalSitesApi } from '../../api/portalSites'
 import { vocabularyApi, findProfileQuestion, PROFILE_QUESTION_KEYS } from '../../api/siteBriefs'
 import { describeHttpError } from '../../api/http'
-import { langName } from '../../utils/localeStamps'
+import { langName, localeStateText } from '../../utils/localeStamps'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import { asEmptyReason, type EmptyReason } from '../../utils/emptyPage'
 import { useAuthStore } from '../../stores/auth'
@@ -670,6 +686,56 @@ const pageSize = ref(20)
 /** 语言筛选：'all' 或源稿语言码（语言收口在后端分页里，本地不再按语言筛一遍） */
 const languageFilter = ref('all')
 const languageVocabularyOptions = ref<Array<{ code: string; label: string }>>([])
+
+/** 站点筛选项；选中站点后按站点默认语言（中文源）审核，英文只在通过后自动派生 */
+const siteOptions = ref<Array<{ id: number; name: string; defaultLocale?: string; enabledLocales?: string[] }>>([])
+const siteFilter = ref<number | null>(null)
+const siteSelectOptions = computed(() => siteOptions.value.map(site => ({
+  value: site.id,
+  label: site.name,
+})))
+
+const activeSite = computed(() => siteOptions.value.find(site => site.id === siteFilter.value) || null)
+
+function parseSiteLocales(raw: any): string[] {
+  if (Array.isArray(raw)) return raw.map((v: any) => String(v).trim()).filter(Boolean)
+  return String(raw || '').split(',').map(v => v.trim()).filter(Boolean)
+}
+
+async function loadSiteOptions() {
+  try {
+    const res = await portalSitesApi.listOptions()
+    const rows = Array.isArray(res) ? res : []
+    siteOptions.value = rows
+      .filter((s: any) => s?.id != null)
+      .map((s: any) => {
+        const enabledLocales = parseSiteLocales(s.enabledLocales)
+        return {
+          id: Number(s.id),
+          name: String(s.name || s.code || s.id),
+          defaultLocale: String(s.defaultLocale || enabledLocales[0] || 'zh-CN').trim(),
+          enabledLocales,
+        }
+      })
+  } catch {
+    siteOptions.value = []
+  }
+}
+
+function handleSiteChange(value: unknown) {
+  const next = value == null || value === '' ? null : Number(value)
+  if (next === siteFilter.value) return
+  siteFilter.value = next
+  if (next && activeSite.value) {
+    const enabled = activeSite.value.enabledLocales || []
+    languageFilter.value = activeSite.value.defaultLocale || enabled[0] || 'zh-CN'
+  } else {
+    languageFilter.value = 'all'
+  }
+  page.value = 1
+  selectedRows.value = []
+  loadData()
+}
 const reviewOpinion = ref('')
 /** 审核在弹窗里做：打开哪一篇就把那一篇挂到 currentArticle 上 */
 const reviewModalOpen = ref(false)
@@ -836,6 +902,17 @@ function languageLabel(locale?: string | null): string {
 const languageFilterOptions = computed(() => {
   const options: Array<{ value: string; label: string }> = [{ value: 'all', label: '全部语言' }]
   const seen = new Set<string>([''])
+  // 选中站点时优先摆该站点启用的源语言档位（站点默认语言在前）
+  const site = activeSite.value
+  const siteLocales = site
+    ? [site.defaultLocale || '', ...(site.enabledLocales || [])].filter(Boolean)
+    : []
+  for (const code of siteLocales) {
+    const key = canonicalLocale(code)
+    if (seen.has(key)) continue
+    seen.add(key)
+    options.push({ value: code, label: langName(code) })
+  }
   for (const option of languageVocabularyOptions.value) {
     const key = canonicalLocale(option.code)
     if (seen.has(key)) continue
@@ -962,7 +1039,10 @@ const filterLabel = computed(() => {
     parts.push(`状态＝${articleStatusMeta(statusFilter.value as 'pending_review').label}`)
   }
   if (languageFilter.value !== 'all') {
-    parts.push(`语言＝${languageLabel(languageFilter.value)}`)
+    parts.push(`${siteFilter.value ? '源语言' : '语言'}＝${languageLabel(languageFilter.value)}`)
+  }
+  if (siteFilter.value && activeSite.value) {
+    parts.unshift(`站点＝${activeSite.value.name}`)
   }
   if (searchKeyword.value) {
     parts.push(`关键词「${searchKeyword.value}」`)
@@ -1107,7 +1187,12 @@ async function loadReviewStats() {
   // 统计按客户算：平台档没有「这一家」，这一发不发（四张卡由 cardsUnreadable 摆 `—`）
   if (isPlatformMode.value) return
   try {
-    const res = await reviewApi.getReviewStats(requestedTenantId.value ?? undefined) as any
+    const res = (siteFilter.value
+      ? await reviewApi.getReviewStats(requestedTenantId.value ?? undefined, {
+          siteId: siteFilter.value,
+          sourceLocale: languageFilter.value,
+        })
+      : await reviewApi.getReviewStats(requestedTenantId.value ?? undefined)) as any
     if (res) {
       if (typeof res.pendingCount === 'number') {
         stats.pendingCount = res.pendingCount
@@ -1177,12 +1262,15 @@ async function loadData() {
   listEmptyReason.value = null
   try {
     const unjudged = statusFilter.value === 'relevance_unjudged'
+    const sourceMode = !!siteFilter.value
     const articlesRes = await reviewApi.pendingList({
       page: page.value,
       size: pageSize.value,
       tenantId: requestedTenantId.value ?? undefined,
       ...(unjudged ? { relevance: 'unjudged' } : {}),
-      ...(languageFilter.value !== 'all' ? { locale: languageFilter.value } : {}),
+      ...(sourceMode
+        ? { siteId: siteFilter.value!, sourceLocale: languageFilter.value || 'all' }
+        : (languageFilter.value !== 'all' ? { locale: languageFilter.value } : {})),
     }) as any
     const fetchedTotal = Number(articlesRes?.total) || 0
     const lastPage = Math.max(1, Math.ceil(fetchedTotal / pageSize.value))
@@ -1228,13 +1316,20 @@ async function doApprove(confirmRelevance: boolean) {
   const article = currentArticle.value
   if (!article) return
   try {
-    await reviewApi.approve(
+    const res = await reviewApi.approve(
       articleIdOf(article),
       reviewOpinion.value,
       requestedTenantId.value ?? undefined,
       confirmRelevance
-    )
-    message.success('审核通过')
+    ) as any
+    const task = res?.translationTask
+    if (task?.status === 'translating' && task.targetLocales?.length) {
+      message.success(`审核通过，正在自动补译：${task.targetLocales.map((l: string) => langName(l)).join('、')}`)
+    } else if (task?.status === 'failed') {
+      message.warning(`审核通过，但自动补译未完成：${task.message || '请到文章列表手动翻译'}`)
+    } else {
+      message.success('审核通过')
+    }
     reviewModalOpen.value = false
     await loadData()
     currentArticle.value = null
@@ -1411,15 +1506,18 @@ async function startReaudit() {
 
 onMounted(() => {
   loadLanguageVocabulary()
+  loadSiteOptions()
   loadData()
 })
 
 // 顶栏切客户不会重挂这一屏：待审列表与统计都是那一家的，切过去要跟着换；
-// 语言与翻页都是那一家的口径，切客户时回到第一页、清掉语言筛选
+// 语言与翻页都是那一家的口径，切客户时回到第一页、清掉站点与语言筛选
 watch(requestedTenantId, () => {
   page.value = 1
+  siteFilter.value = null
   languageFilter.value = 'all'
   selectedRows.value = []
+  loadSiteOptions()
   loadData()
 })
 

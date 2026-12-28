@@ -11,6 +11,18 @@
   >
     <template #actions>
       <a-space>
+        <a-select
+          :value="translationLocale || sourceLocale"
+          style="width: 150px"
+          data-company-locale-select
+          @change="onCompanyLocaleChange"
+        >
+          <a-select-option :value="sourceLocale">{{ sourceLocale === 'zh-CN' ? '中文（源语言）' : sourceLocale }}</a-select-option>
+          <a-select-option v-if="sourceLocale !== 'en'" value="en">English（译文）</a-select-option>
+        </a-select>
+        <a-button v-if="translationLocale && translationLocale !== sourceLocale" @click="openTranslationModal">
+          编辑译文
+        </a-button>
         <a-button :disabled="!canEdit" @click="handleReset">重置</a-button>
         <a-button
           v-if="companyRecordId"
@@ -34,6 +46,14 @@
     </template>
 
     <template #basic>
+      <a-alert
+        v-if="translationLocale && translationLocale !== sourceLocale"
+        type="info"
+        show-icon
+        style="margin-bottom: 12px"
+        :message="`当前查看：${translationLocale} 译文 · 状态：${localeStateText(translationState)}`"
+        description="中文源文是企业信息的主档；英文译文单独存在 portal_company_info_translation 一行，未填不会拿中文冒充。"
+      />
       <a-form layout="vertical" :model="form">
         <a-row :gutter="16">
           <a-col :xs="24" :sm="12">
@@ -433,10 +453,64 @@
       </a-form>
     </template>
   </SettingsPage>
+
+  <a-modal
+    v-model:open="translationModalOpen"
+    :title="`编辑企业信息译文（${translationLocale}）`"
+    width="680px"
+    :confirm-loading="translationSaving"
+    @ok="saveCompanyTranslation"
+  >
+    <a-form layout="vertical" :model="translationForm">
+      <a-row :gutter="16">
+        <a-col :span="12">
+          <a-form-item label="公司名称（译文）">
+            <a-input v-model:value="translationForm.companyName" />
+          </a-form-item>
+        </a-col>
+        <a-col :span="12">
+          <a-form-item label="公司简称（译文）">
+            <a-input v-model:value="translationForm.shortName" />
+          </a-form-item>
+        </a-col>
+        <a-col :span="24">
+          <a-form-item label="公司地址（译文）">
+            <a-input v-model:value="translationForm.address" />
+          </a-form-item>
+        </a-col>
+        <a-col :span="8">
+          <a-form-item label="省份（译文）">
+            <a-input v-model:value="translationForm.provinceName" />
+          </a-form-item>
+        </a-col>
+        <a-col :span="8">
+          <a-form-item label="城市（译文）">
+            <a-input v-model:value="translationForm.cityName" />
+          </a-form-item>
+        </a-col>
+        <a-col :span="24">
+          <a-form-item label="公司简介（译文）">
+            <a-textarea v-model:value="translationForm.introduction" :rows="4" />
+          </a-form-item>
+        </a-col>
+        <a-col :span="24">
+          <a-form-item label="主营业务（译文）">
+            <a-textarea v-model:value="translationForm.business" :rows="3" />
+          </a-form-item>
+        </a-col>
+        <a-col :span="24">
+          <a-form-item label="企业文化（译文）">
+            <a-textarea v-model:value="translationForm.culture" :rows="3" />
+          </a-form-item>
+        </a-col>
+      </a-row>
+    </a-form>
+  </a-modal>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch, type Ref } from 'vue'
+import { localeStateText } from '../../utils/localeStamps'
 import { message } from 'ant-design-vue'
 import {
   PlusOutlined,
@@ -605,6 +679,72 @@ const provinceHint = computed(provinceHintText)
 const form = reactive<CompanyInfoForm>(defaultCompanyForm())
 const companyRecordId = ref<number | null>(null)
 const translating = ref(false)
+
+/** P1 语言档：企业信息单条记录，按源语言/译文切换查看；英文译文可单独编辑 */
+const sourceLocale = ref('zh-CN')
+const translationLocale = ref('')
+const translationState = ref('ok')
+const translationModalOpen = ref(false)
+const translationSaving = ref(false)
+const translationForm = reactive({
+  companyName: '',
+  shortName: '',
+  address: '',
+  cityName: '',
+  provinceName: '',
+  introduction: '',
+  business: '',
+  culture: '',
+  copyrightText: '',
+})
+
+async function onCompanyLocaleChange(value: string) {
+  translationLocale.value = value === sourceLocale.value ? '' : value
+  if (!translationLocale.value || requestedTenantId.value === null) {
+    translationState.value = 'ok'
+    return
+  }
+  try {
+    const data = await companyInfoApi.getLocalized(requestedTenantId.value, translationLocale.value)
+    sourceLocale.value = data?.sourceLocale || sourceLocale.value
+    translationState.value = data?.translationState || 'missing'
+    Object.assign(translationForm, {
+      companyName: data?.companyName || '',
+      shortName: data?.shortName || '',
+      address: data?.address || '',
+      cityName: data?.cityName || '',
+      provinceName: data?.provinceName || '',
+      introduction: data?.introduction || '',
+      business: data?.business || '',
+      culture: data?.culture || '',
+      copyrightText: data?.copyrightText || '',
+    })
+    if (translationState.value === 'missing' || translationState.value === 'failed') {
+      message.info(`该语言${localeStateText(translationState.value)}：可点「编辑译文」补填，或点「翻译企业信息」重新生成`)
+    }
+  } catch (error) {
+    message.error(`读取译文失败：${describeHttpError(error)}`)
+  }
+}
+
+function openTranslationModal() {
+  translationModalOpen.value = true
+}
+
+async function saveCompanyTranslation() {
+  if (!translationLocale.value || requestedTenantId.value === null) return
+  translationSaving.value = true
+  try {
+    const data = await companyInfoApi.saveTranslation(translationLocale.value, { ...translationForm }, requestedTenantId.value)
+    translationState.value = data?.translationState || 'ok'
+    message.success('译文已保存')
+    translationModalOpen.value = false
+  } catch (error) {
+    message.error(`保存译文失败：${describeHttpError(error)}`)
+  } finally {
+    translationSaving.value = false
+  }
+}
 
 async function translateCompany() {
   if (!companyRecordId.value || translating.value) {

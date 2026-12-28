@@ -19,6 +19,10 @@ export default defineConfig({
   outputDir: './out/artifacts',
   use: {
     ignoreHTTPSErrors: true,
+    // 本机 Playwright 自带 chromium 缓存目录残缺（只有空目录、无 exe）且 CDN 下载不通，
+    // 全部需要浏览器的用例（含 api 工程里自带 page 的 J14）改用系统已装 Chrome；
+    // CI 上如需原生 chromium，把 E2E_CHANNEL 置空即可。
+    channel: process.env.E2E_CHANNEL ?? 'chrome',
     video: 'off',
     screenshot: 'only-on-failure',
     // 定位不到要当场失败，不许拿整条用例的预算等一个永远不出现的控件

@@ -66,10 +66,17 @@ export const portalShowcaseApi = {
   /** kind 词表：声明顺序 = 页签顺序 */
   kinds: () => http.get<ShowcaseKind[]>('/portal/showcase/kinds'),
 
-  /** 列表：siteId/kind 不传 = 该租户全部；连关掉的、示意的都回（「看不到」≠「被删了」） */
-  list: (siteId?: number | null, kind?: string | null) =>
-    http.get<ShowcaseItem[]>('/portal/showcase', {
-      params: { siteId: siteId ?? undefined, kind: kind || undefined }
+  /**
+   * 列表：siteId/kind 不传 = 该租户全部；连关掉的、示意的都回（「看不到」≠「被删了」）。
+   * 带 locale/translationState 时后端切语言模式，返回 PagedRead（records/localeMeta/translationSummary）。
+   */
+  list: (siteId?: number | null, kind?: string | null, locale?: string, translationState?: string) =>
+    http.get<ShowcaseItem[] | import('../types/article').PageResult<ShowcaseItem>>('/portal/showcase', {
+      params: {
+        siteId: siteId ?? undefined,
+        kind: kind || undefined,
+        ...(locale ? { locale, translationState: translationState || undefined } : {})
+      }
     }),
 
   /** 条数：与列表同一把条件（后端注释钉住「共 N 条」不许有第二套判据） */

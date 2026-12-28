@@ -172,10 +172,15 @@ export const knowledgeDocumentApi = {
     tenantId: number,
     formData: FormData,
     onUploadProgress?: (progressEvent: any) => void,
-    categoryId?: number | null
+    categoryId?: number | null,
+    siteId?: number | null
   ) =>
     http.post<KnowledgeDocumentUploadResult>('/knowledge/documents/upload', formData, {
-      params: categoryId == null ? { tenantId } : { tenantId, categoryId },
+      params: {
+        tenantId,
+        ...(categoryId == null ? {} : { categoryId }),
+        ...(siteId == null ? {} : { siteId }),
+      },
       headers: { 'Content-Type': 'multipart/form-data' },
       onUploadProgress
     }),

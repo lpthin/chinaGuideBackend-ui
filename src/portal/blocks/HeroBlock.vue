@@ -273,6 +273,21 @@ const hasContent = computed(() => Boolean(title.value || subtitle.value || descr
     &__desc {
       margin-bottom: 26px;
     }
+
+    /* 窄屏同组 CTA 不再折成两行：一折行两个按钮中心线就差出一截（PR-R06 375×667 判错位）。
+       改为同排等分、文字多时按钮内部换行、两边一起撑高，中心线仍在一条水平线上。 */
+    &__actions {
+      flex-wrap: nowrap;
+      gap: 10px;
+    }
+
+    &__btn {
+      flex: 1 1 0;
+      min-width: 0;
+      padding: 11px 14px;
+      font-size: calc(13px * var(--portal-font-scale));
+      text-align: center;
+    }
   }
 }
 
@@ -288,6 +303,9 @@ const hasContent = computed(() => Boolean(title.value || subtitle.value || descr
    留白与字号按视口高收紧（窄窗口的 640 断点仍由上面的容器查询兜底） */
 @media (max-height: 640px) and (min-width: 641px) {
   .pb-hero {
+    /* 矮视口（含笔记本矮窗与 844×390 横屏）地板不能再固定 580px：减掉页头后按可视高收，
+       与设计包 `.pbv__frame.pb-style-*` 同名断点同一口径（PR-R06 首屏必过） */
+    min-height: min(580px, calc(100svh - var(--pb-header-h, 68px) - 1px));
     padding-top: clamp(28px, 5vh, 56px);
     padding-bottom: clamp(24px, 4.4vh, 48px);
 

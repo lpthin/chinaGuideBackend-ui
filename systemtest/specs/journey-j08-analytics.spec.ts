@@ -2,7 +2,8 @@ import { test } from '@playwright/test';
 import { Api } from '../lib/api';
 import { Db } from '../lib/db';
 import { Journal } from '../lib/journal';
-import { probeUser, provisionTenant, retireTenant, residue } from '../lib/seed';
+import { configureSiteProfile, enableNewsSection, pickColumnPage, probeUser, provisionTenant, retireTenant, residue } from '../lib/seed';
+import { ensurePublishPureContent } from '../lib/publish';
 import { env } from '../lib/env';
 
 /**
@@ -201,9 +202,18 @@ test('SYS-J08 可分析：真人浏览进报表、爬虫抓取不混进 PV、热
       B: { tenantId: B.tenantId, siteCode: B.siteCode },
     });
 
+    // 现行发布规则前置：站点业务画像齐全（分享/发布相关性闸）+ 文章必须挂已发布栏目页（页面即栏目）
+    await configureSiteProfile(sa.api, j, A, {
+      industry: '儿童健康与视力保健', description: '面向家长与学校的儿童近视防控知识站，提供防控方法与就诊流程科普',
+      coreProducts: '儿童近视防控门诊,视力检查',
+    });
+    await enableNewsSection(sa.api, j, A);
+    const column = await pickColumnPage(admin, A, j);
+    j.check('探针站有可挂的已发布内容页（页面即栏目）', column, column.id > 0);
+
     // ── 1 一篇真的能被读者打开的文章 ──────────────────────────────────────
     const gen = await admin.post('/api/workspace/articles/generate-async', {
-      keyword: '儿童近视防控有哪些方法，家长应该怎么配合',
+      keyword: '儿童近视防控有哪些方法，家长应该怎么配合', columnPageId: column.id,
     });
     j.expect('提交生成回 OK', gen.code, 'OK');
     const taskId = Number((gen.data as Record<string, unknown>)?.taskId ?? 0);
@@ -212,9 +222,13 @@ test('SYS-J08 可分析：真人浏览进报表、爬虫抓取不混进 PV、热
     j.expect('任务终态 = COMPLETED', done.status, 'COMPLETED');
     articleId = Number(done.articleId ?? 0);
     j.check('COMPLETED 带出 articleId', articleId, articleId > 0);
+    // 语言纯度预检：生成稿来源段可能含整行英文，发布口硬拦且无 confirm 旁路；提审前清掉
+    await ensurePublishPureContent(admin, db, j, articleId);
     const submitted = await admin.post(`/api/workspace/articles/${articleId}/submit-review`);
     j.expect('提审回 OK', submitted.code, 'OK');
-    const approved = await admin.post(`/api/workspace/reviews/${articleId}/approve`, { comment: 'SYS-J08 可分析探针，可以发' });
+    const approved = await admin.post(`/api/workspace/reviews/${articleId}/approve`, {
+      comment: 'SYS-J08 可分析探针，可以发', confirmRelevance: true,
+    });
     j.expect('审核通过回 OK', approved.code, 'OK');
     const published = await admin.post(`/api/workspace/publish/${articleId}`);
     j.expect('发布回 OK', published.code, 'OK');

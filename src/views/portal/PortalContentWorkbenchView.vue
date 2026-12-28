@@ -654,8 +654,14 @@ function goMaintain(row: SectionNavRow) {
   if (name === 'workspace-portal-materials') {
     router.push({ name, query: { tab: 'company' } })
   } else if (name === 'workspace-articles' && row.pageKind === 'column') {
-    // 指南栏目页那一行维护的是「这个栏目下的文章」：跳文章列表并预置栏目筛选
-    router.push({ name, query: { columnPageId: String(row.pageId) } })
+    // 指南栏目页那一行维护的是「这个栏目下的文章」：跳文章列表并预置栏目筛选与查看语言
+    const query: Record<string, string> = { columnPageId: String(row.pageId) }
+    const workbenchLocale = rows.value.find(item => item.sourceLocale)?.sourceLocale
+    if (workbenchLocale) {
+      query.locale = workbenchLocale
+      if (launchSite.value?.id) query.site = String(launchSite.value.id)
+    }
+    router.push({ name, query })
   } else {
     router.push({ name })
   }

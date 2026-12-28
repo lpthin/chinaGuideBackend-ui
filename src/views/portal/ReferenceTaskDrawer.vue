@@ -29,44 +29,62 @@
           </a-descriptions-item>
         </a-descriptions>
 
-        <a-space style="margin-top: 16px" wrap>
-          <a-button v-if="canAddRoute" @click="openRouteModal">补录一条路由</a-button>
-          <a-button v-if="canDiscover" :loading="discovering" :disabled="discovering" @click="runDiscover">只列路由清单</a-button>
-          <a-button v-if="canCrawl" :loading="crawling" :disabled="crawling" type="primary" @click="startCrawl">
-            {{ selectedPageIds.length ? `抓取勾中的 ${selectedPageIds.length} 页` : '开始抓取' }}
-          </a-button>
-          <a-button :loading="estimating" :disabled="estimating" @click="runEstimate">先估算消耗</a-button>
-          <a-button type="primary" :disabled="!estimate" :loading="analyzing" @click="openAnalyzeModal">
-            开始 AI 摄取
-          </a-button>
-          <a-button
-            v-if="task.status === 'needs_human'"
-            :loading="closing"
-            :disabled="closing"
-            @click="closeTask"
-          >
-            标记为已处理
-          </a-button>
-          <a-button :disabled="task.status !== 'done'" @click="openApplyModal">生成草稿页</a-button>
-          <a-button :loading="detailLoading" :disabled="detailLoading" @click="refreshDetail">刷新进度</a-button>
-        </a-space>
-        <p class="reference-site-page__muted">
-          抓取分两步：<b>只列路由清单</b>不抓页面、只读一次首页，把这一站有哪几条路由列出来（不花钱、不改状态）；
-          勾完再<b>开始抓取</b>。一条都不勾就是老行为——从首页顺着链接自己找，抓满上面那个页数上限。
-          <b>补录一条路由</b>给「页面上没有入口、只能靠代码跳过去」的那些页用，它只往清单里加一行，不发请求。
-        </p>
-        <p class="reference-site-page__muted">
-          「先估算消耗」只算不调用模型；「开始 AI 摄取」会真的产生两次 AI 调用，但这一族<b>不进客户的
-          Token 账单</b>（参考站摄取是平台自己的研发动作，V142 起由平台承担），所以预估数字只是给我们看成本，
-          不是向客户收钱的报价。必须先看过预估再勾选确认这条规矩照旧。
-          抓取与 AI 摄取都在后台排队执行，这里的进度是靠刷新看出来的，不是按了就算完成的。
-        </p>
-        <p class="reference-site-page__muted">
-          停在「失败」或「需人工处理」的任务<b>不用新建一个重做</b>：已抓到的页面与已上传的截图都还在这个任务里，
-          按「最近一次结果」那一栏说的补好料（起截图服务、去掉打不开的路由、或改地址），再点一次上面那两个按钮就行。
-          抓完料停在<b>「等待开始 AI 摄取」</b>也不是卡住：那一格的意思就是素材齐了、等你点按钮。
-          「结构归纳中」「区块映射中」才是真的有一趟在跑。它迟迟不动时先确认后端有没有重启过——进程重启会把
-          留在这一格的任务收尾成「失败」并写明「后端进程重启过」，那时候按上一句原地重跑就行。
+        <div class="reference-site-page__primary">
+          <a-space wrap>
+            <a-button
+              v-if="canOneClick"
+              type="primary"
+              size="large"
+              :loading="oneClickBusy"
+              :disabled="oneClickBusy"
+              @click="runOneClick"
+            >
+              一键推进导入
+            </a-button>
+            <a-button v-else-if="task.status === 'done'" type="primary" size="large" @click="openApplyModal">
+              生成草稿页
+            </a-button>
+            <a-button
+              v-if="task.status === 'needs_human'"
+              :loading="closing"
+              :disabled="closing"
+              @click="closeTask"
+            >
+              标记为已处理
+            </a-button>
+            <a-button :loading="detailLoading" :disabled="detailLoading" @click="refreshDetail">刷新进度</a-button>
+          </a-space>
+          <p v-if="oneClickHint" class="reference-site-page__muted">{{ oneClickHint }}</p>
+        </div>
+
+        <details class="reference-site-page__advanced">
+          <summary>高级操作（分步执行）</summary>
+          <a-space style="margin-top: 12px" wrap>
+            <a-button v-if="canAddRoute" @click="openRouteModal">补录一条路由</a-button>
+            <a-button v-if="canDiscover" :loading="discovering" :disabled="discovering" @click="runDiscover">只列路由清单</a-button>
+            <a-button v-if="canCrawl" :loading="crawling" :disabled="crawling" @click="startCrawl">
+              {{ selectedPageIds.length ? `抓取勾中的 ${selectedPageIds.length} 页` : '开始抓取' }}
+            </a-button>
+            <a-button :loading="estimating" :disabled="estimating" @click="runEstimate">先估算消耗</a-button>
+            <a-button :disabled="!estimate" :loading="analyzing" @click="openAnalyzeModal">
+              开始 AI 摄取
+            </a-button>
+          </a-space>
+          <p class="reference-site-page__muted">
+            <b>只列路由清单</b>不抓页面、只读一次首页，把这一站有哪几条路由列出来（不花钱、不改状态）；
+            勾完再<b>开始抓取</b>。一条都不勾就是从首页顺着链接自己找，抓满上面那个页数上限。
+            <b>补录一条路由</b>只往清单里加一行，不发请求。
+          </p>
+          <p class="reference-site-page__muted">
+            「先估算消耗」只算不调用模型；「开始 AI 摄取」会真的产生两次 AI 调用，但这一族<b>不进客户的
+            Token 账单</b>（平台承担），所以预估数字只是给我们看成本。必须先看过预估再勾选确认这条规矩照旧。
+            抓取与 AI 摄取都在后台排队执行，进度靠刷新或自动轮询看出来。
+          </p>
+        </details>
+        <p v-if="canOneClick || task.status === 'done'" class="reference-site-page__muted">
+          <b>一键推进导入</b>会按当前进度自动做下一步：还没抓取就先抓取，抓完自动估算并弹出 AI 摄取确认框；
+          映射就绪后主按钮变成<b>生成草稿页</b>。人工确认映射、洗成骨架仍走下面的分栏与产出入口。
+          停在「失败」或「需人工处理」的任务不用新建一个重做：已抓到的页面与截图都还在这个任务里，补齐依赖后可直接重试。
         </p>
 
         <!-- 后端给了 notice 就是「这一轮跑不了 / 不该跑」，用 warning 而不是 info：
@@ -117,18 +135,18 @@
               <b>骨架</b>
               <p class="reference-site-page__muted">{{ skeletonOutputText }}</p>
               <a-button v-if="canVisitPresets" size="small" :disabled="!skeletonReady" @click="goSkeletons">
-                去骨架库洗成骨架
+                去模板库洗成骨架
               </a-button>
             </div>
             <div class="reference-site-page__output">
               <b>样式</b>
               <p class="reference-site-page__muted">{{ styleOutputText }}</p>
-              <a-button v-if="canVisitPresets" size="small" @click="goPresets">去样式库</a-button>
+              <a-button v-if="canVisitPresets" size="small" @click="goPresets">去风格主题</a-button>
             </div>
             <div class="reference-site-page__output">
               <b>配方</b>
               <p class="reference-site-page__muted">配方引用已发布的骨架与皮肤；这一单不自动生成配方。</p>
-              <a-button v-if="canVisitRecipes" size="small" @click="goRecipes">去配方库</a-button>
+              <a-button v-if="canVisitRecipes" size="small" @click="goRecipes">去行业配置</a-button>
             </div>
           </div>
         </div>
@@ -158,6 +176,8 @@
               :error="mappingsError"
               :retry="loadMappings"
               :blocks="blocks"
+              :pages="pages"
+              :shot-urls="shotUrls"
               @verified="afterVerify"
             />
           </a-tab-pane>
@@ -451,7 +471,7 @@ const skeletonOutputText = computed(() => skeletonReady.value
   : '任务到「映射已就绪」才能洗成骨架；停在「需人工处理」时先按上面的「标记为已处理」。')
 
 const styleOutputText = computed(() => appliedPage.value
-  ? `草稿页 #${appliedPage.value.id} 已生成；去样式库从这张页沉淀皮肤。`
+  ? `草稿页 #${appliedPage.value.id} 已生成；去模板中心的「风格主题」从这张页沉淀皮肤。`
   : '先生成草稿页，样式才有页面可沉淀；参考站的主题会随草稿页落下。')
 
 function goBlocks() {
@@ -461,17 +481,17 @@ function goBlocks() {
 function goSkeletons() {
   if (!task.value || !skeletonReady.value) return
   router?.push({
-    name: 'workspace-portal-skeletons',
-    query: { distillTaskId: String(task.value.id) }
+    name: 'workspace-portal-templates',
+    query: { tab: 'skeletons', distillTaskId: String(task.value.id) }
   })
 }
 
 function goPresets() {
-  router?.push({ name: 'workspace-portal-presets' })
+  router?.push({ name: 'workspace-portal-templates', query: { tab: 'presets' } })
 }
 
 function goRecipes() {
-  router?.push({ name: 'workspace-portal-recipes' })
+  router?.push({ name: 'workspace-portal-templates', query: { tab: 'recipes' } })
 }
 
 /** 后端只有两个模式常量，且认不出家族时直接不写这一格：所以「没写」要说成没认出，不能说成某一种 */
@@ -489,6 +509,73 @@ const packageTabSuffix = computed(() => {
 const canCrawl = computed(
   () => task.value?.mode === 'url' && ['pending', 'failed'].includes(task.value?.status || '')
 )
+
+/** 主按钮只跟「下一步能自动做什么」有关：抓取→估算，或已抓完直接估算 */
+const canOneClick = computed(
+  () => canCrawl.value || task.value?.status === 'awaiting_ingest'
+)
+const oneClickBusy = ref(false)
+const oneClickHint = computed(() => {
+  const t = task.value
+  if (!t) return ''
+  if (canCrawl.value) {
+    return selectedPageIds.value.length
+      ? `将抓取勾中的 ${selectedPageIds.value.length} 页，抓完自动估算并弹出 AI 摄取确认框（不自动扣费）。`
+      : '将按网址自动抓取（从首页顺着链接抓满页数上限），抓完自动估算并弹出 AI 摄取确认框（不自动扣费）。'
+  }
+  if (t.status === 'awaiting_ingest') {
+    return '素材已就绪：点击后先估算 Token，再弹出确认框；不会未经确认就调用模型。'
+  }
+  return ''
+})
+
+function sleep(ms: number) {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+/**
+ * 一键推进：抓取 → 等后台收尾 → 取预估 → 打开 AI 摄取确认框。
+ * 烧钱的 AI 调用仍停在确认框里等人工勾选（决策 D4），一键不等于替人确认消费。
+ */
+async function runOneClick() {
+  if (!currentId.value || !task.value || oneClickBusy.value) return
+  oneClickBusy.value = true
+  try {
+    if (canCrawl.value) {
+      task.value = await portalReferenceApi.crawl(currentId.value, selectedPageIds.value)
+      message.success('抓取已受理，正在后台执行；跑完会自动估算消耗并弹出确认框')
+      emit('reload-tasks')
+      startPollIfNeeded()
+      // 最多等 40 次 × 2 秒 = 80 秒；超时留给高级操作里的手动刷新
+      for (let i = 0; i < 40; i += 1) {
+        if (!referenceIsRunning(task.value?.status)) break
+        await sleep(2000)
+        const latest = await portalReferenceApi.get(currentId.value)
+        task.value = latest
+      }
+      await Promise.all([loadPages(), loadMappings()])
+      emit('reload-tasks')
+      if (task.value?.status === 'failed') {
+        message.warning('抓取没有成功，按「最近一次结果」补齐依赖后可再点一次一键推进')
+        return
+      }
+    }
+    if (task.value?.status === 'awaiting_ingest') {
+      estimate.value = await portalReferenceApi.analyzeEstimate(currentId.value)
+      if (estimate.value?.notice) {
+        message.warning(estimate.value.notice)
+        return
+      }
+      confirmChecked.value = false
+      discardChecked.value = false
+      analyzeOpen.value = true
+    }
+  } catch (error) {
+    message.error((error as Error).message || '一键推进失败，可展开高级操作逐步执行')
+  } finally {
+    oneClickBusy.value = false
+  }
+}
 const canDiscover = computed(
   () => task.value?.mode === 'url' && !!task.value?.sourceUrl && task.value?.status !== 'crawling'
 )
@@ -944,6 +1031,36 @@ defineExpose({ open: openTask })
   &__muted {
     color: var(--admin-text-muted);
     font-size: var(--admin-font-size-caption);
+  }
+
+  &__primary {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    p {
+      margin: 0;
+    }
+  }
+
+  &__advanced {
+    margin-top: 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--admin-border-soft);
+    border-radius: var(--admin-radius-card);
+    background: var(--admin-surface-subtle);
+
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: var(--admin-font-size-caption);
+      color: var(--admin-text-muted);
+    }
+
+    p {
+      margin: 8px 0 0;
+    }
   }
 
   /* 产出块：四格等宽，窄屏折两行；用中性面，不拿品牌色当卡片底色 */

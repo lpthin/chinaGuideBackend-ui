@@ -123,6 +123,17 @@
               </template>
               <!-- 未归类这一档不许上传：新行必须有项目可落，handleBatchUpload 在
                    currentCategoryId 为空时是直接 return false 的，摆着等于一根按了没反应的手指头 -->
+              <a-select
+                v-if="uploadSites.length"
+                v-model:value="uploadSiteId"
+                placeholder="上传到站点"
+                style="width: 150px"
+                :disabled="isPlatformMode"
+              >
+                <a-select-option v-for="site in uploadSites" :key="site.id" :value="site.id">
+                  {{ site.name }}{{ site.primary ? '（主站）' : '' }}
+                </a-select-option>
+              </a-select>
               <a-upload
                 v-if="!unclassifiedMode"
                 :showUploadList="false"
@@ -643,6 +654,7 @@ import {
   ExclamationCircleOutlined,
 } from '@ant-design/icons-vue'
 import { knowledgeDocumentApi, knowledgeCategoryApi, knowledgeTagApi, knowledgeCardApi, knowledgeTaskApi } from '../../api/knowledge'
+import { portalSitesApi } from '../../api/portalSites'
 import { describeHttpError } from '../../api/http'
 import type { KnowledgeCategory, KnowledgeTag, KnowledgeCard, KnowledgeDocument } from '../../types/knowledge'
 import { formatTime as formatAbsoluteTime, formatFileSize } from '@/utils/format'
@@ -675,6 +687,9 @@ const panelEmptyLine = ref('')
 const panelEmptyReason = ref<EmptyReason>(null)
 const panelReadFailed = ref('')
 const uploading = ref(false)
+/** 上传资料必须带站点，否则知识文档丢站点、同步媒体会错挂；多站租户在这里选目标站 */
+const uploadSites = ref<Array<{ id: number; name: string; primary?: boolean }>>([])
+const uploadSiteId = ref<number | undefined>(undefined)
 const categories = ref<KnowledgeCategory[]>([])
 const documents = ref<KnowledgeDocument[]>([])
 const currentCategoryId = ref<number | null>(null)
@@ -971,7 +986,13 @@ async function handleBatchUpload(file: File): Promise<boolean> {
   try {
     const formData = new FormData()
     formData.append('file', file)
-    await knowledgeDocumentApi.upload(requestedTenantId.value!, formData, undefined, currentCategoryId.value)
+    await knowledgeDocumentApi.upload(
+      requestedTenantId.value!,
+      formData,
+      undefined,
+      currentCategoryId.value,
+      uploadSiteId.value
+    )
     message.success(`${file.name} 上传成功`)
     await loadDocuments()
   } catch (e) {
@@ -1567,12 +1588,32 @@ watch(
     selectedIds.value = []
     await loadCategories()
     await loadTags()
+    await loadUploadSites()
   }
 )
+
+/** 上传站点选项：只打租户只读选项口，不依赖门户资料页权限；默认主站优先 */
+async function loadUploadSites() {
+  try {
+    const list = await portalSitesApi.listOptions()
+    uploadSites.value = (Array.isArray(list) ? list : []).map(site => ({
+      id: site.id,
+      name: site.name || site.code || String(site.id),
+      primary: site.primary === true,
+    }))
+    if (!uploadSites.value.some(site => site.id === uploadSiteId.value)) {
+      uploadSiteId.value = uploadSites.value.find(site => site.primary)?.id ?? uploadSites.value[0]?.id
+    }
+  } catch {
+    uploadSites.value = []
+    uploadSiteId.value = undefined
+  }
+}
 
 onMounted(async () => {
   await loadCategories()
   await loadTags()
+  await loadUploadSites()
 })
 
 onBeforeUnmount(stopVectorFollow)

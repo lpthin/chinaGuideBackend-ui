@@ -11,6 +11,7 @@ import { message } from 'ant-design-vue'
 import PageTitle from '../../components/PageTitle.vue'
 import { describeHttpError } from '../../api/http'
 import { legalPageApi, type LegalPage } from '../../api/portal'
+import { langName, localeStateText } from '../../utils/localeStamps'
 import { useAuthStore } from '../../stores/auth'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
@@ -76,6 +77,18 @@ const resetting = ref<LegalSlug | null>(null)
 /** 读失败的后端原话；非空时表单整组退场，保存也一起锁住 */
 const readFailed = ref('')
 
+/** P1 语言档：默认看中文源页；切到英文时读 portal_page_translation 并单独保存译文 */
+const viewLocale = ref('')
+const sourceLocale = ref('zh-CN')
+const translationState = ref('ok')
+const legalLocaleSaving = ref(false)
+const localizedMode = computed(() => !!viewLocale.value && viewLocale.value !== sourceLocale.value)
+
+function onLegalLocaleChange(value: string) {
+  viewLocale.value = value === sourceLocale.value ? '' : value
+  load()
+}
+
 function applyRow(slug: LegalSlug, row: LegalPage) {
   const target = pages[slug]
   target.exists = true
@@ -98,7 +111,15 @@ async function load() {
     return
   }
   try {
-    const rows = await legalPageApi.list(requestedTenantId.value)
+    const rows = localizedMode.value
+      ? await legalPageApi.listLocalized(requestedTenantId.value, viewLocale.value, 'all')
+      : await legalPageApi.list(requestedTenantId.value)
+    if (localizedMode.value && rows.length) {
+      sourceLocale.value = rows[0].sourceLocale || 'zh-CN'
+      translationState.value = rows[0].translationState || 'missing'
+    } else {
+      translationState.value = 'ok'
+    }
     for (const row of rows ?? []) {
       if (row.slug === 'privacy' || row.slug === 'terms') {
         applyRow(row.slug, row)
@@ -121,25 +142,27 @@ async function save(slug: LegalSlug) {
     message.warning('正文小标题与正文不能为空')
     return
   }
+  const payload = {
+    title: form.title.trim() || undefined,
+    subtitle: form.subtitle.trim() || undefined,
+    heading: form.heading.trim(),
+    text: form.text.trim(),
+    baseVersion: form.version
+  }
   saving.value = slug
+  if (localizedMode.value) legalLocaleSaving.value = true
   try {
-    const saved = await legalPageApi.save(
-      slug,
-      {
-        title: form.title.trim() || undefined,
-        subtitle: form.subtitle.trim() || undefined,
-        heading: form.heading.trim(),
-        text: form.text.trim(),
-        baseVersion: form.version
-      },
-      requestedTenantId.value
-    )
+    const saved = localizedMode.value
+      ? await legalPageApi.saveTranslation(slug, viewLocale.value, payload, requestedTenantId.value)
+      : await legalPageApi.save(slug, payload, requestedTenantId.value)
     applyRow(slug, saved)
-    message.success(`${saved.title}已保存`)
+    if (localizedMode.value) translationState.value = saved.translationState || 'ok'
+    message.success(localizedMode.value ? `${langName(viewLocale.value)}译稿已保存` : `${saved.title}已保存`)
   } catch (error) {
     message.error(`保存失败：${describeHttpError(error)}`)
   } finally {
     saving.value = null
+    legalLocaleSaving.value = false
   }
 }
 
@@ -195,7 +218,31 @@ watch(requestedTenantId, load)
         <p class="legal-intro-line">
           两页文案由系统按「企业信息」生成，变更后点「恢复默认」即可重写
           <router-link class="intro-link" to="/workspace/portal/company">去核对企业信息 →</router-link>
+          <span class="legal-locale-switch">
+            <span>语言档：</span>
+            <a-select
+              :value="localizedMode ? viewLocale : sourceLocale"
+              size="small"
+              style="width: 150px"
+              data-legal-locale-select
+              @change="onLegalLocaleChange"
+            >
+              <a-select-option :value="sourceLocale">{{ langName(sourceLocale) }}（源语言）</a-select-option>
+              <a-select-option v-if="sourceLocale !== 'en'" value="en">English（译文）</a-select-option>
+            </a-select>
+            <a-tag v-if="localizedMode" :color="translationState === 'ok' ? 'green' : translationState === 'stale' ? 'orange' : 'red'">
+              {{ localeStateText(translationState) }}
+            </a-tag>
+          </span>
         </p>
+        <a-alert
+          v-if="localizedMode && (translationState === 'missing' || translationState === 'failed')"
+          type="warning"
+          show-icon
+          class="legal-missing"
+          :message="`英文译文${localeStateText(translationState)}，当前显示回退的中文源文`"
+          description="可直接在下方填写英文文案并保存，保存后写入 portal_page_translation；不影响中文源页。"
+        />
 
         <a-tabs :default-active-key="'privacy'" class="legal-tabs">
           <a-tab-pane v-for="tab in TABS" :key="tab.key" :tab="tab.label">
@@ -256,13 +303,14 @@ watch(requestedTenantId, load)
               <div class="legal-actions">
                 <a-button
                   type="primary"
-                  :loading="saving === tab.key"
+                  :loading="legalLocaleSaving || saving === tab.key"
                   :disabled="!pages[tab.key].exists || readFailed !== ''"
                   @click="save(tab.key)"
                 >
-                  保存{{ tab.label }}
+                  保存{{ localizedMode ? `${langName(viewLocale)}译稿` : tab.label }}
                 </a-button>
                 <a-popconfirm
+                  v-if="!localizedMode"
                   title="将按当前企业信息重新生成整页文案，你改过的内容会被覆盖。确定恢复默认？"
                   ok-text="恢复默认"
                   cancel-text="取消"
@@ -300,6 +348,13 @@ watch(requestedTenantId, load)
 .intro-link {
   margin-left: 6px;
   font-size: var(--admin-font-size-dense);
+}
+
+.legal-locale-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 12px;
 }
 
 .legal-meta {

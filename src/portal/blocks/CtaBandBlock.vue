@@ -57,7 +57,7 @@ const primaryLink = computed(() => text(props.blockProps, 'primaryLink'))
     padding: 13px 32px;
     border-radius: calc(var(--portal-radius) - 2px);
     background: #fff;
-    color: var(--portal-color-text);
+    color: #15121c;
     font-size: calc(15px * var(--portal-font-scale));
     text-decoration: none;
     white-space: nowrap;

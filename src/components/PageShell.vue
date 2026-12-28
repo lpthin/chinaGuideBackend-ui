@@ -11,7 +11,7 @@
 import { computed, getCurrentInstance } from 'vue'
 import { useRoute } from 'vue-router'
 
-const props = defineProps<{ title?: string; subtitle?: string }>()
+const props = defineProps<{ title?: string; subtitle?: string; embedded?: boolean }>()
 defineSlots<{
   actions?: () => unknown
   default?: () => unknown
@@ -31,7 +31,7 @@ const resolvedTitle = computed(() => {
 
 <template>
   <div class="admin-page">
-    <div class="admin-page__head">
+    <div v-if="!embedded" class="admin-page__head">
       <div class="admin-page__heading">
         <h2 v-if="resolvedTitle" class="admin-page__title">{{ resolvedTitle }}</h2>
         <div v-if="subtitle" class="admin-page__subtitle">{{ subtitle }}</div>
@@ -39,6 +39,9 @@ const resolvedTitle = computed(() => {
       <div class="admin-page__actions">
         <slot name="actions" />
       </div>
+    </div>
+    <div v-else-if="$slots.actions" class="admin-page__actions admin-page__actions--embedded">
+      <slot name="actions" />
     </div>
     <div class="admin-page__body">
       <slot />
@@ -76,6 +79,12 @@ const resolvedTitle = computed(() => {
 
   &__actions {
     flex-shrink: 0;
+  }
+
+  &__actions--embedded {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 12px;
   }
 
   &__footer {

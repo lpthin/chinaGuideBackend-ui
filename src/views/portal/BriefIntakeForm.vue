@@ -31,6 +31,7 @@ import {
   type SiteBriefVocabulary
 } from '@/api/siteBriefs'
 import { portalPagesApi, type PortalBlockMeta } from '@/api/portalPages'
+import { recipesApi } from '@/api/recipes'
 import { ROBOT_PAGE_CARDS } from '@/copy/robot'
 import { useRobotNotices } from '@/composables/useRobotNotices'
 import type { SectionState } from '@/api/portalSections'
@@ -136,9 +137,26 @@ const form = reactive({
   siteId: null as number | null,
   candidateCount: 1,
   demoContentMode: '',
+  recipeKey: '',
   notes: '',
   referenceRows: [''] as string[]
 })
+
+/** 高级选项：可选行业配置（配方）。留空时生成链路按客户行业自动匹配，普通用户不用管这一栏 */
+const recipeOptions = ref<Array<{ value: string; label: string }>>([])
+
+async function loadRecipeOptions() {
+  try {
+    const rows = await recipesApi.options()
+    recipeOptions.value = (rows || []).map(row => ({
+      value: row.recipeKey,
+      label: `${row.name}${row.industryCode ? `（${row.industryCode}）` : ''}`
+    }))
+  } catch {
+    // 配方列表只服务高级覆盖；取不到（非超管/接口异常）就不展示这一栏，不影响按行业自动匹配
+    recipeOptions.value = []
+  }
+}
 
 /** 勾选结果：key 只可能来自词表（q.key），这里从不登记任何固定题目名。
  *  pages 形态存的是逐页条目数组（BriefPagePlanEntry），形状与后端 SiteBriefIntake 一一对齐 */
@@ -596,6 +614,7 @@ function buildPayload(): SiteBriefForm {
       status: status.value || null,
       candidateCount: clampCandidate(form.candidateCount),
       demoContentMode: form.demoContentMode,
+      recipeKey: form.recipeKey.trim() || null,
       notes: form.notes,
       referenceUrls: cleanReferenceUrls()
     },
@@ -764,6 +783,7 @@ function applyBrief(brief: SiteBrief) {
   })
   ensureShape()
   form.referenceRows = brief.referenceUrls?.length ? [...brief.referenceUrls] : ['']
+  form.recipeKey = brief.recipeKey || ''
   form.notes = brief.notes || ''
   if (brief.requirementsSummary) summary.value = brief.requirementsSummary
   summaryStale.value = false
@@ -889,6 +909,7 @@ function clearIntake() {
   Object.keys(colorAuto).forEach(key => delete colorAuto[key])
   Object.keys(blockDraft).forEach(key => delete blockDraft[key])
   form.siteId = null
+  form.recipeKey = ''
   form.notes = ''
   form.referenceRows = ['']
   status.value = ''
@@ -902,7 +923,7 @@ async function boot() {
   booting.value = true
   const id = routeBriefId()
   // 三份目录并行取：词表决定渲什么题，区块目录与栏目词表只喂那两个编辑器
-  await Promise.all([loadTenants(), loadSites(), loadBlocks()])
+  await Promise.all([loadTenants(), loadSites(), loadBlocks(), loadRecipeOptions()])
   if (id === null) {
     const fromQuery = routeTenantId()
     if (fromQuery !== null) {
@@ -1463,6 +1484,24 @@ onMounted(async () => {
             :rows="3"
             placeholder="词表盖不住的那一句话才写在这里；能勾的别打字"
           />
+          <div v-if="recipeOptions.length" class="brief-intake__advanced">
+            <div class="brief-intake__q-label">
+              行业配置（高级）
+              <span class="brief-intake__opt">可空</span>
+            </div>
+            <div class="brief-intake__muted">
+              留空时生成网站会按客户行业自动匹配一套已发布配方；只有明确要指定时才在这里选。
+            </div>
+            <a-select
+              v-model:value="form.recipeKey"
+              allow-clear
+              show-search
+              style="width: 100%; max-width: 420px"
+              placeholder="留空：按行业自动匹配"
+              :options="recipeOptions"
+              option-filter-prop="label"
+            />
+          </div>
           <p v-if="isStepUnanswered(currentStep)" class="brief-intake__skip">{{ skipText(currentStep) }}</p>
         </div>
 

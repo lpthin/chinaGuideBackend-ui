@@ -21,11 +21,14 @@ import BrandCompetitorPanel from './BrandCompetitorPanel.vue'
 import BrandQuestionPanel from './BrandQuestionPanel.vue'
 import { geoBrandApi, type GeoBrandProfile, type GeoBrandProfileForm } from '../../api/geoBrand'
 import { describeHttpError } from '../../api/http'
-import { siteApi } from '../../api/workspace'
+import { portalSitesApi } from '../../api/portalSites'
 import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import { PH_DASH } from '../../utils/display'
 import { brandTokens, emptyProfileForm, emptyQuestionDraft, questionViolation } from './geoBrandWizard'
+
+/** 嵌在诊断工作台的 GEO 诊断台分段里时隐藏自己的页头，只留右上角动作 */
+defineProps<{ embedded?: boolean }>()
 
 const router = useRouter()
 
@@ -83,7 +86,7 @@ async function loadProfiles() {
 
 async function loadSites() {
   try {
-    const list = await siteApi.list({ scope: 'content' })
+    const list = await portalSitesApi.listOptions({ scope: 'content' })
     sites.value = (list || []).map((site: any) => ({ id: site.id, name: site.name }))
     siteId.value = sites.value[0]?.id ?? null
   } catch (e) {
@@ -163,7 +166,11 @@ async function removeProfile(profile: GeoBrandProfile) {
 }
 
 function enterWizard(profile: GeoBrandProfile) {
-  router.push({ name: 'workspace-geo-brand-wizard', query: { profileId: String(profile.id) } })
+  // 诊断向导 2026-12-26 起并入诊断工作台的 GEO 诊断台分段（section=wizard）
+  router.push({
+    path: '/workspace/geo/diagnostic',
+    query: { tab: 'campaign', section: 'wizard', profileId: String(profile.id) },
+  })
 }
 
 async function submitQuestion(kind: 'MENTION' | 'REPUTATION', draft: { coreWord: string; questionText: string }, panel?: InstanceType<typeof BrandQuestionPanel> | null) {
@@ -203,6 +210,7 @@ onMounted(async () => {
   <PageShell
     title="GEO 品牌档案"
     subtitle="品牌是谁、跟谁比、问哪两类题——诊断向导的四步在这页都有对应的账"
+    :embedded="embedded"
   >
     <template #actions>
       <a-button type="primary" @click="startCreate">新建品牌档案</a-button>

@@ -38,19 +38,8 @@ interface Screen {
 const PLATFORM_HINT = '平台口径：全部客户合计，不与单客户相加';
 
 const TENANT_SCREENS: Screen[] = [
-  {
-    名字: 'GEO 看板',
-    短名: 'geoseo',
-    path: '/workspace/geoseo/dashboard',
-    分组: '效果与经营',
-    入口: 'GEO 总览',
-    要有: ['文章总数', 'GEO 总分已下线：这里没有真观测值可显示'],
-    不许有: [],
-    说明: '要 geo:overview:view（V143 起只发超管）；那句 METRIC_HARD_RULES 是屏上字面判据；'
-      + '这一组挂在 domain=tenant 的「效果与经营」下，所以站在租户档点得到它。'
-      + '「GEO 总分已下线」那句不是失败态而是 Spec-G Q2-A 定稿的诚实态（假总分已删，屏上必须说出来），'
-      + '10-03 现场抓到它就印在卡上 —— 原来把它放进「不许有」是这条用例自己写反了',
-  },
+  // 2026-12-14 归组：GEO 总览从租户段「效果与经营」（现已改名「AI 增长」）迁到平台段「搜索可见度」
+  // —— 它的口径是跨租户汇总、只授 SUPER_ADMIN，所以在平台档那一段判它（见 PLATFORM_SCREENS）。
   {
     名字: '工作台',
     短名: 'dashboard',
@@ -97,6 +86,19 @@ const TENANT_SCREENS: Screen[] = [
 ];
 
 const PLATFORM_SCREENS: Screen[] = [
+  {
+    名字: 'GEO 看板',
+    短名: 'geoseo',
+    path: '/workspace/geoseo/dashboard',
+    分组: '搜索可见度',
+    入口: 'GEO 总览',
+    要有: ['文章总数', 'GEO 总分已下线：这里没有真观测值可显示'],
+    不许有: [],
+    说明: '要 geo:overview:view（V143 起只发超管）；那句 METRIC_HARD_RULES 是屏上字面判据；'
+      + '2026-12-14 起这一屏挂在平台段「搜索可见度」组（因口径是跨租户汇总，租户段不再摆）。'
+      + '「GEO 总分已下线」那句不是失败态而是 Spec-G Q2-A 定稿的诚实态（假总分已删，屏上必须说出来），'
+      + '10-03 现场抓到它就印在卡上 —— 原来把它放进「不许有」是这条用例自己写反了',
+  },
   {
     名字: '账单',
     短名: 'billing',

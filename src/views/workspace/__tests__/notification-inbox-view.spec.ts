@@ -314,7 +314,7 @@ describe('点开待办：弹窗展示详情、自动已读，并可跳到处理�
     })
   })
 
-  it('租户管理员看旧引用探测通知：跳到租户侧「引用与来源」，不跳 GEO 诊断台', async () => {
+  it('租户管理员看旧引用探测通知：跳到经营大盘的「引用与来源」页签，不跳 GEO 诊断台', async () => {
     authState.isSuperAdmin = false
     authState.permissions = ['analytics:view']
     await mountView({
@@ -326,8 +326,8 @@ describe('点开待办：弹窗展示详情、自动已读，并可跳到处理�
     await flushPromises()
 
     expect(routerPush).toHaveBeenCalledWith({
-      path: '/workspace/portal/citations',
-      query: { siteId: '1200' }
+      path: '/workspace/portal/analytics',
+      query: { tab: 'citations', siteId: '1200' }
     })
   })
 

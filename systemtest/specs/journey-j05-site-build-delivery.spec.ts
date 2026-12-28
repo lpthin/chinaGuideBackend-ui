@@ -47,7 +47,11 @@ async function waitRound(j: Journal, sa: Api, briefId: number, expectCandidates:
 
 test('SYS-J05 建站交付链：前采→三套候选→客户选定→转正交棒→交付后能运营与计费', async () => {
   // 三套候选串行 + 转正交棒：实测单套约 25 分钟，整套给 90 分钟（原 45 分钟会在第三套前后断电）
-  test.info().setTimeout(5_400_000);
+  // 本程真跑两轮建站（第一轮 3 套候选 + 转正交棒/撤销/绑定/计费 + 第二轮 1 套收口），
+  // 上游网关慢时单套 copy 阶段就能耗 15~20 分钟；90 分钟上限会在第二张单收尾前把用例掐死
+  // （QA1227P1 实测：第一张单 56 分钟走完 05-06 全绿，第二张单 poll 到第 150 轮仍在 seo）。
+  // 放到 150 分钟只是给真调模型留余量，不改任何业务判据。
+  test.info().setTimeout(9_000_000);
   const j = new Journal('SYS-J05');
   const db = new Db(j);
   const B = env.apiBase;
@@ -119,6 +123,8 @@ test('SYS-J05 建站交付链：前采→三套候选→客户选定→转正交
     const briefForm = {
       tenantId: T.tenantId, status: 'ready', candidateCount: 3, demoContentMode: 'lite',
       brandName: 'E2E 景天口腔（系统测试）', primaryGoal: 'inquiry', tone: 'professional', scale: 'standard',
+      // b6 起的转正硬闸：企业资料或需求单里至少有一处联系方式（requireContactOnFile），前采填的会落进企业资料
+      contactPhone: '010-88886666', contactEmail: 'e2e-j05@example.com', contactAddress: '北京市朝阳区测试路 1 号',
       businessModel: 'brand', industry: '本地生活', subIndustry: '到店服务',
       audiences: ['企业决策者'], mustHave: [], languages: ['zh-CN'], brandColor: '#1b6ef3',
       businessScope: '口腔诊疗与隐形矫正', uvp: '当天出方案的社区诊所', trustAnchors: [],
@@ -196,7 +202,7 @@ test('SYS-J05 建站交付链：前采→三套候选→客户选定→转正交
       前置: `需求单 #${briefId}；真实凭据 estimateId=前 12 位见证据；模型真调、异步线程池跑`,
       步骤: [
         '1 POST /{id}/generate（confirm + estimateId + expectedTokens）→ 立刻返回，brief 进 generating',
-        '2 每 10 秒轮 /progress 直到三套全进终态（succeeded/failed），上限 35 分钟',
+        '2 每 10 秒轮 /progress 直到三套全进终态（succeeded/failed），上限 80 分钟',
         '3 库里逐表对账：site(candidate×3)/site_proposal_candidate/portal_page/article(is_demo=1)/operation_case/portal_showcase_item/portal_review_session',
         '4 断言「三套各不相同」：skeleton_key / focus / tone 三个维度不许两套一样',
         '5 断言售前不记账：billing_consume_log 零行，而 ai_call_log 有行（钱真花了，但没算在租户头上）',
@@ -267,7 +273,7 @@ test('SYS-J05 建站交付链：前采→三套候选→客户选定→转正交
     }
 
     const candRows = await db.rows<Rec>(
-      'SELECT candidate_site_id, attempt, skeleton_key, focus, tone, stage, status, prompt_tokens, completion_tokens, needs_human, notices_json ' +
+      'SELECT candidate_no, candidate_site_id, attempt, skeleton_key, focus, tone, stage, status, error_message, prompt_tokens, completion_tokens, needs_human, notices_json ' +
       'FROM site_proposal_candidate WHERE brief_id = ? AND attempt = 1 ORDER BY candidate_no', [briefId]);
     j.check('子任务表 3 行、每行都进终态：成功套 done/succeeded，失败套带中文原因（不靠把期望拼成实际值凑绿）',
       candRows.map(r => ({ 第几套: r.candidate_no, 阶段: r.stage, 状态: r.status, 错误: str(r.error_message).slice(0, 80) })),
@@ -374,24 +380,24 @@ test('SYS-J05 建站交付链：前采→三套候选→客户选定→转正交
         '1 免鉴权 GET 选择页：三套并排、带 focus/tone、demoNotice 与 previewNotice 原话在响应里',
         '2 反例：无效令牌 → 与真数据同构的空形状（不许回 404 泄露「这单不存在」）',
         '3 蜜罐 website 非空 → 200 但整条丢弃（库里不加行）',
-        '4 正路先走：第一套的令牌只花 1 发额度，选定 + clientNote 有字 → 落库并把单子推到 decided',
-        '5 三发反例排在第二套那枚令牌上（正好花完 3 次额度）：清洗后什么都不剩的意见 / 空串意见 / 别单的候选 —— 一、三丢，二按「空串=null」落库',
-        '6 限流单独测：第三套那枚全新令牌一分钟内连发 4 次，对 3 次/分钟的门限打',
-        '7 标签清洗另起第四枚令牌：<script> 那种意见落库的是剥掉标签剩下的文字',
-        '8 GET /{id}/decisions 回留痕但不回 ip_hash（这一口带 TenantGuard：超管要声明「切进这一家」才打得开）',
+        '4 反例（PUB-06 现行口径）：清洗后只剩空标签 ⇒ 400 DECISION_VALIDATION_FAILED 不落行；塞别单候选 ⇒ 409 DECISION_OPTION_INVALID 不落行',
+        '5 限流：第三套全新令牌只提意见（不选方案，合法形状、不推状态）一分钟内连发 4 次，对 3 次/分钟门限打',
+        '6 标签清洗：第四枚令牌只提意见送「请保留<script>…</script>这句」，入库只剩「请保留这句」',
+        '7 正路（客户选定）：第一套的令牌传选定 + 空串意见 ⇒ 落库、client_note 为 NULL、需求单进 decided',
+        '8 幂等：已 decided 后再提交 ⇒ 200/OK + alreadyDecided=true，不落第二行；GET /{id}/decisions 回留痕但不回 ip_hash',
       ],
       期望: [
         '选择页 candidateCount 与需求单一致；每一套的 focus/tone 看得见',
-        '被规则丢掉的答复对外都是 200 + 同一形状，区别只在日志与库里',
+        '解出上下文的操作失误按 PUB-06 给明确 4xx 码（400 校验/409 冲突），只有解不出上下文的（蜜罐/无效令牌）才 200 同形丢弃',
         '真答复落 1 行 site_build_decision（session_id 非空、ip_hash 是 64 位十六进制）',
-        '空串意见那一发照样落库、client_note 为 NULL（与「没写意见」同义，不是丢弃）',
+        '空串意见与 null 同义：选定照落库、client_note 为 NULL；只提意见不选方案的 3 行不把需求单推走',
         '一枚干净令牌 4 发只落 3 行（额度实测），留痕口不出现 ip_hash 键',
       ],
-      反例: ['无效令牌', '蜜罐', '清洗后什么都不剩的意见', '不属于本单的候选', '超频答复'],
-      口径: '单令牌 3 次/分钟：反例若全挤一枚令牌，第四发「真答复」会被额度吃掉，判红的是限流不是规则（run 1004-122355 实测）。'
-        + '意见那一格的判据是 ClientDecisionService#cleanNote（:398-412）+ decide（:193-203）：null 与 trim 后为空 ⇒ 意见列 NULL、选定照落；'
-        + '只有「写了字但清洗后为空」或「超 2000 字」⇒ 整条答复连选定一起丢。界面（ClientDecisionView.vue:165）空意见传 null 不传空串，'
-        + '所以「空串落库」这一格测的是服务端形状，不是界面形状。',
+      反例: ['无效令牌', '蜜罐', '清洗后什么都不剩的意见（400）', '不属于本单的候选（409）', '超频答复'],
+      口径: '单令牌 3 次/分钟：反例若全挤一枚令牌，后面的真答复会被额度吃掉，判红的是限流不是规则（run 1004-122355 实测）。'
+        + '现行判据是 ClientDecisionService#decide（2026-10-23 PUB-06 拍板）：cleanNote 返回 "" （写了字但清洗后为空/超长）⇒ 400 DECISION_VALIDATION_FAILED；'
+        + '选定值不属于本单/未通过自检 ⇒ 409 DECISION_OPTION_INVALID；已 decided 后再答 ⇒ 200 幂等回执 alreadyDecided=true 不落行；'
+        + '只提意见（chosenSiteId 空）可多次提交、不推状态；空串与 null 同义 ⇒ 选定照落、client_note 为 NULL。',
       收尾: '留痕行随探针租户软删',
     });
     const page = await anon.get(`/api/portal/public/brief/${plainToken}`);
@@ -419,35 +425,25 @@ test('SYS-J05 建站交付链：前采→三套候选→客户选定→转正交
       honeypot.success && honeypot.status === 200);
     j.expect('蜜罐之后留痕行数不变', await db.count('SELECT COUNT(*) AS n FROM site_build_decision WHERE brief_id = ?', [briefId]), decisionsBefore);
 
-    // 正路：本单选定，走的是界面真实形状（意见为空时前端传 null，不传空串）
-    const real = await anon.post(`/api/portal/public/brief/${plainToken}/decide`, { chosenSiteId, clientNote: '就要第一套，案例想放首页第一屏' });
-    const afterReal = await db.count('SELECT COUNT(*) AS n FROM site_build_decision WHERE brief_id = ?', [briefId]);
-    const decisionRows = await db.rows<Rec>(
-      'SELECT id, session_id, chosen_site_id, client_note, ip_hash FROM site_build_decision WHERE brief_id = ? ORDER BY id DESC LIMIT 1', [briefId]);
-    j.check('真答复落库：1 行、session_id 非空、ip_hash 是 64 位十六进制', {
-      status: real.status, 新增行数: afterReal - decisionsBefore, 行数: decisionRows.length, session: decisionRows[0]?.session_id ?? null,
-      选定: decisionRows[0]?.chosen_site_id, 哈希长: str(decisionRows[0]?.ip_hash).length, 意见: str(decisionRows[0]?.client_note).slice(0, 20),
-    }, afterReal - decisionsBefore === 1 && decisionRows[0]?.session_id !== null && str(decisionRows[0]?.ip_hash).length === 64);
-    const decidedStatus = await db.rows<{ status: string }>('SELECT status FROM site_build_brief WHERE id = ?', [briefId]);
-    j.expect('客户选定之后需求单进 decided', decidedStatus[0]?.status, 'decided');
+    // 现行口径（PUB-06，2026-10-23 拍板）：解出上下文的操作失误不再静默 —— 只含空标签/超长 → 400
+    // DECISION_VALIDATION_FAILED；选到别单候选 → 409 DECISION_OPTION_INVALID；同一单已 decided 后再提交 → 200
+    // 幂等回执 alreadyDecided=true、不再落行；只提意见不选方案（chosenSiteId 为空）是合法形状，可多次提交且不推状态；
+    // 空串意见与 null 同义（cleanNote 判成没写），选定照落、client_note 为 NULL。
+    const countDecisions = (): Promise<number> => db.count(
+      'SELECT COUNT(*) AS n FROM site_build_decision WHERE brief_id = ?', [briefId]);
+    const briefStatus = async (): Promise<string> => (await db.rows<{ status: string }>(
+      'SELECT status FROM site_build_brief WHERE id = ?', [briefId]))[0]?.status ?? '';
+    j.expect('答复前需求单在 awaiting_client（等客户表态）', await briefStatus(), 'awaiting_client');
 
-    // 三发反例排在第二套那枚令牌上（正好花完 3 次/分钟的额度 ⇒ 丢它只可能是因为规则）
-    // 判据读的是 ClientDecisionService.cleanNote（:398-412）：null 与「trim 后为空」都算「没写意见」→ 意见存 NULL、选定照样落库；
-    // 只有「写了字但清洗后什么都不剩」或「超过 2000 字」才是整条答复不可信、连他选的那一套一起丢（:193-198）。
+    // ① 反例：意见清洗后什么都不剩（只有空标签）⇒ 整条答复被拒，不落行、不改状态
     const tagsOnly = await anon.post(`/api/portal/public/brief/${plainToken2}/decide`,
       { chosenSiteId, clientNote: '<p></p><br/>   ' });
-    const afterTags = await db.count('SELECT COUNT(*) AS n FROM site_build_decision WHERE brief_id = ?', [briefId]);
-    j.check('反例：意见清洗后什么都不剩（只有空标签）⇒ 整条答复（连同他选的这一套）被丢弃，仍是 200',
-      { status: tagsOnly.status, 留痕新增: afterTags - afterReal }, afterTags === afterReal);
-    const emptyStringNote = await anon.post(`/api/portal/public/brief/${plainToken2}/decide`,
-      { chosenSiteId, clientNote: '' });
-    const afterEmpty = await db.count('SELECT COUNT(*) AS n FROM site_build_decision WHERE brief_id = ?', [briefId]);
-    const emptyNoteRow = await db.rows<Rec>(
-      'SELECT id, client_note FROM site_build_decision WHERE brief_id = ? ORDER BY id DESC LIMIT 1', [briefId]);
-    j.check('空串意见实测不是「整条丢掉」：空串与 null 同义（cleanNote 把 trim 后为空判成没写），选定照样落库、意见列为 NULL',
-      { status: emptyStringNote.status, 留痕新增: afterEmpty - afterReal, 意见列: emptyNoteRow[0]?.client_note ?? null },
-      afterEmpty - afterReal === 1 && emptyNoteRow[0]?.client_note === null);
+    j.check('反例：意见清洗后什么都不剩（只有空标签）⇒ 400 DECISION_VALIDATION_FAILED，不落行',
+      { status: tagsOnly.status, code: tagsOnly.code, 说的: str(tagsOnly.message).slice(0, 40), 留痕新增: (await countDecisions()) - decisionsBefore },
+      tagsOnly.status === 400 && tagsOnly.code === 'DECISION_VALIDATION_FAILED' && (await countDecisions()) === decisionsBefore);
+    j.expect('空标签那一发没把需求单推走', await briefStatus(), 'awaiting_client');
 
+    // ② 反例：把别单的候选塞进来 → 409 DECISION_OPTION_INVALID（belongsToBrief 拒）
     const ownSiteIds = candList.map(c => num(c.siteId));
     const foreign = await db.rows<{ candidate_site_id: number; brief_id: number }>(
       'SELECT candidate_site_id, brief_id FROM site_proposal_candidate WHERE brief_id <> ? AND candidate_site_id IS NOT NULL ORDER BY id DESC LIMIT 1', [briefId]);
@@ -456,48 +452,74 @@ test('SYS-J05 建站交付链：前采→三套候选→客户选定→转正交
       j.check('反例用的确实是别单的候选（站号不在本单三套里）',
         { 用的siteId: injected, 别单: foreign[0].brief_id, 本单三套: ownSiteIds }, !ownSiteIds.includes(injected));
       const crossBrief = await anon.post(`/api/portal/public/brief/${plainToken2}/decide`, { chosenSiteId: injected, clientNote: null });
-      const afterCross = await db.count('SELECT COUNT(*) AS n FROM site_build_decision WHERE brief_id = ?', [briefId]);
-      // 基线必须是「上一发空串意见之后」那一瞬的数：afterReal 之后还落了空串那一条（合法的 1 行），
-      // 拿 afterReal 当基线会把那一行算成注入成功（1004-131200 首轮就是这么假红的）
-      j.check('反例：把别单的候选塞进本单的答复 → 丢弃（否则转正就会去动别人的站）',
-        { status: crossBrief.status, code: crossBrief.code, 留痕新增: afterCross - afterEmpty },
-        crossBrief.status === 200 && afterCross === afterEmpty);
+      j.check('反例：把别单的候选塞进本单的答复 → 409 DECISION_OPTION_INVALID，不落行（否则转正就会去动别人的站）',
+        { status: crossBrief.status, code: crossBrief.code, 留痕新增: (await countDecisions()) - decisionsBefore },
+        crossBrief.status === 409 && crossBrief.code === 'DECISION_OPTION_INVALID' && (await countDecisions()) === decisionsBefore);
+      j.expect('别单候选那一发之后需求单仍是 awaiting_client', await briefStatus(), 'awaiting_client');
     } else {
       j.note('库里找不到别的单的候选行，这一格反例本轮没跑（不是通过，是没测）', { foreign });
     }
 
-    // 限流用第三套那枚全新令牌测：一发都不先花，4 发对着 3 次/分钟的门限打
+    // ③ 限流用第三套那枚全新令牌测：只提意见不选方案（合法形状，不推状态），4 发对着 3 次/分钟的门限打
     const link3 = await superApi.post(`/api/admin/sites/${num(candList[2]?.siteId)}/preview-links?label=J05-第三套的令牌`);
     const plainToken3 = str((link3.data as Rec).previewToken);
-    const afterReal2 = await db.count('SELECT COUNT(*) AS n FROM site_build_decision WHERE brief_id = ?', [briefId]);
+    const beforeLimit = await countDecisions();
     const limiterHits: string[] = [];
     for (let i = 0; i < 4; i += 1) {
-      const again = await anon.post(`/api/portal/public/brief/${plainToken3}/decide`, { chosenSiteId, clientNote: `限流探测第 ${i + 1} 发` });
+      const again = await anon.post(`/api/portal/public/brief/${plainToken3}/decide`, { clientNote: `限流探测第 ${i + 1} 发` });
       limiterHits.push(`${again.status}/${again.code}`);
     }
-    const afterLimit = await db.count('SELECT COUNT(*) AS n FROM site_build_decision WHERE brief_id = ?', [briefId]);
-    j.note('限流实测：一枚干净令牌一分钟内连发 4 次，对外全是 200',
-      { 四次回体: limiterHits, 落库: afterLimit - afterReal2, 阈值出处: 'app.portal.decision.max-per-token-per-minute=3' });
-    j.check('限流起作用（4 发只落 3 发，丢的那发照样回 200）',
-      { 发了: 4, 落了: afterLimit - afterReal2 }, afterLimit - afterReal2 === 3 && limiterHits.every(h => h.startsWith('200/')));
+    const afterLimit = await countDecisions();
+    const noteRows = await db.rows<Rec>(
+      'SELECT client_note, chosen_site_id FROM site_build_decision WHERE brief_id = ? ORDER BY id DESC LIMIT 3', [briefId]);
+    j.note('限流实测：一枚干净令牌一分钟内连发 4 次只提意见（不选方案），对外全是 200/OK',
+      { 四次回体: limiterHits, 落库: afterLimit - beforeLimit, 阈值出处: 'app.portal.decision.max-per-token-per-minute=3' });
+    j.check('限流起作用（4 发只落 3 发，丢的那发照样回 200/OK；前 3 发意见原样入库、chosen_site_id 为空）',
+      { 发了: 4, 落了: afterLimit - beforeLimit, 三次回体: limiterHits, 落库意见: noteRows.map(r => str(r.client_note)).sort() },
+      afterLimit - beforeLimit === 3 && limiterHits.every(h => h === '200/OK')
+      && noteRows.map(r => str(r.client_note)).sort().join('|') === ['限流探测第 1 发', '限流探测第 2 发', '限流探测第 3 发'].join('|')
+      && noteRows.every(r => (r.chosen_site_id ?? null) === null));
+    j.expect('只提意见的 3 行没把需求单推走（仍 awaiting_client）', await briefStatus(), 'awaiting_client');
 
-    // 标签清洗那一格另起一枚令牌。run 1004-134640 实测的原话：意见里的 `<script>alert(1)</script>`
-    // 是被**入口 XssFilter（@Order(1)，正则整段删，连标签里的文字一起删）**抹掉的，
-    // 服务层拿到的已经是空白串 ⇒ cleanNote 判成「没写」（返回 null，不是 ""）⇒ 答复行照样落库、client_note 为 NULL。
-    // 所以这一格证的是「标签意见不会污染库、也不会整条丢弃」，**不能**写成「保留了 alert(1)」——那是话术过头。
+    // ④ 标签清洗另起一枚令牌，只提意见：入口 XssFilter（@Order(1)，正则整段删，连 <script> 里的文字一起删）把标签段抹掉，
+    //    余下的字原样入库，库里不残留任何标签字符（也不能写成「保留了 alert(1)」——那是话术过头）。
     const link4 = await superApi.post(`/api/admin/sites/${chosenSiteId}/preview-links?label=J05-清洗实测的令牌`);
     const plainToken4 = str((link4.data as Rec).previewToken);
-    const beforeScript = await db.count('SELECT COUNT(*) AS n FROM site_build_decision WHERE brief_id = ?', [briefId]);
+    const beforeScript = await countDecisions();
     const scriptNote = await anon.post(`/api/portal/public/brief/${plainToken4}/decide`,
-      { chosenSiteId, clientNote: '<script>alert(1)</script>   ' });
+      { clientNote: '请保留<script>alert(1)</script>这句' });
     const scriptRow = await db.rows<Rec>(
-      'SELECT client_note, client_note IS NULL AS is_null FROM site_build_decision WHERE brief_id = ? ORDER BY id DESC LIMIT 1', [briefId]);
-    const afterScript = await db.count('SELECT COUNT(*) AS n FROM site_build_decision WHERE brief_id = ?', [briefId]);
-    j.check('带标签的意见实测：入口 XssFilter 整段抹掉 script（连文字）⇒ 意见列为 NULL，但答复行仍落库（不是整条丢弃）',
-      { status: scriptNote.status, 留痕新增: afterScript - beforeScript, 存进去的意见: str(scriptRow[0]?.client_note).slice(0, 40), 是NULL: num(scriptRow[0]?.is_null) === 1 },
-      afterScript - beforeScript === 1 && !/<|>/.test(str(scriptRow[0]?.client_note)));
-    j.note('产品观察（不改）：客户在意见里写的一段代码会被边缘清洗整段吃掉，对外仍是 200/OK，库里意见列 NULL —— 一句话没留也没人告诉他',
-      { 送进去的: '<script>alert(1)</script>   ', 库里: scriptRow[0]?.client_note ?? null, 清洗器两处: 'XssFilter.java:29（正则，连内容删） + RichTextSanitizer.stripAll（jsoup text()）' });
+      'SELECT client_note FROM site_build_decision WHERE brief_id = ? ORDER BY id DESC LIMIT 1', [briefId]);
+    const afterScript = await countDecisions();
+    j.check('带标签的意见实测：XssFilter 把 <script> 段（连文字）抹掉、剩下的字入库，库里不残留标签字符',
+      { status: scriptNote.status, 留痕新增: afterScript - beforeScript, 存进去的意见: scriptRow[0]?.client_note ?? null },
+      scriptNote.status === 200 && afterScript - beforeScript === 1
+      && str(scriptRow[0]?.client_note) === '请保留这句' && !/[<>]/.test(str(scriptRow[0]?.client_note)));
+    j.expect('只提意见那发之后需求单仍是 awaiting_client', await briefStatus(), 'awaiting_client');
+
+    // ⑤ 正路（客户真的选定）：走界面真实形状之一 —— 空串意见与 null 同义（cleanNote 把 trim 后为空判成没写），
+    //    选定照样落库、client_note 为 NULL、需求单推到 decided
+    const beforeReal = await countDecisions();
+    const real = await anon.post(`/api/portal/public/brief/${plainToken}/decide`, { chosenSiteId, clientNote: '' });
+    const decisionRows = await db.rows<Rec>(
+      'SELECT id, session_id, chosen_site_id, client_note, ip_hash FROM site_build_decision WHERE brief_id = ? ORDER BY id DESC LIMIT 1', [briefId]);
+    const afterReal = await countDecisions();
+    j.check('真答复（选定 + 空串意见）落库：1 行、session_id 非空、ip_hash 是 64 位十六进制、client_note 为 NULL', {
+      status: real.status, code: real.code, 新增行数: afterReal - beforeReal, session: decisionRows[0]?.session_id ?? null,
+      选定: decisionRows[0]?.chosen_site_id, 哈希长: str(decisionRows[0]?.ip_hash).length, 意见列: decisionRows[0]?.client_note ?? null,
+    }, real.status === 200 && real.code === 'OK' && afterReal - beforeReal === 1
+      && decisionRows[0]?.session_id !== null && str(decisionRows[0]?.ip_hash).length === 64
+      && Number(decisionRows[0]?.chosen_site_id) === chosenSiteId && (decisionRows[0]?.client_note ?? null) === null);
+    j.expect('客户选定之后需求单进 decided', await briefStatus(), 'decided');
+
+    // ⑥ 幂等（PUB-06）：已 decided 之后再提交 → 200 + alreadyDecided=true，不落第二行、不再推状态
+    const dup = await anon.post(`/api/portal/public/brief/${plainToken2}/decide`, { chosenSiteId, clientNote: '重复提交试试' });
+    const afterDup = await countDecisions();
+    j.note('重复提交的幂等回执（PUB-06：对外 200/OK + alreadyDecided=true）',
+      { status: dup.status, code: dup.code, data: dup.data, 留痕新增: afterDup - afterReal });
+    j.check('已选定后再提交：200 幂等回执（alreadyDecided=true），库里行数不变',
+      { status: dup.status, code: dup.code, alreadyDecided: (dup.data as Rec)?.alreadyDecided, 新增行: afterDup - afterReal },
+      dup.status === 200 && dup.code === 'OK' && (dup.data as Rec)?.alreadyDecided === true && afterDup === afterReal);
 
     // 留痕口与转正口都在 SiteBriefDeliveryController：类级 portal:build:manage + service 里 TenantGuard 归属判
     // （:92-97）⇒ 超管要带着「切进这一家」的租户声明头才打得开，界面那一站就是租户选择器干的事。
@@ -664,6 +686,8 @@ test('SYS-J05 建站交付链：前采→三套候选→客户选定→转正交
     j.expect('交付之后同一家出方案的口径翻成「租户承担」（tenantBearsCost=true）', estimate2?.tenantBearsCost, true);
 
     const bills2Before = await db.count('SELECT COUNT(*) AS n FROM billing_consume_log WHERE tenant_id = ?', [T.tenantId]);
+    const billIdBefore2 = Number((await db.rows<{ m: number }>(
+      'SELECT COALESCE(MAX(id), 0) AS m FROM billing_consume_log WHERE tenant_id = ?', [T.tenantId]))[0]?.m ?? 0);
     const calls2Before = await db.count('SELECT COUNT(*) AS n FROM ai_call_log');
     const usage2Before = await db.rows<Rec>("SELECT used_tokens FROM tenant_usage WHERE tenant_id = ? AND usage_type = 'AI_TOKEN'", [T.tenantId]);
     const gen2 = await tenantScoped.post(`/api/admin/site-briefs/${brief2Id}/generate`,
@@ -673,18 +697,35 @@ test('SYS-J05 建站交付链：前采→三套候选→客户选定→转正交
     const round2 = await waitRound(j, superApi, brief2Id, 1);
     j.note('第二张单的终态', round2.map(r => ({ 第几套: r.candidateNo, 阶段: r.stage, 状态: r.status, prompt: num(r.promptTokens), completion: num(r.completionTokens), 错误: str(r.errorMessage).slice(0, 80) })));
     const bills2After = await db.count('SELECT COUNT(*) AS n FROM billing_consume_log WHERE tenant_id = ?', [T.tenantId]);
-    const flow2 = await db.rows<Rec>(
-      "SELECT biz_type, biz_id, token_amount, usage_type FROM billing_consume_log WHERE tenant_id = ? AND biz_type = 'AI_SITE_PROPOSAL' ORDER BY id", [T.tenantId]);
+    // 只看本轮新增的流水（id > 生成前最大 id）：既有 AI_SITE_PROPOSAL（文本 token，按候选行 id 幂等）
+    // 也有 AI_IMAGE_GENERATION（每张配图一笔，1500 token/张）；两族都从同一个 AI_TOKEN 池扣。
+    const rows2 = await db.rows<Rec>(
+      'SELECT biz_type, biz_id, token_amount, usage_type FROM billing_consume_log WHERE tenant_id = ? AND id > ? ORDER BY id',
+      [T.tenantId, billIdBefore2]);
+    const flow2 = rows2.filter(r => str(r.biz_type) === 'AI_SITE_PROPOSAL');
     const usage2After = await db.rows<Rec>("SELECT used_tokens FROM tenant_usage WHERE tenant_id = ? AND usage_type = 'AI_TOKEN'", [T.tenantId]);
     const cand2Tokens = await db.count(
       'SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS n FROM site_proposal_candidate WHERE brief_id = ?', [brief2Id]);
     const flowSum = flow2.reduce((a, r) => a + num(r.token_amount), 0);
-    j.check('交付后这一轮真扣在租户头上：流水有行、Σ流水 == 候选行 token 合计',
-      { 新增流水行: bills2After - bills2Before, 流水合计: flowSum, 候选合计: cand2Tokens, 池子: flow2.map(f => f.usage_type) },
-      bills2After > bills2Before && flowSum === cand2Tokens);
-    j.check('额度账与流水同源（tenant_usage.used_tokens 增量 == 本轮流水合计）',
-      { 前: num(usage2Before[0]?.used_tokens), 后: num(usage2After[0]?.used_tokens), 本轮流水: flowSum },
-      num(usage2After[0]?.used_tokens) - num(usage2Before[0]?.used_tokens) === flowSum);
+    const flowSumAll = rows2.reduce((a, r) => a + num(r.token_amount), 0);
+    const candidate2Succeeded = str(round2[0]?.status) === 'succeeded';
+    if (candidate2Succeeded) {
+      j.check('交付后这一轮真扣在租户头上：AI_SITE_PROPOSAL 流水有行、Σ == 候选行 token 合计',
+        { 新增流水行: bills2After - bills2Before, 文本流水合计: flowSum, 候选合计: cand2Tokens, 本轮全部流水: rows2.map(f => ({ 类: f.biz_type, 量: num(f.token_amount) })) },
+        flow2.length >= 1 && flowSum === cand2Tokens);
+    } else {
+      // 生成期渲染审核（PR-R06）拦下的那一套按产品既有 settleUnbilled 口径不落文本账单（「门禁拦下不重复收钱」），
+      // 只可能看见配图那几笔；此时有意义的核对是「失败不扣文本费 + 配图照实扣」，以及额度与全部流水同源。
+      j.note('第二张单的唯一候选未通过生成期渲染审核（PR-R06）⇒ 按 settleUnbilled 口径不落 AI_SITE_PROPOSAL 文本账单；'
+        + '这一轮的「成功套交付后文本扣费」腿没有验到，只验了失败套不误扣文本费 + 配图账同源（产品观察，不改产品）',
+        { 终态: round2.map(r => ({ 状态: r.status, 阶段: r.stage, 错误: str(r.errorMessage).slice(0, 80) })), 本轮全部流水: rows2.map(f => ({ 类: f.biz_type, 量: num(f.token_amount) })) });
+      j.check('失败套按 settleUnbilled 口径不落文本账单（AI_SITE_PROPOSAL 零行），配图等其它账照实记',
+        { 新增流水行: bills2After - bills2Before, 文本流水行: flow2.length, 本轮流水合计: flowSumAll },
+        flow2.length === 0 && bills2After > bills2Before && flowSumAll > 0);
+    }
+    j.check('额度账与流水同源（tenant_usage.used_tokens 增量 == 本轮全部流水合计，含配图）',
+      { 前: num(usage2Before[0]?.used_tokens), 后: num(usage2After[0]?.used_tokens), 本轮流水: flowSumAll, 明细: rows2.map(f => ({ 类: f.biz_type, 量: num(f.token_amount) })) },
+      num(usage2After[0]?.used_tokens) - num(usage2Before[0]?.used_tokens) === flowSumAll);
 
     const callsMid = await db.count('SELECT COUNT(*) AS n FROM ai_call_log');
     const billsMid = await db.count('SELECT COUNT(*) AS n FROM billing_consume_log WHERE tenant_id = ?', [T.tenantId]);

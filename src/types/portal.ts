@@ -42,6 +42,12 @@ export interface Banner {
   isDemo?: boolean
   createdAt: string
   updatedAt: string
+  /** 语言模式（P1）：按查看语言返回的标题与四态 */
+  sourceLocale?: string
+  displayLocale?: string
+  titleInLocale?: string
+  translationState?: string
+  localeStatuses?: Record<string, string>
 }
 
 // 职位
@@ -72,6 +78,12 @@ export interface JobPost {
   isDemo?: boolean
   createdAt: string
   updatedAt: string
+  /** 语言模式（P1）：按查看语言返回的标题与四态 */
+  sourceLocale?: string
+  displayLocale?: string
+  titleInLocale?: string
+  translationState?: string
+  localeStatuses?: Record<string, string>
 }
 
 // 站内信
@@ -240,15 +252,20 @@ export interface CompanyInfo {
 export interface BannerQuery {
   siteId?: number
   status?: string
+  locale?: string
+  translationState?: string
   page?: number
   size?: number
 }
 
 export interface JobPostQuery {
+  siteId?: number
   status?: string
   jobType?: string
   department?: string
   keyword?: string
+  locale?: string
+  translationState?: string
   page?: number
   size?: number
 }
@@ -310,6 +327,8 @@ export interface BannerForm {
 
 export interface JobPostForm {
   id?: number
+  /** 所属站点：多站租户必须绑定，避免内容落到所有站点 */
+  siteId?: number
   title: string
   department?: string
   jobType?: string

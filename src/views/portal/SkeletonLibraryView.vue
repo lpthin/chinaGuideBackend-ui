@@ -1,6 +1,6 @@
 <template>
   <div class="admin-page skeleton-library">
-    <PageTitle>
+    <PageTitle :embedded="embedded">
       <template #extra>
         <a-space size="8">
           <a-button type="primary" :disabled="!canPreset" @click="distillOpen = true">沉淀与审核</a-button>
@@ -58,7 +58,7 @@
         row-key="skeletonKey"
         size="middle"
         :pagination="false"
-        :scroll="{ x: 760 }"
+        :scroll="{ x: 900 }"
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'name'">
@@ -76,7 +76,7 @@
             <span class="skeleton-library__muted">{{ record.origin || '来路没写' }}</span>
           </template>
           <template v-else-if="column.key === 'actions'">
-            <a-space size="6">
+            <a-space size="6" class="skeleton-library__row-actions">
               <a-button size="small" type="primary" ghost
                         :loading="pagesLoadingKey === record.skeletonKey"
                         :disabled="pagesLoadingKey === record.skeletonKey"
@@ -93,6 +93,40 @@
     <a-modal :open="previewKey !== ''" :width="1080" :footer="null"
              :title="previewSkeleton ? `「${previewSkeleton.name}」逐页预览` : '逐页预览'"
              @cancel="closePreview">
+      <div v-if="previewSkeleton" class="skeleton-library__bundle">
+        <div class="skeleton-library__bundle-head">
+          <b>整套模板</b>
+          <span class="skeleton-library__muted">结构（骨架）+ 风格（tokens）+ 行业配置（配方）在同一处看</span>
+          <a-space size="6" style="margin-left: auto">
+            <a-button size="small" @click="goTab('presets')">去风格主题</a-button>
+            <a-button size="small" type="primary" ghost @click="goTab('recipes')">去行业配置</a-button>
+          </a-space>
+        </div>
+        <div class="skeleton-library__bundle-row">
+          <span class="skeleton-library__bundle-label">结构</span>
+          <span>{{ pageCountOf(previewSkeleton) }} 页 · v{{ previewSkeleton.version }} · {{ previewSkeleton.description || '暂无说明' }}</span>
+        </div>
+        <div class="skeleton-library__bundle-row">
+          <span class="skeleton-library__bundle-label">风格</span>
+          <a-space size="6" wrap>
+            <span v-for="swatch in previewSwatches" :key="swatch.label" class="skeleton-library__swatch" :title="`${swatch.label} ${swatch.color}`">
+              <i :style="{ background: swatch.color }" />{{ swatch.label }}
+            </span>
+            <span v-if="!previewSwatches.length" class="skeleton-library__muted">这套骨架没带 tokensJson</span>
+          </a-space>
+        </div>
+        <div class="skeleton-library__bundle-row">
+          <span class="skeleton-library__bundle-label">行业配置</span>
+          <a-space v-if="previewRecipes.length" size="6" wrap>
+            <a-tag v-for="recipe in previewRecipes" :key="recipe.recipeKey">
+              {{ recipe.name }}<template v-if="recipe.status !== 'published'">（{{ recipe.status }}）</template>
+            </a-tag>
+          </a-space>
+          <span v-else class="skeleton-library__muted">
+            {{ previewRecipesLoading ? '正在查引用这套骨架的配方…' : previewRecipesError || '还没有配方引用这套骨架' }}
+          </span>
+        </div>
+      </div>
       <p class="skeleton-library__muted skeleton-library__modal-note">
         预览全是演示数据，不代表任何客户的站点
         <ExplainHint label="口径" text="layout 里的 {&quot;$data&quot;:...} 用本地演示数据提供器解析后交给真渲染器，看到的结构和访客端是同一种东西，但一行库都不碰；骨架自带的皮肤（tokensJson）也照落到预览上。" />
@@ -279,7 +313,7 @@
         <template v-else>
           <a-spin :spinning="pendingLoading">
             <p v-if="!pendingSkeletons.length" class="skeleton-library__muted">
-              现在没有待审的沉淀骨架。沉淀一套要去上面那格填参考站任务 ID，或从参考站任务抽屉的「去骨架库洗成骨架」直接过来。
+              现在没有待审的沉淀骨架。沉淀一套要去上面那格填参考站任务 ID，或从参考站任务抽屉的「去模板库洗成骨架」直接过来。
             </p>
             <div v-for="row in pendingSkeletons" :key="row.skeletonKey" class="skeleton-library__pending-row">
               <a-space size="6" wrap>
@@ -318,10 +352,11 @@
 </template>
 
 <script setup lang="ts">
+defineProps<{ embedded?: boolean }>()
 // 与访客端同一套区块样式，全局入口收敛到 styles/portal-preview.less
 import '@/styles/portal-preview.less'
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
@@ -339,6 +374,7 @@ import {
   type SkeletonView
 } from '../../api/portalSkeletons'
 import { siteApi } from '../../api/workspace'
+import { recipesApi, type RecipeSummary } from '../../api/recipes'
 import { useAuthStore } from '../../stores/auth'
 import {
   blockMetaMap,
@@ -375,7 +411,7 @@ const columns = [
   { title: '页数', key: 'pageCount' },
   { title: '状态', dataIndex: 'status', key: 'status' },
   { title: '版本 / 来路', key: 'version' },
-  { title: '操作', key: 'actions' }
+  { title: '操作', key: 'actions', width: 168, align: 'right', fixed: 'right' }
 ]
 
 const planColumns = [
@@ -390,6 +426,7 @@ const planColumns = [
 
 const auth = useAuthStore()
 const route = useRoute()
+const router = useRouter()
 const skeletons = ref<SkeletonView[]>([])
 const statusLabels = ref<Record<string, string>>({})
 const metas = ref<PortalBlockMeta[]>([])
@@ -429,6 +466,7 @@ const canManage = computed(() => auth.hasPermission('portal:build:manage'))
 
 /** 沉淀与审核（读待审清单、发布、退役）在后端挂的是同一个码，界面按它决定给不给这两格 */
 const canPreset = computed(() => auth.hasPermission('portal:build:preset'))
+const canRecipe = computed(() => auth.isSuperAdmin && auth.hasPermission('portal:recipe:read'))
 
 const visibleSkeletons = computed(() => {
   const needle = keyword.value.trim().toLowerCase()
@@ -541,11 +579,65 @@ function bindingNote(page: SkeletonPage): string {
   return bound ? `这一页有 ${bound} 个内容槽绑定门户数据，预览里显示的是演示值。` : ''
 }
 
+const previewRecipes = ref<RecipeSummary[]>([])
+const previewRecipesLoading = ref(false)
+const previewRecipesError = ref('')
+let previewRecipeSeq = 0
+
+/** 风格摘要：直接从骨架 tokens 里挑几个主色画色卡，不另调接口 */
+const previewSwatches = computed(() => {
+  const tokens = parseTokenColors(previewSkeleton.value?.tokensJson)
+  const labels: Array<[string, string]> = [
+    ['colorBg', '底色'],
+    ['colorPrimary', '主色'],
+    ['colorText', '文字'],
+    ['colorBorder', '描边']
+  ]
+  return labels
+    .filter(([key]) => tokens[key])
+    .map(([key, label]) => ({ label, color: tokens[key] }))
+})
+
+function parseTokenColors(raw: string | null | undefined): Record<string, string> {
+  if (!raw) return {}
+  try {
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return {}
+    const out: Record<string, string> = {}
+    for (const key of ['colorBg', 'colorPrimary', 'colorText', 'colorBorder', 'colorSurface']) {
+      const value = (parsed as Record<string, unknown>)[key]
+      if (typeof value === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(value)) out[key] = value
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+async function loadPreviewRecipes(skeletonKey: string) {
+  const seq = ++previewRecipeSeq
+  previewRecipes.value = []
+  previewRecipesError.value = ''
+  previewRecipesLoading.value = true
+  try {
+    if (!canRecipe.value) return
+    const recipes = (await recipesApi.list({})) || []
+    if (seq !== previewRecipeSeq) return
+    previewRecipes.value = recipes.filter(recipe => recipe.skeletonKey === skeletonKey)
+  } catch (error: any) {
+    if (seq !== previewRecipeSeq) return
+    previewRecipesError.value = error?.message || '配方引用读取失败'
+  } finally {
+    if (seq === previewRecipeSeq) previewRecipesLoading.value = false
+  }
+}
+
 async function openPreview(skeleton: SkeletonView) {
   previewKey.value = skeleton.skeletonKey
   previewPages.value = []
   pagesError.value = ''
   pagesLoadingKey.value = skeleton.skeletonKey
+  loadPreviewRecipes(skeleton.skeletonKey)
   try {
     previewPages.value = (await portalSkeletonsApi.pages(skeleton.skeletonKey)) || []
   } catch (error: any) {
@@ -558,7 +650,14 @@ async function openPreview(skeleton: SkeletonView) {
 function closePreview() {
   previewKey.value = ''
   previewPages.value = []
+  previewRecipes.value = []
+  previewRecipesError.value = ''
   pagesError.value = ''
+}
+
+function goTab(tab: 'presets' | 'recipes') {
+  closePreview()
+  router.push({ name: 'workspace-portal-templates', query: { tab } })
 }
 
 /** 从行上点「建站」：骨架先选好，站点由调用方挑；换骨架会作废旧计划（watch 已钉住） */
@@ -812,7 +911,7 @@ onMounted(async () => {
     { ready: true },
   )
   await Promise.all([load(), loadPending()])
-  // 参考站任务抽屉的「去骨架库洗成骨架」带 ?distillTaskId=：把任务号填好并直接打开抽屉，
+  // 参考站任务抽屉的「去模板库洗成骨架」带 ?distillTaskId=：把任务号填好并直接打开抽屉，
   // 不再让人抄一遍任务 ID。手工入口照旧保留——深链不是第二套流程，只是把 ID 填好。
   const rawDistillTaskId = route?.query?.distillTaskId
   if (typeof rawDistillTaskId === 'string' && /^\d+$/.test(rawDistillTaskId) && Number(rawDistillTaskId) > 0) {
@@ -836,6 +935,61 @@ onMounted(async () => {
 
   &__notice {
     margin-bottom: 12px;
+  }
+
+  &__row-actions {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+
+    :deep(.ant-btn) {
+      flex: 0 0 auto;
+    }
+  }
+
+  &__bundle {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--admin-border-soft);
+    border-radius: 8px;
+    background: var(--admin-surface-subtle);
+  }
+
+  &__bundle-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &__bundle-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: var(--admin-font-size-caption);
+  }
+
+  &__bundle-label {
+    flex: 0 0 56px;
+    font-weight: 600;
+    color: var(--admin-text-muted);
+  }
+
+  &__swatch {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--admin-font-size-caption);
+
+    i {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      border: 1px solid var(--admin-border-soft);
+    }
   }
 
   &__modal-note {

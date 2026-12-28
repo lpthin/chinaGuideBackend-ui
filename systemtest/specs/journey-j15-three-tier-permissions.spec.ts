@@ -9,7 +9,7 @@ import { env } from '../lib/env';
  * SYS-J15 三档权限对关键写口（TEST-E2E-06 / SEC-01、SEC-04 的浏览器外验收）
  *
  * 三档：只读普通成员（VIEWER）、内容编辑（CONTENT_EDITOR）、租户管理员（SITE_ADMIN）+ 超管对照。
- * 四个写口：用户管理（POST /api/admin/users）、案例（POST /api/cases）、
+ * 四个写口：用户管理（POST /api/admin/users）、案例（POST /api/operation/cases）、
  * 站内信/待办（POST /api/notifications）、发布（POST /api/workspace/publish/{id}）。
  *
  * 判「拒」一律比 code（PERMISSION_DENIED / FORBIDDEN），不拿 status 当唯一判据——
@@ -51,14 +51,14 @@ test('SYS-J15 三档权限：普通成员/内容编辑/租户管理员/超管 �
         '1 开探针租户 A（SITE_ADMIN 就是这一家的管理员）',
         '2 建只读成员 VIEWER 与内容编辑 CONTENT_EDITOR',
         '3 用户管理：四档各发一次 POST /api/admin/users',
-        '4 案例写口：四档各发一次 POST /api/cases（最小合法体）',
+        '4 案例写口：四档各发一次 POST /api/operation/cases（最小合法体；案例写口已从旧 /api/cases 迁到这里，权限码 operation:case:manage）',
         '5 站内信/待办：四档各发一次 POST /api/notifications',
         '6 发布：四档各发一次 POST /api/workspace/publish/{不存在的文章号}',
         '7 逐行比 code，不拿 status 当唯一判据',
       ],
       期望: [
         '用户管理与站内信：VIEWER / CONTENT_EDITOR 一律拒，SITE_ADMIN / 超管放行',
-        '案例：VIEWER 拒（缺 article:manage），CONTENT_EDITOR / SITE_ADMIN / 超管放行',
+        '案例：VIEWER 与 CONTENT_EDITOR 拒（现行写码 operation:case:manage 只授 SITE_ADMIN/超管），SITE_ADMIN / 超管放行',
         '发布：VIEWER / CONTENT_EDITOR 拒（缺 site:publish），SITE_ADMIN / 超管过权限闸后回业务错误（不是 403）',
         '正链「一次点击发布成功」由 SYS-J02 的 POST /publish 回 success 覆盖，这里只判权限闸',
       ],
@@ -101,16 +101,19 @@ test('SYS-J15 三档权限：普通成员/内容编辑/租户管理员/超管 �
       }
     }
 
-    // ── 2 案例写口：article:manage 这一码决定谁能写 ─────────────────────────
+    // ── 2 案例写口：operation:case:manage 这一码决定谁能写 ──────────────────
+    // 旧路径 /api/cases 已下线（旧用例在这里得 NOT_FOUND），写口统一在 /api/operation/cases；
+    // 现行权限码只授 SITE_ADMIN 与超管，CONTENT_EDITOR 只有读码 operation:case:view。
     for (const role of roles) {
-      const res = await role.api.post(`/api/cases?tenantId=${A.tenantId}`, {
+      const res = await role.api.post(`/api/operation/cases?tenantId=${A.tenantId}`, {
+        siteId: A.siteId,
         title: `E2E-${env.runId}-${stamp}-${role.name} 案例`,
         summary: '三档权限矩阵探针案例', content: '只用于权限验收，收尾随租户软删。',
-        customerName: 'E2E 探针客户', customerIndustry: '软件服务',
+        customerName: 'E2E 探针客户', industry: '软件服务',
       });
-      const expectDenied = role.name.startsWith('VIEWER');
+      const expectDenied = role.name.startsWith('VIEWER') || role.name.startsWith('CONTENT_EDITOR');
       record({
-        接口: 'POST /api/cases', 角色: role.name,
+        接口: 'POST /api/operation/cases', 角色: role.name,
         期望: expectDenied ? '拒' : '放行', 实际码: res.code, 实际状态: res.status,
         判定: verdict(expectDenied, DENIED(res.status, res.code)),
       });

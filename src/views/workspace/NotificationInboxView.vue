@@ -155,7 +155,12 @@ const PLATFORM_CITATION: NotificationTarget = {
   query: { tab: 'campaign' },
   action: '去 GEO 诊断台查看'
 }
-const TENANT_CITATION: NotificationTarget = { path: '/workspace/portal/citations', action: '去引用与来源查看' }
+// 2026-12-26：引用与来源并入经营大盘的「引用与来源」页签（?tab=citations）
+const TENANT_CITATION: NotificationTarget = {
+  path: '/workspace/portal/analytics',
+  query: { tab: 'citations' },
+  action: '去引用与来源查看'
+}
 
 const HEALTH_TARGETS = new Set(['portal_health', 'health:patrol'])
 const CITATION_TARGETS = new Set(['portal_citation', 'citation:probe'])

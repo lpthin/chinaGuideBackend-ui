@@ -21,6 +21,27 @@
            读失败与「没行」也是两件事，前者交 read-failed，整张表退场。 -->
       <template #filters>
         <a-select
+          v-if="siteOptions.length"
+          :value="siteFilter"
+          style="width: 170px"
+          placeholder="全部站点"
+          allow-clear
+          @change="onSiteFilterChange"
+        >
+          <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">{{ s.name }}</a-select-option>
+        </a-select>
+        <content-locale-filter
+          v-if="siteOptions.length && siteFilter"
+          :site-id="siteFilter ?? null"
+          :locale="localeFilter"
+          :translation-state="translationStateFilter"
+          :default-locale="currentSiteLocale.defaultLocale"
+          :enabled-locales="currentSiteLocale.enabledLocales"
+          :summary="localeSummary"
+          @update:locale="onLocaleChange"
+          @update:translation-state="onTranslationStateChange"
+        />
+        <a-select
           v-model:value="queryParams.status"
           style="width: 140px"
           placeholder="职位状态"
@@ -67,7 +88,9 @@
           <a-tag color="blue">{{ record.department }}</a-tag>
         </template>
         <template v-if="column.key === 'title'">
-          {{ record.title }} <DemoFlag :is-demo="record.isDemo" />
+          {{ record.titleInLocale || record.title }}
+          <span v-if="record.translationState" class="locale-state-inline">{{ localeStateText(record.translationState) }}</span>
+          <DemoFlag :is-demo="record.isDemo" />
         </template>
         <template v-if="column.key === 'status'">
           <a-tag :color="record.status === 'OPEN' ? 'green' : 'default'">
@@ -85,6 +108,12 @@
             <a-button v-if="record.status !== 'OPEN'" type="link" size="small" @click="toggleStatus(record)">上架</a-button>
             <a-button v-else type="link" size="small" @click="toggleStatus(record)">下架</a-button>
             <a-button type="link" size="small" @click="editJob(record.id)">编辑</a-button>
+            <a-button
+              v-if="siteFilter && localeFilter && (record.translationState === 'missing' || record.translationState === 'failed')"
+              type="link"
+              size="small"
+              @click="translateJob(record)"
+            >去翻译</a-button>
             <a-popconfirm
               title="确定要删除这个职位吗？"
               @confirm="handleDelete(record.id)"
@@ -112,6 +141,13 @@
 
     <a-modal v-model:open="showJobModal" :title="editingJob ? '编辑职位' : '新建职位'" width="700px" @ok="handleSaveJob" :confirm-loading="saving">
       <a-form :model="jobForm" layout="vertical">
+        <a-form-item v-if="siteOptions.length" label="所属站点" required>
+          <a-select v-model:value="jobForm.siteId" placeholder="选择所属站点">
+            <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">
+              {{ s.name }}{{ s.primary ? '（主站）' : '' }}
+            </a-select-option>
+          </a-select>
+        </a-form-item>
         <a-row :gutter="16">
           <a-col :span="12">
             <a-form-item label="职位名称" required>
@@ -190,7 +226,11 @@ import {
   PlusOutlined,
 } from '@ant-design/icons-vue'
 import { jobPostApi } from '../../api/portal'
+import { portalSitesApi } from '../../api/portalSites'
+import { portalTranslationApi } from '../../api/portalTranslations'
 import type { JobPost, JobPostForm, JobPostQuery } from '../../types/portal'
+import ContentLocaleFilter from '../../components/ContentLocaleFilter.vue'
+import { localeStateText } from '../../utils/localeStamps'
 import { formatDateTime, formatNumber } from '../../utils/format'
 import DemoFlag from '../../components/DemoFlag.vue'
 import RecordListPage from '../../components/RecordListPage.vue'
@@ -211,6 +251,7 @@ const editingJob = ref<JobPost | null>(null)
 // 字段名与后端 portal_job 实体保持一致，之前叫 minSalary / experienceRequirement，
 // 提交后被 Jackson 静默丢弃：界面提示保存成功，库里这几个字段是空的。
 const jobForm = reactive<JobPostForm>({
+  siteId: undefined,
   title: '',
   jobType: 'full-time',
   salaryMin: 0,
@@ -240,6 +281,76 @@ const queryParams = reactive({
   jobType: undefined as string | undefined,
   keyword: '',
 })
+
+/** P1：站点内按查看语言与译文四态筛选；选站点后先不强制语言档，选语言才切语言模式（旧调用口径不破） */
+const siteOptions = ref<Array<{ id: number; name: string; primary?: boolean; defaultLocale?: string; enabledLocales?: string[] }>>([])
+const siteFilter = ref<number | undefined>(undefined)
+/** 表单默认站点：优先当前筛选站点，其次主站，最后第一套可选站 */
+function defaultFormSiteId(): number | undefined {
+  return siteFilter.value ?? siteOptions.value.find(s => s.primary)?.id ?? siteOptions.value[0]?.id
+}
+const localeFilter = ref('')
+const translationStateFilter = ref('ok')
+const localeSummary = ref<Record<string, number>>({})
+const currentSiteLocale = computed(() => {
+  const site = siteOptions.value.find(s => s.id === siteFilter.value)
+  const enabled = site?.enabledLocales ?? []
+  return { defaultLocale: site?.defaultLocale || enabled[0] || '', enabledLocales: enabled }
+})
+
+async function loadSiteOptions() {
+  try {
+    const res = await portalSitesApi.listOptions()
+    const rows = Array.isArray(res) ? res : []
+    siteOptions.value = rows.filter((s: any) => s?.id != null).map((s: any) => {
+      const enabledLocales = Array.isArray(s.enabledLocales)
+        ? s.enabledLocales.map((x: any) => String(x).trim()).filter(Boolean)
+        : String(s.enabledLocales || '').split(',').map((x: string) => x.trim()).filter(Boolean)
+      return {
+        id: Number(s.id),
+        name: String(s.name || s.code || s.id),
+        primary: s.primary === true,
+        defaultLocale: String(s.defaultLocale || enabledLocales[0] || '').trim(),
+        enabledLocales,
+      }
+    })
+  } catch {
+    siteOptions.value = []
+  }
+}
+
+function onSiteFilterChange(value: unknown) {
+  siteFilter.value = value == null || value === '' ? undefined : Number(value)
+  localeFilter.value = ''
+  translationStateFilter.value = 'ok'
+  localeSummary.value = {}
+  pagination.page = 1
+  loadData()
+}
+
+function onLocaleChange(value: string) {
+  localeFilter.value = value || ''
+  translationStateFilter.value = 'ok'
+  pagination.page = 1
+  loadData()
+}
+
+function onTranslationStateChange(value: string) {
+  translationStateFilter.value = value || 'ok'
+  pagination.page = 1
+  loadData()
+}
+
+async function translateJob(record: JobPost) {
+  if (!localeFilter.value) return
+  try {
+    await portalTranslationApi.translate('job', record.id, localeFilter.value)
+    message.success('已触发翻译')
+    loadData()
+  } catch (error: any) {
+    message.error(error?.message || '翻译失败')
+  }
+}
 
 const pagination = reactive({
   page: 1,
@@ -273,6 +384,7 @@ function formatSalary(record: JobPost): string {
 
 function resetJobForm() {
   Object.assign(jobForm, {
+    siteId: defaultFormSiteId(),
     title: '',
     jobType: 'full-time',
     salaryMin: 0,
@@ -300,6 +412,7 @@ function editJob(id: number) {
   }
   editingJob.value = job
   Object.assign(jobForm, {
+    siteId: job.siteId ?? defaultFormSiteId(),
     title: job.title || '',
     jobType: job.jobType || 'full-time',
     salaryMin: job.salaryMin ?? 0,
@@ -317,6 +430,10 @@ function editJob(id: number) {
 async function handleSaveJob() {
   if (!jobForm.title?.trim()) {
     message.warning('请输入职位名称')
+    return
+  }
+  if (siteOptions.value.length && !jobForm.siteId) {
+    message.warning('请选择所属站点')
     return
   }
   saving.value = true
@@ -381,10 +498,15 @@ async function loadData() {
       status: queryParams.status || undefined,
       jobType: queryParams.jobType || undefined,
       keyword: queryParams.keyword || undefined,
+      ...(siteFilter.value ? { siteId: siteFilter.value } : {}),
+      ...(siteFilter.value && localeFilter.value
+        ? { locale: localeFilter.value, translationState: translationStateFilter.value || 'ok' }
+        : {}),
     }
     const result = await jobPostApi.list(params)
     jobList.value = result.records || []
     pagination.total = result.total || 0
+    localeSummary.value = siteFilter.value && localeFilter.value ? ((result as any).translationSummary || {}) : {}
     emptyLine.value = result.emptyLine || ''
     emptyReason.value = asEmptyReason(result.emptyReason)
     if (shouldJumpBackToFirstPage(emptyReason.value, pagination.page)) {
@@ -428,6 +550,7 @@ function handleSizeChange(_current: number, size: number) {
 }
 
 onMounted(() => {
+  loadSiteOptions()
   loadData()
 })
 </script>
@@ -441,5 +564,16 @@ onMounted(() => {
 .salary-text {
   color: var(--admin-danger-text);
   font-weight: 500;
+}
+
+.locale-state-inline {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #1d39c4;
+  background: rgba(29, 57, 196, 0.08);
 }
 </style>

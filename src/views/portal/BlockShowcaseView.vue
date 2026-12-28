@@ -20,11 +20,11 @@
       </div>
       <div class="admin-kpi admin-kpi--primary">
         <b>{{ codeCount }}</b>
-        <span>代码声明</span>
+        <span>视觉组件</span>
       </div>
       <div class="admin-kpi admin-kpi--ai">
         <b>{{ manualCount }}</b>
-        <span>界面添加</span>
+        <span>卡片预设</span>
       </div>
       <div class="admin-kpi admin-kpi--wait">
         <b>{{ unwiredCount }}</b>
@@ -34,6 +34,11 @@
 
     <!-- 那句「N 格未接线」从常驻长灰句收成悬浮口径（SPEC §3.2）：原句整段挂在 ExplainHint 里
          （unwiredLine 与原模板逐字同文，守卫测试按 textContent 取），只是不再常驻占一行 -->
+    <p class="block-library__scope">
+      <strong>视觉组件</strong>由代码提供，负责真实的版式、样式与动效，只能看样式；
+      <strong>卡片预设</strong>只复用通用卡片渲染器（genericCard）改字段结构，不会产生新的视觉组件。
+    </p>
+
     <p v-if="unwiredCount" class="block-library__unwired">
       <ExplainHint label="口径" :text="unwiredLine" />
     </p>
@@ -46,7 +51,11 @@
         <template #actions>
           <a-space>
             <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
-            <a-button type="primary" :disabled="!canWrite" @click="openCreate">新建组件</a-button>
+            <a-tooltip title="卡片预设只复用通用卡片渲染器（genericCard）配置字段结构，不会生成新的视觉组件">
+              <span>
+                <a-button type="primary" :disabled="!canWrite" @click="openCreate">新建卡片预设</a-button>
+              </span>
+            </a-tooltip>
           </a-space>
         </template>
       </FilterBar>
@@ -81,7 +90,7 @@
           <a-space size="4" wrap>
             <!-- 来源与启用状态各认接口回的那一格：前端一份「哪些算代码族」的清单迟早成假话 -->
             <span class="block-library__chip" :class="record.manual ? 'is-ai' : 'is-info'">
-              {{ record.manual ? '界面添加' : '代码声明' }}
+              {{ record.manual ? '卡片预设' : '视觉组件' }}
             </span>
             <a-tooltip v-if="record.manual" :title="ENABLE_TIP">
               <span class="block-library__chip" :class="record.row.enabled ? 'is-success' : 'is-wait'">
@@ -188,7 +197,7 @@
           <span class="block-library__name">{{ detailItem?.row.name }}</span>
           <span class="block-library__key">{{ detailItem?.row.blockKey }}</span>
           <span v-if="detailItem" class="block-library__chip" :class="detailItem.manual ? 'is-ai' : 'is-info'">
-            {{ detailItem.manual ? '界面添加' : '代码声明' }}
+            {{ detailItem.manual ? '卡片预设' : '视觉组件' }}
           </span>
           <a-tooltip v-if="detailItem?.manual" :title="ENABLE_TIP">
             <span class="block-library__chip" :class="detailItem.row.enabled ? 'is-success' : 'is-wait'">
@@ -199,6 +208,24 @@
       </template>
       <div v-if="detailItem" class="block-library__detail">
         <p v-if="detailItem.provenance" class="block-library__muted">{{ detailItem.provenance }}</p>
+
+        <div class="block-library__usage">
+          <div class="block-library__usage-title">
+            被哪些模板使用
+            <span v-if="!usageLoading && !usageError" class="block-library__muted">
+              {{ usageTemplates.length }} 套模板 · {{ usageRows.length }} 处页面引用
+            </span>
+          </div>
+          <p v-if="usageLoading" class="block-library__muted">正在统计…</p>
+          <p v-else-if="usageError" class="block-library__usage-error">{{ usageError }}</p>
+          <p v-else-if="!usageTemplates.length" class="block-library__muted">当前没有模板引用这个组件。</p>
+          <a-space v-else size="4" wrap>
+            <a-tag v-for="tpl in usageTemplates" :key="tpl.skeletonKey">
+              {{ tpl.skeletonName }}<template v-if="tpl.status !== 'published'">（{{ tpl.status === 'draft' ? '草稿' : tpl.status }}）</template>
+              · {{ tpl.pageCount }} 页
+            </a-tag>
+          </a-space>
+        </div>
 
         <a-alert
           v-if="!detailItem.renderable"
@@ -247,7 +274,7 @@ import ExplainHint from '../../components/ExplainHint.vue'
 import FilterBar from '../../components/FilterBar.vue'
 import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
-import { blockDefsApi, type BlockDefRow } from '../../api/blockDefs'
+import { blockDefsApi, type BlockDefRow, type BlockUsageRow } from '../../api/blockDefs'
 import type { PortalBlockMeta } from '../../api/portalPages'
 import { demoPropsFor, demoShell } from '../../portal/blocks/blockDemo'
 import { resolveRenderer } from '../../portal/blocks/registry'
@@ -293,9 +320,9 @@ const FRAME_OPTIONS = [
  * 值取自 `BlockDefRow.source`，这一页不另存一份「哪些 key 算代码族」。
  */
 const SOURCE_OPTIONS = [
-  { value: 'all', label: '两族都看' },
-  { value: 'manual', label: '只看界面添加' },
-  { value: 'code', label: '只看代码声明' }
+  { value: 'all', label: '全部组件' },
+  { value: 'code', label: '视觉组件' },
+  { value: 'manual', label: '卡片预设' }
 ]
 /**
  * 「未接线」那句话为什么说出口：渲染器真的在、区块也能拖进页面，缺的是数据源——
@@ -333,8 +360,8 @@ const metaError = ref('')
 const loading = ref(false)
 const loadError = ref('')
 const keyword = ref('')
-/** 默认只看界面添加（用户拍板：代码声明那一族默认隐藏，不占列表）；想看全量在筛选里切「两族都看」 */
-const sourceFilter = ref('manual')
+/** 2026-12-25 收敛：默认展示全部组件（视觉组件 + 卡片预设），不再把真正干活的视觉组件藏起来 */
+const sourceFilter = ref('all')
 const frameWidth = ref<number | null>(null)
 const busyId = ref<number | null>(null)
 const shell = demoShell()
@@ -346,7 +373,7 @@ const trialError = reactive<Record<number, string>>({})
 const trialApplied = reactive<Record<number, Record<string, unknown>>>({})
 
 const drawerOpen = ref(false)
-const drawerTitle = ref('新建组件')
+const drawerTitle = ref('新建卡片预设')
 const editingId = ref<number | null>(null)
 const saving = ref(false)
 const saveError = ref('')
@@ -383,8 +410,8 @@ const rendererNote = computed(() => {
   if (rendererOptions.value.length === 0) {
     return '可选渲染器读不到：读不到就不给提交，这一页不猜一支「大概能用」。'
   }
-  return `人工组件能挑的渲染器只有服务端回的那几支（现在只有 ${rendererOptions.value.join('、')} 一支）：`
-    + '它不绑定栏目，只按你定义的字段结构摆通用卡片——排版正确、内容如实，专属设计待补。'
+  return `卡片预设能挑的渲染器只有服务端回的那几支（现在只有 ${rendererOptions.value.join('、')} 一支）：`
+    + '它不绑定栏目，只按你定义的字段结构摆通用卡片——排版正确、内容如实，专属设计待补；要新的视觉样式得由开发新增代码组件。'
 })
 
 const categoryOptions = computed(() => categories.value.map(value => ({ value, label: value })))
@@ -467,9 +494,52 @@ const detailId = ref<number | null>(null)
 const detailItem = computed<LibraryItem | null>(() =>
   items.value.find(item => item.row.id === detailId.value) || null)
 
+const usageRows = ref<BlockUsageRow[]>([])
+const usageLoading = ref(false)
+const usageError = ref('')
+let usageSeq = 0
+
+/** 同一模板的多个页面合成一条，详情只展示「哪套模板、几页引用」 */
+const usageTemplates = computed(() => {
+  const grouped = new Map<string, { skeletonKey: string; skeletonName: string; status: string; pageCount: number }>()
+  for (const row of usageRows.value) {
+    const existing = grouped.get(row.skeletonKey)
+    if (existing) {
+      existing.pageCount += 1
+    } else {
+      grouped.set(row.skeletonKey, {
+        skeletonKey: row.skeletonKey,
+        skeletonName: row.skeletonName,
+        status: row.status,
+        pageCount: 1,
+      })
+    }
+  }
+  return Array.from(grouped.values())
+})
+
+async function loadUsage(blockKey: string) {
+  const seq = ++usageSeq
+  usageLoading.value = true
+  usageError.value = ''
+  try {
+    const rows = await blockDefsApi.usage(blockKey)
+    if (seq !== usageSeq) return
+    usageRows.value = rows || []
+  } catch (error: any) {
+    if (seq !== usageSeq) return
+    usageRows.value = []
+    usageError.value = `模板引用统计加载失败：${error?.message || '未知错误'}`
+  } finally {
+    if (seq === usageSeq) usageLoading.value = false
+  }
+}
+
 function openDetail(item: LibraryItem) {
   detailId.value = item.row.id
   detailOpen.value = true
+  usageRows.value = []
+  loadUsage(item.row.blockKey)
 }
 
 /** 列表的五列：宽度只是排版提示，窄屏由 DataTable 的横向滚动兜底 */
@@ -596,7 +666,7 @@ function replaceRow(row: BlockDefRow) {
 
 function openCreate() {
   editingId.value = null
-  drawerTitle.value = '新建组件'
+  drawerTitle.value = '新建卡片预设'
   saveError.value = ''
   form.blockKey = ''
   form.name = ''
@@ -697,6 +767,18 @@ onMounted(async () => {
     margin-bottom: 12px;
   }
 
+  &__scope {
+    margin: 0 0 12px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-dense);
+    line-height: 20px;
+
+    strong {
+      color: var(--admin-text);
+      font-weight: 600;
+    }
+  }
+
   &__unwired {
     margin: 0 0 12px;
   }
@@ -753,6 +835,32 @@ onMounted(async () => {
     display: flex;
     flex-direction: column;
     gap: 12px;
+  }
+
+  &__usage {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 1px solid var(--admin-border-soft);
+    border-radius: 8px;
+    background: var(--admin-table-header-bg);
+  }
+
+  &__usage-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    font-weight: 600;
+  }
+
+  &__usage p {
+    margin: 0;
+  }
+
+  &__usage-error {
+    color: var(--admin-danger);
   }
 
   &__name {

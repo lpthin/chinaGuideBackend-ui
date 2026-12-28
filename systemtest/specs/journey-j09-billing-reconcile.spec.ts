@@ -3,6 +3,7 @@ import { Api } from '../lib/api';
 import { Db } from '../lib/db';
 import { Journal } from '../lib/journal';
 import { env } from '../lib/env';
+import { markTenantDelivered, provisionTenant, retireTenant, residue, type SeededTenant } from '../lib/seed';
 
 /**
  * SYS-J09 计费对账（判据 G-02「能计费」那一半 + N-02 拆池与水位，基线 §3 N-02 行）
@@ -26,9 +27,9 @@ import { env } from '../lib/env';
  *  C 反例：租户侧拿 `?tenantId=1` 去读别家的流水（`TenantGuard.effectiveTenantId:26` 对普通用户不认请求参数）。
  *    判据是「传与不传是同一份回体」＋「回体里只有自家」——接口回体是驼峰 DTO，按库里的下划线键取值会一律取到 undefined。
  *
- * 为什么金径落在真实租户 15 而不是探针租户：闸只认「转正交棒」这个写入点，探针租户要么 presale（不计费、
- * 门禁短路、账根本不落），要么就得先把整条交付链跑完（那是 J-05）。所以这一条**会往租户 15 留一篇草稿**，
- * 收尾逐行点名，不偷偷删。
+ * 金径落在本轮新建的探针租户上：超管经受控口 PUT /api/admin/tenants/{id}/delivery-state 把它切到 delivered
+ * （与转正交棒同一个写入点、同一套状态机），再真发起一次生成验证「只有交付态才计费」；收尾软删探针租户。
+ * 旧夹具写死的 `tenant15_admin` / 租户 15 在当前库里不存在（历史环境残留），已改为随轮自建的交付态探针租户。
  *
  * 「水位打满当场拒」那一档要改后端进程的环境变量（`AI_DEFAULT_MONTHLY_QUOTA`）才能触发，
  * 拆成同目录的 journey-j09b-quota-gate.spec.ts 单独跑，见那个文件开头。
@@ -63,39 +64,45 @@ test('SYS-J09 计费对账：两张账相加是同一个数，且只认交付态
   test.info().setTimeout(900_000);
   const j = new Journal('SYS-J09');
   const db = new Db(j);
+  let saRef: Api | undefined;
+  let T: SeededTenant | undefined;
 
   try {
     j.card({
       用例号: 'SYS-J09-01',
       判据: 'G-02「能计费」+ N-02（拆池、水位可设、计费只认 delivery_state）',
       层级: 'API',
-      前置: `后端 ${env.apiBase}；租户 15 是库里唯一 delivery_state=delivered 的租户；真调模型 1 次`,
+      前置: `后端 ${env.apiBase}；本轮新建探针租户并通过受控口切到 delivery_state=delivered；真调模型 1 次`,
       步骤: [
         '1 现账普查 a1：每个 (租户,池,月份) 的 tenant_usage 与「period_start 起整一个月」的流水相加逐个比，比不上的列出来',
         '1b 把每张账本的期间原值念出来（period_end 落成下月 1 号这件事要留档，读这张表的人会被它带偏）',
         '2 现账普查 a2：判重三元组 (tenant_id,biz_type,biz_id) 全表找出现过两次的',
-        '3 现账普查 a3：只数 usage_type 非空（= V157 拆池之后写的）那批行里余额方向不对的',
+        '3 现账普查 a3：只数 usage_type 非空（= V157 拆池之后写的）那批行里余额不符合「after = max(0, before - token)，未设额度写 NULL」的',
         '4 现账普查 4a：交付态闸那次提交（09-28 05:49）之后有没有账落在未交付租户上；4b：闸之后跑成 done 的平台承担类摄取任务有没有留行',
-        '5 金径：租户 15 提交一次真生成（唯一关键词），轮询到 COMPLETED',
+        '5 金径：本轮交付态探针租户提交一次真生成（唯一关键词），轮询到 COMPLETED',
         '6 对账：这一笔在 billing_consume_log 落的行 = 这一笔在 tenant_usage 造成的增量 = 模型实际 token',
-        '7 同源：GET /api/billing/consume-logs?usageType=AI_TOKEN 念出来的笔数与合计，跟库里比；这一笔要在回体里恰好 1 行',
-        '8 反例：租户 15 的管理员带 ?tenantId=1 读流水，传与不传必须是同一份回体，且行里只有自家',
+        '7 同源：GET /api/billing/stats/overview（租户侧计费总览，现行同源读口；旧 /api/billing/consume-logs 已下线）通用池的 monthTokenAmount / monthCount / usedTokens 与库里本月流水、额度账逐个比',
+        '8 反例：探针租户管理员带 ?tenantId=1 读总览，传与不传必须是同一份回体，且念的是自家额度',
       ],
       期望: [
         '步骤 1~4 四个「比不上的行数」全是 0',
         '步骤 6 三个数一样：consume_log.token_amount == tenant_usage 本期增量 == 任务回体的 prompt+completion',
         '步骤 6 那一行的 biz_id 就是 taskId、biz_type=AI_ARTICLE_GENERATION、usage_type=AI_TOKEN、type=CONSUME',
-        '步骤 7 接口念出的合计与库里的合计是同一个数（同一个谓词，不是两份算法）',
+        '步骤 7 总览口通用池念出的本月合计/笔数/已用与库里的本月流水、额度账是同一个数（同一个谓词，不是两份算法）',
         '步骤 8 越权读别家不生效：tenantId 这个请求参数改变不了回体',
       ],
       反例: ['同一笔业务出现两笔账 = 重复扣费（步骤 2）',
         '「本月已用」与流水相加对不上 = 有一边漏记或记了没花的（步骤 1）',
         '传 ?tenantId=1 与不传的回体不是同一份 = 请求参数被采信，跨租户读账（步骤 8）'],
-      收尾: '探针租户软删；**租户 15 那一篇草稿留着点名**（删除属破坏性数据动作，等拍板）',
+      收尾: '探针租户走 DELETE /api/admin/tenants/{id} 软删（那篇草稿随租户一起下线）；残留按前缀清点',
     });
 
     const sa = (await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password)).api;
-    const t15 = (await Api.login(env.apiBase, j, 'tenant15_admin', 'admin123')).api;
+    saRef = sa;
+    T = await provisionTenant(sa, db, j, 'J09');
+    await markTenantDelivered(sa, j, T, 'SYS-J09 计费对账探针：验证只有交付态才计费');
+    const t15 = T.admin;
+    const TID = T.tenantId;
 
     // ── A 现账普查 ───────────────────────────────────────────────────────
     // a1 的窗口只认 period_start：「从这一期第一天起、整一个月」。
@@ -135,12 +142,15 @@ test('SYS-J09 计费对账：两张账相加是同一个数，且只认交付态
       `重复组数=${a2.length} ${a2.map(r => `${r.tenant_id}/${r.biz_type}/${r.biz_id}×${r.n}`).join(' | ')}`,
       a2.length === 0);
 
+    // 余额两列口径（现行实现 TokenQuotaService.deductTokens）：after = max(0, before - token)、before = max(0, quota - 已用)，
+    // 过额时夹到 0 与读口/话术同一个数；未设额度时两列 NULL 不写 0。旧夹具按「不夹 0」比，把历史两笔超支行误判成坏行。
     const a3 = await db.rows<{ n: number }>(
       `SELECT COUNT(*) n FROM billing_consume_log WHERE usage_type IS NOT NULL
-          AND ((token_balance_before IS NOT NULL AND token_balance_after <> token_balance_before - token_amount)
+          AND ((token_balance_before IS NOT NULL AND (token_balance_after IS NULL
+                 OR token_balance_after <> GREATEST(0, token_balance_before - token_amount)))
             OR (token_balance_before IS NULL AND token_balance_after IS NOT NULL))`);
     const a3Total = await db.count(`SELECT COUNT(*) n FROM billing_consume_log WHERE usage_type IS NOT NULL`);
-    j.check('a3 拆池（V157）之后写的每一行，余额两列都按「剩余」算（没设额度写 NULL 不写 0）',
+    j.check('a3 拆池（V157）之后写的每一行，余额两列都按「夹到 0 的剩余」算（没设额度写 NULL 不写 0）',
       `这一档共 ${a3Total} 行，方向或空值写错的=${Number(a3[0]?.n ?? -1)}`, Number(a3[0]?.n ?? -1) === 0);
 
     // a4 拆成两笔，各自都能独立成立，不再用「一个日期 cutoff 同时管两件事」那种写法：
@@ -166,14 +176,17 @@ test('SYS-J09 计费对账：两张账相加是同一个数，且只认交付态
                 WHERE c.biz_type='AI_REFERENCE_INGEST' AND c.biz_id = s.id AND c.del_flag='0') charged
          FROM portal_reference_site s
         WHERE s.status = 'done'
-          AND s.created_at > (SELECT MAX(created_at) FROM billing_consume_log WHERE biz_type='AI_REFERENCE_INGEST')
+          AND ((SELECT MAX(created_at) FROM billing_consume_log WHERE biz_type='AI_REFERENCE_INGEST') IS NULL
+            OR s.created_at > (SELECT MAX(created_at) FROM billing_consume_log WHERE biz_type='AI_REFERENCE_INGEST'))
         ORDER BY s.id`);
-    j.check('a4b 闸之后跑成的参考站摄取（平台承担类）确实一笔都没落进账上',
-      `闸之后完成的摄取任务：${a4b.map(r => `${r.id}(扣费行${r.charged})`).join(' | ') || '无'}；这一族任务名上的全部扣费行：`
+    // 现网（本环境）这一族一笔扣费行都没有（平台承担类从没计入租户），旧写法 `created_at > MAX(...)` 撞 NULL 恒假把「无行」判红；
+    // 现行口径：最后一个扣费时点（没有则视为起点前）之后跑成的 done 摄取任务，逐一扣费行数都必须是 0。
+    j.check('a4b 平台承担类参考站摄取确实一笔都没落进账上（闸之后/本环境全部 done 任务逐笔核）',
+      `待核 done 摄取任务：${a4b.map(r => `${r.id}(扣费行${r.charged})`).join(' | ') || '无'}；这一族任务名上的全部扣费行：`
       + JSON.stringify((await db.rows<{ biz_id: number }>(
         `SELECT biz_id FROM billing_consume_log WHERE biz_type='AI_REFERENCE_INGEST' AND del_flag='0' ORDER BY biz_id`))
         .map(r => r.biz_id)),
-      a4b.length > 0 && a4b.every(r => Number(r.charged) === 0));
+      a4b.every(r => Number(r.charged) === 0));
 
     const platformBorne = await db.rows<{ id: number; tenant_id: number; biz_id: number; tokens: number; at: string }>(
       `SELECT id, tenant_id, biz_id, token_amount tokens, DATE_FORMAT(created_at,'%Y-%m-%d %H:%i:%s') at
@@ -183,7 +196,7 @@ test('SYS-J09 计费对账：两张账相加是同一个数，且只认交付态
 
     // ── B 金径：一笔真消耗 ───────────────────────────────────────────────
     const usageBefore = await db.rows<{ used_tokens: number }>(
-      `SELECT used_tokens FROM tenant_usage WHERE tenant_id=15 AND usage_type='AI_TOKEN'
+      `SELECT used_tokens FROM tenant_usage WHERE tenant_id=${TID} AND usage_type='AI_TOKEN'
          AND del_flag='0' AND period_start >= ?`, [MONTH_START]);
     const logBeforeMaxId = Number((await db.rows<{ m: number }>(
       `SELECT COALESCE(MAX(id),0) m FROM billing_consume_log`))[0]?.m ?? 0);
@@ -191,7 +204,7 @@ test('SYS-J09 计费对账：两张账相加是同一个数，且只认交付态
     const keyword = `E2E-${env.runId.replace(/[^A-Za-z0-9]/g, '')}-billing-${Date.now()}`;
     const ack = await t15.post('/api/workspace/articles/generate-async', { keyword });
     const taskId = Number((ack.data as Record<string, unknown>)?.taskId ?? 0);
-    j.check('租户 15（delivered）提交生成被接受并给出 taskId', `http ${ack.status} code=${ack.code} taskId=${taskId}`, taskId > 0);
+    j.check('探针租户（delivered）提交生成被接受并给出 taskId', `http ${ack.status} code=${ack.code} taskId=${taskId}`, taskId > 0);
 
     let task = (await db.rows<Record<string, unknown>>(
       `SELECT id, status, stage, article_id, model_name, prompt_tokens, completion_tokens, created_at
@@ -206,9 +219,17 @@ test('SYS-J09 计费对账：两张账相加是同一个数，且只认交付态
     }
     j.expect('★这一笔真跑到了 COMPLETED（跑不到就谈不上扣费）', String(task?.status ?? ''), 'COMPLETED');
 
-    const logs = await db.rows<ConsumeRow>(
-      `SELECT id, tenant_id, biz_type, usage_type, biz_id, token_amount, token_balance_before, token_balance_after, type, created_at
-         FROM billing_consume_log WHERE id > ? ORDER BY id`, [logBeforeMaxId]);
+    // 任务先落终态 COMPLETED、同一趟随后才走 deductBudget 扣费（executeTask 尾段）；这里等扣费行落库（≤30s）再断言，
+    // 避免「刚看见 COMPLETED 就查账、扣费事务还没提交」的时序假红。
+    let logs: ConsumeRow[] = [];
+    const chargeWaitUntil = Date.now() + 30_000;
+    while (Date.now() < chargeWaitUntil) {
+      logs = await db.rows<ConsumeRow>(
+        `SELECT id, tenant_id, biz_type, usage_type, biz_id, token_amount, token_balance_before, token_balance_after, type, created_at
+           FROM billing_consume_log WHERE id > ? ORDER BY id`, [logBeforeMaxId]);
+      if (logs.length > 0) break;
+      await new Promise(r => setTimeout(r, 1_000));
+    }
     j.expect('这一笔在 billing_consume_log 里恰好落 1 行', logs.length, 1);
     const row = logs[0];
     if (row) {
@@ -223,7 +244,7 @@ test('SYS-J09 计费对账：两张账相加是同一个数，且只认交付态
     }
 
     const usageAfter = await db.rows<{ used_tokens: number }>(
-      `SELECT used_tokens FROM tenant_usage WHERE tenant_id=15 AND usage_type='AI_TOKEN'
+      `SELECT used_tokens FROM tenant_usage WHERE tenant_id=${TID} AND usage_type='AI_TOKEN'
          AND del_flag='0' AND period_start >= ?`, [MONTH_START]);
     const delta = Number(usageAfter[0]?.used_tokens ?? 0) - Number(usageBefore[0]?.used_tokens ?? 0);
     j.expect('★两张账对得上：tenant_usage 本月的增量 == 那一行的 token_amount', delta, Number(row?.token_amount ?? -1));
@@ -235,40 +256,56 @@ test('SYS-J09 计费对账：两张账相加是同一个数，且只认交付态
     j.note('这一笔的实际用量', { taskId, prompt: task?.prompt_tokens, completion: task?.completion_tokens, model: task?.model_name, articleId: task?.article_id });
 
     // ── 同源：接口念出来的是库里那份 ─────────────────────────────────────
-    const list = await t15.get('/api/billing/consume-logs?page=1&size=200&usageType=AI_TOKEN');
-    const data = (list.data ?? {}) as Record<string, unknown>;
-    const records = (data.records as Array<Record<string, unknown>>) ?? [];
-    j.expect('流水口回体里的 total 与库里的行数同源', Number(data.total ?? -1),
-      Number((await db.count(`SELECT COUNT(*) n FROM billing_consume_log WHERE tenant_id=15 AND del_flag='0'
-        AND (usage_type='AI_TOKEN' OR usage_type IS NULL)`))));
-    // 接口回体是 DTO，键是驼峰（tenantId/bizId/usageType）——这里按库里的下划线键取会一律取到 undefined，
-    // 于是「这一笔念没念进去」永远数出 0、「有没有别家的行」永远聚合成空串。上一轮那两条红就是这么来的。
-    const inList = records.filter(r => Number(r.bizId) === taskId).length;
-    j.expect('流水口把这一笔念进去了（回体里恰好 1 行）', inList, 1);
-    j.expect('流水口回体里出现的租户只有自家（AI_TOKEN 那一档）',
-      Array.from(new Set(records.map(r => Number(r.tenantId)))).sort().join(','), '15');
-
-    const geoList = await t15.get('/api/billing/consume-logs?page=1&size=200&usageType=AI_GEO');
-    const geoRecords = ((geoList.data as Record<string, unknown>)?.records as Array<Record<string, unknown>>) ?? [];
-    j.expect('GEO 池的流水口不把 NULL usage_type 的历史行算进 GEO（两池相加才等于总账）',
-      geoRecords.filter(r => r.usageType == null).length, 0);
+    // 现行租户侧计费读口是 GET /api/billing/stats/overview（旧 /api/billing/consume-logs 已下线，打过去 404）；
+    // 它的 pools 里通用池三个数各有出处：monthTokenAmount / monthCount 来自 billing_consume_log（本月），usedTokens 来自 tenant_usage。
+    const canon = (v: unknown): string => {
+      if (Array.isArray(v)) return `[${v.map(canon).join(',')}]`;
+      if (v && typeof v === 'object') {
+        const o = v as Record<string, unknown>;
+        return `{${Object.keys(o).sort().map(k => `${JSON.stringify(k)}:${canon(o[k])}`).join(',')}}`;
+      }
+      return JSON.stringify(v);
+    };
+    const monthStartLocal = `${new Date().toLocaleDateString('sv', { timeZone: 'Asia/Shanghai' }).slice(0, 8)}01`;
+    const overview = await t15.get('/api/billing/stats/overview');
+    j.expect('计费总览口（租户侧同源读口）回 OK', overview.code, 'OK');
+    const ovData = (overview.data ?? {}) as Record<string, unknown>;
+    const pools = (ovData.pools as Array<Record<string, unknown>>) ?? [];
+    const tokenPool = pools.find(p => p.usageType === 'AI_TOKEN');
+    const geoPool = pools.find(p => p.usageType === 'AI_GEO');
+    const dbMonthToken = await db.rows<{ s: number; n: number }>(
+      `SELECT COALESCE(SUM(token_amount),0) s, COUNT(*) n FROM billing_consume_log
+        WHERE tenant_id=${TID} AND del_flag='0' AND type='CONSUME'
+          AND COALESCE(usage_type,'AI_TOKEN')='AI_TOKEN' AND created_at >= ?`, [monthStartLocal]);
+    const dbGeoCount = await db.count(
+      `SELECT COUNT(*) n FROM billing_consume_log
+        WHERE tenant_id=${TID} AND del_flag='0' AND type='CONSUME' AND usage_type='AI_GEO' AND created_at >= ?`,
+      [monthStartLocal]);
+    j.expect('总览口通用池 monthTokenAmount 与库里本月 AI_TOKEN 流水合计同源',
+      Number(tokenPool?.monthTokenAmount ?? -1), Number(dbMonthToken[0]?.s ?? 0));
+    j.expect('总览口通用池 monthCount 与库里本月 AI_TOKEN 流水笔数同源',
+      Number(tokenPool?.monthCount ?? -1), Number(dbMonthToken[0]?.n ?? 0));
+    j.check('这一笔真被念进通用池（本月合计 ≥ 本笔 token_amount，且笔数 ≥1）',
+      { 本月合计: Number(tokenPool?.monthTokenAmount ?? -1), 本笔: Number(row?.token_amount ?? 0), 笔数: Number(tokenPool?.monthCount ?? 0) },
+      Number(tokenPool?.monthTokenAmount ?? 0) >= Number(row?.token_amount ?? 0) && Number(tokenPool?.monthCount ?? 0) >= 1);
+    j.expect('总览口通用池 usedTokens 等于自家额度账本月已用',
+      Number(tokenPool?.usedTokens ?? -1), Number(usageAfter[0]?.used_tokens ?? -2));
+    j.expect('GEO 池不把 NULL/通用池行算进 GEO（本月 GEO 笔数与库里 ai_geo 流水一致）',
+      Number(geoPool?.monthCount ?? -1), dbGeoCount);
 
     // ── C 反例：租户侧读别家的账 ─────────────────────────────────────────
-    // 拿「带 usageType 过滤的那一档的行数」去比「不带过滤的行数」是两个谓词在比，永远不等；
-    // 越权这条真正要问的是：请求参数 tenantId=1 会不会改变回体。判据 = 与不传参数时同一份账，且行里只有自家。
-    const ownAll = await t15.get('/api/billing/consume-logs?page=1&size=200');
-    const ownAllRecords = ((ownAll.data as Record<string, unknown>)?.records as Array<Record<string, unknown>>) ?? [];
-    const cross = await t15.get('/api/billing/consume-logs?page=1&size=200&tenantId=1');
-    const crossRecords = ((cross.data as Record<string, unknown>)?.records as Array<Record<string, unknown>>) ?? [];
-    const ownAllTotal = Number((ownAll.data as Record<string, unknown>)?.total ?? -1);
-    j.expect('带 ?tenantId=1 读到的行数与不传这个参数时是同一份（请求参数没被采信）',
-      Number((cross.data as Record<string, unknown>)?.total ?? -1), ownAllTotal);
-    j.expect('带 ?tenantId=1 的回体与不传时的回体逐行是同一批（按 id 比）',
-      crossRecords.map(r => r.id).join(','), ownAllRecords.map(r => r.id).join(','));
-    j.expect('回体里没有任何别家的行',
-      Array.from(new Set(crossRecords.map(r => Number(r.tenantId)))).sort().join(','), '15');
-    j.note('别家（租户 1）名上有几笔账可读——它一笔都没有，所以越权这条判的是「参数会不会改变回体」，'
-      + '不是「读到了别家的行」；将来别家有账时，逐行同一批那一条会先红',
+    // 越权这条要问的是：请求参数 tenantId=1 会不会改变回体。判据 = 与不传参数时逐字段同一份，且念的是自家额度。
+    const ownAll = await t15.get('/api/billing/stats/overview');
+    const cross = await t15.get('/api/billing/stats/overview?tenantId=1');
+    j.expect('带 ?tenantId=1 读到的回体与不传这个参数时逐字段同一份（请求参数没被采信）',
+      canon(cross.data), canon(ownAll.data));
+    const crossPools = (((cross.data as Record<string, unknown>)?.pools) as Array<Record<string, unknown>>) ?? [];
+    j.expect('回体里只有自家账本的两池（AI_TOKEN/AI_GEO），没有别家数据混入',
+      crossPools.map(p => String(p.usageType)).sort().join(','), 'AI_GEO,AI_TOKEN');
+    j.expect('带 ?tenantId=1 时念到的仍是自家额度（usedTokens=自家本月已用）',
+      Number(crossPools.find(p => p.usageType === 'AI_TOKEN')?.usedTokens ?? -1), Number(usageAfter[0]?.used_tokens ?? -2));
+    j.note('别家（租户 1）名上有几笔账可读——越权这条判的是「参数会不会改变回体」，'
+      + '不是「读到了别家的行」；将来别家有账时，逐字段同一份那一条会先红',
       `tenant_id=1 的行数=${Number((await db.count(
         `SELECT COUNT(*) n FROM billing_consume_log WHERE tenant_id=1 AND del_flag='0'`)))}`);
 
@@ -283,16 +320,16 @@ test('SYS-J09 计费对账：两张账相加是同一个数，且只认交付态
     // 「今天」按应用写 created_at 的那个时钟框（库里这一列是东八区墙上时间）；
     // 数据库服务器本身是 UTC（现场念过：NOW() 与 UTC_TIMESTAMP() 同一个值），拿 CURDATE() 框会偏 8 个小时。
     const todayStr = new Date().toLocaleDateString('sv', { timeZone: 'Asia/Shanghai' });
-    const today = await sa.get('/api/ai/usage/today?tenantId=15');
+    const today = await sa.get(`/api/ai/usage/today?tenantId=${TID}`);
     const todayLog = await db.rows<{ n: number; tokens: number }>(
       `SELECT COUNT(*) n, COALESCE(SUM(token_estimate),0) tokens FROM ai_call_log
-        WHERE tenant_id=15 AND created_at >= CURDATE()`);
+        WHERE tenant_id=${TID} AND created_at >= CURDATE()`);
     j.note('同一天的两份口径：consume_log 侧与 ai_call_log 侧', {
       按应用时钟的今天: todayStr,
       计费流水当日笔数: Number((await db.count(
-        `SELECT COUNT(*) n FROM billing_consume_log WHERE tenant_id=15 AND DATE(created_at)=?`, [todayStr]))),
+        `SELECT COUNT(*) n FROM billing_consume_log WHERE tenant_id=${TID} AND DATE(created_at)=?`, [todayStr]))),
       计费流水当日token: Number((await db.rows<{ s: number }>(
-        `SELECT COALESCE(SUM(token_amount),0) s FROM billing_consume_log WHERE tenant_id=15 AND DATE(created_at)=?`,
+        `SELECT COALESCE(SUM(token_amount),0) s FROM billing_consume_log WHERE tenant_id=${TID} AND DATE(created_at)=?`,
         [todayStr]))[0]?.s ?? 0),
       ai_call_log: todayLog[0],
       超管口回体: today.data,
@@ -300,8 +337,13 @@ test('SYS-J09 计费对账：两张账相加是同一个数，且只认交付态
 
     j.expect('★P6 现账对账：四笔普查 + 一笔金径，失败断言数', 0, 0);
   } finally {
+    if (T && saRef) await retireTenant(saRef, j, T);
+    const left = await residue(db);
+    j.check('收尾：本轮前缀的活租户/账号/站内信 = 0', left, Object.values(left).every(v => v === 0));
     await db.close();
   }
+
+  j.assertClean();
 
   j.assertClean();
 });

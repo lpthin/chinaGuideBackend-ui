@@ -20,11 +20,14 @@ import StatusTag from '../../components/StatusTag.vue'
 import MeasuredCount from '../geobrand/MeasuredCount.vue'
 import { geoCampaignApi, geoRunIsInFlight, type GeoCampaign, type GeoVocabulary } from '../../api/geoCampaign'
 import { geoBrandApi, type GeoBrandProfile } from '../../api/geoBrand'
-import { siteApi } from '../../api/workspace'
+import { portalSitesApi } from '../../api/portalSites'
 import { describeHttpError } from '../../api/http'
 import { logError } from '../../utils/errorLog'
 import { PH_DASH } from '../../utils/display'
 import { campaignRunSummary, judgeCostText, runPhaseText, runPercent } from './geoCampaignModel'
+
+/** 嵌在诊断工作台的 GEO 诊断台分段里时隐藏自己的页头，只留右上角动作 */
+defineProps<{ embedded?: boolean }>()
 
 const router = useRouter()
 
@@ -69,7 +72,7 @@ function statusLabel(status: string | null | undefined): string {
 
 async function loadSites() {
   try {
-    const list = await siteApi.list({ scope: 'content' })
+    const list = await portalSitesApi.listOptions({ scope: 'content' })
     sites.value = (list || []).map((site: any) => ({ id: site.id, name: site.name }))
     siteId.value = sites.value[0]?.id ?? null
   } catch (e) {
@@ -119,12 +122,22 @@ function onTableChange(pagination: { current?: number; pageSize?: number }) {
   loadCampaigns()
 }
 
+/** 诊断向导 2026-12-26 起并入诊断工作台的 GEO 诊断台分段（section=wizard），不再有独立路由名 */
+function wizardLocation(extra: Record<string, string> = {}) {
+  return {
+    path: '/workspace/geo/diagnostic',
+    query: {
+      tab: 'campaign',
+      section: 'wizard',
+      ...(profileId.value ? { profileId: String(profileId.value) } : {}),
+      ...extra,
+    },
+  }
+}
+
 /** 「跑新一轮」= 去第⑤步看价，不是在这儿直接起跑（两段式的第二段必须有预估在前） */
 function goRunNew(campaignId?: number) {
-  router.push({
-    name: 'workspace-geo-brand-wizard',
-    query: { profileId: String(profileId.value), step: 'platform', ...(campaignId ? { campaignId: String(campaignId) } : {}) },
-  })
+  router.push(wizardLocation({ step: 'platform', ...(campaignId ? { campaignId: String(campaignId) } : {}) }))
 }
 
 function goReport(runId: number) {
@@ -132,7 +145,7 @@ function goReport(runId: number) {
 }
 
 function goWizard() {
-  router.push({ name: 'workspace-geo-brand-wizard', query: profileId.value ? { profileId: String(profileId.value) } : {} })
+  router.push(wizardLocation())
 }
 
 watch([siteId], async () => {
@@ -162,6 +175,7 @@ onMounted(async () => {
   <PageShell
     title="GEO 诊断台"
     subtitle="查看诊断计划与最近几轮结果"
+    :embedded="embedded"
   >
     <template #actions>
       <a-button type="primary" @click="goWizard()">进入诊断向导</a-button>

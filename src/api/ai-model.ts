@@ -10,12 +10,8 @@ import type {
   ModelQueryParams,
   ModelConfigForm,
   EmbeddingConfigForm,
-  ArticleTemplate,
-  ArticleTemplateForm,
-  ArticleTemplateQueryParams,
   PurposeScopeOption,
 } from '../types/ai-model'
-import type { PageResult } from '../types/article'
 
 // 模型 API (复用 modelConfigApi)
 export const modelApi = {
@@ -186,39 +182,6 @@ export const aiModelApi = {
     }>('/ai/model/logs', { params }),
 }
 
-// 软文模板 API
-export const articleTemplateApi = {
-  // 获取模板列表
-  // M-P74：后端这一口换成 ApiResponse<PagedRead>，回包里多两格成因（emptyReason/emptyLine），
-  // 类型按同一份 PageResult 走，别再写一份只有 records/total 的假形状
-  list: (params: ArticleTemplateQueryParams) =>
-    http.get<PageResult<ArticleTemplate>>('/ai/article-templates', { params }),
-
-  // 获取模板详情
-  get: (id: number) =>
-    http.get<ArticleTemplate>(`/ai/article-templates/${id}`),
-
-  // 创建模板
-  create: (tenantId: number, data: ArticleTemplateForm) =>
-    http.post<ArticleTemplate>('/ai/article-templates', { tenantId, ...data }),
-
-  // 更新模板
-  update: (id: number, data: Partial<ArticleTemplateForm>) =>
-    http.put<ArticleTemplate>(`/ai/article-templates/${id}`, data),
-
-  // 删除模板
-  delete: (id: number) =>
-    http.delete(`/ai/article-templates/${id}`),
-
-  // 复制模板
-  copy: (id: number) =>
-    http.post<ArticleTemplate>(`/ai/article-templates/${id}/copy`),
-
-  // 切换启用状态
-  toggleStatus: (id: number) =>
-    http.post<ArticleTemplate>(`/ai/article-templates/${id}/toggle-status`),
-}
-
 // AI 生成 API
 export const aiGenerateApi = {
   generateSeo: (data: {
@@ -252,6 +215,5 @@ export default {
   config: modelConfigApi,
   embedding: embeddingConfigApi,
   aiModel: aiModelApi,
-  articleTemplate: articleTemplateApi,
   generate: aiGenerateApi,
 }

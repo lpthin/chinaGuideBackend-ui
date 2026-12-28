@@ -1,56 +1,93 @@
 <script setup lang="ts">
 /**
- * GEO 诊断工作台容器（Spec-H P3 / H-4）：把「SEO 诊断台 / GEO 诊断台 / 品牌档案 / 诊断向导」收成一颗，
- * 页内四 tab，SEO 诊断台排第一位并作为默认落点，GEO 诊断台（原诊断工作台）排第二位。前三个子视图原来各自独占一个路由、一个菜单项，
- * 但它们是同一主题（SEO 体检与 GEO 品牌诊断的计划与轮次）的不同面，用户以前要在多个入口之间跳来跳去。
+ * GEO 诊断工作台容器（Spec-H P3 / H-4）：把「SEO 诊断台 / GEO 诊断台」收成一颗，页内两 tab，
+ * SEO 诊断台排第一位并作为默认落点，GEO 诊断台排第二位。
+ *
+ * 2026-12-26：再收一层——原「品牌档案」「诊断向导」两个并列 tab 与独立的「GEO 单次诊断」入口
+ * 全部并进 GEO 诊断台，页面顶部只剩 SEO 诊断台 / GEO 诊断台；GEO 诊断台内用二级分段切换
+ * 「诊断计划 / 品牌档案 / 诊断向导 / 单次诊断」四块内容，功能不丢、入口只留一个。
  *
  * 容器只负责：
- * 1. 读 `route.query.tab`，落到 `<a-tabs>` 的 activeKey；
- * 2. 每个 tab 各挂一个子视图（延迟加载，与老路由同一个 component）；
- * 3. 切 tab 时把 query 写回去（前进/后退能回到同一个 tab，收藏夹不断）。
+ * 1. 读 `route.query.tab`（旧链接的 brand/wizard 兼容映射到 campaign）与 `route.query.section`；
+ * 2. 各分段延迟加载，子视图传 `embedded` 隐藏自己的页头，避免双层标题；
+ * 3. 切 tab / 分段时把 query 写回去（前进/后退能回到同一位置，收藏夹不断）。
  *
- * 老的三个地址（`geo/brand`、`geo/diagnosis`、`geo/campaign`）在路由表里改成
- * 无名 redirect，带 `?tab=…` 落到这一页对应 tab —— 收藏夹与文档链接不断。
- *
- * 2026-12-20：新增第一位「SEO 诊断台」并设为默认 tab（`/workspace/geo/diagnostic` 不带 tab 落到它）；
- * 原「可抓取性体检」收编进 SEO 诊断台的「抓取与索引」页签，旧地址
- * `geoseo/crawlability` 重定向到 `?tab=seo&section=crawlability`。
+ * 老地址（`geo/brand`、`geo/diagnosis`、`geo/campaign`、`geo/v2`）在路由表里 redirect 到
+ * 本页对应 `tab=campaign&section=…` —— 收藏夹、文档链接与结果页的「返回」不断。
  */
 import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import {
-  IdcardOutlined,
-  AimOutlined,
-  BarChartOutlined,
-  SearchOutlined
-} from '@ant-design/icons-vue'
+import { useRoute, useRouter, type LocationQuery } from 'vue-router'
+import { BarChartOutlined, SearchOutlined } from '@ant-design/icons-vue'
 import GeoBrandProfileView from '../geobrand/GeoBrandProfileView.vue'
 import GeoBrandDiagnosisWizardView from '../geobrand/GeoBrandDiagnosisWizardView.vue'
 import GeoCampaignWorkbenchView from './GeoCampaignWorkbenchView.vue'
+import GeoV2WorkbenchView from '../geoV2/GeoV2WorkbenchView.vue'
 import SeoDiagnosticView from '../seo/SeoDiagnosticView.vue'
 import PageTitle from '../../components/PageTitle.vue'
 
-const VALID_TABS = ['seo', 'campaign', 'brand', 'wizard'] as const
-type DiagnosticTab = typeof VALID_TABS[number]
+const VALID_SECTIONS = ['plans', 'brand', 'wizard', 'v2'] as const
+type CampaignSection = typeof VALID_SECTIONS[number]
+type DiagnosticTab = 'seo' | 'campaign'
 
 const route = useRoute()
 const router = useRouter()
 
 const activeTab = computed<DiagnosticTab>(() => {
   const raw = route.query.tab
-  if (typeof raw === 'string' && VALID_TABS.includes(raw as DiagnosticTab)) return raw as DiagnosticTab
+  if (raw === 'campaign' || raw === 'brand' || raw === 'wizard') return 'campaign'
   return 'seo'
 })
 
-function onTabChange(key: string | number) {
-  router.replace({ query: { ...route.query, tab: String(key) } })
+const activeSection = computed<CampaignSection>(() => {
+  const raw = route.query.tab
+  if (raw === 'brand') return 'brand'
+  if (raw === 'wizard') return 'wizard'
+  const section = route.query.section
+  if (typeof section === 'string' && VALID_SECTIONS.includes(section as CampaignSection)) {
+    return section as CampaignSection
+  }
+  return 'plans'
+})
+
+const SECTION_VIEWS = {
+  plans: GeoCampaignWorkbenchView,
+  brand: GeoBrandProfileView,
+  wizard: GeoBrandDiagnosisWizardView,
+  v2: GeoV2WorkbenchView,
 }
 
-const TABS = [
-  { key: 'seo', label: 'SEO 诊断台', icon: SearchOutlined, component: SeoDiagnosticView },
-  { key: 'campaign', label: 'GEO 诊断台', icon: BarChartOutlined, component: GeoCampaignWorkbenchView },
-  { key: 'brand', label: '品牌档案', icon: IdcardOutlined, component: GeoBrandProfileView },
-  { key: 'wizard', label: '诊断向导', icon: AimOutlined, component: GeoBrandDiagnosisWizardView }
+const activeSectionView = computed(() => SECTION_VIEWS[activeSection.value])
+
+function onTabChange(key: string | number) {
+  const next = String(key)
+  const query: LocationQuery = { ...route.query, tab: next }
+  if (next === 'seo') {
+    delete query.section
+    delete query.step
+    delete query.campaignId
+  }
+  router.replace({ query })
+}
+
+function onSectionChange(e: { target?: { value?: unknown } }) {
+  const next = String(e?.target?.value ?? '')
+  if (!VALID_SECTIONS.includes(next as CampaignSection)) return
+  const query: LocationQuery = { ...route.query, tab: 'campaign', section: next }
+  delete query.step
+  delete query.campaignId
+  router.replace({ query })
+}
+
+const TABS: Array<{ key: DiagnosticTab; label: string; icon: typeof SearchOutlined }> = [
+  { key: 'seo', label: 'SEO 诊断台', icon: SearchOutlined },
+  { key: 'campaign', label: 'GEO 诊断台', icon: BarChartOutlined },
+]
+
+const SECTIONS: Array<{ key: CampaignSection; label: string }> = [
+  { key: 'plans', label: '诊断计划' },
+  { key: 'brand', label: '品牌档案' },
+  { key: 'wizard', label: '诊断向导' },
+  { key: 'v2', label: '单次诊断' },
 ]
 </script>
 
@@ -65,7 +102,17 @@ const TABS = [
             {{ tab.label }}
           </span>
         </template>
-        <component :is="tab.component" />
+        <SeoDiagnosticView v-if="tab.key === 'seo'" />
+        <div v-else class="geo-hub">
+          <div class="geo-hub__switch">
+            <a-radio-group :value="activeSection" button-style="solid" @change="onSectionChange">
+              <a-radio-button v-for="section in SECTIONS" :key="section.key" :value="section.key">
+                {{ section.label }}
+              </a-radio-button>
+            </a-radio-group>
+          </div>
+          <component :is="activeSectionView" :key="activeSection" embedded />
+        </div>
       </a-tab-pane>
     </a-tabs>
   </div>
@@ -89,6 +136,12 @@ const TABS = [
 
   &__tab-icon {
     font-size: 14px;
+  }
+}
+
+.geo-hub {
+  &__switch {
+    margin-bottom: 14px;
   }
 }
 </style>

@@ -32,11 +32,18 @@ describe('portalSitesApi', () => {
     expect((await httpMock()).get).toHaveBeenCalledWith('/portal/sites')
   })
 
-  it('带引号的请求路径只有 /portal/sites 这一条（注释里提建设域那个口不算）', () => {
+  it('走 /portal/site-options 只读选项口：默认不带参数，scope=content 原样透传', async () => {
+    await portalSitesApi.listOptions()
+    expect((await httpMock()).get).toHaveBeenCalledWith('/portal/site-options', { params: undefined })
+    await portalSitesApi.listOptions({ scope: 'content' })
+    expect((await httpMock()).get).toHaveBeenLastCalledWith('/portal/site-options', { params: { scope: 'content' } })
+  })
+
+  it('带引号的请求路径只剩租户侧两个口（注释里提建设域那个口不算）', () => {
     const raw = import.meta.glob('../portalSites.ts', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>
     const source = Object.values(raw).join('')
     const quoted = [...source.matchAll(/'\/[^']*'/g)].map(m => m[0])
-    // 只有一个路径 → 既没有重复的 /api 前缀，也没有人把 /admin/sites 再引回来
-    expect(quoted).toEqual(["'/portal/sites'"])
+    // 既有“我的站点”信息口，也有页面选择器专用的只读选项口；都没有 /admin/sites 与重复 /api 前缀
+    expect(quoted).toEqual(["'/portal/sites'", "'/portal/site-options'"])
   })
 })

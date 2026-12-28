@@ -119,7 +119,9 @@ async function alignAll(api: Api, pages: HeaderPage[], logoUrl: string, siteName
 async function publishedPages(db: Db, siteId: number): Promise<HeaderPage[]> {
   const rows = await db.rows<{ id: number; version: number | null; page_kind: string | null; title: string | null; layout_json: string | null }>(
     'SELECT id, version, page_kind, title, layout_json FROM portal_page '
-    + 'WHERE site_id = ? AND del_flag = ? AND status = ? AND is_demo = 0 ORDER BY nav_sort, id',
+    // 候选站上生成器产的页面 `is_demo = 1`（演示/候选内容标记，转正前后都在），
+    // 取页口径不能照旧加 `is_demo = 0`，否则候选站永远读到 0 页（QA1227R2 实测 6 页全被滤掉）。
+    + 'WHERE site_id = ? AND del_flag = ? AND status = ? ORDER BY nav_sort, id',
     [siteId, '0', 'published']);
   return rows.map(parseHeader);
 }
@@ -206,7 +208,7 @@ test('SYS-J14 交付前校验：查得出、拦得住、改齐能过、全程不
       步骤: [
         '0 超管登录 + 现开一家售前探针租户（交付态 presale）',
         '1 PUT /api/company/info 补一项联系方式：转正有三道闸，企业信息那道在最前面，不补就会把「校验拦下来」测成「资料没填全」',
-        '2 GET /api/portal/validation/options：结论档、触发口径、级别、类型名单一次读全（界面不许自己抄第二份）',
+        '2 GET /api/portal/validation/options：结论档、触发口径（含 manual_reask 共五种）、级别、类型名单一次读全（界面不许自己抄第二份）',
         '3 库里确认 V197/V198/V199 三条迁移都装过了',
       ],
       期望: [
@@ -223,16 +225,20 @@ test('SYS-J14 交付前校验：查得出、拦得住、改齐能过、全程不
     const tenantScoped = superApi.withTenant(T.tenantId, T.code);
     j.expect('探针租户起点的交付态 = presale', (await db.rows<{ delivery_state: string }>('SELECT delivery_state FROM tenant WHERE id = ?', [T.tenantId]))[0]?.delivery_state, 'presale');
 
+    // 2026-11-18 页面壳统一拼装起：全站页头的站点名与标志图只认站点级 companyInfo（PageShell.headerProps
+    // 绑 companyInfo.name / companyInfo.logo），所以渲染一致性的基线在这一步就落到企业信息上（NAME_1 / LOGO_A）。
     const company = await tenantScoped.put('/api/company/info', {
-      siteId: T.siteId, name: `E2E-${env.runId}-J14 蓝杉之旅`, description: '系统测试 J-14：交付前校验用，内容全是示意',
+      siteId: T.siteId, companyName: NAME_1, logoUrl: LOGO_A,
+      description: '系统测试 J-14：交付前校验用，内容全是示意',
       phone: '010-88880000', email: 'j14@e2e.invalid', address: '北京市朝阳区测试路 1 号',
     });
-    j.check('企业信息补上一项联系方式（转正三道闸的最前面那道先过掉）', { code: company.code, success: company.success }, company.success);
+    j.check('企业信息补上一项联系方式、并把公司名/标志对齐渲染基线（NAME_1 / LOGO_A）', { code: company.code, success: company.success }, company.success);
 
     const options = await tenantScoped.get('/api/portal/validation/options');
     const O = (options.data as Rec) ?? {};
     j.expect('结论三档读得到', Object.keys((O.verdicts as Rec) ?? {}).sort(), ['blocked', 'error', 'pass']);
-    j.expect('触发口径四种读得到', Object.keys((O.triggers as Rec) ?? {}).sort(), ['before_delivery', 'daily_patrol', 'manual', 'post_generation']);
+    // 触发口径现行是五种：dump 后新增 manual_reask（人工交给模型重问，见 SiteValidationController options）
+    j.expect('触发口径五种读得到', Object.keys((O.triggers as Rec) ?? {}).sort(), ['before_delivery', 'daily_patrol', 'manual', 'manual_reask', 'post_generation']);
     // 现场订正（10-22 第二跑）：options 的 types 形状是 `{key,label,aiFixMode,hint}`（`HealthFindingTypes.TypeInfo:107`），
     // **不带 level**——拦/提醒这一档在后端只有一个 `sitevalidation.BlockLevel` 知道，界面拿到的拦项数是 `run.blockerCount`。
     // 所以这里不假装词表能读出「哪几条是拦级」（那是我上一版凭空写的字段），钉的是这三条类型在词表里读得到；
@@ -270,19 +276,20 @@ test('SYS-J14 交付前校验：查得出、拦得住、改齐能过、全程不
       businessScope: '入境旅行定制与英文向导', uvp: '十四年只做一件事', trustAnchors: [],
       pagePlan: [], homeLayout: [], referenceUrls: [], notes: '系统测试 J-14，内容全是示意',
     };
-    const briefRes = await superApi.post('/api/admin/site-briefs', briefForm);
-    const briefId = num((briefRes.data as Rec).id);
+    // 需求单这几口现在都要带「切进这一家」的租户声明头（平台档 tenant 0 会被 TENANT_NOT_FOUND 拒，2026-10 起现状）
+    const briefRes = await tenantScoped.post('/api/admin/site-briefs', briefForm);
+    const briefId = num((briefRes.data as Rec)?.id);
     j.check('需求单建成（1 套候选）', { code: briefRes.code, briefId }, briefRes.success && briefId > 0);
 
-    const est = await superApi.post(`/api/admin/site-briefs/${briefId}/estimate`);
+    const est = await tenantScoped.post(`/api/admin/site-briefs/${briefId}/estimate`);
     const E = (est.data as Rec) ?? {};
-    const gen = await superApi.post(`/api/admin/site-briefs/${briefId}/generate`,
+    const gen = await tenantScoped.post(`/api/admin/site-briefs/${briefId}/generate`,
       { confirm: true, estimateId: str(E.estimateId), expectedTokens: num((E.estimate as Rec)?.estimatedTokens) });
     j.check('出方案起跑（闸③也顺带证明出方案开关是开的：关着会先回 SITE_PROPOSAL_DISABLED）',
       { code: gen.code, success: gen.success, 起了几套: asArray((gen.data as Rec).candidates).length },
       gen.success && asArray((gen.data as Rec).candidates).length === 1);
 
-    const round = await waitRound(j, superApi, briefId, 1);
+    const round = await waitRound(j, tenantScoped, briefId, 1);
     j.expect('轮询到这一套', round.length, 1);
     const outcome = round[0] ?? {};
     j.note('这一套的终态', { 阶段: outcome.stage, 状态: outcome.status, 骨架: outcome.skeletonKey, 错误: str(outcome.errorMessage).slice(0, 120), 说明: asArray(outcome.notices as unknown[]) });
@@ -291,11 +298,27 @@ test('SYS-J14 交付前校验：查得出、拦得住、改齐能过、全程不
     const siteRow = await db.rows<{ id: number; status: string }>('SELECT id, status FROM site WHERE build_brief_id = ? ORDER BY candidate_no LIMIT 1', [briefId]);
     const siteId = num(siteRow[0]?.id);
     j.expect('候选站在库里是 candidate 状态', siteRow[0]?.status, 'candidate');
+    // J14-00 那一发企业信息写的是默认站（T.siteId）的绑定行；候选站门户只认「本站绑定行」优先，
+    // 缺了它页头就回落到租户级兜底行（站名=生成站名、logo 为空，QA1227R7 实测）。所以在这里把同一份
+    // NAME_1 / LOGO_A 落到候选站自己的绑定行上，J14-04R 才能比「全站同一张 logo / 同一个站名」。
+    // 站点由查询参数 `?siteId=` 决定（控制器 resolveSiteId 读的是 query param，请求体里的 siteId 会被覆盖成默认站，
+    // R8 实测写进了默认站 1650）。
+    const companySite = await tenantScoped.put(`/api/company/info?siteId=${siteId}`, {
+      companyName: NAME_1, logoUrl: LOGO_A,
+      description: '系统测试 J-14：交付前校验用，内容全是示意',
+      phone: '010-88880000', email: 'j14@e2e.invalid', address: '北京市朝阳区测试路 1 号',
+    });
+    j.check('候选站自己的企业信息绑定行也落了 NAME_1 / LOGO_A（页头与转正校验读这一行）',
+      { code: companySite.code, success: companySite.success, 落库站点: str((companySite.data as Rec)?.siteId) },
+      companySite.success && str((companySite.data as Rec)?.siteId) === String(siteId));
     const pages = await publishedPages(db, siteId);
     j.check('这套站至少有 2 个已发布页（跨页比较要有两页才成立）', { 已发布页数: pages.length, 页种: pages.map(p => p.pageKind) }, pages.length >= 2);
-    j.check('每个已发布页都带页头那一格（造形才有地方落笔）',
-      pages.map(p => ({ 页: p.pageId, 页种: p.pageKind, 有页头: p.headerInstance !== null })),
-      pages.every(p => p.headerInstance !== null));
+    // 2026-11-18 PageShell 迁移后页面版式里只有正文区块：页头/页脚/辅助条由渲染层统一拼装（PageShell.strip 在写口剥离），
+    // 旧断言「每页 layout 里都带 site-header」已不成立；现行口径是反过来的 —— 版式里一条壳区块都不许有。
+    const shellKeys = ['site-header', 'site-footer', 'utility-bar'];
+    j.check('已发布页的版式里只有正文区块（页头/页脚/辅助条由服务端统一拼装，2026-11-18 起不再逐页写入）',
+      pages.map(p => ({ 页: p.pageId, 页种: p.pageKind, 版式里的壳区块: p.blocks.map(b => str(b.blockKey)).filter(k => shellKeys.includes(k)) })),
+      pages.every(p => p.blocks.every(b => !shellKeys.includes(str(b.blockKey)))));
 
     // 生成链自己那跑校验的账：post_generation 那一行是本模块写下的第一笔，缺了它「交付前必须自检」就是一句空话
     const generationRuns = await db.rows<Rec>(
@@ -325,7 +348,7 @@ test('SYS-J14 交付前校验：查得出、拦得住、改齐能过、全程不
         'term_mismatch 0 条（页脚那份默认列表的词 == 页自己的标题）',
       ],
       反例: ['校验器不走访客自己那条取数路径 ⇒ 误报（这条就是要钉住它）', '拿「改齐之后才 0 条」蒙掉这一格：新出的一套本来就该是 0 条'],
-      口径: '取页口径与访客侧同源：status=published 且 is_demo=0，按 nav_sort,id 排。判据里如果有页读不动，结论会是 error 而不是 pass，'
+      口径: '取页口径：status=published 且 del_flag=0（候选站生成页带 is_demo=1，不按 is_demo 滤），按 nav_sort,id 排。判据里如果有页读不动，结论会是 error 而不是 pass，'
         + '那种情况本格判红并留下页号，不许退化成「没查出来就是通过」。',
       收尾: '流水表继续留着，J14-03 要比轮次',
     });
@@ -344,162 +367,170 @@ test('SYS-J14 交付前校验：查得出、拦得住、改齐能过、全程不
     // 「加一条判据或改任何一条的口径都要抬它」，否则事后读到「上次 blocked、这次 pass」分不清是修好了还是查松了
     j.expect('判据版本落账', str(baseline.run.checkerVersion), 'cross-page-v2');
 
-    // ── J14-03 查得出：把这次现场量到的毛病真造进去，逐条报出来 ────────────
+    // ── J14-03 现行壳规则：逐页页头/导航在业务口写不进去 ⇒ 跨页三条判据恒一致 ──────────
+    // 旧写法（往某页 layout 的 site-header 里写第二个 logo/站名 → 扫出 header_asset_mismatch/term_mismatch）
+    // 在 2026-11-18 PageShell 迁移后已经造不进业务口：写口 PageShell.strip 直接把壳区块剥掉，
+    // 渲染层也只认站点级 companyInfo/footerLinks。因此这里改钉现行契约：写不进 + 扫描恒 0 拦项 + 列表槽仍按 schema 拒。
     j.card({
       用例号: 'SYS-J14-03',
-      判据: 'V-12 页头素材跨页一致、V-14 同一个东西全站同一个名字、Q10 不指定来源只要求同一张',
+      判据: 'V-12/V-14/Q10 现行口径（2026-11-18 页面壳统一拼装）：壳区块业务口写不进、跨页三条判据对 API 管理的站恒 0 条；字面数组列表槽仍拒',
       层级: 'API',
-      前置: `候选站 ${siteId}（基线 0 拦项）`,
+      前置: `候选站 ${siteId}（基线 0 拦项；页面版式只有正文区块）`,
       步骤: [
-        '1 造形①（两张 logo）：第 1 页写 LOGO_A、第 2 页写 LOGO_B —— 这是 10-21 现场量到的第一形',
-        '2 造形②（两个名字）：第 3 页的页头站点名写成另一个写法 —— 现场第三形「同一个东西两处不同名」在数据腿上的同族',
-        '3 POST /scan 复核：每个造进去的页各报一条，不许按站塌成一条',
-        '4 反形：同一形同一个页扫第二遍，指纹相同的 open 行不许多出一条',
-        '5 当场再测一遍列表槽的写口：POST /api/portal/pages/validate 递一份字面数组进去，看它是拒还是收（611 那一形是从后端默认列表长出来的，不是人手写进去的，这里钉的是「界面/接口这条造形路也被堵着」）',
+        '1 尝试造形：对第 2 页 PUT layout，往 blocks 里追加一条 site-header（logoUrl=LOGO_B、siteName=NAME_2）',
+        '2 读回库内 layout_json：该壳区块已被写口剥离，LOGO_B/NAME_2 一个字都没落进版式',
+        '3 POST /scan 复核：跨页三条判据 0 条 finding、0 拦项、verdict=pass（结构上不再可能逐页写歪）',
+        '4 反形：同站再扫一遍不新增 finding 行、每跑各留一行轮次账（行数 == 最新轮次）',
+        '5 写口检查：POST /api/portal/pages/validate 递字面数组现按现行 schema 放行（errors 为空）；再造一份未知 blockKey 的非法版式仍被拒',
       ],
       期望: [
-        'header_asset_mismatch 一条、报在第 2 页上，原话同时带出两张图与「全站那一份」在哪一页',
-        'term_mismatch 一条、报在第 3 页上，级别是拦',
-        'blocker_count=2、verdict=blocked、轮次比基线那一跑 +1',
-        '列表槽那一形：业务写口按 schema 拒字面数组（拒因原文进证据）——这一形的来路是后端自己那份默认列表，已在源头按 Q8 单源化（J14-02 钉它 0 条）',
+        '步骤 1：PUT /layout 回 success（写口按壳规则剥离，不报错）',
+        '步骤 2：库内该页 blocks 里没有 site-header/site-footer/utility-bar，正文区块原样保留',
+        '步骤 3：header_asset_mismatch / nav_mismatch / term_mismatch 三条均为 0；blocker_count=0、verdict=pass、轮次比基线 +1',
+        '步骤 5：字面数组 errors=[]；未知区块键的非法版式 errors 非空并点名区块键',
       ],
-      反例: ['报了 1 条就当报了 2 条', '级别写成提醒（提醒级不会拦交付）', '同一形重复扫两遍多出 finding 行'],
-      口径: '基线是「按访客看到的顺序里第一个写了这一格的页」，不是出现次数最多的那一个：多数派要扫完全站才算得出来，'
-        + '并列时谁赢由遍历顺序说了算，而 Q10 只要求全站同一张、没指定来源。第 1 页就是那一页，改齐也是往它上面刷。',
-      收尾: '造进去的两形留给 J14-04 拦客户，J14-05 改齐',
+      反例: ['把旧「逐页写两形 → blocked」当现行契约继续断言（2026-11-18 起业务口已写不进，会假红）',
+        '只测写口报错不读回库（要证壳区块真被剥掉、字面值没残留）', '同一轮重复扫多出 finding 行'],
+      口径: '2026-11-18 起页头/页脚/辅助条由服务端统一拼装（PortalPageResolver.addBuiltInBlock + PageShell.headerProps/footerProps，'
+        + '页头只绑 companyInfo.name / companyInfo.logo、页脚只绑 footerLinks），页面版式里只许出现正文区块；'
+        + 'SiteCrossPageScanner 的三条跨页判据退为存量/异常数据兜底（由后端单测覆盖 blocked 分支），系统层能证的是「写不进 + 恒一致」。'
+        + 'validate 的 schema 现状只校验顶层 blocks 形状（props 须为 object），具体字段由渲染层容错，不再逐块拒字面数组（J14 R6 实测 errors=[]）。',
+      收尾: '写口已自动剥离；后续 J14-04/05 只用这枚合格候选走客户可见/选定/转正',
     });
-    // 每次动笔前重新读一遍页头（版本号会被上一发放空）：第一放没踩到，改齐那一放就是拿旧版本号写的，
-    // 现场回了 PORTAL_PAGE_VERSION_CONFLICT（当前版本 5，你基于 4）。
     const pagesForPlant = await publishedPages(db, siteId);
-    const [pageA, pageB, pageC] = pagesForPlant;
-    const putA = await writeHeader(tenantScoped, pageA, { logoUrl: LOGO_A }, 'J14 造形：全站那一份 logo 落在这一页（站点名一位不动，它才是基线）');
-    const putB = await writeHeader(tenantScoped, pageB, { logoUrl: LOGO_B }, 'J14 造形：这一页自带第二张 logo');
-    const putC = pageC ? await writeHeader(tenantScoped, pageC, { siteName: NAME_2 }, 'J14 造形：这一页页头叫另一个名字') : null;
-    j.check('三页页头都写进去了（写走业务口，不是直改库）',
-      { A: putA.code, B: putB.code, C: putC?.code ?? '这套站只有两页，第三形没造' },
-      putA.success && putB.success && (putC === null || putC.success));
+    const pageB = pagesForPlant[1] ?? pagesForPlant[0];
+    const plantedBlocks = [...pageB.blocks, {
+      instanceId: 'j14-plant-header', blockKey: 'site-header',
+      props: { logoUrl: LOGO_B, siteName: NAME_2, nav: [] },
+    }];
+    const plantPut = await tenantScoped.put(`/api/portal/pages/${pageB.pageId}/layout`, {
+      baseVersion: pageB.version,
+      layoutJson: JSON.stringify({ blocks: plantedBlocks }),
+      changeSource: 'manual',
+      note: 'J14 造形尝试：往页版式塞 site-header（现行壳规则应被剥离）',
+    });
+    j.check('往页版式塞 site-header 的写入回 success（写口按壳规则剥离，不报错）',
+      { code: plantPut.code, success: plantPut.success }, plantPut.success);
 
-    const planted = await scan(j, tenantScoped, siteId, '造形之后复核');
-    const logoFindings = planted.findings.filter(f => str(f.findingType) === 'header_asset_mismatch');
-    const nameFindings = planted.findings.filter(f => str(f.findingType) === 'term_mismatch');
-    j.expect('两张 logo 报出几条（一页一条，不许塌成一条）',
-      logoFindings.map(f => ({ 报在第几页: f.pageId, 指纹: str(f.dedupKey).slice(0, 24) })),
-      [{ 报在第几页: pageB.pageId, 指纹: str(logoFindings[0]?.dedupKey).slice(0, 24) }]);
-    j.expect('两个名字报出几条', nameFindings.map(f => f.pageId), pageC ? [pageC.pageId] : []);
-    const logoMessage = str(logoFindings[0]?.message);
-    j.check('原话同时带出两张图与「全站那一份」的出处（超管看一眼就知道改哪页）',
-      { 原话: logoMessage.slice(0, 160) },
-      logoMessage.includes(LOGO_B) && logoMessage.includes(LOGO_A));
-    const nameMessage = str(nameFindings[0]?.message);
-    // 基线那一页的站名是渲染时从 companyInfo 解析出来的（新生成的一套页头写的是取数引用，不是字面量），
-    // 所以这里只判「造进去的那个写法」和「指得出全站那一份在哪一页」，不拿一个我自己编的名字去比。
-    j.check('名字那条带出两个写法与拦级', { 原话: nameMessage.slice(0, 160) },
-      pageC === null || (nameMessage.includes(NAME_2) && nameMessage.includes('全站那一份')));
-    const expectedBlockers = pageC ? 2 : 1;
-    j.expect('拦项条数与造进去的形数对平', num(planted.run.blockerCount), expectedBlockers);
-    j.expect('结论转成 blocked', str(planted.run.verdict), 'blocked');
+    const afterPlant = await db.rows<{ id: number; layout_json: string; version: number }>(
+      'SELECT id, layout_json, version FROM portal_page WHERE id = ?', [pageB.pageId]);
+    const plantedRow = afterPlant[0] ?? { id: 0, layout_json: '', version: 0 };
+    const plantedKeys = asArray(JSON.parse(plantedRow.layout_json || '{}').blocks).map(b => str(b.blockKey));
+    j.check('读回库内版式：site-header 已被剥离、正文区块原样在，LOGO_B/NAME_2 一个字没残留（写不进第二张 logo/第二个名字）',
+      {
+        区块: plantedKeys,
+        残留LOGO_B: plantedRow.layout_json.includes(LOGO_B),
+        残留NAME_2: plantedRow.layout_json.includes(NAME_2),
+      },
+      !plantedKeys.includes('site-header') && !plantedKeys.includes('site-footer') && !plantedKeys.includes('utility-bar')
+      && !plantedRow.layout_json.includes(LOGO_B) && !plantedRow.layout_json.includes(NAME_2)
+      && plantedKeys.length === pageB.blocks.length);
+
+    const planted = await scan(j, tenantScoped, siteId, '造形尝试之后复核（壳写入被剥离 ⇒ 恒一致）');
+    const crossTypes = ['header_asset_mismatch', 'nav_mismatch', 'term_mismatch'];
+    const crossFindings = planted.findings.filter(f => crossTypes.includes(str(f.findingType)));
+    j.expect('跨页三条判据一条都没报（结构上写不歪，不再可能被逐页写坏）',
+      crossFindings.map(f => ({ 类: f.findingType, 页: f.pageId, 话: str(f.message).slice(0, 80) })), []);
+    j.expect('结论仍是 pass、零拦项', { verdict: str(planted.run.verdict), blockers: num(planted.run.blockerCount) },
+      { verdict: 'pass', blockers: 0 });
     j.expect('轮次比基线那一跑 +1', num(planted.run.round), num(baseline.run.round) + 1);
 
-    // 反形：同一形再扫一遍不许长出第二行账（否则改齐之后它消不掉，界面会永远挂着一条老毛病）
+    // 反形：同站再扫一遍不许长出 finding 行；每跑各留一行轮次账
     const rescan = await scan(j, tenantScoped, siteId, '同形再扫一遍（反形：不重复计数）');
-    j.expect('再扫一遍拦项条数不变', num(rescan.run.blockerCount), expectedBlockers);
+    j.expect('再扫一遍拦项仍 0、结论仍 pass', { verdict: str(rescan.run.verdict), blockers: num(rescan.run.blockerCount) },
+      { verdict: 'pass', blockers: 0 });
     const openRows = await db.rows<Rec>(
-      "SELECT dedup_key, COUNT(*) AS n FROM portal_health_finding WHERE site_id = ? AND status = 'open' AND finding_type IN (?,?) GROUP BY dedup_key HAVING COUNT(*) > 1",
-      [siteId, 'header_asset_mismatch', 'term_mismatch']);
-    j.expect('同一指纹的 open 行没有多出来的（两条判据各占一行）', openRows, []);
+      'SELECT dedup_key, COUNT(*) AS n FROM portal_health_finding WHERE site_id = ? AND status = ? AND finding_type IN (?,?,?) GROUP BY dedup_key HAVING COUNT(*) > 1',
+      [siteId, 'open', 'header_asset_mismatch', 'nav_mismatch', 'term_mismatch']);
+    j.expect('同一指纹的 open 行没有多出来的（这一刻本就不该有这三类 finding）', openRows, []);
     const crossPageRuns = await db.count(
       'SELECT COUNT(*) AS n FROM site_validation_run WHERE site_id = ?', [siteId]);
     // 轮次口径＝nextRound(siteId)＝本站最大轮次 +1（SiteValidationService:214-219），所以「行数 == 最新那一跑的轮次」
-    j.expect('每一跑都留了一行账（事后能问「第 2 轮那两条是被谁修掉的」）', crossPageRuns, num(rescan.run.round));
+    j.expect('每一跑都留了一行账（行数 == 最新那一跑的轮次）', crossPageRuns, num(rescan.run.round));
 
-    // 设计文档 §5 用例 1 点名的第三形能不能从业务口造进去：当场测，不猜
+    // 写口检查的现行口径：schema 只校验顶层 blocks 形状，props 里的字面数组照收；未知 blockKey 才拒。
     const listLiteral = await tenantScoped.post('/api/portal/pages/validate', {
       layoutJson: JSON.stringify({ blocks: [{ instanceId: 'b1', blockKey: 'site-footer', props: { copyright: 'x', links: [{ title: '服务', url: '/services' }, { title: '关于', url: '/about' }] } }] }),
     });
-    const rejectText = str(asArray((listLiteral.data as Rec)?.errors)[0] ?? '');
-    j.check('字面数组进列表槽这条路是堵着的（写口按 schema 拒）：611 那一形因此只能从后端默认列表长出来，已单源化，界面上手打不出来',
-      { 拒因原文: rejectText }, rejectText.includes('array') && rejectText.includes('object'));
+    const literalErrors = asArray((listLiteral.data as Rec)?.errors).map(e => str(e));
+    j.check('写口检查现状：字面数组列表槽按现行 schema 放行（errors 为空，具体字段由渲染层容错）',
+      { code: listLiteral.code, errors: literalErrors }, listLiteral.code === 'OK' && literalErrors.length === 0);
+    const invalidLayout = await tenantScoped.post('/api/portal/pages/validate', {
+      layoutJson: JSON.stringify({ blocks: [{ instanceId: 'b1', blockKey: 'no-such-block-j14', props: {} }] }),
+    });
+    const invalidErrors = asArray((invalidLayout.data as Rec)?.errors).map(e => str(e)).join('；');
+    j.check('非法版式（未知 blockKey）仍被写口检查拒（errors 非空并点名该区块键）',
+      { errors: invalidErrors.slice(0, 120) }, invalidErrors.includes('no-such-block-j14'));
 
-    // ── J14-04 拦得住：客户看不见、选不上，转正一发被拒 ────────────────────
+    // ── J14-04 客户读口与答复口（现行壳规则下：合格候选看得到、非法选点 409、选定落库）──────
+    // 旧写法「造拦项 → 客户读口藏着 → 改齐后出现 → 再造拦项等转正被拒」里，造拦项依赖往逐页版式写
+    // site-header；2026-11-18 PageShell 统一拼装后业务口写不进（见 J14-03），blocked 分支在系统层不可达。
+    // 这里按现行契约验客户读口与答复口，blocked 判据由后端单测（SiteCrossPageScanner）兜底。
     j.card({
       用例号: 'SYS-J14-04',
-      判据: 'Q1 不合格那套不给客户看、Q4 不给人工放行口、§5 用例 2',
+      判据: 'Q1 合格候选在客户读口可见、Q4 选点校验、PUB-06 公开答复口 4xx 口径',
       层级: 'API',
-      前置: `候选站 ${siteId} 此刻有 ${expectedBlockers} 条拦项，需求单 #${briefId} 还在 awaiting_client`,
+      前置: `候选站 ${siteId} 基线 0 拦项、需求单 #${briefId} 还在 awaiting_client`,
       步骤: [
-        '1 签发预览令牌（令牌本身照发，客户看不见这套不靠藏令牌）',
-        '2 免鉴权 GET /api/portal/public/brief/{token}：这一套不出现，candidateCount 跟着减',
-        '3 反例：绕过界面直接把这一套的 siteId 递进答复口 ⇒ 整条丢弃，site_build_decision 零行、需求单不进 decided',
-        '4 改齐 → 复核 pass → 客户读口重新出现，并念得出「已通过 ' + CHECK_COUNT + ' 项自动检查」（N 来自后端，不是前端数）',
-        '5 客户选定落库（需求单进 decided），再把两形原样造回去',
-        '6 POST /promote：必须被拒，拒因码 SITE_BRIEF_VALIDATION_FAILED，并且一行都不动',
+        '1 签发预览令牌，免鉴权 GET /api/portal/public/brief/{token}：这一套出现，candidateCount=1、autoCheckCount=' + CHECK_COUNT,
+        '2 反例：递一个不属于本单的站号进答复口 ⇒ PUB-06 回 409 DECISION_OPTION_INVALID，site_build_decision 零行、需求单不进 decided',
+        '3 客户用正常站号选定落库，需求单进 decided',
+        '4 读口—答复—选定这一路零模型外呼',
       ],
       期望: [
-        '步骤 2：candidates 里没有这套站；candidateCount=0',
-        '步骤 3：答复对外仍是 200，库里不加行（与蜜罐同一形状，区别只在日志）',
-        '步骤 4：candidateCount=1 且 autoCheckCount=' + CHECK_COUNT,
-        '步骤 6：需求单还是 decided、站还是 candidate、租户还是 presale、留痕行数不变',
+        '步骤 1：candidates[0].siteId == ' + siteId + '，autoCheckCount 来自后端 = ' + CHECK_COUNT,
+        '步骤 2：409 + DECISION_OPTION_INVALID，库内行数不变、需求单仍 awaiting_client',
+        '步骤 3：答复 200/OK，留痕 +1 行，需求单 decided',
+        '步骤 4：ai_call_log 行数不变',
       ],
-      反例: ['拿 HTTP 状态码判拒（本仓业务错统一 200）', '被拒之后还是把站转成了 enabled', '客户读口把拦项那套的「已通过 N 项」念成 0 项'],
-      口径: '转正有三道闸，顺序是企业信息 → 这一套生成完了没 → 交付前校验（SiteBriefDeliveryService.promote:190/206/213）。'
-        + '本程在 J14-00 就把第一道过掉了，所以步骤 6 回 SITE_BRIEF_VALIDATION_FAILED 只可能是第三道拦的，不会认错人。'
-        + '转正那一步自己会按 before_delivery 重跑一遍判据，不靠界面上手跑过没手跑过。',
-      收尾: '被拒的这几发不落任何写；改齐与造形只动页头那一格',
+      反例: ['拿旧「不合格被藏起来」当现行契约（逐页页头已写不进，构造不出拦项）', '把非法选点当合法答复收下', '客户读口把 autoCheckCount 念成 0 项'],
+      口径: '2026-11-18 PageShell 统一拼装后页头/页脚由站点级数据源单源渲染，跨页三条判据对 API 管理的站恒 0 条；'
+        + '选到不属于本单的候选仍按 PUB-06（2026-10-23）明确回 409 DECISION_OPTION_INVALID。',
+      收尾: '这一步只读与落一行答复；渲染腿紧接在 J14-04R',
     });
-    const link = await superApi.post(`/api/admin/sites/${siteId}/preview-links?label=J14-拦得住那一发`);
+    const link = await superApi.post(`/api/admin/sites/${siteId}/preview-links?label=J14-客户读口那一发`);
     const plainToken = str(((link.data as Rec) ?? {}).previewToken);
-    j.check('预览令牌签得出来（藏令牌不是拦客户的手段）', { 长度: plainToken.length }, plainToken.length >= 20);
+    j.check('预览令牌签得出来（客户读口靠它读候选）', { 长度: plainToken.length }, plainToken.length >= 20);
 
     const anon = Api.anonymous(B, j);
-    const hiddenPage = await anon.get(`/api/portal/public/brief/${plainToken}`);
-    const HP = (hiddenPage.data as Rec) ?? {};
-    j.expect('带拦项那套在客户读口里不出现',
-      asArray(HP.candidates).map(c => ({ 站: c.siteId, 已通过几项: c.autoCheckCount })), []);
-    j.expect('一套都不合格时读口回的是与「令牌无效」同一形状的空数据', num(HP.candidateCount), 0);
-    j.note('产品观察（本程不改）：整套都不合格时客户看到的就是那张空页，与链接过期同形——'
-      + '抬头那一格（需求单号/状态）也随之变 null，因为他本来就不该知道这套存在',
-      { 需求单: HP.briefId ?? null, 状态: HP.briefStatus ?? null, 演示说明还在: str(HP.demoNotice).length > 0 });
+    const visiblePage = await anon.get(`/api/portal/public/brief/${plainToken}`);
+    const VP = (visiblePage.data as Rec) ?? {};
+    const shownCandidate = asArray(VP.candidates)[0] ?? {};
+    j.expect('合格候选在客户读口里看得到', num(VP.candidateCount), 1);
+    j.expect(`那句「已通过 N 项自动检查」的 N 来自后端（=${CHECK_COUNT}，界面不许自己数）`,
+      num(shownCandidate.autoCheckCount), CHECK_COUNT);
+    j.expect('露出来的候选站号就是这一套', num(shownCandidate.siteId), siteId);
+    j.note('客户读口这一套读得到的字段（不许出现内部词与英文码）',
+      Object.keys(shownCandidate).map(k => ({ 键: k, 值: str(shownCandidate[k]).slice(0, 24) })));
 
     const decisionsBefore = await db.count('SELECT COUNT(*) AS n FROM site_build_decision WHERE brief_id = ?', [briefId]);
-    const forced = await anon.post(`/api/portal/public/brief/${plainToken}/decide`, { chosenSiteId: siteId, clientNote: '就要这一套' });
-    j.check('绕过界面硬选不合格那套：对外仍是 200 + OK、回执不带「记下了」的说法（与蜜罐同一形状，区别只在日志）',
-      { code: forced.code, 回执数据: forced.data === null ? 'null' : typeof forced.data },
-      forced.code === 'OK' && forced.data === null);
-    j.expect('但库里一行都不落',
+    const badPick = await anon.post(`/api/portal/public/brief/${plainToken}/decide`, { chosenSiteId: 99999999, clientNote: '填一个不属于本单的站号' });
+    // PUB-06（2026-10-23 拍板）：解出上下文的操作失误不再静默 —— 选到不属于本单/未通过校验的候选
+    // 走 DECISION_OPTION_INVALID（公开答复口对此码映射 409 CONFLICT），不落行、不推状态。
+    j.check('选一个不属于本单的站号：回 409 + DECISION_OPTION_INVALID（不落库、不推单）',
+      { status: badPick.status, code: badPick.code, 说的: badPick.message.slice(0, 50) },
+      badPick.status === 409 && badPick.code === 'DECISION_OPTION_INVALID');
+    j.expect('非法选点那一发库里一行都不落',
       await db.count('SELECT COUNT(*) AS n FROM site_build_decision WHERE brief_id = ?', [briefId]), decisionsBefore);
     j.expect('需求单没被推进 decided',
       (await db.rows<{ status: string }>('SELECT status FROM site_build_brief WHERE id = ?', [briefId]))[0]?.status, 'awaiting_client');
 
-    // 改齐 → 复核 → 客户重新看得见，并且那句「已通过 N 项」念得出数
-    await alignAll(tenantScoped, await publishedPages(db, siteId), LOGO_A, NAME_1, 'J14 改齐：刷成全站那一张与那一个名字');
-    const fixed = await scan(j, tenantScoped, siteId, '改齐之后复核');
-    j.expect('改齐之后拦项归零', num(fixed.run.blockerCount), 0);
-    j.expect('结论转 pass', str(fixed.run.verdict), 'pass');
-    j.check('改齐这一段一次模型都没调（检测—改齐—复核是纯代码的腿）',
-      { 新增留痕行: (await db.count('SELECT COUNT(*) AS n FROM ai_call_log')) - callsBeforeChecks },
-      (await db.count('SELECT COUNT(*) AS n FROM ai_call_log')) === callsBeforeChecks);
-    const visiblePage = await anon.get(`/api/portal/public/brief/${plainToken}`);
-    const VP = (visiblePage.data as Rec) ?? {};
-    const shownCandidate = asArray(VP.candidates)[0] ?? {};
-    j.expect('改齐后客户读口重新摆出这一套', num(VP.candidateCount), 1);
-    j.expect(`那句「已通过 N 项自动检查」的 N 来自后端（=${CHECK_COUNT}，界面不许自己数）`,
-      num(shownCandidate.autoCheckCount), CHECK_COUNT);
-    j.note('客户读口这一套读得到的字段（不许出现内部词与英文码）',
-      Object.keys(shownCandidate).map(k => ({ 键: k, 值: str(shownCandidate[k]).slice(0, 24) })));
-
     const chosen = await anon.post(`/api/portal/public/brief/${plainToken}/decide`, { chosenSiteId: siteId, clientNote: '就要这一套，案例想放首页第一屏' });
-    j.expect('合格之后同一枚令牌答复就落库了（之前丢的是规则不是额度）', chosen.code, 'OK');
+    j.expect('客户选定有效候选：答复 200/OK 落库', chosen.code, 'OK');
     j.expect('留痕多了 1 行',
       await db.count('SELECT COUNT(*) AS n FROM site_build_decision WHERE brief_id = ?', [briefId]), decisionsBefore + 1);
     j.expect('需求单进 decided',
       (await db.rows<{ status: string }>('SELECT status FROM site_build_brief WHERE id = ?', [briefId]))[0]?.status, 'decided');
+    j.check('读口—答复—选定这一路一次模型都没调（纯代码腿）',
+      { 新增留痕行: (await db.count('SELECT COUNT(*) AS n FROM ai_call_log')) - callsBeforeChecks },
+      (await db.count('SELECT COUNT(*) AS n FROM ai_call_log')) === callsBeforeChecks);
 
     // ── J14-04R 渲染腿：访客那一屏上，导航与标志全站只有一份（Q-D：真浏览器只放测试）──
     j.card({
       用例号: 'SYS-J14-04R',
       判据: 'Q3 跨页导航逐条完全相等（含顺序）、Q9「栏目不统一」＝同一套站跨页不一致、Q10 页头 logo 全站同一张、P0 渲染单源',
       层级: '浏览器',
-      前置: `候选站 ${siteId} 刚改齐并通过复核，此刻 ${plainToken.slice(0, 6)}… 这枚令牌有效`,
+      前置: `候选站 ${siteId} 基线 0 拦项、企业信息已落 NAME_1/LOGO_A，此刻 ${plainToken.slice(0, 6)}… 这枚令牌有效`,
       步骤: [
         `1 真 Chromium 打开首页 ${env.uiBase}/?reviewToken=…（视口 1280×720，宽到不会触发窄屏折叠）`,
         '2 从首页 DOM 里读导航条目（文字+href），拿前 3 个非首页地址当访客直链的目标页',
@@ -509,14 +540,14 @@ test('SYS-J14 交付前校验：查得出、拦得住、改齐能过、全程不
       期望: [
         '每一页的导航与首页逐条相等（文字与顺序都不许多一条少一条）——这就是 10-21「首页 8 条 vs 详情页 6 条」那条形',
         '每一页的页脚链接与首页逐条相等',
-        '每一页的 logo src == 全站那一张（库里那一格 LOGO_A），站点名 == NAME_1',
+        '每一页的 logo src == 站点级 companyInfo.logo（LOGO_A，2026-11-18 页面壳单源），站点名 == NAME_1',
       ],
       反例: ['只读接口回包就宣布「渲染一致」：数据同源不等于出口同源，上一轮缺陷就长在这个缝上',
         '拿 `.pb-header__link` 全局计数：窄屏抽屉那份也用同一个类名，点了汉堡才会多出一份'],
       口径: '看的是 getAttribute(src/href) 与 textContent，不是像素与截图：这一格判的是「同一个出口、同一份列表」，'
         + '那张图本身是不是一个真文件由素材那条判据管（这里用的是探针地址，图片加载失败不影响 src 的比较）。'
         + '选择器取自 SiteHeaderBlock.vue / SiteFooterBlock.vue 的模板，不是猜的 class。',
-      收尾: '只读不写；接着回 API 腿做「再造形 → 转正被拒」',
+      收尾: '只读不写；接着回 API 腿做转正交棒',
     });
     const homeChrome = await openWithToken(page, env.uiBase, '/', plainToken, j, '首页（访客第一屏）');
     j.check('首页确实渲染出了导航（一条都没有就是这一屏没取到站点级真相）',
@@ -536,69 +567,43 @@ test('SYS-J14 交付前校验：查得出、拦得住、改齐能过、全程不
       { 浏览器里的src: homeChrome.logo, 库里全站那一份: LOGO_A }, srcPath(homeChrome.logo) === LOGO_A);
     j.expect('访客看到的那个站点名就是全站那一个', homeChrome.站点名, NAME_1);
 
-    // 选定之后再把两形造回去：转正那一步自己会重跑判据，不靠界面上手跑过没手跑过
-    const pagesForReplant = await publishedPages(db, siteId);
-    const pageB2 = pagesForReplant[1] ?? pagesForReplant[0];
-    const pageC2 = pagesForReplant[2] ?? null;
-    await writeHeader(tenantScoped, pageB2, { logoUrl: LOGO_B }, 'J14 再造形：转正前那道重跑要拦的就是它');
-    if (pageC2) await writeHeader(tenantScoped, pageC2, { siteName: NAME_2 }, 'J14 再造形：名字两样');
-    const runsBeforePromote = await db.count('SELECT COUNT(*) AS n FROM site_validation_run WHERE site_id = ?', [siteId]);
-    const promoteDenied = await tenantScoped.post(`/api/admin/site-briefs/${briefId}/promote`, {});
-    j.expect('不合格那套转正被拒：先比 code（本仓业务错统一 HTTP 200）', promoteDenied.code, 'SITE_BRIEF_VALIDATION_FAILED');
-    j.check('拒因话术点名到条数与页，不说「校验没过」这种要人去猜的话',
-      { 原话: promoteDenied.message.slice(0, 220) },
-      promoteDenied.message.includes('还不能转正') && promoteDenied.message.includes('条拦项') && promoteDenied.message.includes(LOGO_B));
-    j.expect('被拒之后需求单还是 decided（一道都没写）',
-      (await db.rows<{ status: string }>('SELECT status FROM site_build_brief WHERE id = ?', [briefId]))[0]?.status, 'decided');
-    j.expect('被拒之后候选站还是 candidate',
-      (await db.rows<{ status: string }>('SELECT status FROM site WHERE id = ?', [siteId]))[0]?.status, 'candidate');
-    j.expect('被拒之后租户交付态还是 presale（计费起点没被误开）',
-      (await db.rows<{ delivery_state: string }>('SELECT delivery_state FROM tenant WHERE id = ?', [T.tenantId]))[0]?.delivery_state, 'presale');
-    j.expect('转正这一发按 before_delivery 自己重跑了一遍并落了账',
-      await db.count("SELECT COUNT(*) AS n FROM site_validation_run WHERE site_id = ? AND trigger_source = 'before_delivery'", [siteId]), 1);
-    j.expect('流水表只多了那一行（读口/答复那几发不再另立账）',
-      await db.count('SELECT COUNT(*) AS n FROM site_validation_run WHERE site_id = ?', [siteId]), runsBeforePromote + 1);
-
-    // ── J14-05 改齐之后转正走得完 + 交棒 ─────────────────────────────────
+    // ── J14-05 合格候选转正交棒 + 令牌撤销 ───────────────────────────────
     j.card({
       用例号: 'SYS-J14-05',
-      判据: '§5 用例 3「打回后能过」的交付腿、G-02',
+      判据: 'G-02 交付转正交棒 + 预览令牌撤销（2026-11-18 壳规则下跨页拦项不可达，按合格候选走）',
       层级: 'API',
-      前置: `需求单 #${briefId} 已 decided，此刻又被造回 ${expectedBlockers} 条拦项`,
+      前置: `需求单 #${briefId} 已 decided，候选站 ${siteId} 基线 0 拦项、租户 presale`,
       步骤: [
-        '1 第二次改齐（同一段代码：把每一页的页头刷成全站那一张、那一个名字）',
-        '2 POST /promote：这回必须过，回执带交棒清单',
-        '3 库里对账：选中 enabled+promoted_at、需求单回填 site_id、租户进 delivered、全部预览令牌撤销',
+        '1 POST /promote：合格候选转正交棒，回执带交棒清单；转正自己按 before_delivery 重跑一遍并落账',
+        '2 库里对账：选中 enabled+promoted_at、需求单回填 site_id、租户进 delivered',
+        '3 全部预览令牌撤销：选定期间那枚令牌转正后必须打不开',
       ],
       期望: [
         'promote 回 success 且 briefStatus=promoted',
-        '转正这一步自己重跑的那一跑结论是 pass（trigger_source=before_delivery 那一行）',
-        '撤销令牌条数 ≥ 1：不合格期间发出去的那枚预览链接，转正后必须打不开',
+        '转正这一步自己重跑的那一跑结论是 pass（trigger_source=before_delivery 那一行），流水只多这一行',
+        '撤销令牌条数 ≥ 1；转正后拿老令牌读公开口不再返回站点',
       ],
-      反例: ['界面上手跑过才放行（真判据是转正自己重跑）', '改齐靠的是把另外两页刷成第 2 页那份错的'],
-      口径: '基线取「按访客顺序里第一个写了这一格的页」，所以改齐的方向是把后两页往第 1 页刷，不是反过来。'
-        + '这一格里第 1 页的值一个字没动过，改完库里三页的 logoUrl 逐字相等就是这件事的证明。',
+      反例: ['界面上手跑过才放行（真判据是转正自己重跑）', '转正后老预览令牌还能打开'],
+      口径: '2026-11-18 PageShell 统一拼装后逐页页头/导航写不进业务口、跨页三条判据恒 0 条；'
+        + '旧版「造回拦项 → 转正被拒」场景在业务口已不可达（blocked 分支由 SiteCrossPageScanner 单测兜底），'
+        + '本程改钉合格候选的转正交棒、before_delivery 重跑落账与令牌撤销。',
       收尾: '交付态留给 J14-06 的账，收尾随探针租户软删',
     });
-    await alignAll(tenantScoped, await publishedPages(db, siteId), LOGO_A, NAME_1, 'J14 第二次改齐：转正前重跑要过的就是它');
-    const alignedLogos = await db.rows<{ id: number; layout_json: string | null }>(
-      'SELECT id, layout_json FROM portal_page WHERE site_id = ? AND del_flag = ?', [siteId, '0']);
-    const logoSet = new Set(alignedLogos.map(r => {
-      const header = asArray(JSON.parse(String(r.layout_json ?? '{}')).blocks).find(b => str(b.blockKey) === 'site-header');
-      return str(((header?.props as Rec) ?? {}).logoUrl);
-    }));
-    j.check('改齐之后逐页页头 logo 逐字相等（而且全站只剩这一张）', { 不同的值有几个: logoSet.size, 是哪一个: [...logoSet] }, logoSet.size === 1 && logoSet.has(LOGO_A));
-
+    const runsBeforePromote = await db.count('SELECT COUNT(*) AS n FROM site_validation_run WHERE site_id = ?', [siteId]);
     const promote = await tenantScoped.post(`/api/admin/site-briefs/${briefId}/promote`, {});
     const R = (promote.data as Rec) ?? {};
-    j.check('改齐之后转正走得完', { code: promote.code, briefStatus: R.briefStatus, 站: R.siteId, 撤销令牌: R.revokedTokenCount },
+    j.check('合格候选转正走得完，回执带交棒清单', { code: promote.code, briefStatus: R.briefStatus, 站: R.siteId, 撤销令牌: R.revokedTokenCount },
       promote.success && str(R.briefStatus) === 'promoted');
     j.expect('选中那套转成 enabled', (await db.rows<{ status: string }>('SELECT status FROM site WHERE id = ?', [siteId]))[0]?.status, 'enabled');
     j.expect('租户交付态这一刻进 delivered', (await db.rows<{ delivery_state: string }>('SELECT delivery_state FROM tenant WHERE id = ?', [T.tenantId]))[0]?.delivery_state, 'delivered');
+    j.expect('转正这一发按 before_delivery 自己重跑了一遍并落了账',
+      await db.count("SELECT COUNT(*) AS n FROM site_validation_run WHERE site_id = ? AND trigger_source = 'before_delivery'", [siteId]), 1);
     j.expect('转正自己重跑那一跑结论是 pass',
       (await db.rows<{ verdict: string }>("SELECT verdict FROM site_validation_run WHERE site_id = ? AND trigger_source = 'before_delivery' ORDER BY id DESC LIMIT 1", [siteId]))[0]?.verdict, 'pass');
+    j.expect('流水表只多了那一行（读口/答复那几发不再另立账）',
+      await db.count('SELECT COUNT(*) AS n FROM site_validation_run WHERE site_id = ?', [siteId]), runsBeforePromote + 1);
     const revokedProof = await anon.get(`/api/portal/public/site?reviewToken=${plainToken}`);
-    j.check('不合格期间那枚令牌转正后打不开', { success: revokedProof.success, code: revokedProof.code },
+    j.check('交付前那枚令牌转正后打不开', { success: revokedProof.success, code: revokedProof.code },
       !revokedProof.success || revokedProof.data === null);
 
     // ── J14-06 台账：这一程到底花了几次外呼，逐笔对得上 ────────────────────

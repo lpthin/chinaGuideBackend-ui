@@ -41,17 +41,30 @@ async function loginAndPickTenant(page: Page, j: Journal): Promise<{ tenantId: n
   return { tenantId: tenant.id, tenantName: tenant.name };
 }
 
+/**
+ * 问题输入框的 placeholder 是动态的：示例题池没回来时是「输入您的问题...」，
+ * 示例题拉回来之后变成「输入您的问题，例如：<第一题>」（KnowledgeDashboardView.vue:852）。
+ * 旧夹具按字面 placeholder 找会随建议题回包快慢时红时绿，所以按输入框容器定位。
+ */
+function qaInput(page: Page) {
+  return page.locator('.qa-input-wrapper input').first();
+}
+
+async function waitQaInput(page: Page): Promise<void> {
+  await qaInput(page).waitFor({ state: 'visible', timeout: 20_000 });
+}
+
 async function openKnowledge(page: Page): Promise<void> {
   await page.locator('.ant-menu-submenu-title', { hasText: '知识库' }).first().click();
   await page.waitForTimeout(400);
   await page.locator('.ant-menu-item', { hasText: '知识总览' }).first().click();
   await page.waitForLoadState('networkidle').catch(() => undefined);
   await page.locator('.ant-spin-spinning').last().waitFor({ state: 'hidden', timeout: 25_000 }).catch(() => undefined);
-  await page.getByPlaceholder('输入您的问题...').waitFor({ state: 'visible', timeout: 20_000 });
+  await waitQaInput(page);
 }
 
 async function ask(page: Page, text: string): Promise<void> {
-  const input = page.getByPlaceholder('输入您的问题...');
+  const input = qaInput(page);
   await input.fill(text);
   await input.press('Enter');
   await page.waitForTimeout(500);
@@ -122,7 +135,7 @@ test('SYS-J16 知识问答：正常流 / 后端 error / 30 秒空转 都不永�
   // 每一态都从一张干净的屏开始：上一态的答案与计时器不许带进下一态
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForLoadState('networkidle').catch(() => undefined);
-  await page.getByPlaceholder('输入您的问题...').waitFor({ state: 'visible', timeout: 20_000 });
+  await waitQaInput(page);
 
   // ── ② 后端 error 事件 ──────────────────────────────────────────────────────
   const injected = '知识库初始化失败（E2E 注入）';
@@ -145,7 +158,7 @@ test('SYS-J16 知识问答：正常流 / 后端 error / 30 秒空转 都不永�
   await page.unroute('**/api/knowledge/smart-qa/stream*');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForLoadState('networkidle').catch(() => undefined);
-  await page.getByPlaceholder('输入您的问题...').waitFor({ state: 'visible', timeout: 20_000 });
+  await waitQaInput(page);
 
   // ── ③ 30 秒空转 ────────────────────────────────────────────────────────────
   await page.route('**/api/knowledge/smart-qa/stream*', () => {

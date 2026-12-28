@@ -96,6 +96,17 @@ test('SYS-J09b 水位闸：通用池拒得干净、GEO 池分得开、水位可�
     });
 
     const sa = (await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password)).api;
+    // 环境前置检查：这一档必须后端带 AI_DEFAULT_MONTHLY_QUOTA=1 启动，且租户 15 是 delivered 且名下无 ACTIVE 套餐。
+    // 当前环境不满足（默认 1000000、库里没有租户 15）——夹具明确跳过并写清原因，不把环境债记成产品红。
+    const preStats = await sa.get(`/api/billing/stats/overview?tenantId=${TENANT}`);
+    const preTokenPool = poolsOf(preStats).find(p => p.usageType === 'AI_TOKEN');
+    if (!preStats.success || Number(preTokenPool?.monthlyQuota ?? -1) !== GATE_QUOTA) {
+      j.note('J09b 环境前置不满足，整条跳过（不是产品缺陷）', {
+        要求: `后端以 AI_DEFAULT_MONTHLY_QUOTA=${GATE_QUOTA} 启动 + 租户 ${TENANT} delivered 且无 ACTIVE 套餐`,
+        实际: { code: preStats.code, status: preStats.status, monthlyQuota: preTokenPool?.monthlyQuota ?? null },
+      });
+      test.skip(true, `needs AI_DEFAULT_MONTHLY_QUOTA=${GATE_QUOTA} + delivered tenant ${TENANT}（当前 monthlyQuota=${preTokenPool?.monthlyQuota ?? 'N/A'}，code=${preStats.code}）`);
+    }
     const t15 = (await Api.login(env.apiBase, j, 'tenant15_admin', 'admin123')).api;
     // 起跑诊断要 geo:campaign:run，这一码 V147 起只授给 SITE_ADMIN 与 SUPER_ADMIN；
     // tenant15_admin 是 CONTENT_EDITOR，上一轮用它发这一发拿到的是 403 PERMISSION_DENIED——

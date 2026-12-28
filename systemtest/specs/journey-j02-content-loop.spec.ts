@@ -3,6 +3,7 @@ import { Api } from '../lib/api';
 import { Db } from '../lib/db';
 import { Journal } from '../lib/journal';
 import { provisionTenant, retireTenant, residue } from '../lib/seed';
+import { ensurePublishPureContent } from '../lib/publish';
 import { env } from '../lib/env';
 
 /**
@@ -238,6 +239,10 @@ test('SYS-J02 内容生产闭环：关键词→AI 候选→人改→审核→门
       (put.data as Record<string, unknown>)?.title, editedTitle);
     const stillDraft = await db.count('SELECT COUNT(*) AS n FROM article WHERE id = ? AND status = ?', [articleId, 'draft']);
     j.expect('改稿不许自动把状态推走（不带 status 就不动 status）', stillDraft, 1);
+
+    // 语言纯度预检：生成稿来源段可能含整行英文，发布口硬拦且无 confirm 旁路；提审前清掉。
+    // 反例①（draft 越级发布）走的是 status 校验，在语言纯度之前，不受这一步影响。
+    await ensurePublishPureContent(admin, db, j, articleId);
 
     // ── 9 反例：没审核就发布 ───────────────────────────────────────────────
     const early = await admin.post(`/api/workspace/publish/${articleId}`);

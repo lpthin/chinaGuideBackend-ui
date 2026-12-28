@@ -107,7 +107,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // 2026-12-22：把「AI 增长」再提到「AI 写稿」上方，先看经营结果再进写稿流水线。
   // 2026-12-21 拍板：原「效果与经营」改名「AI 增长」（更贴 AI 业务、不像传统报表）。
   // 组 key 仍是 site-effect（路由归组、折叠状态、图标都按 key 走，不随显示名变动）。
-  { key: 'site-effect', label: 'AI 增长', domain: 'tenant', icon: 'chart', hint: 'AI 时代的流量、引用与经营：经营大盘、诊断工作台、引用与来源、客户管理与数据报表' },
+  { key: 'site-effect', label: 'AI 增长', domain: 'tenant', icon: 'chart', hint: 'AI 时代的流量、引用与经营：经营大盘（含引用与来源）、诊断工作台、客户管理与数据报表' },
   { key: 'content', label: 'AI 写稿', domain: 'tenant', icon: 'funnel', hint: '从热词到发布的一条流水线' },
   { key: 'article', label: '文章与素材', domain: 'tenant', icon: 'file-text', hint: '文章、模板与素材库' },
   { key: 'knowledge', label: '知识库', domain: 'tenant', icon: 'book', hint: 'AI 写作与答疑的资料来源' },
@@ -127,14 +127,13 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // 2026-12-14：原「建站」组整个删除——向导挪进本组，平台提示词并入「系统与告警 → 提示词模板」；
   // 不再留一个只包两颗入口的组（Spec-H C-1）。
   { key: 'build-assets', label: '站点与客户', domain: 'platform', icon: 'database', hint: '先开客户，再用「新建站点」向导建站，然后给站点开栏目；合同台账跟在后面' },
-  // 建站资产（2026-12-13 拍板）：四类资产不是平级页面，而是「原料 → 词汇 → 结构 → 外观 → 编排」
-  // 一条资产链，必须连续排在一起。参考站摄取是链头（原料入口），不是第五个库：它是任务型工作台。
-  // 顺序由 MENU_ITEM_ORDER 写死——这五条路由在 router/index.ts 里隔了五百多行，靠声明顺序排出来一定是乱的。
-  { key: 'build-library', label: '建站资产', domain: 'platform', icon: 'template', hint: '参考站拆解 → 组件 → 骨架 → 样式 → 配方：从原料到一套能直接建站的配方' },
+  // 建站资产（2026-12-25 收敛）：五个一级入口收成两个——模板中心（模板库/风格主题/行业配置/参考站导入）
+  // 与组件库。旧的一级入口地址全部 redirect 到模板中心对应 tab，菜单不再重复。
+  { key: 'build-library', label: '建站资产', domain: 'platform', icon: 'template', hint: '模板中心（模板/风格/行业配置/参考站导入）与组件库：建站资产只留这两个入口' },
   // 搜索可见度（2026-12-14）：GEO/SEO 是主打业务，从「平台质量」里独立成组。
   // 旧的超管「品牌引用探测」独立入口已下线，这一组只剩 GEO 总览（跨租户汇总；
   // geo:overview:view 只授 SUPER_ADMIN，租户本来就看不见）。
-  // 效果数字仍然只在租户端看（引用与来源、可抓取性体检、诊断报告），这一组不摆第二份效果看板。
+  // 效果数字仍然只在租户端看（经营大盘的引用与来源页签、诊断报告），这一组不摆第二份效果看板。
   // 组名受 ≤5 字符硬门约束，「GEO 与 SEO」全称写进 hint，菜单只留短名。
   { key: 'search-visibility', label: '搜索可见度', domain: 'platform', icon: 'search', hint: 'GEO 与 SEO：全平台大盘（GEO 总览）；效果数字在客户站内看' },
   { key: 'build-quality', label: '平台质量', domain: 'platform', icon: 'safety', hint: '页面巡检、整站组装、改版工单、配方质量与模型评测' },
@@ -207,15 +206,15 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-diagnosis-brand': 'diagnosis',
   // AI 增长（原「效果与经营」：原「效果与引用」7 项 + 原「运营管理」4 项，都是看结果、跟客户）
   'workspace-portal-analytics': 'site-effect',
-  'workspace-portal-citations': 'site-effect',
+  // 2026-12-26：「引用与来源」并入经营大盘的「引用与来源」页签，旧地址 redirect（见 MENU_EXCLUDED）
   // 2026-12-14：GEO 总览迁到平台段的「搜索可见度」——它的口径是跨租户汇总、只授 SUPER_ADMIN，
   // 租户在这一组里根本点不进去，留在租户段只是占一个看不见的位置（见下面对应注释）。
   // 可抓取性体检（Spec-F §8）：2026-12-20 收编进「诊断工作台 → SEO 诊断台」的「抓取与索引」页签，
   // 不再单占菜单项；旧地址在 router 里用无名 redirect 落到
   // /workspace/geo/diagnostic?tab=seo&section=crawlability（收藏夹与文档链接不断）。
   // GEO 诊断工作台（Spec-H P3 / H-4）：品牌档案/诊断向导/诊断工作台三颗收成一颗，页内三 tab
+  // 2026-12-26：GEO 单次诊断并入诊断工作台的 GEO 诊断台 → 单次诊断分段，独立菜单退场（见 MENU_EXCLUDED）
   'workspace-geo-diagnostic': 'site-effect',
-  'workspace-geo-v2': 'site-effect',
   // 原「运营总览」已并入经营大盘（原访问统计）页（栏目分布提前到热门页面前），旧地址在 router 里重定向，不再占菜单项
   'workspace-operation-reports': 'site-effect',
   'workspace-operation-customers': 'site-effect',
@@ -229,16 +228,10 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   // 平台默认提示词（Spec-M D2/P1）2026-12-14 并入「系统与告警 → 提示词模板」：
   // 与 artical 那条链的提示词本来就写同一张 `prompt_template` 表，两页两个入口读同一批行
   // 才是真正的重复。`workspace-portal-prompts` 路由改 redirect 到 system-prompt，见 `MENU_EXCLUDED`。
-  // 建站资产（2026-12-13 拍板）：四类资产从「建站」拆出来，按资产链连续排：
-  // 参考站摄取（原料）→ 组件库（词汇）→ 骨架库（结构）→ 样式库（外观）→ 配方库（编排）。
-  // 组内顺序不靠路由声明（这五条路由在 router 里隔了五百多行），见 MENU_ITEM_ORDER['build-library']。
-  'workspace-portal-reference-sites': 'build-library',
+  // 建站资产（2026-12-25 收敛）：骨架库、样式库、配方库、参考站摄取合并为「模板中心」的四个 tab，
+  // 菜单只留模板中心与组件库两个入口；旧路由在 router 里 redirect，并在 MENU_EXCLUDED 留理由。
+  'workspace-portal-templates': 'build-library',
   'workspace-portal-blocks': 'build-library',
-  'workspace-portal-presets': 'build-library',
-  'workspace-portal-skeletons': 'build-library',
-  // 配方库（SPEC-T T-07）：配方是建站的上游资产，引用骨架与皮肤、不复制 layout；
-  // 它与骨架库/样式库相邻但不互相替代。
-  'workspace-portal-recipes': 'build-library',
   // 站点与客户（治理三件）
   'workspace-sites': 'build-assets',
   'workspace-tenant': 'build-assets',
@@ -307,15 +300,10 @@ export const MENU_ITEM_ORDER: Record<string, string[]> = {
     'workspace-portal-sections',
     'workspace-portal-wizard'
   ],
-  // 建站资产：链头是参考站摄取，随后词汇 → 结构 → 外观 → 编排。
-  // 这五条路由在 router/index.ts 里的声明顺序是 骨架(729) → 配方(744) → 组件(770) → 参考站(950) → 样式(961)，
-  // 不写死就会把一条资产链排成乱序（2026-12-13 现状实测）。
+  // 建站资产（2026-12-25 收敛）：模板中心在前，组件库在后。
   'build-library': [
-    'workspace-portal-reference-sites',
-    'workspace-portal-blocks',
-    'workspace-portal-skeletons',
-    'workspace-portal-presets',
-    'workspace-portal-recipes'
+    'workspace-portal-templates',
+    'workspace-portal-blocks'
   ],
   // 站点内容：内容工作台 → 站点资料 → 客户案例 → 招聘管理 → 发布前体检。
   // 客户案例 2026-12-20 迁入本组，紧挨站点资料（同属访客在站上看到的内容）。
@@ -328,12 +316,10 @@ export const MENU_ITEM_ORDER: Record<string, string[]> = {
   ],
   // 效果与经营：经营大盘看结果，诊断工作台紧跟其后（2026-12-20 拍板：诊断工作台放第二位；
   // 同日「可抓取性体检」收编进诊断工作台的 SEO 诊断台页签，客户案例迁去「站点内容」），
-  // 其余保持路由声明顺序——引用与来源 → 客户管理 → 数据报表。
+  // 其余保持路由声明顺序——客户管理 → 数据报表（引用与来源并入经营大盘、单次诊断并入诊断工作台）。
   'site-effect': [
     'workspace-portal-analytics',
     'workspace-geo-diagnostic',
-    'workspace-geo-v2',
-    'workspace-portal-citations',
     'workspace-operation-customers',
     'workspace-operation-reports'
   ],
@@ -366,6 +352,17 @@ export const MENU_EXCLUDED: Record<string, string> = {
   // 统一成「提示词模板」一页（system-prompt）——那一页既有建站那一族，也有其它用途。
   // 旧地址改成 redirect 到它，收藏夹与文档链接不断。
   'workspace-portal-prompts': '建站提示词并入「系统与告警 → 提示词模板」：同一张 prompt_template 表不再有两个入口；旧地址 redirect 到 system-prompt',
+  // 2026-12-25 建站资产收敛：四个旧一级入口并入「模板中心」对应 tab，地址全部 redirect 并带 tab 参数。
+  'workspace-portal-skeletons': '模板库并入「模板中心 → 模板库」tab；旧地址 redirect 到 workspace-portal-templates?tab=skeletons',
+  'workspace-portal-presets': '样式库并入「模板中心 → 风格主题」tab；旧地址 redirect 到 workspace-portal-templates?tab=presets',
+  'workspace-portal-recipes': '配方库并入「模板中心 → 行业配置」tab；旧地址 redirect 到 workspace-portal-templates?tab=recipes',
+  'workspace-portal-reference-sites': '参考站摄取收进「模板中心 → 参考站导入（实验）」tab；旧地址 redirect 到 workspace-portal-templates?tab=reference',
+  // 2026-12-26 引用与来源并入经营大盘：流量来源与引用明细收进经营大盘顶部「引用与来源」页签，
+  // 独立菜单退场；旧地址 redirect 到 workspace-portal-analytics?tab=citations（siteId 等参数保留）。
+  'workspace-portal-citations': '流量来源与引用明细并入「经营大盘 → 引用与来源」页签；旧地址 redirect 到 workspace-portal-analytics?tab=citations',
+  // 2026-12-26 GEO 单次诊断并入诊断工作台：收进「GEO 诊断台 → 单次诊断」分段，独立菜单退场；
+  // 旧地址 redirect 到 workspace-geo-diagnostic?tab=campaign&section=v2（路由名保留，结果页返回不断）。
+  'workspace-geo-v2': 'GEO 单次诊断并入「诊断工作台 → GEO 诊断台 → 单次诊断」分段；旧地址 redirect 到 workspace-geo-diagnostic?tab=campaign&section=v2',
   // geoseo/competitors 与 geoseo/keywords 那两条不再需要排除理由——路由与视图整体删除了
   // （Spec-F Q6/Q7-A：排名与竞品数字全是人工抄录，`/keywords/{id}/check` 现在返回 501）。
   // 排除表里留一条指向不存在路由的记录，本身就是第二份假真相（与上面 geoseo/company 同一判据）。

@@ -153,6 +153,8 @@ export interface SiteBriefForm {
   status?: string | null;
   candidateCount: number;
   demoContentMode: string;
+  /** 可选行业配置：留空时生成链路按行业自动匹配配方；填了就是高级选项里的人工指定 */
+  recipeKey?: string | null;
   industry: string | null;
   subIndustry: string | null;
   audiences: string[];
@@ -383,6 +385,7 @@ export function buildBriefForm(
     demoContentMode: string;
     notes?: string | null;
     referenceUrls?: string[];
+    recipeKey?: string | null;
   },
   selections: Record<string, string | string[]>
 ): SiteBriefForm {
@@ -394,6 +397,7 @@ export function buildBriefForm(
     notes: meta.notes && String(meta.notes).trim() ? meta.notes : null
   };
   if (meta.status) form.status = meta.status;
+  if (meta.recipeKey && String(meta.recipeKey).trim()) form.recipeKey = String(meta.recipeKey).trim();
 
   Object.entries(selections).forEach(([key, value]) => {
     if (INTAKE_STATIC_KEYS.includes(key as typeof INTAKE_STATIC_KEYS[number])) return;

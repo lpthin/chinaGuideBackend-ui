@@ -2,7 +2,8 @@ import { test } from '@playwright/test';
 import { Api } from '../lib/api';
 import { Db } from '../lib/db';
 import { Journal } from '../lib/journal';
-import { provisionTenant, retireTenant, residue } from '../lib/seed';
+import { configureSiteProfile, pickColumnPage, provisionTenant, retireTenant, residue } from '../lib/seed';
+import { ensurePublishPureContent } from '../lib/publish';
 import { env } from '../lib/env';
 
 /**
@@ -97,10 +98,17 @@ test('SYS-J04 两级审核与多语言版：AI 只出意见、人盖章；译稿
     const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password);
     A = await provisionTenant(sa.api, db, j, 'J04');
     const admin = A.admin;
+    // 现行发布规则前置：站点业务画像齐全（发布相关性闸），文章必须挂已发布栏目页（页面即栏目，审核通过前置）
+    await configureSiteProfile(sa.api, j, A, {
+      industry: '口腔健康与正畸诊疗', description: '面向患者的口腔健康科普与诊疗流程指南站点',
+      coreProducts: '种植牙,正畸,牙齿矫正',
+    });
+    const column = await pickColumnPage(admin, A, j);
+    j.check('探针站有可挂的已发布内容页（页面即栏目）', column, column.id > 0);
 
     // ── 1 生成：这一次带上 targetLocales，走 TranslationStep ────────────────
     const gen = await admin.post('/api/workspace/articles/generate-async', {
-      keyword: '种植牙和正畸的区别', targetLocales: ['en-US'],
+      keyword: '种植牙和正畸的区别', targetLocales: ['en-US'], columnPageId: column.id,
     });
     j.expect('提交生成回 OK', gen.code, 'OK');
     const taskId = Number((gen.data as Record<string, unknown>)?.taskId ?? 0);
@@ -110,6 +118,11 @@ test('SYS-J04 两级审核与多语言版：AI 只出意见、人盖章；译稿
       done.status, 'COMPLETED');
     articleId = Number(done.articleId ?? 0);
     j.check('COMPLETED 带出 articleId', articleId, articleId > 0);
+
+    // ── 1.5 语言纯度预检：生成是非确定性的，来源段可能出现整行英文引用名，
+    //      发布口会硬拦（PUBLISH_VALIDATION_FAILED「疑似未翻译」，无 confirm 旁路）。
+    //      在预审之前清掉——预审要算正文指纹，改稿必须发生在预审前。
+    await ensurePublishPureContent(admin, db, j, articleId);
 
     // ── 2 两版对账（G-06 写侧） ────────────────────────────────────────────
     const versions = await db.rows<{ id: number; locale: string; title: string; translation_status: string; body: number; ai_model: string | null }>(
@@ -161,8 +174,9 @@ test('SYS-J04 两级审核与多语言版：AI 只出意见、人盖章；译稿
     j.expect('AI 预审回 OK', pre1.code, 'OK');
     const pv = (pre1.data ?? {}) as Record<string, unknown>;
     j.note('预审回体（原样，不挑键）', pv);
-    j.expect('预审回体带齐了给人看的那几样', Object.keys(pv).sort(),
-      ['aiOpinion', 'aiReviewedAt', 'aiRiskFlags', 'aiVerdict', 'articleId', 'model', 'originalScore', 'provider', 'qualityScore', 'versionId']);
+    j.expect('预审回体带齐了给人看的那几样（含主题一致性三键 relevanceScore/relevanceVerdict/relevanceReason）', Object.keys(pv).sort(),
+      ['aiOpinion', 'aiReviewedAt', 'aiRiskFlags', 'aiVerdict', 'articleId', 'model', 'originalScore', 'provider',
+        'qualityScore', 'relevanceReason', 'relevanceScore', 'relevanceVerdict', 'versionId']);
     // 服务只在「两个分都缺」时才报错（ArticlePreReviewService.java:89-91）⇒ 这里也按同一口径判，不逼模型两个都给
     const inRange = (v: unknown) => typeof v === 'number' && v >= 0 && v <= 100;
     j.check('两个分至少有一个落在 0~100（另一个模型可能没给，服务端就是这个口径）',
@@ -217,7 +231,10 @@ test('SYS-J04 两级审核与多语言版：AI 只出意见、人盖章；译稿
     j.expect('第二次预审之后状态仍然没动', await statusAt(articleId), 'pending_review');
 
     // ── 8 人盖章 ───────────────────────────────────────────────────────────
-    const approve = await admin.post(`/api/workspace/reviews/${articleId}/approve`, { comment: '人工复核，可以发' });
+    // confirmRelevance: 探针站画像刚补齐/模型可能给 unknown，协议要求人显式勾选「我已确认与本站业务相关」
+    const approve = await admin.post(`/api/workspace/reviews/${articleId}/approve`, {
+      comment: '人工复核，可以发', confirmRelevance: true,
+    });
     j.expect('人盖章回 OK（AI 的 verdict 不参与这个判断）', approve.code, 'OK');
     const stamped = await db.rows<{ status: string; reviewer: string | null; reviewed_at: string | null }>(
       'SELECT status, reviewer, reviewed_at FROM article WHERE id = ?', [articleId]);

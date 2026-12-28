@@ -326,6 +326,11 @@ const openContentEntries = ref<Set<string> | null>(null)
  * landing_page_id）。新站默认六栏全开，但页没发布时租户点进内容入口是空的——这不算开通，菜单里不摆。
  */
 async function loadSectionEntries() {
+  // 栏目开通态接口要 portal:siteinfo:manage；无此权限的角色直接视为未开通，避免每页发一次必败的 403
+  if (!(auth.isSuperAdmin || auth.hasPermission('portal:siteinfo:manage'))) {
+    openContentEntries.value = null
+    return
+  }
   try {
     const states = await portalSectionsApi.list()
     openContentEntries.value = new Set(
@@ -344,7 +349,9 @@ const readerInteractionTenantId = computed(() => {
 })
 
 async function loadReaderInteraction() {
-  await refreshReaderInteraction(readerInteractionTenantId.value)
+  // 读者互动开通态接口要 interaction:view；无权限角色直接按未开通，避免每页一次 403 噪音
+  const allowed = auth.isSuperAdmin || auth.hasPermission('interaction:view')
+  await refreshReaderInteraction(readerInteractionTenantId.value, allowed)
 }
 
 /** 路由定义顺序 = 界面上的上下顺序；`router.getRoutes()` 按路径权重排过序，不能用它 */

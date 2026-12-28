@@ -21,7 +21,7 @@ import WizardPlatformStep from '../geocampaign/WizardPlatformStep.vue'
 import { geoBrandApi, type GeoAutoDiscoverResult, type GeoBrandProfileForm } from '../../api/geoBrand'
 import { geoCampaignApi, type GeoVocabulary } from '../../api/geoCampaign'
 import { describeHttpError } from '../../api/http'
-import { siteApi } from '../../api/workspace'
+import { portalSitesApi } from '../../api/portalSites'
 import { logError } from '../../utils/errorLog'
 import {
   GEO_WIZARD_STEPS,
@@ -35,7 +35,8 @@ import {
 } from './geoBrandWizard'
 import { PLATFORM_STEP_INDEX, parseWizardState } from '../geocampaign/geoCampaignModel'
 
-const props = defineProps<{ profileId?: number | null }>()
+/** embedded：嵌在诊断工作台的 GEO 诊断台分段里时隐藏自己的页头 */
+const props = defineProps<{ profileId?: number | null; embedded?: boolean }>()
 const route = useRoute()
 const router = useRouter()
 
@@ -147,6 +148,11 @@ async function saveProfile() {
   }
 }
 
+/** 当前租户下只有唯一站点时直接带出，不用用户再选一遍（多站点仍保留手动选择） */
+function fillDefaultSite() {
+  if (!form.siteId && sites.value.length === 1) form.siteId = sites.value[0].id
+}
+
 /** 第①步的「取消」＝丢掉本地草稿：有档案就回读服务端那一份，没档案就清空（不留一个点了没反应的按钮） */
 function cancelProfileEdit() {
   if (activeProfileId.value) {
@@ -154,6 +160,7 @@ function cancelProfileEdit() {
     return
   }
   Object.assign(form, emptyProfileForm())
+  fillDefaultSite()
 }
 
 async function discoverCompetitors() {
@@ -211,12 +218,13 @@ function beforeNext(to: number) {
 
 onMounted(async () => {
   try {
-    const list = await siteApi.list({ scope: 'content' })
+    const list = await portalSitesApi.listOptions({ scope: 'content' })
     sites.value = (list || []).map((site: any) => ({ id: site.id, name: site.name }))
   } catch (e) {
     logError('geobrand/诊断向导', e)
   }
   await loadWizardData()
+  fillDefaultSite()
   try {
     const vocabulary = await geoCampaignApi.vocabulary()
     runStatusLabels.value = vocabulary.runStatuses || {}
@@ -232,6 +240,7 @@ onMounted(async () => {
   <PageShell
     title="GEO 品牌诊断向导"
     subtitle="五步定一轮诊断的素材：品牌 → 竞品 → 两类题 → 平台与预算（第⑤步看价、点头才起跑）"
+    :embedded="embedded"
   >
     <WizardSteps v-model="wizardState" :steps="GEO_WIZARD_STEPS" :before-next="beforeNext">
       <template #step-brand>

@@ -134,7 +134,7 @@ const frameStyle = computed<Record<string, string>>(() => {
 const REVEAL_SKIP = new Set([
   'siteHeader', 'utilityBar', 'breadcrumb', 'siteFooter',
   'hero', 'pageHero', 'cinematicHero', 'bannerCarousel',
-  'kineticTypeHero', 'galleryRailHero', 'splitRevealHero', 'ambientGlassHero', 'posterWallHero',
+  'kineticTypeHero', 'galleryRailHero', 'splitRevealHero', 'ambientGlassHero', 'posterWallHero', 'editorialHero',
   'storyScroll', 'stickyChapter'
 ])
 

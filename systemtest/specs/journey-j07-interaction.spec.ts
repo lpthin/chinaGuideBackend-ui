@@ -3,7 +3,8 @@ import mysql from 'mysql2/promise';
 import { Api, type Envelope } from '../lib/api';
 import { Db } from '../lib/db';
 import { Journal } from '../lib/journal';
-import { provisionTenant, retireTenant, residue } from '../lib/seed';
+import { configureSiteProfile, enableNewsSection, pickColumnPage, provisionTenant, retireTenant, residue } from '../lib/seed';
+import { ensurePublishPureContent } from '../lib/publish';
 import { env } from '../lib/env';
 
 /**
@@ -128,6 +129,14 @@ test('SYS-J07 读者互动：评论、点赞、待审队列与系统补写真的
     const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password);
     A = await provisionTenant(sa.api, db, j, tag);
     const admin = A.admin;
+    // 现行发布规则前置：站点业务画像齐全（发布相关性闸）+ 文章挂已发布栏目页（页面即栏目）
+    await configureSiteProfile(sa.api, j, A, {
+      industry: '儿童健康与视力保健', description: '面向家长与学校的儿童近视防控知识站，提供防控方法与就诊流程科普',
+      coreProducts: '儿童近视防控门诊,视力检查',
+    });
+    await enableNewsSection(sa.api, j, A);
+    const column = await pickColumnPage(admin, A, j);
+    j.check('探针站有可挂的已发布内容页（页面即栏目）', column, column.id > 0);
     const anon = Api.anonymous(env.apiBase, j);
     const siteQ = `site=${A.siteCode}`;
 
@@ -190,7 +199,9 @@ test('SYS-J07 读者互动：评论、点赞、待审队列与系统补写真的
     j.note('开以后的 disclosure 全文', disclosureOn);
 
     // ── 4 先真的有一篇已发布的文章 ───────────────────────────────────────
-    const gen = await admin.post('/api/workspace/articles/generate-async', { keyword: '儿童近视防控有哪些方法' });
+    const gen = await admin.post('/api/workspace/articles/generate-async', {
+      keyword: '儿童近视防控有哪些方法', columnPageId: column.id,
+    });
     j.expect('提交生成回 OK', gen.code, 'OK');
     const taskId = num(obj(gen).taskId);
     j.check('拿到 taskId', taskId, taskId > 0);
@@ -198,9 +209,11 @@ test('SYS-J07 读者互动：评论、点赞、待审队列与系统补写真的
     j.expect('任务终态 = COMPLETED', done.status, 'COMPLETED');
     articleId = num(done.articleId);
     j.check('COMPLETED 带出 articleId', articleId, articleId > 0);
+    // 语言纯度预检：生成稿来源段可能含整行英文，发布口硬拦且无 confirm 旁路；提审前清掉
+    await ensurePublishPureContent(admin, db, j, articleId);
     j.expect('提审回 OK', (await admin.post(`/api/workspace/articles/${articleId}/submit-review`)).code, 'OK');
     j.expect('人工通过回 OK',
-      (await admin.post(`/api/workspace/reviews/${articleId}/approve`, { comment: '互动探针，可以发' })).code, 'OK');
+      (await admin.post(`/api/workspace/reviews/${articleId}/approve`, { comment: '互动探针，可以发', confirmRelevance: true })).code, 'OK');
     j.expect('发布回 OK', (await admin.post(`/api/workspace/publish/${articleId}`)).code, 'OK');
     j.expect('库里这篇确实是 published', await db.count(
       "SELECT COUNT(*) AS n FROM article WHERE id = ? AND status = 'published' AND del_flag = '0'", [articleId]), 1);
@@ -283,8 +296,8 @@ test('SYS-J07 读者互动：评论、点赞、待审队列与系统补写真的
     j.expect('后台认得这是「读者写的」（source 只在后台回）', str(queued?.sourceText), '读者写的');
     j.expect('后台队列回体的键（前台不回的那三列只在这里回）',
       Object.keys(queued ?? {}).sort(),
-      ['articleId', 'articleTitle', 'authorName', 'content', 'createdAt', 'id', 'moderationNote',
-        'reviewedAt', 'source', 'sourceText', 'status'].sort());
+      ['articleId', 'articleTitle', 'articleUrl', 'authorName', 'content', 'createdAt', 'id',
+        'moderationNote', 'reviewedAt', 'reviewedBy', 'reviewedByName', 'source', 'sourceText', 'status'].sort());
     const approvedRes = obj(await admin.post(`/api/workspace/interaction/comments/${commentId}/moderate`, { action: 'approve' }));
     j.expect('放行后状态 = approved', str(approvedRes.status), 'approved');
     front = obj(await publicComments());
@@ -495,31 +508,31 @@ test('SYS-J07 读者互动：评论、点赞、待审队列与系统补写真的
       listOf(allQueue).some(c => str(c.sourceText) === '系统按开关补的示例评论'), true);
     j.check('队列回文章标题（租户看队列要知道是哪篇）',
       listOf(allQueue).every(c => str(c.articleTitle).length > 0), true);
-    // 形状就地登记：同一份控制器里 /comments 回 {items,total,counts}，/seed-tasks 直接回一个数组
-    // （WorkspaceInteractionController:200-229 → ApiResponse<List<Map>>）⇒ 这里剥的是 data 本身
+    // 形状就地登记：/comments 回 {items,total,counts}，/seed-tasks 回分页对象 {records,total,page,size,pages}
+    // （WorkspaceInteractionController → ApiResponse<Page<Map>>）⇒ 剥 data.records；旧的裸数组形状兜底兼容
     const seedResp = await admin.get(`${SEEDS}?articleId=${articleId}&limit=20`);
-    const seedList = recArr(seedResp.data);
-    j.note('排产清单口的回体形状与队列口不同（数组 vs {items,total,counts}），本轮如实测出来一次',
-      { dataType: Array.isArray(seedResp.data) ? 'array' : typeof seedResp.data, length: seedList.length });
+    const seedRaw = seedResp.data as unknown;
+    const seedList = recArr(Array.isArray(seedRaw) ? seedRaw : (seedRaw as Record<string, unknown>)?.records);
+    j.note('排产清单口的回体形状（分页对象 records，与队列口 items 不同），本轮如实测出来一次',
+      { dataType: Array.isArray(seedRaw) ? 'array' : typeof seedRaw, length: seedList.length });
     j.expect('排产清单口回得到这一篇的 10 条', seedList.length, 10);
     j.check('时刻字段回给界面了（「不要太有规律」要能在界面上看）',
       seedList.every(t => str(t.fireAt).length > 0), true);
     j.expect('还没到点的行不带跳过原因（skipReasonText 只给真被拦下的那些）',
       seedList.filter(t => str(t.status) === 'PENDING' && t.skipReasonText !== null && str(t.skipReasonText) !== ''), []);
 
-    // ── 14 摘除 = 软删：前台立刻消失，行仍留在库里 ───────────────────────
+    // ── 14 摘除：状态流转为 removed，前台立刻消失，行仍留在库里（审计留痕） ──
     const removed = obj(await admin.post(`/api/workspace/interaction/comments/${commentId}/moderate`, { action: 'remove' }));
     j.expect('摘除回的状态是 removed（不是 approved 也不是 rejected）', str(removed.status), 'removed');
     const expectApproved = await dbNum(
       "SELECT COUNT(*) AS n FROM article_comment WHERE article_id = ? AND status = 'approved' AND del_flag = '0'",
       [articleId]);
-    j.expect('前台显示的条数 = 库里「已放行且没删」的行数（口径只有一处）',
+    j.expect('前台显示的条数 = 库里「已放行」的行数（removed 不计入可见口径）',
       num(obj(await publicComments()).total), expectApproved);
-    j.expect('摘除的那一行还物理存在（del_flag=1，读者写过什么这件事留得住）', await dbNum(
-      "SELECT COUNT(*) AS n FROM article_comment WHERE id = ? AND del_flag = '1'", [commentId]), 1);
-    j.expect('活着的行数比全部行数少 1', await dbNum(
-      "SELECT COUNT(*) AS n FROM article_comment WHERE article_id = ? AND del_flag = '0'", [articleId]),
-      await dbNum("SELECT COUNT(*) AS n FROM article_comment WHERE article_id = ?", [articleId]) - 1);
+    j.expect('摘除的那一行还物理存在，状态是 removed（读者写过什么这件事留得住）', await dbNum(
+      "SELECT COUNT(*) AS n FROM article_comment WHERE id = ? AND status = 'removed'", [commentId]), 1);
+    j.expect('被摘除的评论不再计入 approved（前台可见口径）', await dbNum(
+      "SELECT COUNT(*) AS n FROM article_comment WHERE id = ? AND status = 'approved'", [commentId]), 0);
 
     // ── 15 三条现状如实记 note，不写进断言 ───────────────────────────────
     const translate = await anon.call('PUT', `/api/portal/public/comments/${commentId}/translate-reply`,

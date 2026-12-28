@@ -84,8 +84,8 @@
             </a-button>
           </div>
           <div class="todo-links">
-            <button class="todo-link" @click="goto('workspace-portal-citations')">
-              <span>引用探测</span>
+            <button class="todo-link" @click="goto('workspace-portal-analytics', { tab: 'citations' })">
+              <span>引用与来源</span>
               <ArrowRightOutlined />
             </button>
             <button class="todo-link" @click="goto('workspace-geo-diagnostic', { tab: 'campaign' })">
@@ -102,7 +102,7 @@
 
       <!-- 效果记分板：五块不等宽，主效果在前，语义色只走左侧细条 -->
       <section class="stat-row">
-        <div class="stat-tile stat-tile--citation" @click="goto('workspace-portal-citations')">
+        <div class="stat-tile stat-tile--citation" @click="goto('workspace-portal-analytics', { tab: 'citations' })">
           <div class="st-head">
             <span class="st-icon"><RobotOutlined /></span>
             <span class="st-label">被 AI 引用</span>

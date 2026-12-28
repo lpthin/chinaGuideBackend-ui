@@ -51,6 +51,10 @@ vi.mock('../../../api/portalPages', () => ({
   portalPagesApi: { list: vi.fn() }
 }))
 
+vi.mock('../../../api/portalSites', () => ({
+  portalSitesApi: { listOptions: vi.fn().mockResolvedValue([]) }
+}))
+
 const auth = vi.hoisted(() => ({
   selectedTenantId: 15 as number | null,
   tenantId: 15,

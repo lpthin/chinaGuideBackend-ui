@@ -52,6 +52,15 @@ export interface BlockDefUpdateForm {
   provenanceNote?: string | null
 }
 
+/** 模板反查的一行：某套模板的某一页引用了该视觉组件/卡片预设 */
+export interface BlockUsageRow {
+  skeletonKey: string
+  skeletonName: string
+  status: string
+  pageKey: string
+  pageTitle: string
+}
+
 export const blockDefsApi = {
   /** 组件库列表：两族都要，停用的也摆出来（带「已停用」标记，不是从列表里消失） */
   list: () => http.get<BlockDefRow[]>('/admin/portal-blocks'),
@@ -70,6 +79,10 @@ export const blockDefsApi = {
 
   update: (id: number, form: BlockDefUpdateForm) =>
     http.put<BlockDefRow>(`/admin/portal-blocks/${id}`, form),
+
+  /** 模板反查：哪些模板的哪些页面引用了这个组件 */
+  usage: (blockKey: string) =>
+    http.get<BlockUsageRow[]>('/admin/portal-blocks/usage', { params: { blockKey } }),
 
   setEnabled: (id: number, enabled: boolean) =>
     http.put<BlockDefRow>(`/admin/portal-blocks/${id}/enabled`, null, { params: { enabled } }),

@@ -1,4 +1,6 @@
 import { test } from '@playwright/test';
+// 注：GEO 诊断活动默认关闭（app.geo.campaign-enabled=false）；起跑被闸拒时本用例当场跳过，
+// 绝不拿 runId=0 去轮询 /api/geo/campaign/run/0（旧夹具曾因此空转 27 分钟）。
 import { Api } from '../lib/api';
 import { Db } from '../lib/db';
 import { Journal } from '../lib/journal';
@@ -30,6 +32,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /** 轮询轮次视图到终态；ask 与 judge 两段共用，每次轮询都落盘（慢在哪一格要看得见） */
 async function waitRunView(j: Journal, api: Api, runId: number, phase: 'ask' | 'judge'): Promise<Rec> {
+  if (!runId || runId <= 0) throw new Error(`waitRunView 拒绝轮询非法 runId=${runId}（起跑没拿到轮次行就不能再轮询）`);
   const started = Date.now();
   let last: Rec = {};
   // 轮次状态只有「判定也跑完」才进终态：8 问实测提问 20 分钟 + 判定 20 分钟，两段都给 60 分钟。
@@ -49,7 +52,7 @@ async function waitRunView(j: Journal, api: Api, runId: number, phase: 'ask' | '
     if (done) return last;
     await sleep(15_000);
   }
-  j.note(`${phase} 轮询超时（30 分钟），最后一次原样留下`, { last });
+  j.note(`${phase} 轮询超时（60 分钟），最后一次原样留下`, { last });
   return last;
 }
 
@@ -342,6 +345,15 @@ test('SYS-J05b GEO 诊断闭环：计划→轮次→判定→机会→四动作�
     const runRes = await T.admin.post(`/api/geo/campaign/${campaignId}/run`, { confirm: true });
     const RUN = (runRes.data as Rec) ?? {};
     const runId = num(RUN.id);
+    if (!runRes.success || runId <= 0) {
+      // 现行默认配置 app.geo.campaign-enabled=false ⇒ 起跑回业务拒绝码（无 runId）。
+      // 这是环境功能开关，不是产品缺陷：先按业务口软删探针租户，再跳过本用例，避免无限轮询 run/0。
+      j.note('GEO 诊断活动在本环境未启用（起跑被业务闸拒），用例跳过而不是轮询 run/0', {
+        code: runRes.code, message: runRes.message, status: runRes.status, runId,
+      });
+      await retireTenant(superApi, j, T);
+      test.skip(true, `GEO campaign 未启用（${runRes.code}：${runRes.message}）——需后端带 GEO_CAMPAIGN_ENABLED=true 才能跑本链`);
+    }
     j.check('起跑回轮次行（状态先落库），runId>0', { code: runRes.code, runId, 状态: RUN.status, 阶段: RUN.stageText }, runRes.success && runId > 0);
     const runView = await waitRunView(j, T.admin, runId, 'ask');
     j.check('轮次跑到终态且不是 FAILED', { 状态: runView.status, 阶段: runView.stageText, 未取到: runView.failedCallCount, 错误: str(runView.errorMessage).slice(0, 120) },

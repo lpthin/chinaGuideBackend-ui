@@ -1,6 +1,6 @@
 <template>
   <div class="theme-preset-page">
-    <PageTitle />
+    <PageTitle :embedded="embedded" />
     <FilterBar class="theme-preset-page__filter">
       <template #actions>
         <a-space>
@@ -234,6 +234,7 @@
 </template>
 
 <script setup lang="ts">
+defineProps<{ embedded?: boolean }>()
 import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import PageTitle from '../../components/PageTitle.vue'

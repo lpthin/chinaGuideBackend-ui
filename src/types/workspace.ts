@@ -116,6 +116,7 @@ export interface GeneratedContent {
 
 // 审核项目（GET /workspace/reviews/pending 返回的就是文章，字段与后端一致）
 export interface ReviewItem {
+  localeStatuses?: Record<string, string>
   id: number
   articleId: number
   title: string

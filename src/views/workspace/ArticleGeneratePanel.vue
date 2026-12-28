@@ -1,14 +1,7 @@
 <template>
   <div class="article-generate-page">
     <!-- 屏名只认路由那一份：这块页头自己写了「AI 文章生成」，菜单念的是「AI生成」 -->
-    <PageTitle :embedded="embedded" description="智能驱动，一键生成高质量内容">
-      <template #extra>
-        <a-button :disabled="requestedTenantId === null" @click="showTemplateEditor = true">
-          <template #icon><EditOutlined /></template>
-          模板管理
-        </a-button>
-      </template>
-    </PageTitle>
+    <PageTitle :embedded="embedded" description="智能驱动，一键生成高质量内容" />
     <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
     <a-spin :spinning="loading">
@@ -556,20 +549,6 @@
         </a-row>
       </a-drawer>
 
-      <!-- 模板编辑弹窗 -->
-      <a-modal v-model:open="showTemplateEditor" title="自定义模板编辑" width="700px"
-        :confirm-loading="templateSaving" @ok="saveTemplate">
-        <a-form layout="vertical">
-          <a-form-item label="模板名称">
-            <a-input v-model:value="editingTemplate.name" />
-          </a-form-item>
-          <a-form-item label="模板内容">
-            <a-textarea v-model:value="editingTemplate.content" :rows="10"
-              placeholder="使用 {keyword} 作为关键词占位符..." />
-          </a-form-item>
-        </a-form>
-      </a-modal>
-
       <!-- 模板预览弹窗 -->
       <a-modal v-model:open="showTemplatePreview" title="模板预览" width="600px" :footer="null">
         <div class="preview-content">
@@ -653,8 +632,6 @@ import { knowledgeDocumentApi } from '../../api/knowledge'
 import { ParseStatus, type KnowledgeDocument } from '../../types/knowledge'
 import { portalPagesApi } from '../../api/portalPages'
 import { customerCaseApi } from '../../api/operation'
-import { articleTemplateApi } from '../../api/articleTemplate'
-import { describeHttpError } from '../../api/http'
 import { formatDate } from '../../utils/format'
 import { useAuthStore } from '../../stores/auth'
 import { articleStatusMeta, ARTICLE_STATUS } from '../../utils/contentStatus'
@@ -718,7 +695,6 @@ const clusterSuggestions = ref<KeywordContentSuggestion[]>([])
 const selectedSuggestionId = ref<number | null>(null)
 const clusterList = ref<KeywordCluster[]>([])
 const selectedClusterId = ref<number | null>(null)
-const showTemplateEditor = ref(false)
 const showTemplatePreview = ref(false)
 const showCasePreview = ref(false)
 const showDocumentPreview = ref(false)
@@ -912,9 +888,6 @@ const selectedCustomTemplate = ref('default')
 const customArticleLength = ref(1500)
 const customArticleStyle = ref('professional')
 const customArticleTone = ref('neutral')
-
-const editingTemplate = reactive({ name: '', content: '' })
-const templateSaving = ref(false)
 
 type KeywordOption = {
   id: number
@@ -1483,35 +1456,6 @@ async function doGenerateArticle() {
     logError('workspace/article-generate-panel', error)
     message.error('生成失败')
     resetGenerationState()
-  }
-}
-
-async function saveTemplate() {
-  if (requestedTenantId.value === null) {
-    message.warning('当前没有选定客户，模板没有保存。请在右上角选一家客户。')
-    return
-  }
-  if (!editingTemplate.name.trim() || !editingTemplate.content.trim()) {
-    message.warning('请填写模板名称和内容')
-    return
-  }
-  templateSaving.value = true
-  try {
-    await articleTemplateApi.create({
-      name: editingTemplate.name.trim(),
-      type: 'custom',
-      category: 'general',
-      description: '',
-      content: editingTemplate.content,
-      variables: [],
-      status: 'active',
-    })
-    message.success('模板已保存')
-    showTemplateEditor.value = false
-  } catch (e) {
-    message.error(`保存失败：${describeHttpError(e)}`)
-  } finally {
-    templateSaving.value = false
   }
 }
 

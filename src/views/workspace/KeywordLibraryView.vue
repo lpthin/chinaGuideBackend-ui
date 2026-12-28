@@ -19,6 +19,7 @@ import {
 import { message, Modal } from 'ant-design-vue'
 import * as echarts from 'echarts'
 import { keywordApi } from '../../api'
+import { portalSitesApi } from '../../api/portalSites'
 import { describeHttpError } from '../../api/http'
 import {
   asEmptyReason,
@@ -45,6 +46,8 @@ defineProps<{ embedded?: boolean }>()
 const robot = useRobotNotices()
 
 const auth = useAuthStore()
+/** 只读角色（如 VIEWER 只有 keyword:view）可以看词库，但不展示扩展/导入/删除等写入口 */
+const canManageKeywords = computed(() => auth.isSuperAdmin || auth.hasPermission('keyword:manage'))
 const loading = ref(false)
 const expanding = ref(false)
 const showImportModal = ref(false)
@@ -186,11 +189,8 @@ const siteFilter = ref<number | undefined>(undefined)
 
 async function loadSiteOptions() {
   try {
-    const mod: any = await import('../../api')
-    const api = mod.siteApi
-    if (!api?.list) return
-    const res = await api.list({ page: 1, size: 100 })
-    const rows = Array.isArray(res) ? res : (res?.records || res?.data || [])
+    const res = await portalSitesApi.listOptions()
+    const rows = Array.isArray(res) ? res : []
     siteOptions.value = rows
       .filter((s: any) => s?.id != null)
       .map((s: any) => ({
@@ -647,15 +647,15 @@ watch(requestedTenantId, () => {
             <template #icon><ReloadOutlined /></template>
             刷新
           </a-button>
-          <a-button :disabled="requestedTenantId === null" @click="openConfig">
+          <a-button v-if="canManageKeywords" :disabled="requestedTenantId === null" @click="openConfig">
             <template #icon><SettingOutlined /></template>
             扩展配置
           </a-button>
-          <a-button type="primary" :loading="expanding" :disabled="requestedTenantId === null" @click="triggerExpand">
+          <a-button v-if="canManageKeywords" type="primary" :loading="expanding" :disabled="requestedTenantId === null" @click="triggerExpand">
             <template #icon><PlayCircleOutlined /></template>
             立即扩展（3源白名单）
           </a-button>
-          <a-button color="primary" variant="outlined" :disabled="requestedTenantId === null" @click="showImportModal = true">
+          <a-button v-if="canManageKeywords" color="primary" variant="outlined" :disabled="requestedTenantId === null" @click="showImportModal = true">
             <template #icon><UploadOutlined /></template>
             导入关键词
           </a-button>
@@ -789,7 +789,7 @@ watch(requestedTenantId, () => {
             <ReloadOutlined /> 查询
           </a-button>
 
-          <template #actions>
+          <template v-if="canManageKeywords" #actions>
             <a-tooltip title="把选中词从「相关性待确认」放回日更排产池（只影响该状态的词）">
               <a-button :disabled="requestedTenantId === null || !selectedRowKeys.length" @click="batchConfirmRelevance">
                 <template #icon><CheckOutlined /></template>
@@ -815,7 +815,7 @@ watch(requestedTenantId, () => {
           :scroll="{ x: 'max-content' }"
           :data-source="keywords"
           :pagination="tablePagination"
-          :row-selection="rowSelection"
+          :row-selection="canManageKeywords ? rowSelection : undefined"
           class="kw-table"
         >
           <!-- 这一页没行的那一句只认后端（M-P76）：空会被读成「这一家一个关键词都没导过」，
@@ -828,7 +828,7 @@ watch(requestedTenantId, () => {
               :empty-line="emptyLine"
               :empty-reason="emptyReason"
               :not-sent="notSentLine"
-              :can-create="requestedTenantId !== null"
+              :can-create="requestedTenantId !== null && canManageKeywords"
               create-label="导入关键词"
               @create="showImportModal = true"
             />
@@ -914,7 +914,7 @@ watch(requestedTenantId, () => {
           <a-table-column title="操作" width="120" fixed="right">
             <template #default="{ record }">
               <a-button
-                v-if="record.status === 'pending_relevance'"
+                v-if="canManageKeywords && record.status === 'pending_relevance'"
                 type="link"
                 size="small"
                 @click="confirmOneRelevance(record)"

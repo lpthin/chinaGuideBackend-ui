@@ -7,7 +7,7 @@
  * - 这里只决定印章怎么念、怎么上色，不参与任何统计或判定。
  */
 
-export type StampLevel = 'ok' | 'stale' | 'miss'
+export type StampLevel = 'ok' | 'stale' | 'miss' | 'failed'
 
 /** 语言码 → 中文名：只用于提示文案，不参与判定 */
 const LANG_NAMES: Record<string, string> = {
@@ -33,7 +33,27 @@ const LANG_NAMES: Record<string, string> = {
 export const STAMP_TEXT: Record<StampLevel, string> = {
   ok: '已译',
   stale: '过期',
-  miss: '缺译'
+  miss: '缺译',
+  failed: '失败'
+}
+
+/** 四态文案：文章列表/译文筛选与后端 translationState 一一对应 */
+export const LOCALE_STATE_TEXT: Record<string, string> = {
+  ok: '可用',
+  stale: '过期',
+  missing: '缺译',
+  failed: '失败',
+  all: '全部'
+}
+
+export function localeStateText(state: string | undefined): string {
+  return LOCALE_STATE_TEXT[String(state || '')] ?? '缺译'
+}
+
+/** 把后端四态收敛成印章档位（missing 归到 miss，failed 单独一档） */
+export function stateToStampLevel(state: string | undefined): StampLevel {
+  if (state === 'ok' || state === 'stale' || state === 'failed') return state
+  return 'miss'
 }
 
 export function langBase(locale: string): string {
@@ -51,7 +71,7 @@ export function langName(locale: string): string {
 
 /** 后端状态只认 ok / stale / miss；陌生值按「缺译」处理，不演成已译 */
 export function stampLevel(status: string | undefined): StampLevel {
-  return status === 'ok' || status === 'stale' ? status : 'miss'
+  return stateToStampLevel(status)
 }
 
 /**

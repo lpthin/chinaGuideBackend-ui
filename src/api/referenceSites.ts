@@ -1,4 +1,4 @@
-import http from './http'
+import http, { AI_REQUEST_TIMEOUT } from './http'
 import type { PortalPage } from './portalPages'
 
 /**
@@ -84,6 +84,17 @@ export interface ReferenceMapping {
   verifiedAt: string | null
   note: string | null
   createdAt: string | null
+}
+
+/** AI 自动审核待确认映射的结果：通过/打回是真正落库的条数，其余分开报 */
+export interface AutoReviewResult {
+  reviewed: number
+  accepted: number
+  rejected: number
+  skippedUnmapped: number
+  skippedVerified: number
+  unresolved: number
+  failures: string[]
 }
 
 /**
@@ -521,6 +532,15 @@ export const portalReferenceApi = {
 
   verify: (id: number, mappingId: number, data: VerifyForm) =>
     http.post<ReferenceMapping>(`/portal/reference-sites/${id}/mappings/${mappingId}/verify`, data),
+
+  /**
+   * AI 自动审核待确认映射：后端按批复核并落库，整趟可能要几分钟，
+   * 超时取 AI_REQUEST_TIMEOUT 与 10 分钟里更大的那个（与组装/校验重问同一口径）。
+   */
+  autoReview: (id: number) =>
+    http.post<AutoReviewResult>(`/portal/reference-sites/${id}/mappings/auto-review`, undefined, {
+      timeout: Math.max(AI_REQUEST_TIMEOUT, 600000)
+    }),
 
   /**
    * 收口：把停在 needs_human 那一档的任务标记为完成（词表里合法的那条边，缺的就是这个动作）。

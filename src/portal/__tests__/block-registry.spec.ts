@@ -16,6 +16,8 @@ import { slugOfPath } from '../portalPath'
 const CODE_RENDERER_KEYS = [
   'siteHeader', 'utilityBar', 'breadcrumb', 'hero', 'cinematicHero', 'pageHero', 'bannerCarousel', 'bannerHero',
   'bannerVideo', 'kineticTypeHero', 'galleryRailHero', 'splitRevealHero', 'ambientGlassHero', 'posterWallHero',
+  'editorialHero', 'statementBanner', 'bentoGrid', 'processSteps', 'specTable', 'pricingTiers', 'showreelStage',
+  'masonryGallery', 'iconFeatureStrip',
   'serviceCards',
   'caseGrid', 'caseList', 'lookbookStrip', 'beforeAfter', 'storyScroll', 'stickyChapter', 'newsList', 'relatedContent', 'jobList',
   'aboutRich', 'textBand', 'teamGrid', 'statsBand', 'logoWall', 'logoMarquee', 'testimonialCards', 'milestoneTimeline',
@@ -35,9 +37,9 @@ describe('区块渲染器注册表', () => {
     })
   })
 
-  it('代码那一族 39 支、人工那一族只有 genericCard 一支', () => {
+  it('代码那一族 48 支、人工那一族只有 genericCard 一支', () => {
     // 数字写死是有意的：想加第二支通用渲染器，就得同时改后端的 RendererKeys 与这里的分族
-    expect(CODE_RENDERER_KEYS).toHaveLength(39)
+    expect(CODE_RENDERER_KEYS).toHaveLength(48)
     expect(MANUAL_RENDERER_KEYS).toEqual(['genericCard'])
   })
 

@@ -60,6 +60,19 @@
             <a-divider />
 
             <div class="article-content" v-html="renderedContent"></div>
+
+            <!-- SEO/GEO 跟语言档走：源语言档的字段只在源语言下生效，英文另有自己的那一档 -->
+            <div
+              v-if="article.seoTitle || article.seoDescription || article.seoKeywords || article.llmsSummary || article.geoCitationSummary"
+              class="article-seo-geo"
+            >
+              <div class="article-seo-geo__title">SEO / GEO（{{ article.sourceLocale || '源语言档' }}）</div>
+              <div v-if="article.seoTitle" class="article-seo-geo__row"><b>SEO 标题：</b>{{ article.seoTitle }}</div>
+              <div v-if="article.seoDescription" class="article-seo-geo__row"><b>SEO 描述：</b>{{ article.seoDescription }}</div>
+              <div v-if="article.seoKeywords" class="article-seo-geo__row"><b>SEO 关键词：</b>{{ article.seoKeywords }}</div>
+              <div v-if="article.llmsSummary" class="article-seo-geo__row"><b>AI 搜索引擎摘要：</b>{{ article.llmsSummary }}</div>
+              <div v-if="article.geoCitationSummary" class="article-seo-geo__row"><b>AI 引用摘要：</b>{{ article.geoCitationSummary }}</div>
+            </div>
           </a-card>
 
           <a-card v-else :bordered="false">
@@ -106,6 +119,13 @@
               <template v-if="editingLocaleId !== v.id">
                 <div class="locale-title">{{ v.title }}</div>
                 <div class="locale-summary">{{ v.summary }}</div>
+                <div class="locale-seo">
+                  <div><b>SEO 标题：</b>{{ v.seoTitle || '—' }}</div>
+                  <div><b>SEO 描述：</b>{{ v.seoDescription || '—' }}</div>
+                  <div><b>SEO 关键词：</b>{{ v.keywords || '—' }}</div>
+                  <div><b>AI 搜索引擎摘要：</b>{{ v.llmsSummary || '—' }}</div>
+                  <div><b>AI 引用摘要：</b>{{ v.geoCitationSummary || '—' }}</div>
+                </div>
                 <pre class="locale-body">{{ v.contentMd }}</pre>
               </template>
               <template v-else>
@@ -114,6 +134,25 @@
                   v-model:value="localeDraft.summary"
                   :rows="2"
                   placeholder="这一档的摘要"
+                  style="margin-bottom: 8px"
+                />
+                <a-input v-model:value="localeDraft.seoTitle" placeholder="这一档的 SEO 标题" style="margin-bottom: 8px" />
+                <a-textarea
+                  v-model:value="localeDraft.seoDescription"
+                  :rows="2"
+                  placeholder="这一档的 SEO 描述"
+                  style="margin-bottom: 8px"
+                />
+                <a-textarea
+                  v-model:value="localeDraft.llmsSummary"
+                  :rows="2"
+                  placeholder="这一档的 AI 搜索引擎摘要"
+                  style="margin-bottom: 8px"
+                />
+                <a-textarea
+                  v-model:value="localeDraft.geoCitationSummary"
+                  :rows="2"
+                  placeholder="这一档的 AI 引用摘要"
                   style="margin-bottom: 8px"
                 />
                 <a-textarea
@@ -409,6 +448,10 @@ function startEditLocale(version: ArticleLocaleVersion) {
     title: version.title ?? '',
     summary: version.summary ?? '',
     contentMd: version.contentMd ?? '',
+    seoTitle: version.seoTitle ?? '',
+    seoDescription: version.seoDescription ?? '',
+    llmsSummary: version.llmsSummary ?? '',
+    geoCitationSummary: version.geoCitationSummary ?? '',
   }
 }
 
