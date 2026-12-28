@@ -12,7 +12,12 @@
  *    渲染成空白而不是 0/0（§9.6）；
  * 3. 六档结论不许压成一个总分：这里只给各档计数，界面上没有「体检得分」那一格。
  */
-import type { CrawlabilityItem, CrawlabilitySnapshot, CrawlabilityVocabulary } from '../../api/geoCrawlability'
+import type {
+  CrawlabilityItem,
+  CrawlabilitySnapshot,
+  CrawlabilityVocabulary,
+  SnapshotCoverage,
+} from '../../api/geoCrawlability'
 import { PH_DASH, PH_NOT_RUN } from '../../utils/display'
 import { formatDateTimeWithZone } from '../../utils/format'
 
@@ -32,7 +37,66 @@ export const RUN_HINT = '跑一次会现测这六项，并各写一行留痕；�
 export const BACKFILL_HINT = '只从已有正文与摘要生成 schema / FAQ / llmsSummary，不调模型、不花配额；只补空值、不覆盖已有值。补完再跑一次体检即可看到新覆盖率'
 
 /** 重建本站快照（FR-08）按钮的提示：同一口径——不调模型不花配额，幂等可反复点 */
-export const REBUILD_HINT = '枚举已发布页面重新生成首包正文快照，幂等；不调模型、不花配额。快照开关没开或站点不在灰度名单时点不动'
+export const REBUILD_HINT = '枚举已发布页面重新生成首包正文快照，幂等；不调模型、不花配额。总开关没开或这一站不在平台灰度名单时点不动'
+
+/** 缺失清单的一行（类型从接口形状里取，不在视图另抄一份字段） */
+export type MissingEntry = SnapshotCoverage['missing'][number]
+export type MissingStatusFilter = 'all' | 'missing' | 'stale' | 'error'
+
+/**
+ * 缺失清单各状态的人话与下一步：
+ * 客户看到的不能只是 missing / error 这种英文状态，必须写清「是什么、点哪个按钮」。
+ */
+export function missingStatusLabel(status: string): string {
+  if (status === 'missing') return '未生成'
+  if (status === 'stale') return '内容已过期'
+  if (status === 'error') return '生成失败'
+  return status || PH_DASH
+}
+
+export function missingTagColor(status: string): string {
+  if (status === 'stale') return 'gold'
+  if (status === 'error') return 'red'
+  return 'default'
+}
+
+export function missingStatusHint(entry: MissingEntry): string {
+  if (entry.status === 'missing') return '这一页还没有首包正文快照，点右侧按钮生成'
+  if (entry.status === 'stale') return entry.reason || '页面内容更新过，快照还是旧的，点右侧按钮重建'
+  return entry.reason || '上次生成失败，点右侧按钮再试一次'
+}
+
+export function missingActionLabel(status: string): string {
+  if (status === 'stale') return '重建快照'
+  if (status === 'error') return '重试生成'
+  return '生成快照'
+}
+
+export function filterMissing(missing: MissingEntry[], filter: MissingStatusFilter): MissingEntry[] {
+  if (filter === 'all') return missing
+  return missing.filter(entry => entry.status === filter)
+}
+
+export function missingStatusCounts(missing: MissingEntry[]): Record<string, number> {
+  const counts: Record<string, number> = { missing: 0, stale: 0, error: 0, other: 0 }
+  for (const entry of missing) {
+    if (entry.status === 'missing' || entry.status === 'stale' || entry.status === 'error') {
+      counts[entry.status] += 1
+    } else {
+      counts.other += 1
+    }
+  }
+  return counts
+}
+
+/**
+ * 四档计数条点一下只留该档的行：null/ALL = 全部。
+ * absent 行的 verdictOf 是 null，用 'ABSENT' 这一档名参与筛选，保证「未跑过 N 项」也筛得动。
+ */
+export function filterRowsByVerdict(rows: CrawlabilityRow[], verdict: string | null): CrawlabilityRow[] {
+  if (!verdict || verdict === 'ALL') return rows
+  return rows.filter(row => (verdictOf(row) ?? 'ABSENT') === verdict)
+}
 
 /** 从没跑过时那一格的话：不许把空列表渲染成六盏灯，也不许在这里替客户跑一次 */
 export const NEVER_RUN_TITLE = '这一家客户还没有跑过体检：下面六项都没有留痕行'

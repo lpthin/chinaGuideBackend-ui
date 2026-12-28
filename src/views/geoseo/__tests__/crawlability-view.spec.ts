@@ -3,7 +3,12 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Button, Card, Collapse, CollapsePanel, Descriptions, DescriptionsItem, Spin, Tag } from 'ant-design-vue'
 import GeoCrawlabilityView from '../GeoCrawlabilityView.vue'
 import { geoCrawlabilityApi } from '../../../api/geoCrawlability'
-import type { CrawlabilityItem, CrawlabilitySnapshot, CrawlabilityVocabulary } from '../../../api/geoCrawlability'
+import type {
+  CrawlabilityItem,
+  CrawlabilitySnapshot,
+  CrawlabilityVocabulary,
+  SnapshotCoverage,
+} from '../../../api/geoCrawlability'
 import { useAuthStore } from '../../../stores/auth'
 import { message } from 'ant-design-vue'
 
@@ -19,6 +24,11 @@ import { message } from 'ant-design-vue'
  * 5. **没有总分**：页面上数不出「体检得分」那一格，只有四档各自几行。
  */
 
+const snapshotMocks = vi.hoisted(() => ({
+  coverage: vi.fn(),
+  rebuild: vi.fn(),
+}))
+
 vi.mock('../../../api/geoCrawlability', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/geoCrawlability')>()
   return {
@@ -27,6 +37,10 @@ vi.mock('../../../api/geoCrawlability', async (importOriginal) => {
       vocabulary: vi.fn(),
       latest: vi.fn(),
       run: vi.fn(),
+    },
+    portalSnapshotApi: {
+      coverage: snapshotMocks.coverage,
+      rebuild: snapshotMocks.rebuild,
     },
   }
 })
@@ -116,7 +130,11 @@ function ssrRow(): CrawlabilityItem {
 async function mountView(
   permissionCodes: string[],
   items: CrawlabilityItem[],
-  options: { superAdmin?: boolean; selectedTenantId?: number | null } = {},
+  options: {
+    superAdmin?: boolean
+    selectedTenantId?: number | null
+    coverage?: SnapshotCoverage | null
+  } = {},
 ) {
   const auth = useAuthStore()
   auth.user = {
@@ -129,6 +147,11 @@ async function mountView(
   auth.selectedTenantId = options.selectedTenantId ?? null
   vi.mocked(geoCrawlabilityApi.vocabulary).mockResolvedValue(VOCABULARY)
   vi.mocked(geoCrawlabilityApi.latest).mockResolvedValue(snapshot(items))
+  if (options.coverage) {
+    snapshotMocks.coverage.mockResolvedValue(options.coverage)
+  } else {
+    snapshotMocks.coverage.mockRejectedValue(new Error('no coverage'))
+  }
   const wrapper = mount(GeoCrawlabilityView, {
     attachTo: document.body,
     global: { stubs: globalStubs },
@@ -153,6 +176,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   // 不挂 spy 的话 message.success 永远「没被调用过」，那一条断言就是假绿
   vi.spyOn(message, 'success').mockImplementation(() => ({ key: 'toast' } as any))
+  vi.spyOn(message, 'warning').mockImplementation(() => ({ key: 'toast' } as any))
+  vi.spyOn(message, 'error').mockImplementation(() => ({ key: 'toast' } as any))
 })
 
 afterEach(() => {
@@ -335,5 +360,96 @@ describe('「跑一次」只给平台那一档', () => {
   it('读接口一次都不打 run：翻开这一页不改动留痕', async () => {
     await mountView(['seo:audit:view'], [item()])
     expect(geoCrawlabilityApi.run).not.toHaveBeenCalled()
+  })
+})
+
+const COVERAGE: SnapshotCoverage = {
+  siteId: 3,
+  snapshotEnabled: true,
+  publishedPages: 2,
+  locales: ['zh-CN'],
+  denominator: 2,
+  ok: 0,
+  stale: 1,
+  error: 0,
+  coverage: 0,
+  missing: [
+    { path: '/about', locale: 'zh-CN', title: '关于我们', slug: 'about', pageId: 11, status: 'missing', reason: null },
+    { path: '/news', locale: 'zh-CN', title: '洞察', slug: 'news', pageId: 12, status: 'stale', reason: '内容已更新，快照未跟上' },
+  ],
+}
+
+describe('计数条能筛选六项', () => {
+  it('点「假红灯」只留 FAIL 那一行，再点一次恢复全部', async () => {
+    const wrapper = await mountView(['seo:audit:view'], [
+      item(),
+      item({ checkKey: 'training_group', verdict: 'WARN', verdictLabel: '假黄灯' }),
+      ssrRow(),
+    ])
+    const failChip = wrapper.find('[data-filter="FAIL"]')
+    expect(failChip.exists()).toBe(true)
+    await failChip.trigger('click')
+    expect(wrapper.find('[data-check-key="ssr_first_packet"]').exists()).toBe(true)
+    expect(wrapper.find('[data-check-key="ai_search_group"]').exists()).toBe(false)
+    expect(wrapper.find('[data-check-key="training_group"]').exists()).toBe(false)
+    await failChip.trigger('click')
+    expect(wrapper.find('[data-check-key="ai_search_group"]').exists()).toBe(true)
+  })
+
+  it('「全部 N 项」把筛选清掉', async () => {
+    const wrapper = await mountView(['seo:audit:view'], [item(), ssrRow()])
+    await wrapper.find('[data-filter="PASS"]').trigger('click')
+    expect(wrapper.find('[data-check-key="ssr_first_packet"]').exists()).toBe(false)
+    await wrapper.find('[data-filter="ALL"]').trigger('click')
+    expect(wrapper.find('[data-check-key="ssr_first_packet"]').exists()).toBe(true)
+  })
+})
+
+describe('首包正文覆盖率：缺失项能筛选、能一键补或单行重建', () => {
+  it('缺失清单把英文状态说成人话，并给出一键补齐按钮', async () => {
+    snapshotMocks.rebuild.mockResolvedValue({ scanned: 2, updated: 2, failed: 0, remaining: 0 })
+    const wrapper = await mountView(['seo:audit:view', 'portal:page:manage'], [item()], { coverage: COVERAGE })
+    const text = wrapper.text()
+    expect(text).toContain('未生成')
+    expect(text).toContain('内容已过期')
+    expect(text).toContain('关于我们')
+    expect(text).toContain('一键补齐全部缺失快照（2 条）')
+    await wrapper.find('[data-action="heal-missing"]').trigger('click')
+    await flushPromises()
+    expect(snapshotMocks.rebuild).toHaveBeenCalledWith(3, null, null, 500)
+    expect(snapshotMocks.coverage).toHaveBeenCalledTimes(2)
+  })
+
+  it('单行「生成快照」按 locale + slug 只重建这一页', async () => {
+    snapshotMocks.rebuild.mockResolvedValue({ scanned: 1, updated: 1, failed: 0, remaining: 0 })
+    const wrapper = await mountView(['seo:audit:view', 'portal:page:manage'], [item()], { coverage: COVERAGE })
+    const missingLine = wrapper.find('[data-status="missing"]')
+    expect(missingLine.exists()).toBe(true)
+    await missingLine.find('button').trigger('click')
+    await flushPromises()
+    expect(snapshotMocks.rebuild).toHaveBeenCalledWith(3, 'zh-CN', 'about', 10)
+  })
+
+  it('缺失清单能按状态筛选', async () => {
+    const wrapper = await mountView(['seo:audit:view', 'portal:page:manage'], [item()], { coverage: COVERAGE })
+    await wrapper.find('[data-missing-filter="stale"]').trigger('click')
+    expect(wrapper.find('[data-status="missing"]').exists()).toBe(false)
+    expect(wrapper.find('[data-status="stale"]').exists()).toBe(true)
+  })
+
+  it('只有读码的账号看得到缺失与说明，但修复按钮不出现', async () => {
+    const wrapper = await mountView(['seo:audit:view'], [item()], { coverage: COVERAGE })
+    expect(wrapper.text()).toContain('需要页面管理权限（portal:page:manage）')
+    expect(wrapper.find('[data-action="heal-missing"]').exists()).toBe(false)
+    expect(wrapper.find('[data-status="missing"] button').exists()).toBe(false)
+  })
+
+  it('快照没启用时不摆缺失清单，也不报 0%', async () => {
+    const disabled: SnapshotCoverage = { ...COVERAGE, snapshotEnabled: false, missing: [], coverage: null }
+    const wrapper = await mountView(['seo:audit:view'], [item()], { coverage: disabled })
+    expect(wrapper.text()).toContain('未启用时这里不列缺失项')
+    expect(wrapper.text()).not.toContain('缺失与异常清单')
+    const rebuildBtn = buttonByText(wrapper, '重建本站快照')
+    expect((rebuildBtn.element as HTMLButtonElement).disabled).toBe(true)
   })
 })

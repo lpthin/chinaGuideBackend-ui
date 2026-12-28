@@ -33,8 +33,8 @@
       <template v-else>
         <div v-if="snapshot && !snapshot.neverRun" class="audit-headline">{{ headline(snapshot) }}</div>
         <div v-if="!canRun" class="audit-permission-note">
-          这一页只给读。「跑一次」挂的是平台侧那一码，客户点不到——留痕要能当证据用，
-          就不能由被体检的一方随时重跑。
+          「跑一次」体检挂平台侧权限（seo:audit:run）；首包正文快照的缺失可由有页面管理权限
+          （portal:page:manage）的账号自行补齐或重建。
         </div>
 
         <div v-if="snapshot?.neverRun" class="audit-never-run">
@@ -42,10 +42,32 @@
         </div>
 
         <div v-if="countChips.length" class="audit-counts">
-          <a-tag v-for="chip in countChips" :key="chip.key" :color="chip.color">{{ chip.text }}</a-tag>
+          <a-space wrap size="small">
+            <a-button
+              size="small"
+              :type="verdictFilter === null ? 'primary' : 'default'"
+              data-filter="ALL"
+              @click="verdictFilter = null"
+            >
+              全部 {{ rows.length }} 项
+            </a-button>
+            <a-button
+              v-for="chip in countChips"
+              :key="chip.key"
+              size="small"
+              :type="verdictFilter === chip.key ? 'primary' : 'default'"
+              :data-filter="chip.key"
+              @click="toggleVerdictFilter(chip.key)"
+            >
+              {{ chip.text }}
+            </a-button>
+          </a-space>
+          <span v-if="verdictFilter" class="audit-counts__hint">
+            当前只看「{{ activeVerdictText }}」，点同一项或「全部」取消筛选
+          </span>
         </div>
 
-        <!-- 首包正文覆盖率（FR-08）：独立卡片，与六项并列；缺失清单 ≤50 条，超出的只给状态分布 -->
+        <!-- 首包正文覆盖率（FR-08）：独立卡片，与六项并列；缺失清单 ≤50 条，每行都能自己补/重建 -->
         <a-card v-if="coverage" class="audit-row audit-coverage" size="small">
           <template #title>
             <span class="audit-row__label">首包正文覆盖率</span>
@@ -54,7 +76,7 @@
             <a-tooltip :title="REBUILD_HINT">
               <a-button
                 size="small"
-                :disabled="!canRun || rebuilding || !coverage.snapshotEnabled"
+                :disabled="!canFixSnapshot || rebuilding || !coverage.snapshotEnabled"
                 :loading="rebuilding"
                 @click="rebuildSnapshots"
               >
@@ -65,47 +87,93 @@
           <div class="audit-coverage__stats">
             <template v-if="coverage.snapshotEnabled">
               <span>已发布页面 {{ coverage.publishedPages }} 页 × 语言 {{ coverage.locales.length }} 档</span>
-              <span>ok {{ coverage.ok }} / stale {{ coverage.stale }} / error {{ coverage.error }}</span>
+              <span>ok {{ coverage.ok }} / 已过期 {{ coverage.stale }} / 失败 {{ coverage.error }}</span>
               <span class="audit-coverage__ratio">
                 覆盖率 {{ coverage.coverage == null ? PH_DASH : `${coverage.coverage}%` }}
               </span>
             </template>
             <template v-else>
-              <span>快照开关未开启，或这一站不在灰度名单里（app.portal.snapshot.enabled / site-ids）</span>
+              <span>
+                快照总开关没开，或这一站不在平台灰度名单里（app.portal.snapshot.enabled / site-ids）：
+                未启用时这里不列缺失项，避免把只能平台改的配置问题摆成客户的问题
+              </span>
             </template>
           </div>
-          <a-collapse v-if="coverage.missing.length" ghost class="audit-coverage__missing">
-            <a-collapse-panel key="missing" :header="`缺失与异常清单（${coverage.missing.length} 条）`">
-              <div class="audit-coverage__missing-fix">
-                <a-button
-                  v-if="canRun"
-                  size="small"
-                  type="primary"
-                  :loading="rebuilding"
-                  :disabled="rebuilding"
-                  @click="rebuildSnapshots"
+
+          <template v-if="coverage.snapshotEnabled">
+            <div v-if="coverage.missing.length" class="audit-coverage__fixbar">
+              <a-button
+                v-if="canFixSnapshot"
+                size="small"
+                type="primary"
+                :loading="healing"
+                :disabled="healing || rebuilding || !!rebuildingEntryKey"
+                data-action="heal-missing"
+                @click="healMissingSnapshots"
+              >
+                一键补齐全部缺失快照（{{ coverage.missing.length }} 条）
+              </a-button>
+              <span v-else class="audit-coverage__missing-hint">
+                补齐快照需要页面管理权限（portal:page:manage）
+              </span>
+              <span class="audit-coverage__missing-hint">
+                只重新渲染已发布页面生成首包正文快照，幂等、不调模型、不花配额
+              </span>
+            </div>
+
+            <a-collapse
+              v-if="coverage.missing.length"
+              ghost
+              class="audit-coverage__missing"
+              :default-active-key="['missing']"
+            >
+              <a-collapse-panel key="missing" :header="`缺失与异常清单（${coverage.missing.length} 条）`">
+                <div v-if="missingChips.length > 1" class="audit-coverage__filters">
+                  <a-button
+                    v-for="chip in missingChips"
+                    :key="chip.key"
+                    size="small"
+                    :type="missingFilter === chip.key ? 'primary' : 'default'"
+                    :data-missing-filter="chip.key"
+                    @click="missingFilter = chip.key"
+                  >
+                    {{ chip.text }}
+                  </a-button>
+                </div>
+                <div
+                  v-for="entry in visibleMissing"
+                  :key="entryKey(entry)"
+                  class="audit-coverage__missing-line"
+                  :data-status="entry.status"
                 >
-                  重建本站快照（补缺失 / 过期）
-                </a-button>
-                <span v-else class="audit-coverage__missing-hint">重建快照需要平台侧权限（seo:audit:run）</span>
-              </div>
-              <div v-for="entry in coverage.missing" :key="`${entry.locale}|${entry.path}`" class="audit-coverage__missing-line">
-                <a-tag
-                  :color="entry.status === 'stale' ? 'gold' : entry.status === 'error' ? 'red' : 'default'"
-                  class="audit-coverage__missing-status"
-                >
-                  {{ entry.status }}
-                </a-tag>
-                <span class="audit-coverage__missing-path">{{ entry.path }}</span>
-                <span class="audit-coverage__missing-locale">{{ entry.locale }}</span>
-                <span v-if="entry.reason" class="audit-coverage__missing-reason">{{ entry.reason }}</span>
-              </div>
-            </a-collapse-panel>
-          </a-collapse>
+                  <a-tag :color="missingTagColor(entry.status)" class="audit-coverage__missing-status">
+                    {{ missingStatusLabel(entry.status) }}
+                  </a-tag>
+                  <span class="audit-coverage__missing-path">
+                    <template v-if="entry.title">{{ entry.title }} · </template>{{ entry.path }}
+                  </span>
+                  <span class="audit-coverage__missing-locale">{{ entry.locale }}</span>
+                  <span class="audit-coverage__missing-reason">{{ missingStatusHint(entry) }}</span>
+                  <a-button
+                    v-if="canFixSnapshot && entry.slug"
+                    size="small"
+                    type="link"
+                    class="audit-coverage__missing-action"
+                    :loading="rebuildingEntryKey === entryKey(entry)"
+                    :disabled="healing || rebuilding || !!rebuildingEntryKey"
+                    @click="rebuildEntry(entry)"
+                  >
+                    {{ missingActionLabel(entry.status) }}
+                  </a-button>
+                  <span v-else-if="!canFixSnapshot" class="audit-coverage__missing-hint">需要页面管理权限</span>
+                </div>
+              </a-collapse-panel>
+            </a-collapse>
+          </template>
         </a-card>
 
         <a-card
-          v-for="row in rows"
+          v-for="row in visibleRows"
           :key="row.checkKey"
           class="audit-row"
           :data-check-key="row.checkKey"
@@ -168,13 +236,13 @@
             <a-button
               size="small"
               type="primary"
-              :disabled="!canRun"
+              :disabled="!canFixRow(row)"
               :loading="(row.checkKey === 'schema_coverage' && backfilling) || (row.checkKey === 'ssr_first_packet' && rebuilding)"
               @click="fixRow(row)"
             >
               {{ fixActionLabel(row) }}
             </a-button>
-            <span v-if="!canRun" class="audit-row__fix-hint">修复动作需要平台侧权限（seo:audit:run）</span>
+            <span v-if="!canFixRow(row)" class="audit-row__fix-hint">{{ fixRowPermissionHint(row) }}</span>
           </div>
         </a-card>
       </template>
@@ -223,10 +291,17 @@ import {
   RUN_HINT,
   displayRows,
   evidenceLines,
+  filterMissing,
+  filterRowsByVerdict,
   fractionText,
   headline,
   howMeasuredOf,
   measuredAtText,
+  missingActionLabel,
+  missingStatusCounts,
+  missingStatusHint,
+  missingStatusLabel,
+  missingTagColor,
   passCriterionOf,
   reasonText,
   verdictCounts,
@@ -234,6 +309,8 @@ import {
   verdictLabelOf,
   verdictOf,
   whyItMattersOf,
+  type MissingEntry,
+  type MissingStatusFilter,
 } from './geoCrawlabilityModel'
 import PageTitle from '../../components/PageTitle.vue'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
@@ -250,6 +327,13 @@ const auth = useAuthStore()
 const router = useRouter()
 const canRun = computed(() => auth.hasPermission('seo:audit:run'))
 /**
+ * 首包正文快照是站点交付产物不是体检证据：租户管理员（portal:page:manage）也能补齐/重建，
+ * 不再只有平台那一码能点——否则客户看到「缺失 15 条」却一个按钮都按不动。
+ */
+const canFixSnapshot = computed(
+  () => auth.isSuperAdmin || auth.hasPermission('portal:page:manage') || auth.hasPermission('seo:audit:run')
+)
+/**
  * 超管视角没选定租户 = 这一问没有归属站点（P6-B 现场：后端回 `TENANT_REQUIRED`）。
  * 租户身份的账号永远带着自己的 tenantId，所以这一条只对超管成立，不是给租户加的一道闸。
  */
@@ -259,13 +343,43 @@ const loading = ref(false)
 const running = ref(false)
 const backfilling = ref(false)
 const rebuilding = ref(false)
+const healing = ref(false)
+const rebuildingEntryKey = ref<string | null>(null)
 const loadError = ref<string | null>(null)
 const vocabulary = ref<CrawlabilityVocabulary | null>(null)
 const snapshot = ref<CrawlabilitySnapshot | null>(null)
 /** 首包正文覆盖率（FR-08）：体检页自己的独立卡片；读不到（老后端/无站点）就不出这一格 */
 const coverage = ref<SnapshotCoverage | null>(null)
+/** 四档计数条点一下筛出对应档的行；null = 全部 */
+const verdictFilter = ref<string | null>(null)
+/** 缺失清单按状态筛选 */
+const missingFilter = ref<MissingStatusFilter>('all')
 
 const rows = computed(() => displayRows(vocabulary.value, snapshot.value))
+const visibleRows = computed(() => filterRowsByVerdict(rows.value, verdictFilter.value))
+
+function toggleVerdictFilter(key: string) {
+  verdictFilter.value = verdictFilter.value === key ? null : key
+}
+
+const visibleMissing = computed(() => filterMissing(coverage.value?.missing ?? [], missingFilter.value))
+
+const missingChips = computed<Array<{ key: MissingStatusFilter; text: string }>>(() => {
+  const missing = coverage.value?.missing ?? []
+  if (!missing.length) return []
+  const counts = missingStatusCounts(missing)
+  const chips: Array<{ key: MissingStatusFilter; text: string }> = [
+    { key: 'all', text: `全部 ${missing.length} 条` },
+  ]
+  if (counts.missing) chips.push({ key: 'missing', text: `未生成 ${counts.missing}` })
+  if (counts.stale) chips.push({ key: 'stale', text: `内容已过期 ${counts.stale}` })
+  if (counts.error) chips.push({ key: 'error', text: `生成失败 ${counts.error}` })
+  return chips
+})
+
+function entryKey(entry: MissingEntry): string {
+  return `${entry.locale}|${entry.path}`
+}
 
 /**
  * 每一项未通过时给一个能真正去做的动作：
@@ -279,6 +393,17 @@ function fixActionLabel(row: any): string {
   if (key === 'ssr_first_packet') return '重建本站快照'
   if (['ai_search_group', 'training_group', 'llms_txt', 'sitemap'].includes(key)) return '去站点设置'
   return ''
+}
+
+/** 首包正文那一行已经放开给页面管理权限，其余（补齐结构化数据）仍是平台写码 */
+function canFixRow(row: any): boolean {
+  return row?.checkKey === 'ssr_first_packet' ? canFixSnapshot.value : canRun.value
+}
+
+function fixRowPermissionHint(row: any): string {
+  return row?.checkKey === 'ssr_first_packet'
+    ? '需要页面管理权限（portal:page:manage）或平台权限（seo:audit:run）'
+    : '修复动作需要平台侧权限（seo:audit:run）'
 }
 
 function fixRow(row: any) {
@@ -319,6 +444,12 @@ const countChips = computed(() => {
   return chips
 })
 
+const activeVerdictText = computed(() => {
+  if (!verdictFilter.value) return ''
+  const chip = countChips.value.find(item => item.key === verdictFilter.value)
+  return chip ? chip.text : verdictFilter.value
+})
+
 async function loadAll() {
   // 没选定租户时这一发请求注定是 TENANT_REQUIRED：不发，界面上直接念那一态与出路
   if (needsTenant.value) {
@@ -327,6 +458,8 @@ async function loadAll() {
   }
   loading.value = true
   loadError.value = null
+  verdictFilter.value = null
+  missingFilter.value = 'all'
   try {
     const [v, s] = await Promise.all([geoCrawlabilityApi.vocabulary(), geoCrawlabilityApi.latest()])
     vocabulary.value = v
@@ -352,6 +485,77 @@ async function runOnce() {
     logError('geoseo-crawlability-run', error)
   } finally {
     running.value = false
+  }
+}
+
+/** 只重读覆盖率卡片：修完快照立刻看新覆盖率，不等整页刷新 */
+async function refreshCoverageOnly() {
+  const siteId = coverage.value?.siteId ?? snapshot.value?.siteId
+  if (siteId == null) return
+  const next = await portalSnapshotApi.coverage(siteId).catch(() => null)
+  if (next) coverage.value = next
+}
+
+/** 快照修完：先刷新覆盖率；有平台跑码的账号再跑一轮体检让 ssr_first_packet 读数跟上 */
+async function refreshAfterSnapshotFix() {
+  await refreshCoverageOnly()
+  if (canRun.value) {
+    await runOnce()
+    await refreshCoverageOnly()
+  }
+}
+
+/**
+ * 一键补齐全部缺失快照：枚举已发布页面 × 启用语言重建（幂等、不调模型、不花配额）。
+ * 修完自动重读覆盖率；有体检跑码再跑一轮，让「首包」那一行也升档。
+ */
+async function healMissingSnapshots() {
+  const site = coverage.value?.siteId
+  if (!site || healing.value) return
+  healing.value = true
+  loadError.value = null
+  try {
+    const result = await portalSnapshotApi.rebuild(site, null, null, 500)
+    message.success(
+      `补齐快照：扫描 ${result.scanned} 页，更新 ${result.updated} 档，失败 ${result.failed} 档` +
+        (result.remaining > 0 ? `，剩余 ${result.remaining} 页` : '')
+    )
+    if (result.failed > 0) {
+      message.warning('仍有生成失败的档，缺失清单里可见原因')
+    }
+    missingFilter.value = 'all'
+    await refreshAfterSnapshotFix()
+  } catch (error) {
+    message.error(describeHttpError(error) || '补齐缺失快照失败')
+    logError('geoseo-crawlability-heal', error)
+  } finally {
+    healing.value = false
+  }
+}
+
+/** 单行修复：按 locale + slug 只重建这一页这一档快照 */
+async function rebuildEntry(entry: MissingEntry) {
+  const site = coverage.value?.siteId
+  if (!site || !entry.slug || rebuildingEntryKey.value) return
+  rebuildingEntryKey.value = entryKey(entry)
+  loadError.value = null
+  try {
+    const result = await portalSnapshotApi.rebuild(site, entry.locale, entry.slug, 10)
+    if (result.scanned === 0) {
+      message.warning('没找到这一页：可能刚被下线或 slug 已变，点「刷新」看最新清单')
+    } else if (result.failed > 0) {
+      message.warning('这一页重建仍失败：' + (entry.reason || '请看刷新后清单里的原因'))
+    } else if (result.updated === 0) {
+      message.warning('这一页没有生成快照：非默认语言缺译文时按规则跳过，请先补译文')
+    } else {
+      message.success(`已生成「${entry.title || entry.path}」（${entry.locale}）的首包快照`)
+    }
+    await refreshAfterSnapshotFix()
+  } catch (error) {
+    message.error(describeHttpError(error) || '重建这一页快照失败')
+    logError('geoseo-crawlability-rebuild-entry', error)
+  } finally {
+    rebuildingEntryKey.value = null
   }
 }
 
@@ -416,7 +620,7 @@ function rebuildSnapshots() {
         if (result.failed > 0) {
           message.warning('有生成失败的档，缺失清单里可见原因')
         }
-        await runOnce()
+        await refreshAfterSnapshotFix()
       } catch (error) {
         loadError.value = describeHttpError(error) || '重建快照失败'
         logError('geoseo-crawlability-rebuild', error)
@@ -456,7 +660,16 @@ onMounted(() => {
 }
 
 .audit-counts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 16px;
+
+  &__hint {
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
+  }
 }
 
 .audit-row__fix {
@@ -474,6 +687,22 @@ onMounted(() => {
 /* 首包正文覆盖率卡片（FR-08）：与六项并列的独立卡片，不在行内挤 */
 .audit-coverage {
   margin-bottom: 12px;
+
+  &__fixbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  &__filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
 
   &__missing-fix {
     margin-bottom: 8px;
@@ -504,9 +733,11 @@ onMounted(() => {
     &-line {
       display: flex;
       align-items: baseline;
+      flex-wrap: wrap;
       gap: 8px;
-      padding: 2px 0;
+      padding: 4px 0;
       font-size: var(--admin-font-size-caption);
+      border-top: 1px dashed var(--admin-border-soft, #eef1f6);
     }
 
     &-status {
@@ -526,6 +757,13 @@ onMounted(() => {
 
     &-reason {
       color: var(--admin-burn-text);
+    }
+
+    &-action {
+      margin-left: auto;
+      padding: 0;
+      height: auto;
+      flex-shrink: 0;
     }
   }
 }

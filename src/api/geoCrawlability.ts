@@ -84,6 +84,9 @@ export interface SnapshotCoverage {
     path: string
     locale: string
     title: string | null
+    /** 单行重建要按 locale + slug 定位（后端 rebuild 口参数） */
+    slug?: string | null
+    pageId?: number | null
     status: 'missing' | 'stale' | 'error' | string
     reason: string | null
   }>
