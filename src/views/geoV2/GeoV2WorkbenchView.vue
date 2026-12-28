@@ -491,7 +491,8 @@ onMounted(async () => {
             </div>
           </div>
           <div class="form-grid">
-            <label>品牌名称 <span class="req">*</span>
+            <label>
+              <span>品牌名称 <span class="req">*</span></span>
               <input v-model="brandForm.brandName" placeholder="如：杭州纳新广告有限公司" />
             </label>
             <label>官网地址
