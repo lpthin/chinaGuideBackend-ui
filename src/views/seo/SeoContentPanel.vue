@@ -5,7 +5,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { describeHttpError } from '../../api/http'
 import seoDiagnosticApi from '../../api/seoDiagnostic'
-import type { SeoContentResponse } from '../../api/seoDiagnostic'
+import type { SeoContentResponse, SeoIssueRow } from '../../api/seoDiagnostic'
 import StateBlock from '../../components/StateBlock.vue'
 import { pctOrZero, pctText, progressColor, severityMeta } from './seoModel'
 
@@ -16,6 +16,10 @@ const props = withDefaults(
   }>(),
   { days: 30, refreshTick: 0 }
 )
+
+const emit = defineEmits<{
+  (e: 'locate-issue', issue: SeoIssueRow): void
+}>()
 
 const loading = ref(false)
 const error = ref<string | null>(null)
@@ -224,6 +228,7 @@ onMounted(() => {
                   <th style="width: 240px">问题</th>
                   <th style="width: 88px">影响数量</th>
                   <th>修复建议</th>
+                  <th style="width: 104px">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -241,6 +246,11 @@ onMounted(() => {
                   </td>
                   <td><strong>{{ issue.count }}</strong></td>
                   <td>{{ issue.suggestion }}</td>
+                  <td>
+                    <a-button size="small" type="link" @click="emit('locate-issue', issue)">
+                      去处理
+                    </a-button>
+                  </td>
                 </tr>
               </tbody>
             </table>

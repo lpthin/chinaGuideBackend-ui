@@ -208,6 +208,18 @@
           </a-descriptions-item>
         </a-descriptions>
 
+        <div v-if="report.errors.length" class="media-storage__error-head">
+          <a-button
+            size="small"
+            type="primary"
+            :loading="running"
+            :disabled="!canRun || running"
+            @click="run"
+          >
+            重试失败项（只补还没搬成的行）
+          </a-button>
+          <span class="media-storage__hint">重跑是幂等的：已经搬到目标存储的行会自动跳过</span>
+        </div>
         <DataTable v-if="report.errors.length" :data-source="report.errors" :columns="errorColumns"
                  :pagination="false" row-key="(r: string) => r" size="small" class="media-storage__errors">
           <template #bodyCell="{ text }">
@@ -515,6 +527,14 @@ onMounted(() => {
 </script>
 
 <style scoped lang="less">
+.media-storage__error-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
 .media-storage {
   padding: 16px;
 

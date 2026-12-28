@@ -5,8 +5,11 @@
       type="error"
       show-icon
       message="这份草稿未通过门禁，不能应用"
-      :description="draft.validationError"
-    />
+    >
+      <template #description>
+        {{ draft.validationError }}。可以点下面「去手动修改页面」按原因改完再发布，或丢弃后重新让 AI 出草稿。
+      </template>
+    </a-alert>
     <a-descriptions :column="2" size="small">
       <a-descriptions-item label="模型自述">{{ draft.reason || '（模型未给理由）' }}</a-descriptions-item>
       <a-descriptions-item label="基线版本">v{{ draft.baseVersion }}</a-descriptions-item>
@@ -61,12 +64,14 @@
       <a-popconfirm title="丢弃后这份草稿不再可用，确定吗？" @confirm="discard">
         <a-button :disabled="!!draft.appliedAt" :loading="discarding">丢弃</a-button>
       </a-popconfirm>
+      <a-button v-if="pageId" type="link" @click="goEditPage">去手动修改页面</a-button>
     </a-space>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import DataTable from '../../../components/DataTable.vue'
 import { portalTicketsApi, type RevisionDraft } from '../../../api/portalTickets'
@@ -83,10 +88,16 @@ import { formatDateTime } from '../../../utils/format'
  * {"$data":"services"} 只有服务端能解析，在前端渲出来必然是假的。
  */
 
-const props = defineProps<{ draft: RevisionDraft }>()
+const props = defineProps<{ draft: RevisionDraft; pageId?: number | null }>()
 const emit = defineEmits<{ (event: 'changed'): void }>()
 
+const router = useRouter()
 const applying = ref(false)
+
+function goEditPage() {
+  if (!props.pageId) return
+  void router.push({ name: 'workspace-portal-pages', query: { pageId: String(props.pageId) } })
+}
 const discarding = ref(false)
 
 const columns = [

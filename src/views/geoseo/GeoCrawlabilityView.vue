@@ -76,6 +76,19 @@
           </div>
           <a-collapse v-if="coverage.missing.length" ghost class="audit-coverage__missing">
             <a-collapse-panel key="missing" :header="`缺失与异常清单（${coverage.missing.length} 条）`">
+              <div class="audit-coverage__missing-fix">
+                <a-button
+                  v-if="canRun"
+                  size="small"
+                  type="primary"
+                  :loading="rebuilding"
+                  :disabled="rebuilding"
+                  @click="rebuildSnapshots"
+                >
+                  重建本站快照（补缺失 / 过期）
+                </a-button>
+                <span v-else class="audit-coverage__missing-hint">重建快照需要平台侧权限（seo:audit:run）</span>
+              </div>
               <div v-for="entry in coverage.missing" :key="`${entry.locale}|${entry.path}`" class="audit-coverage__missing-line">
                 <a-tag
                   :color="entry.status === 'stale' ? 'gold' : entry.status === 'error' ? 'red' : 'default'"
@@ -150,6 +163,19 @@
               </div>
             </a-collapse-panel>
           </a-collapse>
+
+          <div v-if="fixActionLabel(row)" class="audit-row__fix">
+            <a-button
+              size="small"
+              type="primary"
+              :disabled="!canRun"
+              :loading="(row.checkKey === 'schema_coverage' && backfilling) || (row.checkKey === 'ssr_first_packet' && rebuilding)"
+              @click="fixRow(row)"
+            >
+              {{ fixActionLabel(row) }}
+            </a-button>
+            <span v-if="!canRun" class="audit-row__fix-hint">修复动作需要平台侧权限（seo:audit:run）</span>
+          </div>
         </a-card>
       </template>
     </a-spin>
@@ -172,6 +198,7 @@
  * 没有 `?tenantId=`：租户由登录上下文决定，前端传参数会造成「读按 A、写按 B」的错位留痕。
  */
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import StateBlock from '../../components/StateBlock.vue'
 import StatusTag from '../../components/StatusTag.vue'
@@ -220,6 +247,7 @@ const props = defineProps<{ embedded?: boolean }>()
 const robot = useRobotNotices()
 
 const auth = useAuthStore()
+const router = useRouter()
 const canRun = computed(() => auth.hasPermission('seo:audit:run'))
 /**
  * 超管视角没选定租户 = 这一问没有归属站点（P6-B 现场：后端回 `TENANT_REQUIRED`）。
@@ -238,6 +266,33 @@ const snapshot = ref<CrawlabilitySnapshot | null>(null)
 const coverage = ref<SnapshotCoverage | null>(null)
 
 const rows = computed(() => displayRows(vocabulary.value, snapshot.value))
+
+/**
+ * 每一项未通过时给一个能真正去做的动作：
+ * 结构化数据 → 补齐；首包正文 → 重建快照；robots / sitemap / llms → 站点设置。
+ * 通过项不再摆动作（没有问题就不用「修」）。
+ */
+function fixActionLabel(row: any): string {
+  if (!row || verdictOf(row) === 'PASS') return ''
+  const key = String(row.checkKey || '')
+  if (key === 'schema_coverage') return '补齐结构化数据'
+  if (key === 'ssr_first_packet') return '重建本站快照'
+  if (['ai_search_group', 'training_group', 'llms_txt', 'sitemap'].includes(key)) return '去站点设置'
+  return ''
+}
+
+function fixRow(row: any) {
+  const key = String(row?.checkKey || '')
+  if (key === 'schema_coverage') {
+    backfillSchema()
+    return
+  }
+  if (key === 'ssr_first_packet') {
+    rebuildSnapshots()
+    return
+  }
+  void router.push({ name: 'workspace-portal-site-info' })
+}
 
 /** 四档各几行：分开摆，不合并成一个数（§5 禁令 1）。中文名念词表，本地不译 */
 const countChips = computed(() => {
@@ -404,9 +459,31 @@ onMounted(() => {
   margin-bottom: 16px;
 }
 
+.audit-row__fix {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.audit-row__fix-hint {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
+}
+
 /* 首包正文覆盖率卡片（FR-08）：与六项并列的独立卡片，不在行内挤 */
 .audit-coverage {
   margin-bottom: 12px;
+
+  &__missing-fix {
+    margin-bottom: 8px;
+  }
+
+  &__missing-hint,
+  &__fix-hint {
+    color: var(--admin-text-muted);
+    font-size: var(--admin-font-size-caption);
+  }
 
   &__stats {
     display: flex;

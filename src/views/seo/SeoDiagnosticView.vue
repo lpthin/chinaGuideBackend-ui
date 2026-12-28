@@ -6,7 +6,7 @@
  * 健康分只统计已测量规则，未测量不进分母；外部平台未接入时不伪造数据。
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { describeHttpError } from '../../api/http'
 import seoDiagnosticApi from '../../api/seoDiagnostic'
 import type { SeoIssueRow, SeoOverview } from '../../api/seoDiagnostic'
@@ -33,6 +33,7 @@ import {
 } from './seoModel'
 
 const route = useRoute()
+const router = useRouter()
 
 const days = ref(30)
 const loading = ref(false)
@@ -75,7 +76,16 @@ const ruleColumns = [
   { title: '修复建议', key: 'suggestion' }
 ]
 
-const kpiCards = computed(() => {
+interface KpiCard {
+  key: string
+  label: string
+  value: string
+  hint: string
+  muted: boolean
+  actionLabel?: string
+}
+
+const kpiCards = computed<KpiCard[]>(() => {
   const o = overview.value
   const k = o?.kpis
   if (!o || !k) return []
@@ -127,14 +137,16 @@ const kpiCards = computed(() => {
         k.searchClicks === null || k.searchClicks === undefined
           ? '未接入或未同步外部搜索平台，接入后展示真实点击'
           : `近 ${o.days} 天来自 Google / Bing / 百度的真实点击`,
-      muted: k.searchClicks === null || k.searchClicks === undefined
+      muted: k.searchClicks === null || k.searchClicks === undefined,
+      actionLabel: k.searchClicks === null || k.searchClicks === undefined ? '去接入同步' : ''
     },
     {
       key: 'externalConnected',
       label: '外部平台已接入',
       value: `${k.externalConnected} / 4`,
       hint: connectedText,
-      muted: connected.length === 0
+      muted: connected.length === 0,
+      actionLabel: connected.length < 4 ? '去接入配置' : ''
     },
     {
       key: 'contentAssets',
@@ -149,7 +161,7 @@ const kpiCards = computed(() => {
 const issueSummary = computed(() => {
   const o = overview.value
   if (!o) return ''
-  return `共识别 ${o.counts.issues} 类问题，涉及 ${o.counts.urls} 个 URL；点击问题可跳转到对应明细并自动筛选`
+  return `共识别 ${o.counts.issues} 类问题，涉及 ${o.counts.urls} 个 URL；点卡片看明细筛选，点「去修复」直达受影响项并按行处理`
 })
 
 async function loadOverview() {
@@ -207,6 +219,20 @@ function focusIssue(issue: SeoIssueRow) {
   pagesIssue.value = { code: issue.code, tick: Date.now() }
   activeTab.value = 'pages'
   scrollToDetail()
+}
+
+/** 诊断台每条问题都给出可执行的下一步：站点域名缺失去站点设置，其余进明细页由逐行「去修改」收口 */
+function fixIssue(issue: SeoIssueRow) {
+  if (issue.code === 'SITE_NO_DOMAIN') {
+    void router.push({ name: 'workspace-portal-site-info' })
+    return
+  }
+  focusIssue(issue)
+}
+
+/** 内容与站内结构页签的「去处理」：带着 issue 码跳到页面 SEO 明细并按该问题筛选 */
+function onLocateIssue(issue: SeoIssueRow) {
+  focusIssue(issue)
 }
 
 function dimensionLabel(key: string): string {
@@ -429,6 +455,15 @@ onMounted(() => {
               <div class="seo-kpi__label">{{ card.label }}</div>
               <div class="seo-kpi__value" :class="{ 'is-muted': card.muted }">{{ card.value }}</div>
               <div class="seo-kpi__hint">{{ card.hint }}</div>
+              <a-button
+                v-if="card.actionLabel"
+                type="link"
+                size="small"
+                class="seo-kpi__action"
+                @click="goSearch"
+              >
+                {{ card.actionLabel }}
+              </a-button>
             </div>
           </div>
         </div>
@@ -447,12 +482,14 @@ onMounted(() => {
             next="发布新内容后回来刷新即可复检"
           />
           <div v-else class="seo-issues">
-            <button
+            <div
               v-for="issue in overview.topIssues"
               :key="issue.code"
-              type="button"
               class="seo-issue"
+              role="button"
+              tabindex="0"
               @click="focusIssue(issue)"
+              @keydown.enter.prevent="focusIssue(issue)"
             >
               <div class="seo-issue__top">
                 <a-tag :color="severityMeta(issue.severity).color">{{ severityMeta(issue.severity).label }}</a-tag>
@@ -464,7 +501,11 @@ onMounted(() => {
               <div v-if="issue.samples?.length" class="seo-issue__samples">
                 示例：{{ issue.samples.join('、') }}
               </div>
-            </button>
+              <div class="seo-issue__actions">
+                <span class="seo-issue__action-hint">点卡片查看明细并筛选</span>
+                <a-button size="small" type="primary" @click.stop="fixIssue(issue)">去修复</a-button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -492,7 +533,12 @@ onMounted(() => {
             </a-tab-pane>
 
             <a-tab-pane key="content" tab="内容与站内结构">
-              <SeoContentPanel v-if="activeTab === 'content'" :days="days" :refresh-tick="refreshTick" />
+              <SeoContentPanel
+                v-if="activeTab === 'content'"
+                :days="days"
+                :refresh-tick="refreshTick"
+                @locate-issue="onLocateIssue"
+              />
             </a-tab-pane>
 
             <a-tab-pane key="access" tab="抓取与访问">
@@ -886,6 +932,12 @@ onMounted(() => {
     font-size: var(--admin-font-size-caption);
   }
 
+  &__action {
+    margin-top: 2px;
+    padding: 0;
+    height: auto;
+  }
+
   &__value {
     margin: 4px 0;
     color: var(--admin-text-primary);
@@ -925,6 +977,19 @@ onMounted(() => {
   text-align: left;
   cursor: pointer;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 2px;
+  }
+
+  &__action-hint {
+    color: var(--admin-text-muted, #8a94a6);
+    font-size: var(--admin-font-size-caption);
+  }
 
   &:hover {
     border-color: var(--admin-primary, #245bff);

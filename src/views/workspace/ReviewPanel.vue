@@ -493,6 +493,9 @@
                           {{ flag }}
                         </a-tag>
                       </div>
+                      <a-button size="small" type="link" style="padding: 0" @click="writeRiskFlagsToOpinion">
+                        把风险点填入审核意见
+                      </a-button>
                     </div>
                   </div>
 
@@ -1172,6 +1175,13 @@ function highlightContent(content: string) {
 
 function insertOpinion(text: string) {
   reviewOpinion.value = reviewOpinion.value ? `${reviewOpinion.value}\n${text}` : text
+}
+
+/** AI 预审给出的风险点一键写进审核意见，退回/驳回时可直接用，不用手打 */
+function writeRiskFlagsToOpinion() {
+  const flags: string[] = currentArticle.value?.aiRiskFlags || []
+  if (!flags.length) return
+  insertOpinion(`风险点：${flags.join('；')}`)
 }
 
 function editArticle(record: any, focus?: string) {

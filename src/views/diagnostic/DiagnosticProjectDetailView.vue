@@ -1884,7 +1884,7 @@ onUnmounted(stopPoll)
               <a-button size="small" type="link" @click="openReport(reportData.report.id)">刷新预览</a-button>
             </div>
             <div class="wb-preview-scroll">
-              <DiagnosticReportBody :view="reportData.view" />
+              <DiagnosticReportBody :view="reportData.view" editable />
             </div>
           </div>
         </div>

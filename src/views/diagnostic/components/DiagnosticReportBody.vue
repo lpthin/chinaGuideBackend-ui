@@ -6,9 +6,40 @@
  * 不在前端重算分数或口径；未测项显示「未测」而不是 0。
  */
 import { computed } from 'vue'
+import { message } from 'ant-design-vue'
 import { formatCompetitorDelta } from '../../../api/diagnostic'
 
-const props = defineProps<{ view: Record<string, any> }>()
+const props = defineProps<{ view: Record<string, any>; editable?: boolean }>()
+
+function copyText(text: string, done: string) {
+  if (!text.trim()) {
+    message.info('没有可复制的建议内容')
+    return
+  }
+  navigator.clipboard
+    .writeText(text)
+    .then(() => message.success(done))
+    .catch(() => message.warning('浏览器不允许写入剪贴板，请手动选中复制'))
+}
+
+function copyIssue(issue: Record<string, any>) {
+  copyText(
+    `【${issue.title || '问题'}】\n实测：${issue.observed || '—'}\n目标：${issue.target || '—'}\n建议：${issue.suggestion || '—'}`,
+    '已复制这条整改建议'
+  )
+}
+
+function copyAllIssues() {
+  const missing = ['about', 'product', 'case', 'blog', 'contact']
+    .filter((key) => !seoAssets.value[key])
+    .map((key) => ({ about: '关于我们', product: '产品/服务', case: '案例', blog: '文章/博客', contact: '联系页' }[key]))
+  const lines: string[] = []
+  if (missing.length) lines.push(`缺失核心页面：${missing.join('、')}`)
+  for (const issue of seoIssues.value) {
+    lines.push(`【${issue.title || '问题'}】${issue.suggestion || ''}（实测：${issue.observed || '—'}，目标：${issue.target || '—'}）`)
+  }
+  copyText(lines.join('\n'), '已复制整改清单')
+}
 
 const v = computed<Record<string, any>>(() => props.view ?? {})
 const brand = computed<Record<string, any>>(() => v.value.brand ?? {})
@@ -335,7 +366,10 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
           </li>
         </ul>
 
-        <h3>问题清单</h3>
+        <div class="rp-issue-head-row">
+          <h3>问题清单</h3>
+          <a-button v-if="editable" size="small" @click="copyAllIssues">复制整改清单</a-button>
+        </div>
         <p v-if="!seoIssues.length" class="rp-empty">本次采集未发现可归类的问题项。</p>
         <div v-else class="rp-issues">
           <div v-for="(issue, index) in seoIssues" :key="issue.key || index" class="rp-issue">
@@ -343,6 +377,9 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
               <span class="rp-sev" :class="`is-${issue.severity}`">{{ severityLabel(issue.severity) }}</span>
               <strong>{{ issue.title }}</strong>
               <span class="rp-verdict-chip" :class="`is-${issue.verdict}`">{{ verdictLabel(issue.verdict) }}</span>
+              <a-button v-if="editable" size="small" type="link" @click="copyIssue(issue)">
+                复制整改建议
+              </a-button>
             </div>
             <p class="rp-issue-row"><b>实测：</b>{{ issue.observed || '—' }}</p>
             <p class="rp-issue-row"><b>目标：</b>{{ issue.target || '—' }}</p>

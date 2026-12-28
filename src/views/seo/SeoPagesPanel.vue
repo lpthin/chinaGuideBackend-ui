@@ -4,6 +4,7 @@
  * 数据来源为后端 SeoOnSiteScanner（与健康分/漏斗/问题 Top 同一份扫描结果）。
  */
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { describeHttpError } from '../../api/http'
 import seoDiagnosticApi from '../../api/seoDiagnostic'
 import type { SeoIssueRow, SeoPageRow, SeoPagesResponse } from '../../api/seoDiagnostic'
@@ -34,6 +35,7 @@ const props = withDefaults(
   { refreshTick: 0, issueFilter: null, issueOptions: () => [] }
 )
 
+const router = useRouter()
 const loading = ref(false)
 const error = ref<string | null>(null)
 const data = ref<SeoPagesResponse | null>(null)
@@ -57,8 +59,22 @@ const columns = [
   { title: 'SEO 描述', key: 'seoDescription', width: 280 },
   { title: '内容要素', key: 'content', width: 220 },
   { title: '问题', key: 'issues', width: 240 },
-  { title: '更新时间', key: 'updatedAt', width: 140 }
+  { title: '更新时间', key: 'updatedAt', width: 140 },
+  { title: '操作', key: 'actions', width: 96 }
 ]
+
+/** 按 URL 类型跳去能改它的地方：页面/栏目 → 页面搭建，文章 → 文章编辑，案例 → 客户案例 */
+function editRow(row: SeoPageRow) {
+  if (row.kind === 'article') {
+    void router.push({ name: 'workspace-article-edit', params: { id: row.id } })
+    return
+  }
+  if (row.kind === 'case') {
+    void router.push({ name: 'workspace-operation-cases', query: { edit: String(row.id) } })
+    return
+  }
+  void router.push({ name: 'workspace-portal-pages', query: { pageId: String(row.id) } })
+}
 
 const kindOptions = [
   { value: '', label: '全部类型' },
@@ -313,6 +329,12 @@ onMounted(() => {
               </a-tooltip>
             </div>
             <span v-else class="seo-cell__sub">无问题</span>
+          </template>
+
+          <template v-else-if="column.key === 'actions'">
+            <a-button size="small" type="link" @click="editRow(record as SeoPageRow)">
+              去修改
+            </a-button>
           </template>
 
           <template v-else-if="column.key === 'updatedAt'">

@@ -45,6 +45,7 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const data = ref<SeoSearchResponse | null>(null)
 const providers = ref<SeoProviderDetail[]>([])
+const providersRef = ref<HTMLElement | null>(null)
 
 const syncingProvider = ref<string | null>(null)
 const modalOpen = ref(false)
@@ -101,6 +102,35 @@ function openConnect(p: SeoProviderDetail) {
     form[f.key] = f.secret ? '' : f.value || ''
   }
   modalOpen.value = true
+}
+
+function scrollToProviders() {
+  providersRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function providerMatching(pattern: RegExp): SeoProviderDetail | undefined {
+  return providers.value.find((p) => pattern.test(`${p.provider} ${p.label}`))
+}
+
+/**
+ * 未测量块的直达动作：找得到对应平台且有权限就直接接入/同步；
+ * 没权限或词表里没这个平台就滚到上方接入区，不让人对着一句「先在上方接入」自己找。
+ */
+function fixProvider(pattern: RegExp) {
+  const target = providerMatching(pattern)
+  if (!target) {
+    scrollToProviders()
+    return
+  }
+  if (!canManage.value) {
+    scrollToProviders()
+    return
+  }
+  if (target.connected) {
+    void runSync(target)
+  } else {
+    openConnect(target)
+  }
 }
 
 async function submitConnection() {
@@ -211,7 +241,7 @@ onMounted(() => {
             <h3>外部平台接入</h3>
             <span>接入后拉取真实搜索表现、主动推送结果与真实用户体验指标；未接入的平台不会伪造数据</span>
           </div>
-          <div class="seo-providers">
+          <div ref="providersRef" class="seo-providers">
             <div v-for="p in providers" :key="p.provider" class="seo-provider">
               <div class="seo-provider__head">
                 <div class="seo-provider__name">
@@ -430,7 +460,11 @@ onMounted(() => {
             title="暂无自然搜索表现数据"
             :detail="searchBlock?.reason || '尚未接入 Google Search Console、Bing Webmaster 或百度搜索资源平台并完成同步'"
             next="先在上方接入搜索平台并点击「立即同步」，这里会展示真实点击、展示、CTR、排名与趋势"
-          />
+          >
+            <a-button size="small" type="primary" @click="fixProvider(/gsc|google|search console|bing|baidu|百度/i)">
+              {{ canManage ? '去接入/同步搜索平台' : '查看接入状态' }}
+            </a-button>
+          </StateBlock>
         </div>
 
         <div class="seo-search__grid">
@@ -469,7 +503,11 @@ onMounted(() => {
               title="百度主动推送未运行"
               :detail="pushBlock?.reason || '尚未接入百度搜索资源平台并同步'"
               next="在上方接入百度搜索资源平台后点击「立即同步」，会把 sitemap 中 URL 主动提交给百度"
-            />
+            >
+              <a-button size="small" type="primary" @click="fixProvider(/baidu|百度/i)">
+                {{ canManage ? '去接入/同步百度平台' : '查看接入状态' }}
+              </a-button>
+            </StateBlock>
           </div>
 
           <div class="seo-search__card">
@@ -505,7 +543,11 @@ onMounted(() => {
               title="暂无 Core Web Vitals 数据"
               :detail="cruxBlock?.reason || '尚未接入 Chrome UX Report 并同步'"
               next="在上方接入 Chrome UX Report 后点击「立即同步」，按站点 origin 拉取真实用户体验指标"
-            />
+            >
+              <a-button size="small" type="primary" @click="fixProvider(/crux|chrome/i)">
+                {{ canManage ? '去接入/同步 CrUX' : '查看接入状态' }}
+              </a-button>
+            </StateBlock>
           </div>
         </div>
       </template>

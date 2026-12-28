@@ -398,6 +398,7 @@
               <div v-else class="preview-image-placeholder">
                 <PictureOutlined style="font-size: 64px; color: var(--admin-border-soft)" />
                 <p style="margin-top: 12px; color: var(--admin-text-muted)">图片加载失败</p>
+                <a-button size="small" style="margin-top: 8px" @click="retryPreviewFile">重试加载</a-button>
               </div>
             </div>
             <div v-if="previewMediaData?.ocrStatus === 'COMPLETED'" class="ocr-result-section">
@@ -415,6 +416,10 @@
             </div>
             <div v-else-if="previewMediaData?.ocrStatus === 'FAILED'" class="ocr-result-section">
               <span style="color: var(--admin-danger-text)">图片分析失败</span>
+              <div style="margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+                <a-button size="small" :loading="reparsing" :disabled="reparsing" @click="reparseCurrentDoc">重新分析图片</a-button>
+                <span class="preview-failure-hint">若一直失败，请到「模型配置」确认视觉模型已启用</span>
+              </div>
             </div>
           </template>
 
@@ -432,6 +437,7 @@
               <div v-else class="preview-image-placeholder">
                 <FileTextOutlined style="font-size: 64px; color: var(--admin-border-soft)" />
                 <p style="margin-top: 12px; color: var(--admin-text-muted)">文件加载失败</p>
+                <a-button size="small" style="margin-top: 8px" @click="retryPreviewFile">重试加载</a-button>
               </div>
             </div>
           </template>
@@ -445,6 +451,10 @@
                 <FileTextOutlined style="font-size: 48px; color: var(--admin-border-soft); margin-bottom: 16px" />
                 <p>暂无文本内容</p>
                 <p style="font-size: var(--admin-font-size-caption); color: var(--admin-text-muted)">文档可能还未解析或不支持文本提取</p>
+                <a-space style="margin-top: 12px">
+                  <a-button size="small" :loading="reparsing" :disabled="reparsing" @click="reparseCurrentDoc">重新解析文档</a-button>
+                  <a-button size="small" @click="downloadCurrentDoc">下载原文件</a-button>
+                </a-space>
               </div>
             </div>
           </template>
@@ -470,10 +480,13 @@
                   </span>
                   <span v-else>文档可能还未解析或解析失败</span>
                 </p>
-                <a-button style="margin-top: 16px" type="primary" @click="downloadCurrentDoc">
-                  <template #icon><DownloadOutlined /></template>
-                  下载原文件
-                </a-button>
+                <a-space style="margin-top: 16px">
+                  <a-button size="small" :loading="reparsing" :disabled="reparsing" @click="reparseCurrentDoc">重新解析文档</a-button>
+                  <a-button type="primary" @click="downloadCurrentDoc">
+                    <template #icon><DownloadOutlined /></template>
+                    下载原文件
+                  </a-button>
+                </a-space>
               </div>
             </div>
           </template>
@@ -1164,6 +1177,39 @@ async function loadPreviewData(docId: number) {
     logError('knowledge/knowledge-document-view', '加载预览数据失败:', e)
   } finally {
     previewLoading.value = false
+  }
+}
+
+const reparsing = ref(false)
+
+/** 预览里图片/PDF 加载失败时的重试：把这一份的错误标记与旧 blob 清掉后重新取 */
+async function retryPreviewFile() {
+  const id = previewFileId.value
+  if (!id) return
+  failedImageIds.value = new Set(
+    [...failedImageIds.value].filter(key => key !== id && key !== `preview-${id}`)
+  )
+  mediaBlobErrors.value = new Set([...mediaBlobErrors.value].filter(key => key !== id))
+  const nextUrls = { ...mediaBlobUrls.value }
+  delete nextUrls[id]
+  mediaBlobUrls.value = nextUrls
+  await loadPreviewData(id)
+}
+
+/** 解析/分析失败时的自助重试：走文档 parse 口（图片文档同一条口会重跑视觉分析） */
+async function reparseCurrentDoc() {
+  const id = previewFileId.value
+  if (!id || reparsing.value) return
+  reparsing.value = true
+  try {
+    await knowledgeDocumentApi.parse(id)
+    message.success(currentPreviewType.value === 'image' ? '已重新提交图片分析' : '已重新提交解析')
+    await loadPreviewData(id)
+    loadDocuments()
+  } catch (e) {
+    message.error((e as Error).message || '重新提交解析失败')
+  } finally {
+    reparsing.value = false
   }
 }
 

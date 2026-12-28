@@ -43,20 +43,26 @@
         <div class="admin-kpi admin-kpi--wait">
           <b class="interaction-head__value" data-kpi="seedPending">{{ statsCountValue('seedPending') }}</b>
           <span class="interaction-head__label">还在等时刻的补写计划</span>
+          <a-button size="small" type="link" style="padding: 0" @click="openSeedPlan">查看计划</a-button>
         </div>
         <div class="admin-kpi">
           <b class="interaction-head__value" data-kpi="seedSkipped">{{ statsCountValue('seedSkipped') }}</b>
           <span class="interaction-head__label">到点没补（已说明原因）</span>
+          <a-button size="small" type="link" style="padding: 0" @click="openSeedPlan">查看计划</a-button>
         </div>
         <div class="admin-kpi admin-kpi--fail">
           <b class="interaction-head__value" data-kpi="seedFailed">{{ statsCountValue('seedFailed') }}</b>
           <span class="interaction-head__label">补写失败</span>
+          <a-button size="small" type="link" style="padding: 0" @click="openSeedPlan">查看失败计划</a-button>
         </div>
       </div>
     </div>
 
     <!-- 读失败就老实说读失败：补写异常三格摆 —，不拿 0 冒充「真的没有」 -->
-    <p v-if="statsError" class="stats-error">补写异常指标没读到：{{ statsError }}</p>
+    <p v-if="statsError" class="stats-error">
+      补写异常指标没读到：{{ statsError }}
+      <a-button size="small" type="link" style="padding: 0" @click="loadStats">重新读取</a-button>
+    </p>
 
     <!-- 待审评论这一块的壳走 Spec-Q 的 RecordListPage（B 型：第一条读数是「等我处理」）。
          这一屏不止一块，所以是 `section` 形：页头由上面那份 PageTitle 摆，这里只报这一块是谁。 -->
@@ -659,6 +665,12 @@ async function moderate(record: InteractionCommentItem, action: 'approve' | 'rej
   } catch (error: any) {
     message.error(error?.message || '操作失败')
   }
+}
+
+/** 页头补写异常三格直接打开排产计划抽屉并重读，不用自己再找右上角入口 */
+function openSeedPlan() {
+  seedOpen.value = true
+  void loadSeedTasks()
 }
 
 async function loadSeedTasks() {

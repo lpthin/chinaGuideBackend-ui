@@ -119,6 +119,22 @@
         <template v-else-if="column.key === 'op'">
           <a-space size="4">
             <a-button
+              v-if="record.pageId"
+              size="small"
+              type="link"
+              @click="goEditPage(record.pageId)"
+            >
+              去修改页面
+            </a-button>
+            <a-button
+              v-else
+              size="small"
+              type="link"
+              @click="goSiteInfo"
+            >
+              去站点设置
+            </a-button>
+            <a-button
               v-if="canAskAi(record)"
               size="small"
               type="link"
@@ -161,6 +177,7 @@
             <DraftReviewCard
               v-if="draftsById[record.draftId]"
               :draft="draftsById[record.draftId]"
+              :page-id="record.pageId"
               @changed="onDraftChanged(record.draftId)"
             />
             <span v-else-if="!canReviewDrafts" class="portal-health-page__muted">
@@ -278,7 +295,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
   HEALTH_AI_DRAFT,
@@ -322,6 +339,16 @@ import { useRobotNotices } from '../../composables/useRobotNotices'
  */
 
 const auth = useAuthStore()
+const router = useRouter()
+
+/** 每条巡检发现都给一条能直接去改的入口：按页报的去页面搭建那一页，站点级的去站点设置 */
+function goEditPage(pageId: number) {
+  void router.push({ name: 'workspace-portal-pages', query: { pageId: String(pageId) } })
+}
+
+function goSiteInfo() {
+  void router.push({ name: 'workspace-portal-site-info' })
+}
 const options = ref<HealthOptions | null>(null)
 const findings = ref<HealthFinding[]>([])
 const pages = ref<Array<{ id: number; title: string | null; slug: string | null }>>([])

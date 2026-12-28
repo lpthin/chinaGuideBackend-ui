@@ -61,6 +61,11 @@
                 <div class="suggestion-message">{{ record.message }}</div>
                 <div class="suggestion-index">建议 #{{ index + 1 }}</div>
               </template>
+              <template v-else-if="column.key === 'actions'">
+                <a-button size="small" type="link" @click="fixSuggestion(record)">
+                  {{ suggestionActionLabel(record) }}
+                </a-button>
+              </template>
             </template>
           </data-table>
         </section>
@@ -71,6 +76,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   FileTextOutlined,
   CheckCircleOutlined,
@@ -105,6 +111,7 @@ const GEO_SCORE_NEXT =
   '补上这一格的是「分平台 × 分指标」矩阵（引用探测的每一轮真数）与可抓取性体检清单（那六项实测）：'
   + '前者在 GEO 诊断报告里，后者已经在「可抓取性体检」那一页，六项各一行、各带自己的证据。'
 
+const router = useRouter()
 const loading = ref(false)
 const loadError = ref<string | null>(null)
 const dashboardData = ref<GeoDashboard | null>(null)
@@ -125,7 +132,21 @@ const loadData = async () => {
 const suggestionColumns = [
   { title: '严重程度', key: 'severity', width: 120 },
   { title: '建议', key: 'message' },
+  { title: '操作', key: 'actions', width: 150 }
 ]
+
+/** 建议落到能改它的页面：品牌权威 → 企业信息，其余（llmsSummary/schema/SEO 元信息/正文）→ 文章列表逐篇改 */
+function suggestionActionLabel(record: { dimension?: string }): string {
+  return record.dimension === 'brandAuthority' ? '去完善企业信息' : '去文章列表处理'
+}
+
+function fixSuggestion(record: { dimension?: string }) {
+  if (record.dimension === 'brandAuthority') {
+    void router.push({ name: 'workspace-portal-company' })
+    return
+  }
+  void router.push({ name: 'workspace-articles' })
+}
 
 // 建议按严重程度排序: high -> medium -> low
 const sortedSuggestions = computed(() => {

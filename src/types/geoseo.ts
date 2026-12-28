@@ -34,5 +34,6 @@ export interface GeoDashboard {
   suggestions: Array<{
     severity: string  // 'high' | 'medium' | 'low'
     message: string
+    dimension?: string
   }>
 }

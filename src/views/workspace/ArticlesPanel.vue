@@ -20,6 +20,11 @@
           缺一项都不会放行。补齐后重新提交审核，再发布。
         </div>
       </template>
+      <template #action>
+        <a-button v-if="canManageArticles" size="small" type="primary" @click="fixPublishBlocked">
+          去修改这篇文章
+        </a-button>
+      </template>
     </a-alert>
     <a-spin :spinning="loading">
       <!-- 顶部数据概览区 -->
@@ -900,6 +905,18 @@ const publishBlocked = ref<{ id: number; title: string; detail: string } | null>
 
 function clearPublishBlocked() {
   publishBlocked.value = null
+}
+
+/** 被发布门禁拦下的那一篇：从红条直接打开它的编辑弹窗（列表里找不到时按 id 取详情） */
+async function fixPublishBlocked() {
+  const blocked = publishBlocked.value
+  if (!blocked) return
+  const inList = articles.value.find((item: any) => item.id === blocked.id)
+  if (inList) {
+    await editArticle(inList)
+    return
+  }
+  await editArticle({ id: blocked.id, title: blocked.title })
 }
 
 function httpErrorCode(e: unknown): string {

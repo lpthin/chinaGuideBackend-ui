@@ -58,7 +58,10 @@
               <i></i><i></i><i></i>
             </div>
             <div v-else-if="trendCard.denied" class="hero-state hero-state--denied">当前账号没有访问趋势的查看权限</div>
-            <div v-else-if="trendCard.error" class="hero-state hero-state--error" :title="trendCard.error">读取失败</div>
+            <div v-else-if="trendCard.error" class="hero-state hero-state--error" :title="trendCard.error">
+              读取失败
+              <a-button size="small" type="link" @click.stop="loadTrend">重试</a-button>
+            </div>
             <template v-else>
               <div ref="trendChartRef" class="hero-chart"></div>
               <div v-if="trendCard.data && trendCard.data.empty" class="hero-empty">
@@ -120,7 +123,10 @@
           </div>
           <div v-if="citation.loading && !citation.data" class="st-loading"><i></i><i></i></div>
           <div v-else-if="citation.denied" class="st-state st-state--denied">没有查看权限</div>
-          <div v-else-if="citation.error" class="st-state st-state--error" :title="citation.error">读取失败</div>
+          <div v-else-if="citation.error" class="st-state st-state--error" :title="citation.error">
+            读取失败
+            <a-button size="small" type="link" @click.stop="loadCitation">重试</a-button>
+          </div>
           <template v-else-if="citation.data">
             <template v-if="citation.data.summary">
               <div v-if="citation.data.summary.probeCount > 0" class="st-value">
@@ -152,7 +158,10 @@
           </div>
           <div v-if="botCard.loading && !botCard.data" class="st-loading"><i></i><i></i></div>
           <div v-else-if="botCard.denied" class="st-state st-state--denied">没有查看权限</div>
-          <div v-else-if="botCard.error" class="st-state st-state--error" :title="botCard.error">读取失败</div>
+          <div v-else-if="botCard.error" class="st-state st-state--error" :title="botCard.error">
+            读取失败
+            <a-button size="small" type="link" @click.stop="loadBot">重试</a-button>
+          </div>
           <template v-else-if="botCard.data">
             <div class="st-value">
               <span class="st-num">{{ formatMoney(searchEngineHits) }}</span>
@@ -175,7 +184,10 @@
           </div>
           <div v-if="todayCard.loading && !todayCard.data" class="st-loading"><i></i><i></i></div>
           <div v-else-if="todayCard.denied" class="st-state st-state--denied">没有查看权限</div>
-          <div v-else-if="todayCard.error" class="st-state st-state--error" :title="todayCard.error">读取失败</div>
+          <div v-else-if="todayCard.error" class="st-state st-state--error" :title="todayCard.error">
+            读取失败
+            <a-button size="small" type="link" @click.stop="loadToday">重试</a-button>
+          </div>
           <template v-else-if="todayCard.data">
             <template v-if="!todayCard.data.empty">
               <div class="st-value">
@@ -200,7 +212,10 @@
           </div>
           <div v-if="geoCard.loading && !geoCard.data" class="st-loading"><i></i><i></i></div>
           <div v-else-if="geoCard.denied" class="st-state st-state--denied">没有查看权限</div>
-          <div v-else-if="geoCard.error" class="st-state st-state--error" :title="geoCard.error">读取失败</div>
+          <div v-else-if="geoCard.error" class="st-state st-state--error" :title="geoCard.error">
+            读取失败
+            <a-button size="small" type="link" @click.stop="loadGeo">重试</a-button>
+          </div>
           <template v-else-if="geoCard.data">
             <template v-if="geoCard.data.report">
               <div class="st-value">

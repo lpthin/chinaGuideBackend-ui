@@ -113,12 +113,25 @@
         type="warning"
         show-icon
         style="margin-bottom: 16px"
-      />
+      >
+        <template #action>
+          <a-button size="small" :loading="loading" :disabled="loading" @click="reloadWalletAndStats">重新读取</a-button>
+        </template>
+      </a-alert>
 
       <!-- 「本月消费」这一张卡的成因：后端给了成因就原样念它那一句话，界面不抄第二份 -->
       <div v-if="overviewNotice" class="scope-line scope-line--warn" data-testid="backend-reason">
         {{ overviewNotice }}
       </div>
+      <a-button
+        v-if="overviewNotice"
+        size="small"
+        type="link"
+        style="padding: 0; margin-bottom: 16px"
+        @click="reloadWalletAndStats"
+      >
+        重新读取本月消费
+      </a-button>
 
       <a-card title="充值套餐" :bordered="false" style="margin-bottom: 16px">
         <a-row :gutter="16">
@@ -588,6 +601,11 @@ function clearDisplayedNumbers() {
   invoiceEmptyLine.value = ''
   invoiceEmptyReason.value = null
   pagination.total = 0
+}
+
+async function reloadWalletAndStats() {
+  await Promise.all([loadWalletInfo(), loadStats()])
+  loadInvoices()
 }
 
 async function loadWalletInfo() {

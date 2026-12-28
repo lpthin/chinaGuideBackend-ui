@@ -153,7 +153,7 @@
           <a-divider>AI 草稿</a-divider>
           <a-empty v-if="!drafts.length" description="这条工单还没有草稿" />
           <div v-for="draft in drafts" :key="draft.id" class="revision-ticket-page__draft">
-            <DraftReviewCard :draft="draft" @changed="onDraftChanged" />
+            <DraftReviewCard :draft="draft" :page-id="ticket?.pageId" @changed="onDraftChanged" />
           </div>
         </template>
       </a-spin>

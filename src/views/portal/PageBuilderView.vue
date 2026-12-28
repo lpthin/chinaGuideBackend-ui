@@ -275,9 +275,16 @@
       type="error"
       show-icon
       :message="`结构检查未通过（${validateErrors.length} 条）`"
-      :description="validateErrors.join('；')"
+      :description="`${validateErrors.join('；')}。改完对应区块后点「重新检查」；找不到问题区块可直接回滚历史版本。`"
       style="margin-top: 12px"
-    />
+    >
+      <template #action>
+        <a-space>
+          <a-button size="small" @click="check">重新检查</a-button>
+          <a-button size="small" @click="openVersions">回滚历史版本</a-button>
+        </a-space>
+      </template>
+    </a-alert>
 
     <!-- 发布前审核（P0）：点发布先审这一份草稿，真实缺陷没有人工放行口 -->
     <a-drawer v-model:open="reviewOpen" title="发布前审核" width="560" @close="closeReview">
@@ -944,7 +951,14 @@ async function loadPages() {
     pages.value = isColumnsView.value ? records.filter(page => page.pageKind === 'column') : records
     emptyLine.value = result.emptyLine || ''
     emptyReason.value = asEmptyReason(result.emptyReason)
-    if (!pageId.value && pages.value.length) {
+    // 从 SEO 诊断台 / 页面巡检带 pageId 进来时先落那一页（页面可能不在第一页，先按清单收口）
+    const queryPageId = Number(route.query.pageId)
+    const preferred = Number.isFinite(queryPageId) && queryPageId > 0
+      ? pages.value.find(page => page.id === queryPageId)
+      : undefined
+    if (preferred) {
+      selectPage(preferred.id)
+    } else if (!pageId.value && pages.value.length) {
       selectPage(pages.value[0].id)
     }
   } catch (error) {

@@ -360,6 +360,7 @@
 
 <script setup lang="ts">
 import { computed, ref, reactive, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { message, Modal, notification } from 'ant-design-vue'
 import {
   TrophyOutlined,
@@ -389,6 +390,8 @@ import { createSubmitGuard } from '../../utils/submitGuard'
 import PageTitle from '../../components/PageTitle.vue'
 
 const authStore = useAuthStore()
+const route = useRoute()
+const router = useRouter()
 
 // 超管要选定一家客户才发请求；原来这里用「没选就退回 1 号家」，案例的读、写、删除都落到了 1 号家。
 const requestedTenantId = computed<number | null>(() => {
@@ -847,9 +850,23 @@ watch(requestedTenantId, () => {
   loadAll()
 })
 
-onMounted(() => {
+/** 从 SEO 诊断台「去修改」带 edit=案例id 进来：读到案例就直接开编辑弹窗（不在第一页时按 id 取详情） */
+async function openEditFromQuery() {
+  const editId = Number(route.query.edit)
+  if (!Number.isFinite(editId) || editId <= 0) return
+  if (requestedTenantId.value === null) return
+  const inList = caseList.value.find(item => item.id === editId)
+  const target = inList || await customerCaseApi.get(editId).catch(() => null)
+  if (target) editCase(target)
+  const rest = { ...route.query }
+  delete rest.edit
+  void router.replace({ query: rest })
+}
+
+onMounted(async () => {
   loadSiteOptions()
-  loadAll()
+  await loadAll()
+  await openEditFromQuery()
 })
 </script>
 
