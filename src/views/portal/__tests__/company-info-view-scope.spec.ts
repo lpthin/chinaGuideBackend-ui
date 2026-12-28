@@ -104,4 +104,20 @@ describe('超管没选客户时这一屏一口不发', () => {
     expect(wrapper.find('.alert-stub').exists()).toBe(false)
     expect(buttonByText(wrapper, '保存修改').attributes('disabled')).toBeUndefined()
   })
+
+  it('读回所属站点后，保存显式携带 siteId（统一 query 参数，不依赖默认站）', async () => {
+    setAuth({ superAdmin: true, selectedTenantId: 15 })
+    ;(companyInfoApi.get as any).mockResolvedValue({ id: 88, siteId: 1146, companyName: '安米口腔' })
+    ;(companyInfoApi.update as any).mockResolvedValue({})
+    const wrapper = await mountView()
+
+    await buttonByText(wrapper, '保存修改').trigger('click')
+    await flushPromises()
+
+    expect(companyInfoApi.update).toHaveBeenCalledWith(
+      expect.objectContaining({ companyName: '安米口腔' }),
+      15,
+      1146,
+    )
+  })
 })

@@ -155,17 +155,28 @@ export const guestbookApi = {
 }
 
 // 企业信息 API
-export const companyInfoApi = {
-  get: (tenantId?: number | null) =>
-    http.get<CompanyInfo>('/company/info', { params: tenantId ? { tenantId } : {} }),
+/**
+ * 站点归属只认查询参数 `siteId`（2026-12-28 拍板：写口统一显式携带，
+ * 不再依赖后端「不传就取默认站」——多站租户默认站漂移会把资料写到别站）。
+ */
+function companyScopeParams(tenantId?: number | null, siteId?: number | null): Record<string, number> {
+  return {
+    ...(tenantId ? { tenantId } : {}),
+    ...(siteId ? { siteId } : {}),
+  }
+}
 
-  update: (data: CompanyInfoForm, tenantId?: number | null) =>
-    http.put<CompanyInfo>('/company/info', data, { params: tenantId ? { tenantId } : {} }),
+export const companyInfoApi = {
+  get: (tenantId?: number | null, siteId?: number | null) =>
+    http.get<CompanyInfo>('/company/info', { params: companyScopeParams(tenantId, siteId) }),
+
+  update: (data: CompanyInfoForm, tenantId?: number | null, siteId?: number | null) =>
+    http.put<CompanyInfo>('/company/info', data, { params: companyScopeParams(tenantId, siteId) }),
 
   /** P1 语言档：按查看语言取企业信息（非默认语言优先返回译文，缺译回退源文并带四态） */
-  getLocalized: (tenantId: number | null | undefined, locale: string) =>
+  getLocalized: (tenantId: number | null | undefined, locale: string, siteId?: number | null) =>
     http.get<any>('/company/info', {
-      params: { ...(tenantId ? { tenantId } : {}), locale, translationState: 'all' },
+      params: { ...companyScopeParams(tenantId, siteId), locale, translationState: 'all' },
     }),
 
   /** 保存某一非默认语言的企业信息译文（portal_company_info_translation，一行一语言） */
@@ -182,9 +193,10 @@ export const companyInfoApi = {
       culture?: string
       copyrightText?: string
     },
-    tenantId?: number | null
+    tenantId?: number | null,
+    siteId?: number | null
   ) => http.put<any>('/company/info/translation', data, {
-    params: { locale, ...(tenantId ? { tenantId } : {}) },
+    params: { locale, ...companyScopeParams(tenantId, siteId) },
   }),
 
   /**
@@ -194,11 +206,16 @@ export const companyInfoApi = {
   provinces: () => http.get<string[]>('/company/provinces'),
 
   // 品牌标识图片上传，返回 { url }
-  uploadImage: (kind: 'logo' | 'favicon' | 'certificate', file: File, tenantId?: number | null) => {
+  uploadImage: (
+    kind: 'logo' | 'favicon' | 'certificate',
+    file: File,
+    tenantId?: number | null,
+    siteId?: number | null
+  ) => {
     const formData = new FormData()
     formData.append('file', file)
     return http.post<{ url: string }>(`/company/${kind}`, formData, {
-      params: tenantId ? { tenantId } : {},
+      params: companyScopeParams(tenantId, siteId),
       headers: { 'Content-Type': 'multipart/form-data' }
     })
   }

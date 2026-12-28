@@ -107,6 +107,21 @@ test('SYS-J09b 水位闸：通用池拒得干净、GEO 池分得开、水位可�
       });
       test.skip(true, `needs AI_DEFAULT_MONTHLY_QUOTA=${GATE_QUOTA} + delivered tenant ${TENANT}（当前 monthlyQuota=${preTokenPool?.monthlyQuota ?? 'N/A'}，code=${preStats.code}）`);
     }
+    // 本题认的是现网/dev 种子里那张真实租户 15（delivered 且无 ACTIVE 套餐、有两个固定账号）。
+    // 2026-12-28 quota 档实跑发现：本机 dev 库没有租户 15（stats 对不存在租户也回默认水位 1），
+    // 这里补一道数据前置检查，缺就 clean-skip 并写清原因，不让它在登录那一步红成「产品缺陷」。
+    const preTenant = await db.rows<{ id: number; delivery_state: string }>(
+      'SELECT id, delivery_state FROM tenant WHERE id = ? AND del_flag = ? LIMIT 1', [TENANT, '0']);
+    const preAccounts = await db.rows<{ username: string }>(
+      `SELECT username FROM admin_user WHERE tenant_id = ? AND username IN ('tenant15_admin', 'jingtian_admin') AND del_flag = ?`,
+      [TENANT, '0']);
+    if (preTenant.length === 0 || preAccounts.length < 2) {
+      j.note('J09b 数据前置不满足，整条跳过（不是产品缺陷）', {
+        要求: `租户 ${TENANT} 在库里且 delivered、无 ACTIVE 套餐、带 tenant15_admin + jingtian_admin 两个种子账号`,
+        实际: { tenant行数: preTenant.length, state: preTenant[0]?.delivery_state ?? null, 命中账号: preAccounts.map(r => r.username) },
+      });
+      test.skip(true, `needs delivered tenant ${TENANT} + seed accounts tenant15_admin/jingtian_admin（当前 dev 库缺租户 ${TENANT}，需 staging/预置数据）`);
+    }
     const t15 = (await Api.login(env.apiBase, j, 'tenant15_admin', 'admin123')).api;
     // 起跑诊断要 geo:campaign:run，这一码 V147 起只授给 SITE_ADMIN 与 SUPER_ADMIN；
     // tenant15_admin 是 CONTENT_EDITOR，上一轮用它发这一发拿到的是 403 PERMISSION_DENIED——

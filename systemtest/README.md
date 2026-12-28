@@ -24,6 +24,33 @@ npx playwright test specs/journey-j02-content-loop.spec.ts   # 或一把跑：np
 E2E 必须跑「当前代码」：后端代码改动后要用新进程（可另起 `--server.port=8081`，E2E_API_BASE 指过去），
 不要拿一个几天前启动的 dev 实例当被测对象——本轮 J02 就吃过一次「源码修了、8080 还是旧构建」的亏。
 
+## 专项环境矩阵（2026-12-28 拍板，补齐 clean-skip 覆盖）
+
+6 类环境门控用例的前置条件互相冲突（不能与主门禁同一后端进程/同一次全量同时满足），按档位分开跑，
+脚本 `systemtest/scripts/gate-matrix.ps1` 把环境变量与证据目录收口到 `systemtest/out/gate-<runId>/`：
+
+| 档位 | 额外前置 | 跑什么 |
+|---|---|---|
+| `geo` | 后端 `GEO_CAMPAIGN_ENABLED=true` | `journey-j05b-geo-loop.spec.ts`（真调模型，约 1h+） |
+| `quota` | 后端 `AI_DEFAULT_MONTHLY_QUOTA=1`，租户 15 delivered 且无 ACTIVE 套餐 | `journey-j09b-quota-gate.spec.ts` |
+| `fault-online` | `E2E_ALLOW_DB_FAULT=1` + sidecar 7071 在线 | `journey-w07-faults.spec.ts`、`screen-w07b-publish-ui.spec.ts`（在线组跑、离线组 skip） |
+| `fault-offline` | `E2E_ALLOW_DB_FAULT=1` + 先停 sidecar 7071 | 同上（离线/例外发布组跑、在线组 skip） |
+| `real-domain` | prod-like staging + `E2E_REAL_DOMAIN` / `E2E_REAL_DOMAIN_BASE` | `screen-j06-real-domain.spec.ts` |
+| `resume` | 传 `-J05BriefId/-J05TenantId/-J05TenantCode`（J05 跑完留下的需求单） | `journey-j05-resume.spec.ts` |
+
+```powershell
+# 在 chinaGuideBackend-ui 目录
+powershell -File systemtest/scripts/gate-matrix.ps1 -Mode geo
+powershell -File systemtest/scripts/gate-matrix.ps1 -Mode quota
+powershell -File systemtest/scripts/gate-matrix.ps1 -Mode fault-online
+# 人工停 sidecar 7071 后：
+powershell -File systemtest/scripts/gate-matrix.ps1 -Mode fault-offline
+powershell -File systemtest/scripts/gate-matrix.ps1 -Mode real-domain
+powershell -File systemtest/scripts/gate-matrix.ps1 -Mode resume -J05BriefId 123 -J05TenantId 45 -J05TenantCode E2E-xxx
+```
+
+常规主门禁仍需在启动 dev 后端时带 `APP_SECURITY_LOGIN_RATELIMIT_PERMINUTE=500`（否则 J12 与同分钟后续登录用例级联 `LOGIN_LOCKED`）。
+
 ## 目录
 
 | 路径 | 干什么 |
@@ -67,7 +94,8 @@ E2E 必须跑「当前代码」：后端代码改动后要用新进程（可另�
    | 形状 | 哪一路 | 实测出处 |
    | --- | --- | --- |
    | `403` + `PERMISSION_DENIED` | 权限闸（`GeoCampaignService` 的 `@RequiresPermission` 那一路先拦） | `system-2026-10-04/p6/SYS-J09b.1004-112408.jsonl:41`（`POST /api/geo/campaign/12/run`，「缺少权限: geo:campaign:run」） |
-   | `200` + `FORBIDDEN` | 超管专属口被普通账号打到（`AdminAuthUtils.checkSuperAdmin` 抛 `BusinessException`） | `system-2026-10-03/p0/SYS-J12.1003-111632.jsonl`（`POST /api/admin/tenants`，「需要超级管理员权限」） |
+   | `403` + `FORBIDDEN` | 权限不足统一口径（2026-12-28 P3-02 拍板：`ForbiddenException` / `AdminAuthUtils.checkSuperAdmin` 等；响应体形状不变） | `SYS-J12` #1 租户开通、#2 删档、#3 审计日志等 |
+   | `404` + `NOT_FOUND` | 跨租户资源按不存在隐藏（2026-12-28 P3-02 拍板：`ResourceNotFoundException`，不暴露别家资源是否存在） | `SYS-J12` #10/#11 跨租户标已读/删信、`TenantGuard.checkOwnership` |
    | `200` + `GEO_CAMPAIGN_GATE_DENIED` / `GEO_OPPORTUNITY_GATE_DENIED` | GEO 两池水位闸（`gateNotice` 排在 `checkQuota` 之前，自己拼拒词） | 本轮 `p9f/SYS-J09b.1006-120831-p9f.jsonl:48`；机会那路 `system-2026-10-04/p7/SYS-J05b.1004-152827.jsonl` |
    | `429` + `QUOTA_EXCEEDED` | 通用池水位闸（`QuotaExceededException` 走全局异常处理器） | `p9f/SYS-J09b.1006-120831-p9f.jsonl:18`、`:64` |
    | `401` + `UNAUTHORIZED` | 没带 token | `p9f-reconcile/J-anon.json`（2026-10-06） |

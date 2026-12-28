@@ -15,7 +15,7 @@ import { env } from '../lib/env';
  * 所以这一条要交出的是两半各一个实测数：
  *
  * 半 A「按需一次点 5 篇」：限流三档现值（application.yml:108-114 一个都不带覆盖地跑）
- *   requests-per-minute=20 / max-concurrent-per-tenant=3 / concurrent-wait-timeout-seconds=180。
+ *   requests-per-minute=20 / max-concurrent-per-tenant=3 / concurrent-wait-timeout-seconds=600（2026-12-28 由 180 放宽）。
  *   TenantRateLimitService 现在是「公平排队等许可」，等待预算按缺陷 A 的实测改到够排完前面那一队
  *   （一篇生成实测 57~91s，改造前只等 30s，所以一次点 5 篇必有 2 篇被判 FAILED）。
  *   这一半测的不是「模型行不行」，是「点一次到底能落几篇」。
@@ -52,7 +52,7 @@ test('SYS-J03 每日自动产出：一次点 5 篇落几篇 + 静置 5.5 分钟�
       用例号: 'SYS-J03-01',
       判据: 'G-04（B-2a：这一条只作「缺的是哪一半」的证据，G-04 仍判未达成）',
       层级: 'API',
-      前置: `后端 ${env.apiBase}；探针租户现开；限流三档按现值不覆盖（20/分钟、3 并发、公平排队等 180s）；真调模型 5~7 次`,
+      前置: `后端 ${env.apiBase}；探针租户现开；限流三档按现值不覆盖（20/分钟、3 并发、公平排队等 600s）；真调模型 5~7 次`,
       步骤: [
         '1 开探针租户 A，导 6 条关键词（选题要有的可选）',
         '2 一次提交 5 个生成任务（紧循环，不给它错开的机会）—— 这就是「客户点一下批量」的那一发',
@@ -121,7 +121,7 @@ test('SYS-J03 每日自动产出：一次点 5 篇落几篇 + 静置 5.5 分钟�
     });
     j.expect('5 个任务都到了终态（没有卡在 PENDING/PROCESSING 的）', rows.filter(r => !TERMINAL.includes(r.status)).length, 0);
     // ★ 立项原话是「一次生成 5 篇」这一量的产出口径：这一格按现状判，实测数是几就是几
-    //   （缺陷 A 修前这一格实测 3/5——第 4、5 篇在 30s 那一点被判 FAILED；改成公平排队 + 180s 预算后重测）
+    //   （缺陷 A 修前这一格实测 3/5——第 4、5 篇在 30s 那一点被判 FAILED；改成公平排队 + 180s 预算后重测；2026-12-28 又放宽到 600s 以覆盖慢模型）
     j.expect('★一次点 5 篇，5 篇都要落下来（并发闸 3，多出来的两发排队等，等不到才判失败）', done.length, 5);
     j.check('失败的那几发必须写明为什么（话术里点名限流），不许是空 error_message',
       failed.map(f => `${f.status}/${f.stage}/${(f.error_message ?? '').slice(0, 30)}`).join(' | '),

@@ -32,7 +32,8 @@ const STAGES = ['queued', 'site', 'plan', 'copy', 'seo', 'demo', 'image', 'shots
 const TERMINAL = ['succeeded', 'failed'];
 
 /** 这一版判据一共查五项（唯一出处是 SiteCrossPageScanner.CHECK_ITEMS），客户那句「已通过 N 项」的 N 必须是这个数 */
-const CHECK_COUNT = 5;
+// 2026-12-28 下线不可达跨页判据后 CHECK_COUNT=0（客户屏「已通过 N 项自动检查」按 0 自动隐藏）
+const CHECK_COUNT = 0;
 
 const LOGO_A = '/uploads/e2e/j14-logo-a.png';
 const LOGO_B = '/uploads/e2e/j14-logo-b.png';
@@ -227,8 +228,8 @@ test('SYS-J14 交付前校验：查得出、拦得住、改齐能过、全程不
 
     // 2026-11-18 页面壳统一拼装起：全站页头的站点名与标志图只认站点级 companyInfo（PageShell.headerProps
     // 绑 companyInfo.name / companyInfo.logo），所以渲染一致性的基线在这一步就落到企业信息上（NAME_1 / LOGO_A）。
-    const company = await tenantScoped.put('/api/company/info', {
-      siteId: T.siteId, companyName: NAME_1, logoUrl: LOGO_A,
+    const company = await tenantScoped.put(`/api/company/info?siteId=${T.siteId}`, {
+      companyName: NAME_1, logoUrl: LOGO_A,
       description: '系统测试 J-14：交付前校验用，内容全是示意',
       phone: '010-88880000', email: 'j14@e2e.invalid', address: '北京市朝阳区测试路 1 号',
     });
@@ -298,6 +299,12 @@ test('SYS-J14 交付前校验：查得出、拦得住、改齐能过、全程不
     const siteRow = await db.rows<{ id: number; status: string }>('SELECT id, status FROM site WHERE build_brief_id = ? ORDER BY candidate_no LIMIT 1', [briefId]);
     const siteId = num(siteRow[0]?.id);
     j.expect('候选站在库里是 candidate 状态', siteRow[0]?.status, 'candidate');
+    // 2026-12-28 拍板：候选站生成时写入 theme_json.designPack（本地生活/场景配方 local-service-v1 → bright-pet），
+    // 预览不再一律回落默认皮肤；并校验落点始终在 LayoutValidator 的 10 个枚举内。
+    const themeRow = await db.rows<{ theme_json: string }>('SELECT theme_json FROM site WHERE id = ?', [siteId]);
+    let candidateDesignPack = '';
+    try { candidateDesignPack = str((JSON.parse(str(themeRow[0]?.theme_json) || '{}') as Rec).designPack); } catch { candidateDesignPack = ''; }
+    j.expect('候选站生成时写入 designPack（本地生活场景配方 → bright-pet）', candidateDesignPack, 'bright-pet');
     // J14-00 那一发企业信息写的是默认站（T.siteId）的绑定行；候选站门户只认「本站绑定行」优先，
     // 缺了它页头就回落到租户级兜底行（站名=生成站名、logo 为空，QA1227R7 实测）。所以在这里把同一份
     // NAME_1 / LOGO_A 落到候选站自己的绑定行上，J14-04R 才能比「全站同一张 logo / 同一个站名」。
@@ -365,7 +372,7 @@ test('SYS-J14 交付前校验：查得出、拦得住、改齐能过、全程不
     // 判据版本：2026-10-22 起是 v2 —— logo 那一格的口径改了（客户上传了标志图就整个不比这一格，
     // 访客看的是客户那一张，按区块里那两张报就是误报）。抬版本是 SiteCrossPageScanner 自己的规矩：
     // 「加一条判据或改任何一条的口径都要抬它」，否则事后读到「上次 blocked、这次 pass」分不清是修好了还是查松了
-    j.expect('判据版本落账', str(baseline.run.checkerVersion), 'cross-page-v2');
+    j.expect('判据版本落账', str(baseline.run.checkerVersion), 'shell-consistent-v1');
 
     // ── J14-03 现行壳规则：逐页页头/导航在业务口写不进去 ⇒ 跨页三条判据恒一致 ──────────
     // 旧写法（往某页 layout 的 site-header 里写第二个 logo/站名 → 扫出 header_asset_mismatch/term_mismatch）
@@ -478,13 +485,13 @@ test('SYS-J14 交付前校验：查得出、拦得住、改齐能过、全程不
         '4 读口—答复—选定这一路零模型外呼',
       ],
       期望: [
-        '步骤 1：candidates[0].siteId == ' + siteId + '，autoCheckCount 来自后端 = ' + CHECK_COUNT,
+        '步骤 1：candidates[0].siteId == ' + siteId + '，autoCheckCount 来自后端 = ' + CHECK_COUNT + '（0 时客户屏自动隐藏该句）',
         '步骤 2：409 + DECISION_OPTION_INVALID，库内行数不变、需求单仍 awaiting_client',
         '步骤 3：答复 200/OK，留痕 +1 行，需求单 decided',
         '步骤 4：ai_call_log 行数不变',
       ],
-      反例: ['拿旧「不合格被藏起来」当现行契约（逐页页头已写不进，构造不出拦项）', '把非法选点当合法答复收下', '客户读口把 autoCheckCount 念成 0 项'],
-      口径: '2026-11-18 PageShell 统一拼装后页头/页脚由站点级数据源单源渲染，跨页三条判据对 API 管理的站恒 0 条；'
+      反例: ['拿旧「不合格被藏起来」当现行契约（逐页页头已写不进，构造不出拦项）', '把非法选点当合法答复收下', '把已下线的跨页判据条数当现行契约（2026-12-28 起 CHECK_COUNT=0，界面自动隐藏该句）'],
+      口径: '2026-11-18 PageShell 统一拼装后页头/页脚由站点级数据源单源渲染；2026-12-28 下线三条不可达跨页判据，CHECK_COUNT=0；'
         + '选到不属于本单的候选仍按 PUB-06（2026-10-23）明确回 409 DECISION_OPTION_INVALID。',
       收尾: '这一步只读与落一行答复；渲染腿紧接在 J14-04R',
     });

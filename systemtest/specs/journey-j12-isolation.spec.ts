@@ -29,7 +29,7 @@ test('SYS-J12 底座：隔离、鉴权、留痕（12 个高危口）', async () 
       用例号: 'SYS-J12-01',
       判据: 'G-02（隔离）+ N-05（诚实态）',
       层级: 'API',
-      前置: `现网 dev 后端 ${env.apiBase}；探针租户 A/B + 探针账号（A 家 CONTENT_EDITOR、B 家 SITE_ADMIN）；真实租户 1/15 只读`,
+      前置: `现网 dev 后端 ${env.apiBase}；探针租户 A/B（保留到跨租户消息用例）+ 一次性 C（超管删档用例）+ 探针账号（A 家 CONTENT_EDITOR、B 家 SITE_ADMIN）；真实租户 1/15 只读`,
       步骤: [
         '1 超管登录 + 开两家探针租户',
         '2 逐口打：租户开通 / 租户删除 / 审计日志 / GEO 水位 / 平台模型 / 裸 send / 标已读 / 删信 / 素材 system 组 / 工单平台列表 / 跨租户用户列表 / 群发口',
@@ -43,39 +43,37 @@ test('SYS-J12 底座：隔离、鉴权、留痕（12 个高危口）', async () 
         '第 1-2 次错密码回 LOGIN_FAILED，第 3 次起无验证码回 CAPTCHA_REQUIRED；正确密码不带验证码同样被拒；带真验证码后登录成功（Q-1 口径：账号只要求验证码 + 延迟，不硬锁），login_log 有失败留痕',
       ],
       反例: ['SITE_ADMIN/CONTENT_EDITOR 打平台口一律拒', '别家 token 声明 A 家的号仍只看见自己',
-        '跨租户消息操作当前回 401+UNAUTHORIZED（P3-02 待统一为 403/FORBIDDEN，隔离本身生效）'],
-      收尾: '探针租户软删；探针账号随租户一起下线，残留按前缀清点',
+        'P3-02 已拍板：权限不足统一 HTTP 403+FORBIDDEN；跨租户资源统一 HTTP 404+NOT_FOUND（不暴露别家资源是否存在）'],
+      收尾: '探针租户 A/B 软删（C 已由超管删档用例删）；探针账号随租户一起下线，残留按前缀清点',
     });
 
     const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password);
     // 同 J-01：tag 前缀开用例号，否则跟别的 journey 撞租户 code 的唯一索引（软删也算）
     const A = await provisionTenant(sa.api, db, j, 'J12A');
     const B = await provisionTenant(sa.api, db, j, 'J12B');
+    const C = await provisionTenant(sa.api, db, j, 'J12C');
     const editor = await probeUser(sa.api, db, A, 'CONTENT_EDITOR', 'j12ed', j);
     j.expect('探针编辑岗登录成功且角色是 CONTENT_EDITOR', editor.principal.roles, ['CONTENT_EDITOR']);
     j.note('探针编辑岗实际拿到的权限码（缺码反例判它缺什么就缺什么）', editor.principal.permissions);
 
     const FORBIDDEN = 'FORBIDDEN';
-    // 跨租户消息操作当前返回 401+UNAUTHORIZED（P3-02 契约统一待拍板），隔离本身生效；
-    // 这里认「所有合法拒绝形」，并把实际码落进矩阵，不把 401 记成放行。
-    const isDenied = (r: { status: number; code: string }) =>
-      r.status === 401 || r.status === 403 || r.code === FORBIDDEN || r.code === 'PERMISSION_DENIED'
-      || r.code === 'UNAUTHORIZED';
+    const NOT_FOUND = 'NOT_FOUND';
 
     // 1 租户开通：非超管不许开下一家
     const tryOpen = await A.admin.post('/api/admin/tenants', {
       name: `E2E-${env.runId}-rogue`, code: `${A.code}-rogue`, adminUsername: `e2e_rogue_${Date.now()}`, adminPassword: 'Rogue-123456',
     });
     row({ 接口: 'POST /api/admin/tenants', 角色: 'SITE_ADMIN(A 家)', 期望: '拒', 实际码: tryOpen.code, 实际状态: tryOpen.status, 判定: '该拒的拒' });
-    j.expect('#1 租户开通：A 家管理员开下一家被拒', tryOpen.code, FORBIDDEN);
+    j.expect('#1 租户开通：A 家管理员开下一家被拒（HTTP 403 + FORBIDDEN）', { status: tryOpen.status, code: tryOpen.code }, { status: 403, code: FORBIDDEN });
 
     // 2 租户删除：别家管理员删不动
     const tryDelete = await A.admin.del(`/api/admin/tenants/${B.tenantId}`);
     row({ 接口: 'DELETE /api/admin/tenants/{id}', 角色: 'SITE_ADMIN(A 家)', 期望: '拒', 实际码: tryDelete.code, 实际状态: tryDelete.status, 判定: '该拒的拒' });
-    j.expect('#2 删档：A 家管理员删 B 家被拒', tryDelete.code, FORBIDDEN);
-    const superDeletes = await sa.api.del(`/api/admin/tenants/${B.tenantId}`);
+    j.expect('#2 删档：A 家管理员删 B 家被拒（HTTP 403 + FORBIDDEN）', { status: tryDelete.status, code: tryDelete.code }, { status: 403, code: FORBIDDEN });
+    // C 是一次性删档探针：早先误删 B 会让后续 B.admin token 变 UNAUTHORIZED，测不到真实跨租户隔离
+    const superDeletes = await sa.api.del(`/api/admin/tenants/${C.tenantId}`);
     row({ 接口: 'DELETE /api/admin/tenants/{id}', 角色: 'SUPER_ADMIN', 期望: '放行', 实际码: superDeletes.code, 实际状态: superDeletes.status, 判定: '该给的给' });
-    j.expect('#2 续：超管删得动探针租户（超管不是被排除的人）', superDeletes.code, 'OK');
+    j.expect('#2 续：超管删得动一次性探针租户（超管不是被排除的人）', superDeletes.code, 'OK');
 
     // 3 审计日志：平台口
     const editorAudit = await editor.api.get('/api/admin/audit-logs?page=1&size=5');
@@ -134,8 +132,8 @@ test('SYS-J12 底座：隔离、鉴权、留痕（12 个高危口）', async () 
     // 10 标已读：只有收件人本人
     const foreignRead = await B.admin.put(`/api/messages/${msgId}/read`);
     row({ 接口: 'PUT /api/messages/{id}/read', 角色: 'SITE_ADMIN(B 家)', 期望: '拒', 实际码: foreignRead.code, 实际状态: foreignRead.status, 判定: '该拒的拒' });
-    j.check('#10 别家管理员标别人收的信为已读被拒（P3-02：当前实际 401+UNAUTHORIZED，隔离生效）',
-      { status: foreignRead.status, code: foreignRead.code }, isDenied(foreignRead));
+    j.expect('#10 别家管理员标别人收的信为已读被拒（P3-02：跨租户隐藏为 404 + NOT_FOUND）',
+      { status: foreignRead.status, code: foreignRead.code }, { status: 404, code: NOT_FOUND });
     const selfRead = await editor.api.put(`/api/messages/${msgId}/read`);
     row({ 接口: 'PUT /api/messages/{id}/read', 角色: '收件人本人(CONTENT_EDITOR)', 期望: '放行', 实际码: selfRead.code, 实际状态: selfRead.status, 判定: '该给的给' });
     j.expect('#10 续：收件人本人标已读放行', selfRead.code, 'OK');
@@ -143,8 +141,8 @@ test('SYS-J12 底座：隔离、鉴权、留痕（12 个高危口）', async () 
     // 11 删除：本人那一格可删（拍板 1a 复核），别人那一格仍要这一家的管理员
     const foreignDelete = await B.admin.del(`/api/messages/${msgId}`);
     row({ 接口: 'DELETE /api/messages/{id}', 角色: 'SITE_ADMIN(B 家)', 期望: '拒', 实际码: foreignDelete.code, 实际状态: foreignDelete.status, 判定: '该拒的拒' });
-    j.check('#11 别家管理员删 A 家那一格被拒（P3-02：当前实际 401+UNAUTHORIZED，隔离生效）',
-      { status: foreignDelete.status, code: foreignDelete.code }, isDenied(foreignDelete));
+    j.expect('#11 别家管理员删 A 家那一格被拒（P3-02：跨租户隐藏为 404 + NOT_FOUND）',
+      { status: foreignDelete.status, code: foreignDelete.code }, { status: 404, code: NOT_FOUND });
     const selfDelete = await editor.api.del(`/api/messages/${msgId}?tenantId=${A.tenantId}`);
     row({ 接口: 'DELETE /api/messages/{id}', 角色: '收件人本人(CONTENT_EDITOR)', 期望: '放行', 实际码: selfDelete.code, 实际状态: selfDelete.status, 判定: '该给的给' });
     j.expect('#11 续：收件人本人删掉自己那一格放行', selfDelete.code, 'OK');
@@ -216,6 +214,7 @@ test('SYS-J12 底座：隔离、鉴权、留痕（12 个高危口）', async () 
 
     // 收尾
     await retireTenant(sa.api, j, A);
+    await retireTenant(sa.api, j, B);
     const left = await residue(db);
     j.expect('收尾后本轮活租户残留 = 0', left.tenants, 0);
     j.expect('收尾后本轮活账号残留 = 0', left.users, 0);

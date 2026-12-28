@@ -678,6 +678,8 @@ const provinceHint = computed(provinceHintText)
 
 const form = reactive<CompanyInfoForm>(defaultCompanyForm())
 const companyRecordId = ref<number | null>(null)
+/** 当前企业信息所属站点：读回后固定住，后续保存/译文/上传都显式带 ?siteId=，避免默认站切换写错站 */
+const activeSiteId = ref<number | null>(null)
 const translating = ref(false)
 
 /** P1 语言档：企业信息单条记录，按源语言/译文切换查看；英文译文可单独编辑 */
@@ -705,7 +707,7 @@ async function onCompanyLocaleChange(value: string) {
     return
   }
   try {
-    const data = await companyInfoApi.getLocalized(requestedTenantId.value, translationLocale.value)
+    const data = await companyInfoApi.getLocalized(requestedTenantId.value, translationLocale.value, activeSiteId.value)
     sourceLocale.value = data?.sourceLocale || sourceLocale.value
     translationState.value = data?.translationState || 'missing'
     Object.assign(translationForm, {
@@ -735,7 +737,7 @@ async function saveCompanyTranslation() {
   if (!translationLocale.value || requestedTenantId.value === null) return
   translationSaving.value = true
   try {
-    const data = await companyInfoApi.saveTranslation(translationLocale.value, { ...translationForm }, requestedTenantId.value)
+    const data = await companyInfoApi.saveTranslation(translationLocale.value, { ...translationForm }, requestedTenantId.value, activeSiteId.value)
     translationState.value = data?.translationState || 'ok'
     message.success('译文已保存')
     translationModalOpen.value = false
@@ -834,6 +836,7 @@ const groups = computed(() => {
 
 function clearForm() {
   Object.assign(form, defaultCompanyForm())
+  activeSiteId.value = null
   industryPath.value = []
   targetRegionsList.value = []
   targetAudienceList.value = []
@@ -850,6 +853,7 @@ function clearForm() {
 function fillFormFromData(data: CompanyInfo) {
   Object.assign(form, defaultCompanyForm(), data)
   companyRecordId.value = Number((data as unknown as { id?: number }).id) || null
+  activeSiteId.value = Number((data as unknown as { siteId?: number }).siteId) || null
   industryPath.value = [data.industry, data.subIndustry].filter(Boolean) as string[]
   targetRegionsList.value = parseList(data.targetRegions).filter(Boolean)
   targetAudienceList.value = parseList(data.targetAudience).filter(Boolean)
@@ -897,7 +901,10 @@ async function loadCompanyInfo() {
   // 这一次要重新判断读回来没有：先撤掉上一条失败说法，免得读成功后还挂着「读失败」那一块
   readFailed.value = ''
   try {
-    const data = await companyInfoApi.get(id)
+    // 首次读不指定站点（后端按默认站定位）；读回后记住所属站点，后续保存/译文/上传都显式带它
+    const data = activeSiteId.value
+      ? await companyInfoApi.get(id, activeSiteId.value)
+      : await companyInfoApi.get(id)
     if (data) {
       fillFormFromData(data)
     }
@@ -937,7 +944,7 @@ async function handleSave() {
       seedKeywords: joinList(seedKeywordsList.value),
       excludedKeywords: joinList(excludedKeywordsList.value)
     }
-    await companyInfoApi.update(payload, requestedTenantId.value)
+    await companyInfoApi.update(payload, requestedTenantId.value, activeSiteId.value)
     message.success('保存成功')
     await loadCompanyInfo()
   } catch (error) {
@@ -980,7 +987,7 @@ async function uploadCompanyImage(
     return
   }
   try {
-    const res = await companyInfoApi.uploadImage(kind, file, requestedTenantId.value) as any
+    const res = await companyInfoApi.uploadImage(kind, file, requestedTenantId.value, activeSiteId.value) as any
     onUploaded(res?.url || '')
     message.success(successText)
   } catch (error) {
