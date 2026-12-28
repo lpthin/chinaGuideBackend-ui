@@ -314,20 +314,27 @@ onMounted(async () => {
     <template v-else>
       <section v-if="tab === 'new'" class="stack">
         <div class="card brand-bar">
-          <div class="brand-line">
+          <div v-if="!brands.length" class="brand-line brand-empty">
             <label>品牌档案</label>
-            <select :value="brandId" @change="selectBrand(Number(($event.target as HTMLSelectElement).value))">
-              <option v-for="b in brands" :key="b.id" :value="b.id">{{ b.brand_name }}</option>
-            </select>
-            <span v-if="brand" class="muted">{{ brand.industry || '未填行业' }} · {{ brand.region || '未填地区' }}</span>
-            <button class="btn ghost sm" @click="tab = 'brand'">展开品牌设置</button>
+            <span class="brand-empty__hint">还没有品牌档案，请先到「品牌与题池」新建品牌。</span>
+            <button class="btn ghost sm" @click="tab = 'brand'">去新建品牌</button>
           </div>
-          <div v-if="brand" class="brand-tags">
-            <span class="tag blue">{{ brand.brand_name }}</span>
-            <span v-for="a in brand.aliases || []" :key="a" class="tag">{{ a }}</span>
-            <span v-if="brand.brand_intro" class="intro">{{ brand.brand_intro }}</span>
-          </div>
-          <div v-if="!brands.length" class="hint">还没有品牌档案，请先到「品牌与题池」新建品牌。</div>
+          <template v-else>
+            <div class="brand-line">
+              <label>品牌档案</label>
+              <select :value="brandId ?? ''" @change="selectBrand(Number(($event.target as HTMLSelectElement).value))">
+                <option v-if="!brandId" value="" disabled>请选择品牌</option>
+                <option v-for="b in brands" :key="b.id" :value="b.id">{{ b.brand_name }}</option>
+              </select>
+              <span v-if="brand" class="muted">{{ brand.industry || '未填行业' }} · {{ brand.region || '未填地区' }}</span>
+              <button class="btn ghost sm" @click="tab = 'brand'">展开品牌设置</button>
+            </div>
+            <div v-if="brand" class="brand-tags">
+              <span class="tag blue">{{ brand.brand_name }}</span>
+              <span v-for="a in brand.aliases || []" :key="a" class="tag">{{ a }}</span>
+              <span v-if="brand.brand_intro" class="intro">{{ brand.brand_intro }}</span>
+            </div>
+          </template>
         </div>
 
         <!-- 可见度题 -->
@@ -583,8 +590,10 @@ onMounted(async () => {
 .btn.sm { padding: 4px 9px; font-size: 12px; }
 .brand-bar { padding: 14px 18px; }
 .brand-line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.brand-line label { font-weight: 600; font-size: 13px; }
+.brand-line label { font-weight: 600; font-size: 13px; flex: none; white-space: nowrap; }
 .brand-line select { min-width: 220px; }
+.brand-empty { min-height: 32px; }
+.brand-empty__hint { color: #a86200; font-size: 12.5px; line-height: 1.5; }
 .brand-tags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 .brand-tags .intro { font-size: 12.5px; color: #5b6b7f; flex: 1; min-width: 240px; line-height: 1.5; }
 .tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 9px; border-radius: 999px; background: #f1f4fa; color: #46556b; }
