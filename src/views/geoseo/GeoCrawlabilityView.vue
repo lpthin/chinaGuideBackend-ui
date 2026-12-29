@@ -123,7 +123,10 @@
                 >
                   {{ fixMissingButtonText }}
                 </a-button>
-                <span v-if="!selectedMissingEntries.length" class="audit-coverage__missing-hint">
+                <span v-if="healing" class="audit-coverage__current" data-testid="crawl-fix-current">
+                  {{ latestFixLog || '正在提交重建任务…' }}
+                </span>
+                <span v-else-if="!selectedMissingEntries.length" class="audit-coverage__missing-hint">
                   勾选要修复的问题，或直接勾全选后再点一键修复
                 </span>
               </template>
@@ -133,6 +136,18 @@
               <span class="audit-coverage__missing-hint">
                 只重新渲染已发布页面生成首包正文快照，幂等、不调模型、不花配额
               </span>
+            </div>
+
+            <div v-if="healing || fixLogs.length" class="audit-coverage__log" data-testid="crawl-fix-log">
+              <div class="audit-coverage__log-head">
+                <span class="audit-coverage__log-title">修复步骤日志</span>
+                <span class="audit-coverage__log-status" :class="{ 'is-running': healing }">
+                  {{ healing ? '后端逐页重建中，实时更新…' : '已结束' }}
+                </span>
+              </div>
+              <div ref="fixLogRef" class="audit-coverage__log-body">
+                <div v-for="(line, idx) in fixLogs" :key="idx" class="audit-coverage__log-line">{{ line }}</div>
+              </div>
             </div>
 
             <a-collapse
@@ -286,7 +301,7 @@
  * 「跑一次」只给平台（V153 只把 `seo:audit:view` 授给 SITE_ADMIN，`seo:audit:run` 留在超管那一档）。
  * 没有 `?tenantId=`：租户由登录上下文决定，前端传参数会造成「读按 A、写按 B」的错位留痕。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import StateBlock from '../../components/StateBlock.vue'
@@ -377,6 +392,23 @@ const verdictFilter = ref<string | null>(null)
 const missingFilter = ref<MissingStatusFilter>('all')
 /** 缺失清单勾选：只对勾选的条目执行一键修复 */
 const selectedMissingKeys = ref<string[]>([])
+const fixLogs = ref<string[]>([])
+const fixLogRef = ref<HTMLElement | null>(null)
+const latestFixLog = computed(() =>
+  fixLogs.value.length ? fixLogs.value[fixLogs.value.length - 1] : ''
+)
+
+function pushFixLog(message: string) {
+  const now = new Date()
+  const time = [now.getHours(), now.getMinutes(), now.getSeconds()]
+    .map(part => String(part).padStart(2, '0'))
+    .join(':')
+  fixLogs.value = [...fixLogs.value, `${time} ${message}`]
+  nextTick(() => {
+    const el = fixLogRef.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
+}
 
 const rows = computed(() => displayRows(vocabulary.value, snapshot.value))
 const visibleRows = computed(() => filterRowsByVerdict(rows.value, verdictFilter.value))
@@ -570,26 +602,38 @@ async function fixSelectedMissing() {
   let updated = 0
   let failed = 0
   let skippedNoSlug = 0
+  fixLogs.value = []
   try {
+    pushFixLog(`开始逐页重建首包快照（共 ${entries.length} 条）…`)
+    let index = 0
     for (const entry of entries) {
+      index++
+      const label = `${entry.locale} ${entry.path}`
       if (!entry.slug) {
         skippedNoSlug += 1
+        pushFixLog(`（${index}/${entries.length}）缺少页面定位，跳过 ${label}`)
         continue
       }
+      pushFixLog(`（${index}/${entries.length}）正在调用后端重建 ${label}…`)
       try {
         const result = await portalSnapshotApi.rebuild(site, entry.locale, entry.slug, 10)
         if (result.failed > 0) {
           failed += result.failed
+          pushFixLog(`（${index}/${entries.length}）渲染失败 ${label}：${result.failed} 档失败`)
         } else if (result.updated > 0) {
           updated += 1
+          pushFixLog(`（${index}/${entries.length}）已生成快照 ${label}`)
         } else {
           failed += 1
+          pushFixLog(`（${index}/${entries.length}）未生成快照 ${label}：后端返回 0 档更新`)
         }
       } catch (error) {
         failed += 1
         logError('geoseo-crawlability-fix-selected', error)
+        pushFixLog(`（${index}/${entries.length}）重建失败 ${label}：${(error as Error).message || '请求失败'}`)
       }
     }
+    pushFixLog(`修复完成：成功 ${updated} 条，失败 ${failed} 条${skippedNoSlug > 0 ? `，缺定位跳过 ${skippedNoSlug} 条` : ''}`)
     if (failed > 0) {
       message.warning(`修复完成：成功 ${updated} 条，失败 ${failed} 条${skippedNoSlug > 0 ? `，缺定位跳过 ${skippedNoSlug} 条` : ''}`)
     } else {
@@ -789,6 +833,60 @@ onMounted(() => {
   &__fix-hint {
     color: var(--admin-text-muted);
     font-size: var(--admin-font-size-caption);
+  }
+
+  &__current {
+    color: var(--admin-primary, #2563eb);
+    font-size: var(--admin-font-size-caption);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__log {
+    margin-top: 8px;
+    border: 1px solid var(--admin-border-soft, #e5e7eb);
+    border-radius: 8px;
+    background: var(--admin-surface-soft, #fafbfc);
+    padding: 8px 10px;
+  }
+
+  &__log-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  &__log-title {
+    font-size: var(--admin-font-size-caption);
+    font-weight: 600;
+    color: var(--admin-text-primary, #1f2937);
+  }
+
+  &__log-status {
+    font-size: 12px;
+    color: var(--admin-text-muted);
+    &.is-running {
+      color: var(--admin-primary, #2563eb);
+    }
+  }
+
+  &__log-body {
+    max-height: 140px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--admin-text-secondary, #4b5563);
+  }
+
+  &__log-line {
+    word-break: break-all;
   }
 
   &__stats {

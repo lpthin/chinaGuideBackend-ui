@@ -64,13 +64,31 @@
               >
                 {{ fixSuggestionsButtonText }}
               </a-button>
-              <span v-if="!selectedSuggestionKeys.length" class="suggestion-bar__hint">
+              <span v-if="fixingSuggestions" class="suggestion-bar__current" data-testid="geoseo-fix-current">
+                {{ latestFixLog || '已提交修复任务，正在等待后端执行…' }}
+              </span>
+              <span v-else-if="!selectedSuggestionKeys.length" class="suggestion-bar__hint">
                 勾选要修复的建议，或勾全选后点一键修复（AI 补文章元信息/摘要，会消耗模型配额）
               </span>
             </template>
             <span v-else class="suggestion-bar__hint">
               一键修复需要页面管理权限（portal:page:manage）
             </span>
+          </div>
+          <div v-if="fixingSuggestions || fixLogs.length" class="suggestion-log" data-testid="geoseo-fix-log">
+            <div class="suggestion-log__head">
+              <span class="suggestion-log__title">修复步骤日志</span>
+              <span class="suggestion-log__status" :class="{ 'is-running': fixingSuggestions }">
+                {{ fixingSuggestions ? '后台执行中，实时更新…' : '已结束' }}
+              </span>
+            </div>
+            <div ref="fixLogRef" class="suggestion-log__body">
+              <div v-if="!fixLogs.length" class="suggestion-log__line">正在提交修复任务…</div>
+              <div v-for="(line, idx) in fixLogs" :key="idx" class="suggestion-log__line">
+                <span v-if="line.time" class="suggestion-log__time">{{ line.time }}</span>
+                <span>{{ line.message }}</span>
+              </div>
+            </div>
           </div>
           <a-alert
             v-if="fixResult"
@@ -131,7 +149,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
@@ -148,6 +166,7 @@ import { logError } from '../../utils/errorLog'
 import { geoDashboardApi } from '../../api/geoseo'
 import { seoDiagnosticApi, type SeoAutoFixResult } from '../../api/seoDiagnostic'
 import { useAuthStore } from '../../stores/auth'
+import { useAutoFixJob } from '../../utils/autoFixJob'
 import type { GeoDashboard } from '../../types/geoseo'
 import PageTitle from '../../components/PageTitle.vue'
 
@@ -201,8 +220,22 @@ const canFixSuggestions = computed(
   () => authStore.isSuperAdmin || authStore.hasPermission('portal:page:manage')
 )
 const selectedSuggestionKeys = ref<string[]>([])
-const fixingSuggestions = ref(false)
 const fixResult = ref<SeoAutoFixResult | null>(null)
+const fixLogRef = ref<HTMLElement | null>(null)
+const {
+  running: fixingSuggestions,
+  logs: fixLogs,
+  run: runAutoFix,
+} = useAutoFixJob()
+const latestFixLog = computed(() =>
+  fixLogs.value.length ? fixLogs.value[fixLogs.value.length - 1].message : ''
+)
+
+watch(fixLogs, async () => {
+  await nextTick()
+  const el = fixLogRef.value
+  if (el) el.scrollTop = el.scrollHeight
+})
 
 function suggestionKey(record: SuggestionRow): string {
   return String(record.message || '')
@@ -251,31 +284,32 @@ const fixSuggestionsButtonText = computed(() => {
   return `一键修复所选（${selectedSuggestions.value.length}条）`
 })
 
-/** 一键修复所选建议：按勾选维度批量补文章元信息/摘要/结构化数据，返回成功与跳过原因 */
+/** 一键修复所选建议：后台按维度逐篇补文章元信息/摘要/结构化数据，前端按步骤日志实时展示进度 */
 async function fixSelectedSuggestions() {
   const selected = selectedSuggestions.value
   if (!selected.length || fixingSuggestions.value) return
-  fixingSuggestions.value = true
   loadError.value = null
-  try {
-    const dimensions = [...new Set(selected.map(item => item.dimension).filter((d): d is string => !!d))]
-    const res = await seoDiagnosticApi.autoFixDimensions(dimensions)
-    fixResult.value = res
-    if (res.fixedCount > 0) {
-      message.success(`已修复 ${res.fixedCount} 项${res.skippedCount || res.failedCount ? `，跳过 ${res.skippedCount} 项，失败 ${res.failedCount} 项` : ''}`)
-    } else if (res.failedCount > 0) {
-      message.warning('所选建议修复失败，原因见下方说明')
-    } else {
-      message.info('所选建议需要人工处理，处理方式见下方说明')
+  fixResult.value = null
+  const dimensions = [...new Set(selected.map(item => item.dimension).filter((d): d is string => !!d))]
+  await runAutoFix({
+    start: () => seoDiagnosticApi.autoFixDimensions(dimensions),
+    onDone: async (res) => {
+      fixResult.value = res
+      if (res.fixedCount > 0) {
+        message.success(`已修复 ${res.fixedCount} 项${res.skippedCount || res.failedCount ? `，跳过 ${res.skippedCount} 项，失败 ${res.failedCount} 项` : ''}`)
+      } else if (res.failedCount > 0) {
+        message.warning('所选建议修复失败，原因见下方说明')
+      } else {
+        message.info('所选建议需要人工处理，处理方式见下方说明')
+      }
+      selectedSuggestionKeys.value = []
+      await loadData()
+    },
+    onFail: (msg) => {
+      message.error(msg || '一键修复失败')
+      logError('geoseo-dashboard-fix', msg)
     }
-    selectedSuggestionKeys.value = []
-    await loadData()
-  } catch (error) {
-    message.error((error as Error).message || '一键修复失败')
-    logError('geoseo-dashboard-fix', error)
-  } finally {
-    fixingSuggestions.value = false
-  }
+  })
 }
 
 /** 建议落到能改它的页面：品牌权威 → 企业信息，其余（llmsSummary/schema/SEO 元信息/正文）→ 文章列表逐篇改 */
@@ -392,6 +426,67 @@ onMounted(() => {
   &__hint {
     color: var(--admin-text-muted, #8a94a6);
     font-size: var(--admin-font-size-caption);
+  }
+
+  &__current {
+    color: var(--admin-primary, #2563eb);
+    font-size: var(--admin-font-size-caption);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.suggestion-log {
+  border: 1px solid var(--admin-border-soft, #e5e7eb);
+  border-radius: 8px;
+  background: var(--admin-surface-soft, #fafbfc);
+  padding: 8px 10px;
+  margin-bottom: 8px;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  &__title {
+    font-size: var(--admin-font-size-caption);
+    font-weight: 600;
+    color: var(--admin-text-primary, #1f2937);
+  }
+
+  &__status {
+    font-size: 12px;
+    color: var(--admin-text-muted, #8a94a6);
+    &.is-running {
+      color: var(--admin-primary, #2563eb);
+    }
+  }
+
+  &__body {
+    max-height: 160px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--admin-text-secondary, #4b5563);
+  }
+
+  &__line {
+    display: flex;
+    gap: 8px;
+  }
+
+  &__time {
+    flex-shrink: 0;
+    color: var(--admin-text-muted, #8a94a6);
+    font-variant-numeric: tabular-nums;
   }
 }
 

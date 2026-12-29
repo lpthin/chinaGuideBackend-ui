@@ -428,6 +428,27 @@ export interface SeoAutoFixResult {
   skipped: Array<{ code?: string; title?: string | null; reason?: string }>
 }
 
+/** 一键修复任务的单条步骤日志（后端边修边写，前端实时展示） */
+export interface SeoAutoFixJobLog {
+  seq?: number
+  time?: string
+  message: string
+}
+
+/** 一键修复任务进度：RUNNING 期间轮询拿最新日志，DONE 后 result 带回修复回执 */
+export interface SeoAutoFixJob {
+  jobId: string
+  status: 'RUNNING' | 'DONE' | 'FAILED'
+  logs: SeoAutoFixJobLog[]
+  result: SeoAutoFixResult | null
+  error?: string | null
+  elapsedMs?: number
+}
+
+export interface SeoAutoFixStartResult {
+  jobId: string
+}
+
 const external = '/seo/external'
 
 export const seoDiagnosticApi = {
@@ -465,13 +486,17 @@ export const seoDiagnosticApi = {
   sync(provider: string, params?: { siteId?: number; days?: number }) {
     return http.post<SeoSyncResult>(`${external}/connections/${provider}/sync`, undefined, { params })
   },
-  /** 一键修复所选问题：AI 补齐 SEO 元信息，返回成功/失败/跳过明细 */
+  /** 一键修复所选问题：受理后立刻返回 jobId，步骤日志与回执通过 autoFixJob 轮询 */
   autoFix(issueCodes: string[]) {
-    return http.post<SeoAutoFixResult>('/seo/diagnostic/auto-fix', { issueCodes })
+    return http.post<SeoAutoFixStartResult>('/seo/diagnostic/auto-fix', { issueCodes })
   },
-  /** GEO 总览「待优化建议」一键修复：按勾选维度批量补文章元信息/摘要/结构化数据 */
+  /** GEO 总览「待优化建议」一键修复：受理后立刻返回 jobId */
   autoFixDimensions(dimensions: string[]) {
-    return http.post<SeoAutoFixResult>('/seo/diagnostic/auto-fix-dimensions', { dimensions })
+    return http.post<SeoAutoFixStartResult>('/seo/diagnostic/auto-fix-dimensions', { dimensions })
+  },
+  /** 读取一键修复任务进度与后端步骤日志 */
+  autoFixJob(jobId: string) {
+    return http.get<SeoAutoFixJob>(`/seo/diagnostic/auto-fix/jobs/${encodeURIComponent(jobId)}`)
   }
 }
 

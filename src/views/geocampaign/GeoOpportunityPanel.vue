@@ -15,7 +15,7 @@
  * `draftRef` 前缀与 `actionType` 是后端同一处写进去的，所以「产出对象」那一格念动作名不会错，
  * 前端不需要再抄一份前缀词表。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { notification } from 'ant-design-vue'
 import StateBlock from '../../components/StateBlock.vue'
 import StatusTag from '../../components/StatusTag.vue'
@@ -79,6 +79,24 @@ const batchWorking = ref(false)
 const batchQuotes = ref<Array<{ row: GeoOpportunity; estimate: GeoOpportunityEstimate }>>([])
 const batchRejected = ref<Array<{ row: GeoOpportunity; reason: string }>>([])
 const batchConfirmChecked = ref(false)
+/** 批量修复的步骤日志：每预估价、每产出草稿都记一行，按钮转圈时用户知道执行到哪一步 */
+const batchLogs = ref<string[]>([])
+const batchLogRef = ref<HTMLElement | null>(null)
+const latestBatchLog = computed(() =>
+  batchLogs.value.length ? batchLogs.value[batchLogs.value.length - 1] : ''
+)
+
+function pushBatchLog(message: string) {
+  const now = new Date()
+  const time = [now.getHours(), now.getMinutes(), now.getSeconds()]
+    .map(part => String(part).padStart(2, '0'))
+    .join(':')
+  batchLogs.value = [...batchLogs.value, `${time} ${message}`]
+  nextTick(() => {
+    const el = batchLogRef.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
+}
 
 const rows = computed(() => list.value?.items ?? [])
 const active = computed(() => rows.value.find((row) => row.id === activeId.value) ?? null)
@@ -134,19 +152,29 @@ async function previewBatchFix() {
   batchQuotes.value = []
   batchRejected.value = []
   batchConfirmChecked.value = false
+  batchLogs.value = []
   try {
+    pushBatchLog(`开始为所选 ${targets.length} 条机会逐条获取预估（不调模型）…`)
+    let index = 0
     for (const row of targets) {
+      index++
+      pushBatchLog(`（${index}/${targets.length}）正在向后端获取「${row.questionText}」的预估…`)
       try {
         const data = await geoCampaignApi.opportunityEstimate(row.id, row.actionType)
         if (data.notice) {
           batchRejected.value.push({ row, reason: data.notice })
+          pushBatchLog(`（${index}/${targets.length}）「${row.questionText}」暂不受理：${data.notice}`)
         } else {
           batchQuotes.value.push({ row, estimate: data })
+          pushBatchLog(`（${index}/${targets.length}）「${row.questionText}」预估 ${data.estimatedTokens} token，可执行`)
         }
       } catch (e) {
-        batchRejected.value.push({ row, reason: describeHttpError(e) })
+        const reason = describeHttpError(e)
+        batchRejected.value.push({ row, reason })
+        pushBatchLog(`（${index}/${targets.length}）「${row.questionText}」预估失败：${reason}`)
       }
     }
+    pushBatchLog(`预估完成：${batchQuotes.value.length} 条可执行，${batchRejected.value.length} 条暂不受理`)
     if (!batchQuotes.value.length) {
       notification.warning({
         message: '所选机会暂不能修复',
@@ -167,16 +195,27 @@ async function executeBatchFix() {
   const quotes = [...batchQuotes.value]
   let ok = 0
   const failures: string[] = []
+  batchLogs.value = []
+  pushBatchLog(`确认通过，开始逐条向后端产出草稿（共 ${quotes.length} 条）…`)
+  let index = 0
   for (const quote of quotes) {
+    index++
+    pushBatchLog(`（${index}/${quotes.length}）正在调用后端为「${quote.row.questionText}」产出草稿…`)
     try {
       await geoCampaignApi.opportunityDraft(quote.row.id, quote.row.actionType, true)
       ok += 1
+      pushBatchLog(`（${index}/${quotes.length}）已产出草稿：「${quote.row.questionText}」`)
     } catch (e) {
-      failures.push(`「${quote.row.questionText}」：${describeHttpError(e)}`)
+      const reason = describeHttpError(e)
+      failures.push(`「${quote.row.questionText}」：${reason}`)
+      pushBatchLog(`（${index}/${quotes.length}）产出失败：「${quote.row.questionText}」：${reason}`)
     }
   }
+  pushBatchLog(`批量修复完成：成功 ${ok} 条，失败 ${failures.length} 条（草稿≠已发布）`)
   batchWorking.value = false
-  cancelBatchFix()
+  batchQuotes.value = []
+  batchRejected.value = []
+  batchConfirmChecked.value = false
   selectedIds.value = []
   if (failures.length) {
     notification.warning({
@@ -371,9 +410,24 @@ watch(includeResolved, () => void load())
       >
         {{ batchButtonText }}
       </a-button>
-      <span v-if="!selectedRows.length" class="geo-opp__meta">
+      <span v-if="batchWorking" class="geo-opp__current" data-testid="geo-opp-fix-current">
+        {{ latestBatchLog || '正在提交任务…' }}
+      </span>
+      <span v-else-if="!selectedRows.length" class="geo-opp__meta">
         勾选要修复的机会问题，或勾全选后点一键修复（先看预估再确认，成内容会调模型）
       </span>
+    </div>
+
+    <div v-if="batchLogs.length" class="geo-opp__log" data-testid="geo-opp-fix-log">
+      <div class="geo-opp__log-head">
+        <span class="geo-opp__log-title">修复步骤日志</span>
+        <span class="geo-opp__log-status" :class="{ 'is-running': batchWorking }">
+          {{ batchWorking ? '执行中，实时更新…' : '已结束' }}
+        </span>
+      </div>
+      <div ref="batchLogRef" class="geo-opp__log-body">
+        <div v-for="(line, idx) in batchLogs" :key="idx" class="geo-opp__log-line">{{ line }}</div>
+      </div>
     </div>
 
     <div v-if="batchQuotes.length || batchRejected.length" class="geo-opp__batch-panel">
@@ -571,6 +625,60 @@ watch(includeResolved, () => void load())
     display: flex;
     flex-direction: column;
     gap: 6px;
+  }
+
+  &__current {
+    color: var(--admin-primary, #2563eb);
+    font-size: var(--admin-font-size-caption);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+
+  &__log {
+    border: 1px solid var(--admin-border-soft, #e5e7eb);
+    border-radius: 8px;
+    background: var(--admin-surface-soft, #fafbfc);
+    padding: 8px 10px;
+    margin: 8px 0;
+  }
+
+  &__log-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  &__log-title {
+    font-size: var(--admin-font-size-caption);
+    font-weight: 600;
+    color: var(--admin-text-primary, #1f2937);
+  }
+
+  &__log-status {
+    font-size: 12px;
+    color: var(--admin-text-muted, #8a94a6);
+    &.is-running {
+      color: var(--admin-primary, #2563eb);
+    }
+  }
+
+  &__log-body {
+    max-height: 160px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--admin-text-secondary, #4b5563);
+  }
+
+  &__log-line {
+    word-break: break-all;
   }
   padding: var(--admin-space-3);
   background: var(--admin-surface);

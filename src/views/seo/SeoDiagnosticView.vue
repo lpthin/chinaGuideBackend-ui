@@ -12,6 +12,7 @@ import { describeHttpError } from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
 import seoDiagnosticApi from '../../api/seoDiagnostic'
 import type { SeoAutoFixResult, SeoIssueRow, SeoOverview } from '../../api/seoDiagnostic'
+import { useAutoFixJob } from '../../utils/autoFixJob'
 import ExplainHint from '../../components/ExplainHint.vue'
 import StateBlock from '../../components/StateBlock.vue'
 import StatusTag from '../../components/StatusTag.vue'
@@ -42,8 +43,16 @@ const canFixIssues = computed(
   () => authStore.isSuperAdmin || authStore.hasPermission('portal:page:manage')
 )
 const selectedIssueCodes = ref<string[]>([])
-const fixingIssues = ref(false)
 const fixResult = ref<SeoAutoFixResult | null>(null)
+const fixLogRef = ref<HTMLElement | null>(null)
+const {
+  running: fixingIssues,
+  logs: fixLogs,
+  run: runAutoFix,
+} = useAutoFixJob()
+const latestFixLog = computed(() =>
+  fixLogs.value.length ? fixLogs.value[fixLogs.value.length - 1].message : ''
+)
 
 const days = ref(30)
 const loading = ref(false)
@@ -280,29 +289,36 @@ const fixIssuesButtonText = computed(() => {
   return `一键修复所选（${selectedIssueCodes.value.length}条）`
 })
 
-/** 一键修复所选：AI 批量补 SEO 元信息（标题/描述/关键词/摘要），结构化数据走确定性补齐 */
+/** 一键修复所选：后台逐条调 AI 补 SEO 元信息，前端按后端步骤日志实时展示进度 */
 async function fixSelectedIssues() {
   if (!selectedIssueCodes.value.length || fixingIssues.value) return
-  fixingIssues.value = true
   loadError.value = null
-  try {
-    const res = await seoDiagnosticApi.autoFix([...selectedIssueCodes.value])
-    fixResult.value = res
-    if (res.fixedCount > 0) {
-      message.success(`已修复 ${res.fixedCount} 项${res.skippedCount || res.failedCount ? `，跳过 ${res.skippedCount} 项，失败 ${res.failedCount} 项` : ''}`)
-    } else if (res.failedCount > 0) {
-      message.warning('所选问题修复失败，原因见下方说明')
-    } else {
-      message.info('所选问题需要人工处理，处理方式见下方说明')
-    }
-    selectedIssueCodes.value = []
-    reloadAll()
-  } catch (e) {
-    message.error(describeHttpError(e) || '一键修复失败')
-  } finally {
-    fixingIssues.value = false
-  }
+  fixResult.value = null
+  const codes = [...selectedIssueCodes.value]
+  await runAutoFix({
+    start: () => seoDiagnosticApi.autoFix(codes),
+    onDone: (res) => {
+      fixResult.value = res
+      if (res.fixedCount > 0) {
+        message.success(`已修复 ${res.fixedCount} 项${res.skippedCount || res.failedCount ? `，跳过 ${res.skippedCount} 项，失败 ${res.failedCount} 项` : ''}`)
+      } else if (res.failedCount > 0) {
+        message.warning('所选问题修复失败，原因见下方说明')
+      } else {
+        message.info('所选问题需要人工处理，处理方式见下方说明')
+      }
+      selectedIssueCodes.value = []
+      reloadAll()
+    },
+    onFail: (msg) => message.error(msg || '一键修复失败')
+  })
 }
+
+watch(fixLogs, () => {
+  nextTick(() => {
+    const el = fixLogRef.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
+})
 
 function dimensionLabel(key: string): string {
   return dimensionLabels.value[key] || key
@@ -573,13 +589,34 @@ onMounted(() => {
                 >
                   {{ fixIssuesButtonText }}
                 </a-button>
-                <span v-if="!selectedIssueCodes.length" class="seo-issues__hint">
+                <span v-if="fixingIssues" class="seo-issues__current" data-testid="seo-fix-current">
+                  {{ latestFixLog || '已提交修复任务，正在等待后端执行…' }}
+                </span>
+                <span v-else-if="!selectedIssueCodes.length" class="seo-issues__hint">
                   勾选要修复的问题，或勾全选后点一键修复（AI 补齐 SEO 元信息，会消耗模型配额）
                 </span>
               </template>
               <span v-else class="seo-issues__hint">
                 一键修复需要页面管理权限（portal:page:manage）
               </span>
+            </div>
+
+            <div v-if="fixingIssues || fixLogs.length" class="seo-issues__log" data-testid="seo-fix-log">
+              <div class="seo-issues__log-head">
+                <span class="seo-issues__log-title">修复步骤日志</span>
+                <span class="seo-issues__log-status" :class="{ 'is-running': fixingIssues }">
+                  {{ fixingIssues ? '后台执行中，实时更新…' : '已结束' }}
+                </span>
+              </div>
+              <div ref="fixLogRef" class="seo-issues__log-body">
+                <div v-if="!fixLogs.length" class="seo-issues__log-line">
+                  正在提交修复任务…
+                </div>
+                <div v-for="(line, idx) in fixLogs" :key="idx" class="seo-issues__log-line">
+                  <span v-if="line.time" class="seo-issues__log-time">{{ line.time }}</span>
+                  <span>{{ line.message }}</span>
+                </div>
+              </div>
             </div>
 
             <a-alert
@@ -1101,6 +1138,67 @@ onMounted(() => {
   &__hint {
     color: var(--admin-text-muted, #8a94a6);
     font-size: var(--admin-font-size-caption);
+  }
+
+  &__current {
+    color: var(--admin-primary, #2563eb);
+    font-size: var(--admin-font-size-caption);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__log {
+    border: 1px solid var(--admin-border-soft, #e5e7eb);
+    border-radius: 8px;
+    background: var(--admin-surface-soft, #fafbfc);
+    padding: 8px 10px;
+    margin-bottom: 4px;
+  }
+
+  &__log-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  &__log-title {
+    font-size: var(--admin-font-size-caption);
+    font-weight: 600;
+    color: var(--admin-text-primary, #1f2937);
+  }
+
+  &__log-status {
+    font-size: 12px;
+    color: var(--admin-text-muted, #8a94a6);
+    &.is-running {
+      color: var(--admin-primary, #2563eb);
+    }
+  }
+
+  &__log-body {
+    max-height: 160px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--admin-text-secondary, #4b5563);
+  }
+
+  &__log-line {
+    display: flex;
+    gap: 8px;
+  }
+
+  &__log-time {
+    flex-shrink: 0;
+    color: var(--admin-text-muted, #8a94a6);
+    font-variant-numeric: tabular-nums;
   }
 
   &__result {
