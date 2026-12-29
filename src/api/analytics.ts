@@ -113,6 +113,8 @@ export interface AnalyticsTrendPoint {
   uniqueVisitors: number
   botHits: number
   aiCrawlerHits: number
+  /** 只计搜索引擎分类，和经营大盘「搜索引擎收录」同一口径；AI 抓取单独列在 aiCrawlerHits */
+  searchEngineHits?: number
 }
 
 export interface AnalyticsTrendResult {

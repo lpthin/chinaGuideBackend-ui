@@ -151,7 +151,7 @@ function mockHappyApis() {
   ;(publishApi.recordStats as any).mockResolvedValue({ total: 60, successCount: 55, failedCount: 3, cancelledCount: 2, todayCount: 1, successRate: 92 })
   ;(analyticsApi.trend as any).mockResolvedValue({
     from: '2026-09-26', to: '2026-10-02',
-    points: [{ date: '2026-10-01', pageviews: 3, uniqueVisitors: 2, botHits: 1, aiCrawlerHits: 0 }],
+    points: [{ date: '2026-10-01', pageviews: 3, uniqueVisitors: 2, botHits: 1, aiCrawlerHits: 0, searchEngineHits: 1 }],
     empty: false,
   })
 }

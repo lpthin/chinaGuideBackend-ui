@@ -32,7 +32,7 @@
             </a-radio-group>
             <a-tooltip>
               <template #title>
-                PV/UV 来自门户前端埋点；bot/AI 抓取来自服务端 User-Agent 识别，两类口径不可相加
+                与「经营大盘」同一口径：PV 来自门户前端埋点；搜索爬虫只计搜索引擎分类（不含 AI 抓取），AI 抓取单列；人工浏览与抓取不可相加。默认窗口同为近 30 天、全部语言，同站点可直接对账
               </template>
               <span class="note-dot"><InfoCircleOutlined /></span>
             </a-tooltip>
@@ -41,7 +41,7 @@
         <div class="hero-metrics">
           <div class="hm"><b>{{ fmt(pvToday) }}</b><span>今日浏览</span></div>
           <div class="hm"><b>{{ fmt(pvWindow) }}</b><span>近 {{ trendDays }} 天浏览</span></div>
-          <div class="hm"><b>{{ fmt(botWindow) }}</b><span>搜索爬虫命中</span></div>
+          <div class="hm"><b>{{ fmt(searchWindow) }}</b><span>搜索爬虫命中</span></div>
           <div class="hm hm--ai"><b>{{ fmt(aiWindow) }}</b><span>AI 爬虫命中</span></div>
         </div>
       </section>
@@ -151,7 +151,7 @@
             <span class="st-icon"><GlobalOutlined /></span>
             <span class="st-label">搜索引擎收录抓取</span>
             <a-tooltip>
-              <template #title>服务端按 User-Agent 识别的抓取命中，不是页面浏览量，也不是搜索排名</template>
+              <template #title>服务端按 User-Agent 识别的搜索引擎抓取命中（只计 search-engine 分类），与经营大盘「AI 抓取与爬虫」里的搜索引擎收录同口径；不是页面浏览量，也不是搜索排名</template>
               <span class="st-note" @click.stop><InfoCircleOutlined /></span>
             </a-tooltip>
             <ArrowRightOutlined class="st-arrow" />
@@ -167,7 +167,7 @@
               <span class="st-num">{{ formatMoney(searchEngineHits) }}</span>
               <span class="st-unit">次</span>
             </div>
-            <div class="st-sub">近 30 天命中 · {{ trafficScopeText }}</div>
+            <div class="st-sub">近 {{ trendDays }} 天命中 · {{ trafficScopeText }}</div>
           </template>
         </div>
 
@@ -391,6 +391,8 @@ function emptyScopes(): AnalyticsScopes {
 }
 const trafficScopes = ref<AnalyticsScopes>(emptyScopes())
 const siteFilter = ref(0)
+/** 默认窗口与「经营大盘」一致（近 30 天，含今天），同站点同区间默认读数可直接对账 */
+const trendDays = ref(30)
 const siteIdParam = computed(() => (siteFilter.value > 0 ? siteFilter.value : undefined))
 const selectedTrafficSite = computed<AnalyticsSiteScope | null>(
   () => trafficScopes.value.sites.find(site => site.id === siteFilter.value) ?? null,
@@ -431,7 +433,8 @@ function toDayParam(d: Date): string {
 
 function windowDays(days: number): { from: string; to: string } {
   const to = new Date()
-  const from = new Date(to.getTime() - (days - 1) * 86400000)
+  // 按日历日回退（与经营大盘 dayjs().subtract(days-1,'day') 同一算法），跨夏令时也不会少一天
+  const from = new Date(to.getFullYear(), to.getMonth(), to.getDate() - (days - 1))
   return { from: toDayParam(from), to: toDayParam(to) }
 }
 
@@ -452,19 +455,19 @@ const pvToday = computed(() =>
   todayCard.data && !todayCard.data.empty ? todayCard.data.pageviews : null
 )
 
-function trendSum(key: 'pageviews' | 'uniqueVisitors' | 'botHits' | 'aiCrawlerHits'): number | null {
+function trendSum(key: 'pageviews' | 'uniqueVisitors' | 'botHits' | 'aiCrawlerHits' | 'searchEngineHits'): number | null {
   const points = trendCard.data?.points
   if (!points) return null
   return points.reduce((acc, p) => acc + (p[key] || 0), 0)
 }
 const pvWindow = computed(() => trendSum('pageviews'))
-const botWindow = computed(() => trendSum('botHits'))
+const searchWindow = computed(() => trendSum('searchEngineHits'))
 const aiWindow = computed(() => trendSum('aiCrawlerHits'))
 
 const loadCitation = () => loadIfAllowed(citation, 'analytics:view', () =>
   citationApi.summaryLatest(siteIdParam.value ? { siteId: siteIdParam.value } : {}))
 const loadBot = () => loadIfAllowed(botCard, 'analytics:view', () =>
-  analyticsApi.bot({ tenantId: currentTenantId(), siteId: siteIdParam.value, ...windowDays(30) }))
+  analyticsApi.bot({ tenantId: currentTenantId(), siteId: siteIdParam.value, ...windowDays(trendDays.value) }))
 const loadToday = () => {
   const day = toDayParam(new Date())
   return loadIfAllowed(todayCard, 'analytics:view', () =>
@@ -502,7 +505,6 @@ async function handleSiteChange() {
   nextTick(renderTrendChart)
 }
 
-const trendDays = ref(7)
 const trendChartRef = ref<HTMLElement>()
 let trendChart: echarts.ECharts | null = null
 let trendObserver: ResizeObserver | null = null
@@ -608,7 +610,7 @@ function renderTrendChart() {
 }
 
 watch(trendDays, async () => {
-  await loadTrend()
+  await Promise.all([loadTrend(), loadBot()])
   nextTick(renderTrendChart)
 })
 
