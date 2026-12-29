@@ -34,6 +34,18 @@ const browser = await chromium.launch({ headless: true, executablePath: chromePa
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 const page = await ctx.newPage()
 
+// 正在进行的 API 请求（每页开始时清空，避免上页遗留/浏览器事件丢失的 in-flight 污染本页）
+const pending = new Map()
+page.on('request', (req) => {
+  const type = req.resourceType()
+  if ((type === 'xhr' || type === 'fetch') && req.url().includes('/api/')) {
+    pending.set(req, { url: req.url().replace(base, ''), at: Date.now() })
+  }
+})
+const done = (req) => pending.delete(req)
+page.on('requestfinished', done)
+page.on('requestfailed', done)
+
 await page.goto(base + '/login', { waitUntil: 'domcontentloaded', timeout: 30000 })
 await page.waitForSelector('#login-username', { timeout: 20000 })
 await page.fill('#login-username', username)
@@ -72,9 +84,9 @@ async function settle(maxMs = 12000) {
         return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity || '1') > 0
       })
     }).catch(() => false)
-    if (!spinning) {
+    if (pending.size === 0 && !spinning) {
       if (quietSince === null) quietSince = performance.now()
-      if (performance.now() - quietSince >= 320) return { ms: Math.round(performance.now() - start), timedOut: false }
+      if (performance.now() - quietSince >= 300) return { ms: Math.round(performance.now() - start), timedOut: false }
     } else {
       quietSince = null
     }
@@ -86,13 +98,17 @@ async function settle(maxMs = 12000) {
 const results = []
 for (const r of routes) {
   await page.evaluate(() => performance.clearResourceTimings())
+  pending.clear()
   const t0 = performance.now()
   try {
     await page.evaluate(async (p) => {
       const router = document.querySelector('#app').__vue_app__.config.globalProperties.$router
       await router.push(p)
+      // 等新路由页首次渲染/挂载完成（重模板页面挂载前主线程可能被占用数百毫秒），否则会在 loading 起来前误判已安静
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     }, r.path)
   } catch (e) { /* 路由守卫拦截等 */ }
+  const routeMs = Math.round(performance.now() - t0)
   const s = await settle()
   const total = Math.round(performance.now() - t0)
   const apis = await page.evaluate(() => performance.getEntriesByType('resource')
@@ -102,7 +118,7 @@ for (const r of routes) {
     .slice(0, 4))
   const routeOver = total > ROUTE_THRESHOLD
   const apiOver = apis.length > 0 && apis[0].ms > API_THRESHOLD
-  const record = { path: r.path, title: r.title, ms: total, timedOut: s.timedOut, routeOver, apiOver, apis }
+  const record = { path: r.path, title: r.title, ms: total, routeMs, timedOut: s.timedOut, routeOver, apiOver, apis }
   results.push(record)
   console.log(
     String(total).padStart(6) + 'ms  ' +
@@ -110,6 +126,10 @@ for (const r of routes) {
     r.path + '  ' + r.title +
     (apis[0] ? '  [slowest ' + apis[0].ms + 'ms ' + apis[0].url + ']' : '')
   )
+  if (s.timedOut) {
+    const stuck = [...pending.values()].map(p => `${p.url} (${Date.now() - p.at}ms)`)
+    console.log('        STUCK_PENDING=' + JSON.stringify(stuck))
+  }
 }
 
 fs.writeFileSync(path.resolve(outFile), JSON.stringify({
