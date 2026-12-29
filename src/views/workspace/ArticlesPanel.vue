@@ -811,7 +811,15 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, h, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { message, Modal, Empty, Form as AForm, FormItem as AFormItem, TreeSelect as ATreeSelect, Select as ASelect, Space as ASpace, Button as AButton } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
+import Modal from 'ant-design-vue/es/modal'
+import Empty from 'ant-design-vue/es/empty'
+import AForm from 'ant-design-vue/es/form'
+import { FormItem as AFormItem } from 'ant-design-vue/es/form'
+import ATreeSelect from 'ant-design-vue/es/tree-select'
+import ASelect from 'ant-design-vue/es/select'
+import ASpace from 'ant-design-vue/es/space'
+import AButton from 'ant-design-vue/es/button'
 import { marked } from 'marked'
 import {
   FileTextOutlined,

@@ -309,7 +309,8 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import * as echarts from 'echarts'
+import type { ECharts, EChartsOption } from 'echarts'
+import { loadECharts } from '../../utils/echartsLoader'
 import {
   RobotOutlined,
   GlobalOutlined,
@@ -506,7 +507,7 @@ async function handleSiteChange() {
 }
 
 const trendChartRef = ref<HTMLElement>()
-let trendChart: echarts.ECharts | null = null
+let trendChart: ECharts | null = null
 let trendObserver: ResizeObserver | null = null
 
 /** 图表颜色也从令牌读，页面与图不再各挑一支蓝；令牌没加载时用兜底值（单测环境无 getComputedStyle 取值） */
@@ -523,9 +524,11 @@ function withAlpha(hex: string, alpha: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
 }
 
-function renderTrendChart() {
+async function renderTrendChart() {
   const result = trendCard.data
   if (!trendChartRef.value || !result) return
+  const echarts = await loadECharts()
+  if (!trendChartRef.value || !trendCard.data) return
   if (!trendChart) {
     trendChart = echarts.init(trendChartRef.value)
     // 卡片列宽由 grid 决定，进页那一下量到的宽度可能还不是最终值：跟着容器尺寸走，避免画布比内容区宽出去把末位刻度裁掉
@@ -546,7 +549,7 @@ function renderTrendChart() {
     { offset: 0, color: withAlpha(cPrimary, 0.14) },
     { offset: 1, color: withAlpha(cPrimary, 0) },
   ])
-  const option: echarts.EChartsOption = {
+  const option: EChartsOption = {
     animationDuration: 500,
     tooltip: {
       trigger: 'axis',

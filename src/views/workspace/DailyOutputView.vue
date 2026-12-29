@@ -169,7 +169,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import {
   dailyOutputApi,
   type DailyOutputConfig,

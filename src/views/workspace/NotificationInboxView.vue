@@ -99,7 +99,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { describeHttpError } from '../../api/http'
 import { notificationsApi, type NotificationRecord } from '../../api/notifications'
 import EmptyListHint from '../../components/EmptyListHint.vue'

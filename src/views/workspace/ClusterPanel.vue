@@ -614,8 +614,10 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, reactive, watch } from 'vue'
-import { message, Modal } from 'ant-design-vue'
-import * as echarts from 'echarts'
+import message from 'ant-design-vue/es/message'
+import Modal from 'ant-design-vue/es/modal'
+import type { ECharts, EChartsOption } from 'echarts'
+import { loadECharts } from '../../utils/echartsLoader'
 import { useAuthStore } from '../../stores/auth'
 import {
   ApartmentOutlined,
@@ -691,8 +693,8 @@ const totalDistillSteps = ref(0)
 
 const radarChartRef = ref<HTMLElement>()
 const priorityRankChartRef = ref<HTMLElement>()
-let radarChart: echarts.ECharts | null = null
-let priorityRankChart: echarts.ECharts | null = null
+let radarChart: ECharts | null = null
+let priorityRankChart: ECharts | null = null
 
 // Table columns
 const tableColumns = [
@@ -1280,12 +1282,14 @@ async function batchDeleteClusters() {
   })
 }
 
-const initRadarChart = () => {
+const initRadarChart = async () => {
+  if (!radarChartRef.value) return
+  const echarts = await loadECharts()
   if (!radarChartRef.value) return
   radarChart = echarts.init(radarChartRef.value)
 
   const d = radarData.value
-  const option: echarts.EChartsOption = {
+  const option: EChartsOption = {
     tooltip: { trigger: 'item', backgroundColor: 'rgba(255,255,255,0.95)', borderColor: '#f0f0f0', textStyle: { color: '#333' } },
     radar: {
       indicator: d.indicators,
@@ -1310,7 +1314,9 @@ const initRadarChart = () => {
   radarChart.setOption(option)
 }
 
-const initPriorityRankChart = () => {
+const initPriorityRankChart = async () => {
+  if (!priorityRankChartRef.value) return
+  const echarts = await loadECharts()
   if (!priorityRankChartRef.value) return
   // 复用已有实例，避免重复 init 导致 zrender 叠加
   priorityRankChart = echarts.getInstanceByDom(priorityRankChartRef.value) || echarts.init(priorityRankChartRef.value)
@@ -1328,7 +1334,7 @@ const initPriorityRankChart = () => {
     return '#3b82f6'
   })
 
-  const option: echarts.EChartsOption = {
+  const option: EChartsOption = {
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },

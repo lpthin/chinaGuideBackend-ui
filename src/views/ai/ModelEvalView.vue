@@ -232,7 +232,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import PageShell from '../../components/PageShell.vue'
 import DataTable from '../../components/DataTable.vue'
 import { modelEvalsApi, type ModelEvalBatchRow, type ModelEvalBriefOption, type ModelEvalCellRow, type ModelEvalDetail, type ModelEvalModelOption } from '../../api/modelEvals'

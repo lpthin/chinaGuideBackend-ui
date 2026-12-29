@@ -4,7 +4,8 @@
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { message, Modal } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
+import Modal from 'ant-design-vue/es/modal'
 import {
   geoV2Api, type GeoV2Brand, type GeoV2Competitor, type GeoV2MatrixInput, type GeoV2Platform,
   type GeoV2Question, type GeoV2Pools, type GeoV2RunSummary

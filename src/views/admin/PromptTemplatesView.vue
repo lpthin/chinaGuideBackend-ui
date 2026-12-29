@@ -348,7 +348,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Modal, message } from 'ant-design-vue'
+import Modal from 'ant-design-vue/es/modal'
+import message from 'ant-design-vue/es/message'
 import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
 import {

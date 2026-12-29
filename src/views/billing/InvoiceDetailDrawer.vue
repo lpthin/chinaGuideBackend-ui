@@ -90,7 +90,8 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { message, Modal } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
+import Modal from 'ant-design-vue/es/modal'
 import DataTable from '../../components/DataTable.vue'
 import { InvoiceStatus, Currency, ProductType } from '../../types/billing'
 import type { Invoice, InvoiceItem } from '../../types/billing'

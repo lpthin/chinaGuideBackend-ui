@@ -206,7 +206,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import dayjs, { type Dayjs } from 'dayjs'
-import * as echarts from 'echarts'
+import type { ECharts, EChartsOption } from 'echarts'
+import { loadECharts } from '../../utils/echartsLoader'
 import { portalSitesApi } from '../../api/portalSites'
 import { contentSitesOf } from '../../utils/portalSites'
 import DataTable from '../../components/DataTable.vue'
@@ -299,7 +300,7 @@ const trafficChartHeight = computed(() => Math.max(180, trafficChartRows.value.l
 
 const skinStore = useAdminSkinStore()
 const trafficChartRef = ref<HTMLElement>()
-let trafficChart: echarts.ECharts | null = null
+let trafficChart: ECharts | null = null
 let trafficObserver: ResizeObserver | null = null
 
 /** 图表颜色从令牌读，换肤后跟着重画；令牌没加载时用兜底值 */
@@ -316,10 +317,12 @@ function withAlpha(hex: string, alpha: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
 }
 
-function renderTrafficChart(): void {
+async function renderTrafficChart(): Promise<void> {
   const el = trafficChartRef.value
   const rows = trafficChartRows.value
   if (!el || !rows.length) return
+  const echarts = await loadECharts()
+  if (!trafficChartRef.value || !trafficChartRows.value.length) return
   // 容器可能因错误态/空态被卸载后重建，旧实例绑在旧节点上，这里换新
   if (trafficChart && trafficChart.getDom() !== el) {
     trafficObserver?.disconnect()
@@ -339,7 +342,7 @@ function renderTrafficChart(): void {
   const cTextPrimary = cssVar('--admin-text-primary', '#1a1a1a')
   const cLine = cssVar('--admin-border-soft', '#f0f0f0')
   const cSurface = cssVar('--admin-surface', '#ffffff')
-  const option: echarts.EChartsOption = {
+  const option: EChartsOption = {
     animationDuration: 500,
     tooltip: {
       trigger: 'axis',

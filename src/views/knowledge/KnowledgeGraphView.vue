@@ -379,8 +379,10 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted, onUnmounted, nextTick, computed, watch } from 'vue'
-import { message, Modal } from 'ant-design-vue'
-import * as echarts from 'echarts'
+import message from 'ant-design-vue/es/message'
+import Modal from 'ant-design-vue/es/modal'
+import type { ECharts, EChartsOption } from 'echarts'
+import { loadECharts } from '../../utils/echartsLoader'
 import {
   FilterOutlined,
   ReloadOutlined,
@@ -427,7 +429,7 @@ const showFilterPanel = ref(true)
 const showDetailDrawer = ref(false)
 const loading = ref(false)
 const graphRef = ref<HTMLElement>()
-let chartInstance: echarts.ECharts | null = null
+let chartInstance: ECharts | null = null
 
 const showExtractModal = ref(false)
 const extracting = ref(false)
@@ -648,7 +650,9 @@ const loadGraphData = async (): Promise<boolean> => {
   }
 }
 
-const initGraph = () => {
+const initGraph = async () => {
+  if (!graphRef.value) return
+  const echarts = await loadECharts()
   if (!graphRef.value) return
 
   if (chartInstance) {
@@ -705,7 +709,7 @@ const initGraph = () => {
     radialPositions(nodes, links)
   }
 
-  const option: echarts.EChartsOption = {
+  const option: EChartsOption = {
     tooltip: {
       trigger: 'item',
       formatter: (params: any) => {

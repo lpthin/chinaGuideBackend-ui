@@ -110,7 +110,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import type { DemoMode, DemoTypeCounts } from '../../api/onboarding'
 import { backendFileUrl, demoSiteApi } from '../../api/onboarding'
 import ChecklistPage from '../../components/ChecklistPage.vue'

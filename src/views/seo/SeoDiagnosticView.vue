@@ -7,7 +7,7 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { describeHttpError } from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
 import seoDiagnosticApi from '../../api/seoDiagnostic'

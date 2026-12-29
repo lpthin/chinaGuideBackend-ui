@@ -56,6 +56,10 @@ export const useAuthStore = defineStore('auth', () => {
    */
   const tenantUnresolvedDeclaration = ref<string | null>(null)
   const loading = ref(false)
+  /** /auth/me 的短期缓存与并发合并：避免进布局壳、切租户时重复打同一个接口 */
+  let lastFetchedAt = 0
+  let inFlightFetch: Promise<UserInfo> | null = null
+  const CURRENT_USER_TTL_MS = 30_000
 
   // Getters
   const isLoggedIn = computed(() => !!accessToken.value)
@@ -76,6 +80,8 @@ export const useAuthStore = defineStore('auth', () => {
     selectedTenantId.value = null
     selectedTenantCode.value = null
     tenantUnresolvedDeclaration.value = null
+    lastFetchedAt = 0
+    inFlightFetch = null
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(REFRESH_TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
@@ -98,11 +104,29 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function fetchCurrentUser(): Promise<UserInfo> {
-    const response = await authApi.getCurrentUser()
-    user.value = response
-    localStorage.setItem(USER_KEY, JSON.stringify(response))
-    return response
+  /**
+   * 拉取当前用户。默认带 30s 短期缓存与并发合并：
+   * - 登录后刚拉过一次，进入 /workspace 布局壳时不再重复打 /auth/me；
+   * - 同一时刻多处调用共享同一个请求；
+   * - 显式刷新 / 登录后首次拉取传 force=true 绕过缓存。
+   */
+  async function fetchCurrentUser(force = false): Promise<UserInfo> {
+    if (!force) {
+      if (inFlightFetch) return inFlightFetch
+      if (user.value && Date.now() - lastFetchedAt < CURRENT_USER_TTL_MS) {
+        return user.value
+      }
+    }
+    const request = authApi.getCurrentUser().then(response => {
+      user.value = response
+      lastFetchedAt = Date.now()
+      localStorage.setItem(USER_KEY, JSON.stringify(response))
+      return response
+    }).finally(() => {
+      if (inFlightFetch === request) inFlightFetch = null
+    })
+    inFlightFetch = request
+    return request
   }
 
   function updateUserInfo(updates: Partial<UserInfo>): void {

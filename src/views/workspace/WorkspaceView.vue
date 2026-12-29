@@ -304,7 +304,7 @@ import { menuGroupGlyph as groupGlyph } from '../../navigation/menuGroupGlyphs'
 import { portalSectionsApi } from '../../api/portalSections'
 import { portalSitesApi } from '../../api/portalSites'
 import { useReaderInteractionOpen } from '../../composables/useReaderInteractionOpen'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { describeHttpError } from '../../api/http'
 import { logError, logWarn } from '../../utils/errorLog'
 import { APP_SHORT_NAME } from '../../copy/brand'
@@ -546,7 +546,7 @@ const refresh = async () => {
   if (refreshing.value) return
   refreshing.value = true
   try {
-    await auth.fetchCurrentUser()
+    await auth.fetchCurrentUser(true)
   } catch (e) {
     message.error(`刷新失败：${describeHttpError(e)}`)
     refreshing.value = false

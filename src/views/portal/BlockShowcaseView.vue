@@ -269,7 +269,7 @@
 import '@/styles/portal-preview.less'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import ExplainHint from '../../components/ExplainHint.vue'
 import FilterBar from '../../components/FilterBar.vue'
 import PageTitle from '../../components/PageTitle.vue'

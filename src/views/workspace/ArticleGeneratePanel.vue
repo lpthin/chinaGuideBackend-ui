@@ -619,8 +619,9 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, reactive, nextTick, watch } from 'vue'
-import { message } from 'ant-design-vue'
-import * as echarts from 'echarts'
+import message from 'ant-design-vue/es/message'
+import type { ECharts, EChartsOption } from 'echarts'
+import { loadECharts } from '../../utils/echartsLoader'
 import {
   FileTextOutlined, EditOutlined, SendOutlined, ClockCircleOutlined,
   RocketOutlined, StarOutlined, FireOutlined, TrophyOutlined,
@@ -826,9 +827,9 @@ const taskRowSelection = computed(() => ({
 const trendChartRef = ref<HTMLElement>()
 const templateChartRef = ref<HTMLElement>()
 const qualityChartRef = ref<HTMLElement>()
-let trendChart: echarts.ECharts | null = null
-let templateChart: echarts.ECharts | null = null
-let qualityChart: echarts.ECharts | null = null
+let trendChart: ECharts | null = null
+let templateChart: ECharts | null = null
+let qualityChart: ECharts | null = null
 
 const stats = reactive({
   totalArticles: 0,
@@ -1523,7 +1524,9 @@ async function loadTokenStats() {
 }
 
 // 图表初始化
-function initTrendChart() {
+async function initTrendChart() {
+  if (!trendChartRef.value) return
+  const echarts = await loadECharts()
   if (!trendChartRef.value) return
   if (trendChart) trendChart.dispose()
   trendChart = echarts.init(trendChartRef.value)
@@ -1542,7 +1545,9 @@ function initTrendChart() {
   })
 }
 
-function initTemplateChart() {
+async function initTemplateChart() {
+  if (!templateChartRef.value) return
+  const echarts = await loadECharts()
   if (!templateChartRef.value) return
   if (templateChart) templateChart.dispose()
   templateChart = echarts.init(templateChartRef.value)
@@ -1556,7 +1561,9 @@ function initTemplateChart() {
   })
 }
 
-function initQualityChart() {
+async function initQualityChart() {
+  if (!qualityChartRef.value) return
+  const echarts = await loadECharts()
   if (!qualityChartRef.value) return
   if (qualityChart) qualityChart.dispose()
   qualityChart = echarts.init(qualityChartRef.value)

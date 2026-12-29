@@ -56,7 +56,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { siteThemeApi } from '../../../api/siteTheme'
 import { themePresetsApi, type ThemePreset, type ThemeTokenField } from '../../../api/themePresets'
 import ThemeTokenForm from './ThemeTokenForm.vue'

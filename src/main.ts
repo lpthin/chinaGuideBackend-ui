@@ -2,7 +2,8 @@
 import { computed, createApp, h } from 'vue'
 import { createPinia } from 'pinia'
 import { createHead } from '@unhead/vue/client'
-import Antd, { ConfigProvider, theme as antdTheme } from 'ant-design-vue'
+import ConfigProvider from 'ant-design-vue/es/config-provider'
+import antdTheme from 'ant-design-vue/es/theme'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import 'ant-design-vue/dist/reset.css'
 import dayjs from 'dayjs'
@@ -92,6 +93,6 @@ useAdminSkinStore(pinia).init()
 app.use(router)
 // 门户访客埋点：注册在挂载之前，首屏那一次 afterEach 才不会漏
 setupPortalTracking(router)
-app.use(Antd)
+// ant-design-vue 组件已由 unplugin-vue-components 按需引入，不再全量 app.use(Antd)
 app.use(head)
 app.mount('#app')

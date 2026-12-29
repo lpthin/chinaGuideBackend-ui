@@ -158,7 +158,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Modal, message } from 'ant-design-vue'
+import Modal from 'ant-design-vue/es/modal'
+import message from 'ant-design-vue/es/message'
 import { siteSpecApi, type SpecDocumentView, type SpecSection } from '../../api/siteSpec'
 import SpecVersionDiff from './SpecVersionDiff.vue'
 import PageTitle from '../../components/PageTitle.vue'

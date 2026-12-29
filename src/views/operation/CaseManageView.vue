@@ -361,7 +361,9 @@
 <script setup lang="ts">
 import { computed, ref, reactive, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { message, Modal, notification } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
+import Modal from 'ant-design-vue/es/modal'
+import notification from 'ant-design-vue/es/notification'
 import {
   TrophyOutlined,
   EyeOutlined,

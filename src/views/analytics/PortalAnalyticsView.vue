@@ -257,7 +257,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import * as echarts from 'echarts'
+import type { ECharts, EChartsOption } from 'echarts'
+import { loadECharts } from '../../utils/echartsLoader'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useAuthStore } from '../../stores/auth'
 import { operationApi } from '../../api/operation'
@@ -339,7 +340,7 @@ const botSummary = ref<AnalyticsBotSummary>({ from: '', to: '', slices: [], empt
 const trend = ref<AnalyticsTrendResult>({ from: '', to: '', points: [], empty: true, scope: emptyScope() })
 
 const trendRef = ref<HTMLDivElement>()
-let chart: echarts.ECharts | null = null
+let chart: ECharts | null = null
 /** 请求序号：站点/客户切换时丢弃还在路上的旧回包，避免旧范围的数字盖在新范围上 */
 let requestSeq = 0
 
@@ -627,7 +628,9 @@ function handleLocaleChange(): void {
   loadHuman()
 }
 
-function renderTrend(): void {
+async function renderTrend(): Promise<void> {
+  if (trend.value.empty || !trendRef.value) return
+  const echarts = await loadECharts()
   if (trend.value.empty || !trendRef.value) return
   if (!chart) {
     chart = echarts.init(trendRef.value)

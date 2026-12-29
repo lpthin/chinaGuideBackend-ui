@@ -5,7 +5,8 @@
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { message, Modal } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
+import Modal from 'ant-design-vue/es/modal'
 import { describeHttpError } from '../../api/http'
 import {
   DIAGNOSTIC_SECTION_OPTIONS,

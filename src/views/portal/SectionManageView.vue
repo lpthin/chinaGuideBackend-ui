@@ -154,7 +154,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { portalSectionsApi, type SectionAdviceItem, type SectionBulkItem, type SectionState } from '../../api/portalSections'
 import { portalPagesApi, type PreviewPage } from '../../api/portalPages'
 import { siteApi, tenantApi } from '../../api/workspace'

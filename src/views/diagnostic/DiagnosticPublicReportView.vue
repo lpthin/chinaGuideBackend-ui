@@ -6,7 +6,8 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { message, Modal } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
+import Modal from 'ant-design-vue/es/modal'
 import QRCode from 'qrcode'
 import { describeHttpError } from '../../api/http'
 import {

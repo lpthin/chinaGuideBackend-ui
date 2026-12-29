@@ -5,7 +5,8 @@
  * 状态放两处就会有两份真相。平台通用题（tenantId null）在这里只读——服务端也是这么拦的。
  */
 import { computed, ref, watch } from 'vue'
-import { message, notification } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
+import notification from 'ant-design-vue/es/notification'
 import DataTable from '../../components/DataTable.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import QuestionDraftRow from './QuestionDraftRow.vue'

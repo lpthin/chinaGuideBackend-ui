@@ -220,7 +220,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, nextTick, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { ArrowRightOutlined } from '@ant-design/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import { authApi } from '../api'
@@ -491,7 +491,7 @@ async function handleLogin() {
     // 拉取真实用户信息（含 avatar/email/phone/roles/permissions）
     let userInfo: any = baseUserInfo
     try {
-      const me = await authStore.fetchCurrentUser()
+      const me = await authStore.fetchCurrentUser(true)
       if (me) {
         userInfo = {
           ...baseUserInfo,

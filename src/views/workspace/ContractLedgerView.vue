@@ -81,7 +81,7 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 // 模板里用了 PageTitle / FilterBar / DataTable，三个都要显式引入：漏一个 Vue 就报 Failed to resolve component
 import PageTitle from '../../components/PageTitle.vue'
 import FilterBar from '../../components/FilterBar.vue'

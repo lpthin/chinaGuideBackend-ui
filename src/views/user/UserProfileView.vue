@@ -154,7 +154,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed, h } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface UploadRequestOption {
   file: File

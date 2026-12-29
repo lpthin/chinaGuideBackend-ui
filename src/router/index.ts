@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory, RouteRecordRaw } from 'vue-router'
 import type { RouteComponent } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { slugOfPath } from '../portal/portalPath'
 import { PORTAL_LOCALE_ROUTE_PARAM } from '../portal/localePath'
 import { isPortalPath, withSitePreviewToken } from '../portal/previewNavigation'

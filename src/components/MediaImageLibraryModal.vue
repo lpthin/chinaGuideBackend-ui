@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import type { PageResult } from '@/types/article'

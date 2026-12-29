@@ -238,7 +238,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import type { TablePaginationConfig } from 'ant-design-vue'
 import {
   ReloadOutlined,

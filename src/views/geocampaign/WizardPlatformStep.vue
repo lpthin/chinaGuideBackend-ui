@@ -11,7 +11,7 @@
  * 要改问什么回第 ③④ 步的开关，这一屏只说清本轮会问几道。
  */
 import { computed, onMounted, ref, watch } from 'vue'
-import { notification } from 'ant-design-vue'
+import notification from 'ant-design-vue/es/notification'
 import CampaignRunPanel from './CampaignRunPanel.vue'
 import StateBlock from '../../components/StateBlock.vue'
 import TokenBasisNote from '../../components/TokenBasisNote.vue'

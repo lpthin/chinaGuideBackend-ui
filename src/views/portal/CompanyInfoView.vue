@@ -513,7 +513,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch, type Ref } from 'vue'
 import { localeStateText } from '../../utils/localeStamps'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import {
   PlusOutlined,
   WechatOutlined,

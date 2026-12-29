@@ -12,7 +12,7 @@
  * 预估走的是 GET，一次模型都不调（§11.3 的验收点），所以它可以反复按。
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { notification } from 'ant-design-vue'
+import notification from 'ant-design-vue/es/notification'
 import StateBlock from '../../components/StateBlock.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import TokenBasisNote from '../../components/TokenBasisNote.vue'

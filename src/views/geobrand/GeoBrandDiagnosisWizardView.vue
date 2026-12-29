@@ -8,7 +8,8 @@
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { message, notification } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
+import notification from 'ant-design-vue/es/notification'
 import PageShell from '../../components/PageShell.vue'
 import StateBlock from '../../components/StateBlock.vue'
 import WizardSteps from '../../components/WizardSteps.vue'

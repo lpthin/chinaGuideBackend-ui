@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { message, Modal } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
+import Modal from 'ant-design-vue/es/modal'
 import { PlusOutlined } from '@ant-design/icons-vue'
 import { siteApi, tenantApi } from '../../api'
 import { portalSiteTranslationApi } from '../../api/portalTranslations'

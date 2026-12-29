@@ -189,7 +189,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { PlusOutlined } from '@ant-design/icons-vue'
 import MediaImageLibraryModal from '../../components/MediaImageLibraryModal.vue'
 import RecordListPage from '../../components/RecordListPage.vue'

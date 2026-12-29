@@ -196,7 +196,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { guestbookApi } from '../../api/portal'
 import type { Guestbook, GuestbookQuery, GuestbookStats } from '../../types/portal'
 import { formatDateTime, formatNumber } from '../../utils/format'

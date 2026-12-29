@@ -1,4 +1,5 @@
-import { Modal, message } from 'ant-design-vue'
+import Modal from 'ant-design-vue/es/modal'
+import message from 'ant-design-vue/es/message'
 import { articleManageApi } from '../api/article'
 import { portalPagesApi } from '../api/portalPages'
 import { describeHttpError } from '../api/http'

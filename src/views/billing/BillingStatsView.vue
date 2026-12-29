@@ -132,8 +132,9 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
-import { message } from 'ant-design-vue'
-import * as echarts from 'echarts'
+import message from 'ant-design-vue/es/message'
+import type { ECharts, EChartsOption } from 'echarts'
+import { loadECharts } from '../../utils/echartsLoader'
 import {
   ArrowUpOutlined,
   ArrowDownOutlined,
@@ -154,9 +155,9 @@ const trendChartRef = ref<HTMLElement>()
 const breakdownChartRef = ref<HTMLElement>()
 const compareChartRef = ref<HTMLElement>()
 
-let trendChart: echarts.ECharts | null = null
-let breakdownChart: echarts.ECharts | null = null
-let compareChart: echarts.ECharts | null = null
+let trendChart: ECharts | null = null
+let breakdownChart: ECharts | null = null
+let compareChart: ECharts | null = null
 
 /**
  * 这一屏的数属于谁。
@@ -335,16 +336,18 @@ function blockAttrs(key: SectionKey): BlockAttrs {
   }
 }
 
-function initTrendChart() {
+async function initTrendChart() {
   // 这一态是空态/失败/读不到时不许画图：容器此刻是 display:none，echarts 会把它记成 0 宽
   if (blockState('trend')) return
   if (!trendChartRef.value) return
+  const echarts = await loadECharts()
+  if (blockState('trend') || !trendChartRef.value) return
 
   if (!trendChart) {
     trendChart = echarts.init(trendChartRef.value)
   }
 
-  const option: echarts.EChartsOption = {
+  const option: EChartsOption = {
     tooltip: {
       trigger: 'axis',
       formatter: (params: any) => {
@@ -403,9 +406,11 @@ function initTrendChart() {
 
 const BREAKDOWN_COLORS = ['#1890ff', '#52c41a', '#fa8c16', '#722ed1', '#13c2c2', '#eb2f96', '#faad14', '#8c8c8c']
 
-function initBreakdownChart() {
+async function initBreakdownChart() {
   if (blockState('breakdown')) return
   if (!breakdownChartRef.value) return
+  const echarts = await loadECharts()
+  if (blockState('breakdown') || !breakdownChartRef.value) return
 
   if (!breakdownChart) {
     breakdownChart = echarts.init(breakdownChartRef.value)
@@ -417,7 +422,7 @@ function initBreakdownChart() {
     itemStyle: { color: BREAKDOWN_COLORS[index % BREAKDOWN_COLORS.length] },
   }))
 
-  const option: echarts.EChartsOption = {
+  const option: EChartsOption = {
     tooltip: {
       trigger: 'item',
       formatter: (params: any) => `${params.name}: ¥${formatAmount(params.value)} (${params.percent}%)`,
@@ -461,9 +466,11 @@ function initBreakdownChart() {
   breakdownChart.setOption(option)
 }
 
-function initCompareChart() {
+async function initCompareChart() {
   if (blockState('compare')) return
   if (!compareChartRef.value) return
+  const echarts = await loadECharts()
+  if (blockState('compare') || !compareChartRef.value) return
 
   if (!compareChart) {
     compareChart = echarts.init(compareChartRef.value)
@@ -471,7 +478,7 @@ function initCompareChart() {
 
   const { months, currentYear, lastYear } = monthlyCompareData.value
 
-  const option: echarts.EChartsOption = {
+  const option: EChartsOption = {
     tooltip: {
       trigger: 'axis',
       axisPointer: {

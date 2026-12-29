@@ -111,7 +111,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { PlusOutlined } from '@ant-design/icons-vue'
 import { knowledgeTagApi } from '../../api/knowledge'
 import { describeHttpError } from '../../api/http'

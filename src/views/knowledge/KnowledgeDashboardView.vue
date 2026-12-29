@@ -221,8 +221,9 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch, markRaw } from 'vue'
 import { useRouter } from 'vue-router'
-import { message } from 'ant-design-vue'
-import * as echarts from 'echarts'
+import message from 'ant-design-vue/es/message'
+import type { ECharts, EChartsOption } from 'echarts'
+import { loadECharts } from '../../utils/echartsLoader'
 import {
   ReloadOutlined,
   FileTextOutlined,
@@ -328,8 +329,8 @@ function countText(value: number | null | undefined): string {
 
 const trendChartRef = ref<HTMLDivElement>()
 const categoryChartRef = ref<HTMLDivElement>()
-let trendChart: echarts.ECharts | null = null
-let categoryChart: echarts.ECharts | null = null
+let trendChart: ECharts | null = null
+let categoryChart: ECharts | null = null
 
 // 统计数据接口返回结构（tenantUnreadable 与成因只有「读不到这一家」时才有）
 interface StatsData {
@@ -583,7 +584,9 @@ const loadActivities = async (tenantId: number, siteId?: number) => {
 }
 
 // 初始化趋势图
-const initTrendChart = () => {
+const initTrendChart = async () => {
+  if (!showAnalytics.value || !trendChartRef.value) return
+  const echarts = await loadECharts()
   if (!showAnalytics.value || !trendChartRef.value) return
 
   if (trendChart) {
@@ -655,7 +658,9 @@ const initTrendChart = () => {
 }
 
 // 初始化分类饼图
-const initCategoryChart = () => {
+const initCategoryChart = async () => {
+  if (!showAnalytics.value || !categoryChartRef.value) return
+  const echarts = await loadECharts()
   if (!showAnalytics.value || !categoryChartRef.value) return
 
   if (categoryChart) {

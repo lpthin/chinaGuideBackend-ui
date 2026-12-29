@@ -478,7 +478,7 @@
 <script setup lang="ts">
 defineProps<{ embedded?: boolean }>()
 import { computed, onMounted, ref } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import PageShell from '../../components/PageShell.vue'
 import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'

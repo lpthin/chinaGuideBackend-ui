@@ -18,7 +18,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { notification } from 'ant-design-vue'
+import notification from 'ant-design-vue/es/notification'
 import StateBlock from '../../components/StateBlock.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import TrendNote from '../../components/TrendNote.vue'

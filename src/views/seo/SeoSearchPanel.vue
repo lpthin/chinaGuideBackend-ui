@@ -4,7 +4,7 @@
  * 未接入的平台只显示未接入与原因，不伪造数据；没有 seo:external:manage 权限时只读。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { describeHttpError } from '../../api/http'
 import seoDiagnosticApi from '../../api/seoDiagnostic'
 import type {

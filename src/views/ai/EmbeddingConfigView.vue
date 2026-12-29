@@ -147,7 +147,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { EyeOutlined } from '@ant-design/icons-vue'
 import { embeddingConfigApi, modelConfigApi, aiGenerateApi } from '../../api/ai-model'
 import type { ModelConfig, EmbeddingConfigForm } from '../../types/ai-model'

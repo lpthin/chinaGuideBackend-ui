@@ -5,7 +5,7 @@
  * 并明说「未勾选的不计入 SOV 分母」：勾了才算对比对象（分母被杂牌污染就没法看了）。
  * discovered/kept/limit/skipped 四个数原样念，上限要告诉人在哪改。
  */
-import { notification } from 'ant-design-vue'
+import notification from 'ant-design-vue/es/notification'
 import DictTag from '../../components/DictTag.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { geoBrandApi, type GeoAutoDiscoverResult, type GeoBrandCompetitor } from '../../api/geoBrand'

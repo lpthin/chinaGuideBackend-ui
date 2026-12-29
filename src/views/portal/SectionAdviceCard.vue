@@ -94,7 +94,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import {
   isMissingEndpoint,
   portalSectionsApi,

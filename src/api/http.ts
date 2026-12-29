@@ -1,6 +1,6 @@
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios'
 import type { ApiResponse } from '../types'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { router } from '../router'
 import { useAuthStore } from '../stores/auth'
 import { rememberRawDetail } from '../utils/errorRaw'

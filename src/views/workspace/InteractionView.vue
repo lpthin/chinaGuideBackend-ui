@@ -232,7 +232,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import RecordListPage from '../../components/RecordListPage.vue'
 import InteractionConfigDrawer from './interaction/InteractionConfigDrawer.vue'
 import InteractionSeedPlanDrawer from './interaction/InteractionSeedPlanDrawer.vue'

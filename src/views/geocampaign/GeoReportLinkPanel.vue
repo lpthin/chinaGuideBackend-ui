@@ -17,7 +17,7 @@
  * 判定、重算、一键成内容都不在那一屏上。写动作留在自己的后台，这才叫「给别人看数」而不是「给别人改数」。
  */
 import { computed, ref, watch } from 'vue'
-import { notification } from 'ant-design-vue'
+import notification from 'ant-design-vue/es/notification'
 import {
   geoCampaignApi,
   type GeoIssuedReportLink,

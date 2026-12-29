@@ -16,7 +16,7 @@
  * 前端不需要再抄一份前缀词表。
  */
 import { computed, nextTick, ref, watch } from 'vue'
-import { notification } from 'ant-design-vue'
+import notification from 'ant-design-vue/es/notification'
 import StateBlock from '../../components/StateBlock.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import TokenBasisNote from '../../components/TokenBasisNote.vue'

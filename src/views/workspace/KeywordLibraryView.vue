@@ -16,8 +16,10 @@ import {
   CalendarOutlined,
   CheckOutlined,
 } from '@ant-design/icons-vue'
-import { message, Modal } from 'ant-design-vue'
-import * as echarts from 'echarts'
+import message from 'ant-design-vue/es/message'
+import Modal from 'ant-design-vue/es/modal'
+import type { ECharts, EChartsOption } from 'echarts'
+import { loadECharts } from '../../utils/echartsLoader'
 import { keywordApi } from '../../api'
 import { portalSitesApi } from '../../api/portalSites'
 import { describeHttpError } from '../../api/http'
@@ -64,8 +66,8 @@ const importText = ref('')
 
 const funnelChartRef = ref<HTMLElement>()
 const stageChartRef = ref<HTMLElement>()
-let funnelChart: echarts.ECharts | null = null
-let stageChart: echarts.ECharts | null = null
+let funnelChart: ECharts | null = null
+let stageChart: ECharts | null = null
 
 interface KW {
   id: number
@@ -518,7 +520,9 @@ function confirmOneRelevance(record: KW) {
   confirmRelevanceByIds([record.id])
 }
 
-function renderFunnelChart() {
+async function renderFunnelChart() {
+  if (!funnelChartRef.value) return
+  const echarts = await loadECharts()
   if (!funnelChartRef.value) return
   if (!funnelChart) funnelChart = echarts.init(funnelChartRef.value as HTMLElement)
   const data = [
@@ -547,7 +551,9 @@ function renderFunnelChart() {
   })
 }
 
-function renderStageChart() {
+async function renderStageChart() {
+  if (!stageChartRef.value) return
+  const echarts = await loadECharts()
   if (!stageChartRef.value) return
   if (!stageChart) stageChart = echarts.init(stageChartRef.value as HTMLElement)
   const stages = [

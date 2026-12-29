@@ -221,7 +221,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import {
   PlusOutlined,
 } from '@ant-design/icons-vue'

@@ -4,7 +4,7 @@
  * 对外报告不再出现我方品牌信息，仅保留免责声明与水印。
  */
 import { onMounted, reactive, ref } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { describeHttpError } from '../../api/http'
 import { diagnosticApi } from '../../api/diagnostic'
 

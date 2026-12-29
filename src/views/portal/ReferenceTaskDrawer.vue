@@ -309,7 +309,8 @@
 <script setup lang="ts">
 import { computed, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { message, Modal } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
+import Modal from 'ant-design-vue/es/modal'
 import ReferencePagesTab from './reference/ReferencePagesTab.vue'
 import ReferenceMappingsTab from './reference/ReferenceMappingsTab.vue'
 import ReferenceUnmatchedTab from './reference/ReferenceUnmatchedTab.vue'

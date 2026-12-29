@@ -5,7 +5,8 @@
  * 自动发现的行默认未启用——未勾选的不计入 SOV 分母（§0.4 Q13-A）。
  */
 import { onMounted, ref, watch } from 'vue'
-import { message, notification } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
+import notification from 'ant-design-vue/es/notification'
 import DataTable from '../../components/DataTable.vue'
 import DictTag from '../../components/DictTag.vue'
 import StatusTag from '../../components/StatusTag.vue'

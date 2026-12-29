@@ -7,7 +7,7 @@
  * 版式、SEO 与页面结构仍归平台；改乱了可以一键恢复默认。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import PageTitle from '../../components/PageTitle.vue'
 import { describeHttpError } from '../../api/http'
 import { legalPageApi, type LegalPage } from '../../api/portal'

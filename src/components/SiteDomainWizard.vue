@@ -9,7 +9,7 @@
  * ERROR 都放行进第 2 步，但要把「仍要绑定」这个事实明说；只有 INVALID（格式都不对）拦着。
  */
 import { computed, ref, watch } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { siteApi } from '../api'
 import { describeHttpError } from '../api/http'
 import WizardSteps from './WizardSteps.vue'

@@ -329,7 +329,8 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, h, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
-import { message, Modal } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
+import Modal from 'ant-design-vue/es/modal'
 import {
   ApartmentOutlined,
   CheckCircleOutlined,

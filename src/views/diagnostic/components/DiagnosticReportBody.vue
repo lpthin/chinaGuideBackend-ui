@@ -6,7 +6,7 @@
  * 不在前端重算分数或口径；未测项显示「未测」而不是 0。
  */
 import { computed } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { formatCompetitorDelta } from '../../../api/diagnostic'
 
 const props = defineProps<{ view: Record<string, any>; editable?: boolean }>()

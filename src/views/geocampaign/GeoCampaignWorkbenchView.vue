@@ -11,7 +11,7 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { notification } from 'ant-design-vue'
+import notification from 'ant-design-vue/es/notification'
 import PageShell from '../../components/PageShell.vue'
 import FilterBar from '../../components/FilterBar.vue'
 import DataTable from '../../components/DataTable.vue'

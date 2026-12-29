@@ -149,7 +149,7 @@
 <script setup lang="ts">
 defineProps<{ embedded?: boolean }>()
 import { computed, onMounted, reactive, ref } from 'vue'
-import { message } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
 import { LoadingOutlined } from '@ant-design/icons-vue'
 import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'

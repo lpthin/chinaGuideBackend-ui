@@ -347,7 +347,8 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
-import { message, notification } from 'ant-design-vue'
+import message from 'ant-design-vue/es/message'
+import notification from 'ant-design-vue/es/notification'
 import {
   AppstoreOutlined,
   CheckCircleOutlined,
