@@ -1,4 +1,5 @@
 <template>
+  <div class="company-info-page">
   <!-- 「维护企业信息与画像」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
   <SettingsPage
     :groups="groups"
@@ -506,6 +507,7 @@
       </a-row>
     </a-form>
   </a-modal>
+  </div>
 </template>
 
 <script setup lang="ts">

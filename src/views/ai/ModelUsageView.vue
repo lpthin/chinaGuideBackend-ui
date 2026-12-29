@@ -596,14 +596,14 @@ const loading = ref(false)
 const quickDate = ref<string>('month')
 const dateRange = ref<[Dayjs, Dayjs]>([dayjs().startOf('month'), dayjs().endOf('month')])
 
-const dateRanges = {
-  '今日': [dayjs(), dayjs()],
-  '本周': [dayjs().startOf('week'), dayjs().endOf('week')],
-  '本月': [dayjs().startOf('month'), dayjs().endOf('month')],
-  '近7天': [dayjs().subtract(6, 'day'), dayjs()],
-  '近30天': [dayjs().subtract(29, 'day'), dayjs()],
-  '近90天': [dayjs().subtract(89, 'day'), dayjs()],
-}
+const dateRanges = [
+  { label: '今日', value: [dayjs(), dayjs()] as [Dayjs, Dayjs] },
+  { label: '本周', value: [dayjs().startOf('week'), dayjs().endOf('week')] as [Dayjs, Dayjs] },
+  { label: '本月', value: [dayjs().startOf('month'), dayjs().endOf('month')] as [Dayjs, Dayjs] },
+  { label: '近7天', value: [dayjs().subtract(6, 'day'), dayjs()] as [Dayjs, Dayjs] },
+  { label: '近30天', value: [dayjs().subtract(29, 'day'), dayjs()] as [Dayjs, Dayjs] },
+  { label: '近90天', value: [dayjs().subtract(89, 'day'), dayjs()] as [Dayjs, Dayjs] },
+]
 
 const totalCost = ref(0)
 const totalTokens = ref(0)

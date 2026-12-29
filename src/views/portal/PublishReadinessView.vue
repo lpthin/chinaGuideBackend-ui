@@ -77,6 +77,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
+import PageTitle from '../../components/PageTitle.vue'
+import FilterBar from '../../components/FilterBar.vue'
+import DataTable from '../../components/DataTable.vue'
 import { publishReadinessApi, type ReadinessBlocker, type SiteReadiness } from '../../api/publishReadiness'
 
 const router = useRouter()
