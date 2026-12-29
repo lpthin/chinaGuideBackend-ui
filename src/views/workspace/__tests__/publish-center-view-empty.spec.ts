@@ -679,7 +679,7 @@ describe('PublishCenterView · 平台档与选客户两档', () => {
     expect(wrapper.text()).toContain('请先在右上角切到「客户」并选一家')
   })
 
-  it('选了客户：五处业务口按选中的那一家重取', async () => {
+  it('选了客户：当前页签与两发统计按选中的那一家重取', async () => {
     authState.selectedTenantId = null
     mountCenter()
     await flushPromises()
@@ -689,8 +689,6 @@ describe('PublishCenterView · 平台档与选客户两档', () => {
     await flushPromises()
 
     expect(articleApi.list).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 558 }))
-    expect(publishQueueApi.list).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 558 }))
-    expect(publishApi.records).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 558 }))
     expect(publishQueueApi.getStats).toHaveBeenCalledWith(558)
     expect(publishApi.recordStats).toHaveBeenCalledWith({ tenantId: 558 })
   })

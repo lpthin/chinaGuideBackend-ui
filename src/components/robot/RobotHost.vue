@@ -93,12 +93,16 @@ watch(
   () => [auth.user?.id ?? null, auth.selectedTenantId ?? null] as const,
   () => {
     if (!auth.user?.id) return
+    // 超管刚刷新时 selectedTenantId 还没从客户列表落下来：这一档先不采，等选定客户再采一次，
+    // 避免先按「全平台」打一轮未读/体检/引用，客户落下来后又按客户再打一轮。
+    if (auth.isSuperAdmin && !auth.selectedTenantId) return
     // 登录/切租户时「登录态 + 选中客户」常连着变两次：合并成一次，并等首屏页面的接口先发出去
     // 再采信号，避免机器人后台的未读数/引用/体检请求跟页面自己的请求抢带宽把首屏拖慢
     if (signalTimer) clearTimeout(signalTimer)
     signalTimer = setTimeout(() => {
       signalTimer = null
       if (!auth.user?.id) return
+      if (auth.isSuperAdmin && !auth.selectedTenantId) return
       clearRobotSignalCache()
       void collectRobotSignals(center, {
         isSuperAdmin: auth.isSuperAdmin,

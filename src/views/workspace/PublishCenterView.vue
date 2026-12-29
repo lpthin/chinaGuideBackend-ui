@@ -945,8 +945,13 @@ async function loadStats() {
   // 队列与记录统计都按客户算：平台档没有「这一家」，这一发不发（六张卡由 isPlatformMode 摆 `—`）
   if (isPlatformMode.value) return
   const tenantId = requestedTenantId.value ?? undefined
-  try {
-    const data = await publishQueueApi.getStats(tenantId) as any
+  // 两发统计并行：以前先 await 队列统计才发记录统计，队列那发一慢，记录统计就排在后面干等
+  const [queueResult, recordResult] = await Promise.allSettled([
+    publishQueueApi.getStats(tenantId),
+    publishApi.recordStats({ tenantId })
+  ])
+  if (queueResult.status === 'fulfilled') {
+    const data = queueResult.value as any
     queueStatsUnreadable.value = !data
     if (data) {
       queueStats.pending = data.pending ?? 0
@@ -954,12 +959,12 @@ async function loadStats() {
       queueStats.todayPublished = data.todayPublished ?? 0
       queueStats.failed = data.failed ?? 0
     }
-  } catch (error: any) {
+  } else {
     queueStatsUnreadable.value = true
-    message.error(error?.message || '加载队列统计失败')
+    message.error((queueResult.reason as any)?.message || '加载队列统计失败')
   }
-  try {
-    const data = await publishApi.recordStats({ tenantId }) as any
+  if (recordResult.status === 'fulfilled') {
+    const data = recordResult.value as any
     recordStatsUnreadable.value = !data
     if (data) {
       recordStats.total = data.total ?? 0
@@ -969,9 +974,9 @@ async function loadStats() {
       recordStats.todayCount = data.todayCount ?? 0
       recordStats.successRate = data.successRate ?? 0
     }
-  } catch (error: any) {
+  } else {
     recordStatsUnreadable.value = true
-    message.error(error?.message || '加载发布记录统计失败')
+    message.error((recordResult.reason as any)?.message || '加载发布记录统计失败')
   }
 }
 
@@ -1019,8 +1024,8 @@ onMounted(() => {
   )
   loadStats()
   loadCandidates()
-  loadQueue()
-  loadRecords()
+  // 待发布队列与发布记录是隐藏页签：首屏只取当前「发布候选」，切页签时 handleTabChange 会再拉对应列表。
+  // 以前挂载就三张表全拉，既拖慢首屏，切过去还会立刻重拉一遍。
 })
 
 // 顶栏切客户不会重挂这一屏：候选 / 队列 / 记录 / 统计都是那一家的，切过去要跟着换
