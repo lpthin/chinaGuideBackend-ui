@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { getLastTraceId } from './trace'
 
 /**
  * 前端性能观测（SPEC 全站性能优化 P1-3）：只做内存采集与轻量日志，不上报服务端。
@@ -21,6 +22,8 @@ export interface SlowApiRecord {
   ms: number
   status: number
   at: number
+  /** 后端回带/前端生成的 trace_id，可直接去后端日志检索这一发 */
+  traceId?: string
 }
 
 const MAX_NAVIGATIONS = 100
@@ -80,7 +83,7 @@ export function markNavigationFailed(): void {
   routeLoading.value = false
 }
 
-export function recordApiTiming(method: string, url: string, ms: number, status = 0): void {
+export function recordApiTiming(method: string, url: string, ms: number, status = 0, traceId = ''): void {
   apiCount += 1
   apiTotalMs += ms
   if (ms < SLOW_API_MS) return
@@ -89,8 +92,12 @@ export function recordApiTiming(method: string, url: string, ms: number, status 
     url: url || '',
     ms: Math.round(ms),
     status,
-    at: Date.now()
+    at: Date.now(),
+    traceId: traceId || undefined
   })
+  if (traceId && ms >= 800 && typeof console !== 'undefined') {
+    console.warn(`[perf] 慢接口 ${method.toUpperCase()} ${url} ${Math.round(ms)}ms trace_id=${traceId}`)
+  }
   if (slowApis.length > MAX_SLOW_APIS) slowApis.shift()
 }
 
@@ -114,7 +121,8 @@ export function getPerfSummary() {
     apiCount,
     apiAvgMs: apiCount ? Math.round(apiTotalMs / apiCount) : 0,
     slowApiCount: slowApis.length,
-    slowestApis
+    slowestApis,
+    lastTraceId: getLastTraceId()
   }
 }
 
@@ -132,6 +140,8 @@ declare global {
     __uiPerfMetrics?: {
       getSummary: typeof getPerfSummary
       reset: typeof resetPerfMetrics
+      getLastTraceId?: () => string
+      getRecentTraces?: () => Array<{ traceId: string; method: string; url: string; at: number }>
     }
   }
 }

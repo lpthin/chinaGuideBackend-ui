@@ -744,9 +744,10 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // （旧地址 redirect 保留，见 MENU_EXCLUDED）⇒ 租户段 28 → 27、总数 62 → 61；平台段不变（34）。
     // 2026-12-26 GEO 单次诊断并入诊断工作台的 GEO 诊断台 → 单次诊断分段，独立菜单再摘一颗
     // （旧地址 redirect 与路由名保留，见 MENU_EXCLUDED）⇒ 租户段 27 → 26、总数 61 → 60；平台段不变（34）。
-    expect(grouped).toHaveLength(60)
+    // 2026-12-30 全站性能优化：系统与告警组新增「慢SQL」超管治理页 ⇒ 平台段 34 → 35、总数 60 → 61；租户段不变（26）。
+    expect(grouped).toHaveLength(61)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(26)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(34)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(35)
   })
 
   /**
@@ -953,10 +954,12 @@ describe('Spec-H P3 / H-5：报警三件收成一颗「报警中心」', () => {
     // 这一颗是一个菜单项带页内两个标签（照上面「报警中心」一口三项的先例），不新开第二颗。
     // FR-P4-1（2026-11-12）再加一颗「平台账号」⇒ 11：平台自己的人单独一屏，不挤进用户管理。
     // 2026-12-12 摘掉「系统设置」（写 system_settings 死配置、无消费方）⇒ 11 → 10。
-    expect(systemItems).toHaveLength(10)
+    // 2026-12-30 全站性能优化新增「慢SQL」（超管慢 SQL 治理页）⇒ 10 → 11。
+    expect(systemItems).toHaveLength(11)
     const labels = systemItems.map(leaf => leaf.label)
     expect(labels).toContain('报警中心')
     expect(labels).toContain('账号安全')
+    expect(labels).toContain('慢SQL')
     expect(labels).not.toContain('报警规则')
     expect(labels).not.toContain('报警记录')
     expect(labels).not.toContain('通知渠道')

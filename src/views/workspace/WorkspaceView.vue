@@ -218,6 +218,23 @@
       <a-layout-content class="workspace-content">
         <!-- 工作区 -->
         <div class="workspace-area">
+          <!-- 路由切换超过 120ms（routeLoading 由 perfMetrics 延迟置位）时在内容区盖一层骨架屏，
+               保留当前页不闪烁、不整页白屏，切换完成立即撤掉 -->
+          <div
+            v-if="routeLoading"
+            class="workspace-skeleton"
+            aria-busy="true"
+            aria-label="页面加载中"
+            data-testid="content-skeleton"
+          >
+            <div class="workspace-skeleton__title"></div>
+            <div class="workspace-skeleton__stats">
+              <span v-for="n in 4" :key="`stat-${n}`" class="workspace-skeleton__card"></span>
+            </div>
+            <div class="workspace-skeleton__panel">
+              <span v-for="n in 6" :key="`row-${n}`" class="workspace-skeleton__row"></span>
+            </div>
+          </div>
           <router-view v-slot="{ Component }">
             <transition name="fade" mode="out-in">
               <component :is="Component" :key="pageKey" />
@@ -308,6 +325,7 @@ import { useReaderInteractionOpen } from '../../composables/useReaderInteraction
 import message from 'ant-design-vue/es/message'
 import { describeHttpError } from '../../api/http'
 import { logError, logWarn } from '../../utils/errorLog'
+import { routeLoading } from '../../utils/perfMetrics'
 import { APP_SHORT_NAME } from '../../copy/brand'
 
 const router = useRouter()
@@ -1092,12 +1110,89 @@ watch(
 
 /* 白纸只留在「卡片」这一级：容器改回画布色，页面之间的留白才能透出来 */
 .workspace-area {
+  position: relative;
   background: transparent;
   border-radius: 0;
   padding: var(--admin-space-3) var(--admin-space-3) var(--admin-space-5);
   box-shadow: none;
   overflow: visible;
   box-sizing: border-box;
+}
+
+/* 内容区骨架屏（P1-2）：只在路由切换超过 120ms 时出现，不改变既有布局尺寸 */
+.workspace-skeleton {
+  position: absolute;
+  inset: var(--admin-space-3) var(--admin-space-3) var(--admin-space-5);
+  z-index: 20;
+  padding: 4px 0;
+  background: var(--admin-bg-page, #f5f7fa);
+  pointer-events: none;
+
+  &__title,
+  &__card,
+  &__row {
+    display: block;
+    border-radius: 8px;
+    background: linear-gradient(90deg, rgba(15, 23, 42, 0.05) 25%, rgba(15, 23, 42, 0.1) 37%, rgba(15, 23, 42, 0.05) 63%);
+    background-size: 400% 100%;
+    animation: workspace-skeleton-shimmer 1.4s ease infinite;
+  }
+
+  &__title {
+    width: 180px;
+    height: 24px;
+    margin-bottom: 16px;
+  }
+
+  &__stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  &__card {
+    height: 88px;
+  }
+
+  &__panel {
+    padding: 20px;
+    border-radius: 12px;
+    background: var(--admin-bg-card, #fff);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  &__row {
+    height: 36px;
+    margin-bottom: 12px;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .workspace-skeleton__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@keyframes workspace-skeleton-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-skeleton__title,
+  .workspace-skeleton__card,
+  .workspace-skeleton__row {
+    animation: none;
+  }
 }
 
 /* TenantSwitcher 样式适配浅色玻璃顶栏 */

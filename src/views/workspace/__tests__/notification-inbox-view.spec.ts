@@ -353,6 +353,31 @@ describe('点开待办：弹窗展示详情、自动已读，并可跳到处理�
     expect(byText('去页面巡检处理')).toHaveLength(0)
     expect(byText('去GEO诊断台查看')).toHaveLength(0)
   })
+
+  it('慢 SQL 通知：超管可跳转到慢SQL治理页', async () => {
+    await mountView({
+      records: [record(37, 'unread', { targetType: 'slow_sql', type: 'SLOW_SQL', siteId: null, title: '慢 SQL 告警' })]
+    })
+    click(byText('查看')[0])
+    await flushPromises()
+    click(byText('去慢SQL治理查看')[0])
+    await flushPromises()
+
+    expect(routerPush).toHaveBeenCalledWith({ path: '/workspace/system/slow-sql', query: {} })
+  })
+
+  it('慢 SQL 通知：非超管不给出跳转按钮，并说明需转交平台管理员', async () => {
+    authState.isSuperAdmin = false
+    authState.permissions = ['notification:view']
+    await mountView({
+      records: [record(38, 'unread', { targetType: 'slow_sql', type: 'SLOW_SQL', siteId: null, title: '慢 SQL 告警' })]
+    })
+    click(byText('查看')[0])
+    await flushPromises()
+
+    expect(byText('去慢 SQL 治理查看')).toHaveLength(0)
+    expect(document.body.textContent).toContain('当前账号没有处理权限')
+  })
 })
 
 describe('两条已读动作：一条按 id 打，一条报后端那个数', () => {

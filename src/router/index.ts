@@ -157,6 +157,7 @@ const AlertRuleManageView = () => import('../views/workspace/AlertRuleManageView
 const AlertChannelView = () => import('../views/workspace/AlertChannelView.vue')
 const AlertCenterView = () => import('../views/workspace/AlertCenterView.vue')
 const NotificationInboxView = () => import('../views/workspace/NotificationInboxView.vue')
+const SlowSqlView = () => import('../views/workspace/SlowSqlView.vue')
 const InteractionView = () => import('../views/workspace/InteractionView.vue')
 const NotFoundView = () => import('../views/NotFoundView.vue')
 // Q3 对外行业展示页：匿名可读，不进客户后台；数据只来自公开端点
@@ -1349,6 +1350,18 @@ export const routes: RouteRecordRaw[] = [
           title: '待办通知',
           icon: 'notification',
           requiredPermission: 'notification:view'
+        }
+      },
+      {
+        // 慢 SQL 治理：慢 SQL 观测记录是平台级数据，后端 /api/admin/perf/slow-sql 只认超管身份，
+        // 所以路由同样只对超级管理员开放（不编权限码）
+        path: 'system/slow-sql',
+        name: 'workspace-slow-sql',
+        component: SlowSqlView,
+        meta: {
+          title: '慢SQL',
+          icon: 'database',
+          requiresSuperAdmin: true
         }
       },
       {

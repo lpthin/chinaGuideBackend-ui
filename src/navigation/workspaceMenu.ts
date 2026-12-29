@@ -280,7 +280,8 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-account-security': 'system',
   'workspace-media-storage': 'system',
   'workspace-alert-center': 'system',
-  'workspace-notifications': 'system'
+  'workspace-notifications': 'system',
+  'workspace-slow-sql': 'system'
 }
 
 /**

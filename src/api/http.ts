@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/auth'
 import { rememberRawDetail } from '../utils/errorRaw'
 import { ERROR_COPY } from '../utils/errorText'
 import { recordApiTiming } from '../utils/perfMetrics'
+import { generateTraceId, rememberTrace, traceFromHeaders, traceHeaderName } from '../utils/trace'
 
 let isRedirecting = false
 
@@ -149,10 +150,12 @@ function rawDetailOfError(error: unknown): string {
   return lines.join('\n')
 }
 
-/** 请求 id 的两个来源：响应头 `x-request-id`（axios 转小写）优先，其次是响应体的 `traceId` */
+/** 请求 id 的来源：响应头 `x-request-id` 优先，其次后端回带的 `x-trace-id`/`trace_id`，再退响应体 `traceId` */
 function requestIdOfError(error: AxiosError<unknown>): string | null {
   const fromHeader = error?.response?.headers?.['x-request-id']
   if (fromHeader) return String(fromHeader)
+  const fromTraceHeader = traceFromHeaders(error?.response?.headers)
+  if (fromTraceHeader) return fromTraceHeader
   const body = error?.response?.data as Record<string, unknown> | undefined
   const traceId = body && typeof body === 'object' ? body.traceId : undefined
   if (traceId !== undefined && traceId !== null && String(traceId).trim()) return String(traceId)
@@ -250,6 +253,20 @@ http.interceptors.request.use(
 
     Object.assign(config.headers, tenantScopeHeaders())
 
+    // 每次请求带一枚前端生成的链路编号：后端 TraceIdFilter 沿用并回带，日志/慢 SQL 记录都可按它检索
+    const headerName = traceHeaderName()
+    const existingTrace = (config.headers as Record<string, unknown>)[headerName]
+      ?? (config.headers as Record<string, unknown>)[headerName.toLowerCase()]
+    const traceId = existingTrace ? String(existingTrace) : generateTraceId()
+    ;(config.headers as Record<string, unknown>)[headerName] = traceId
+    ;(config as InternalAxiosRequestConfig & { __traceId?: string }).__traceId = traceId
+    rememberTrace({
+      traceId,
+      method: (config.method || 'get').toUpperCase(),
+      url: config.url || '',
+      at: Date.now()
+    })
+
     return config
   },
   (error) => {
@@ -275,10 +292,11 @@ export function tenantUnresolvedFromHeaders(headers: unknown): string | null {
 
 http.interceptors.response.use(
   (response) => {
-    const perfConfig = response.config as InternalAxiosRequestConfig & { __perfStart?: number }
+    const perfConfig = response.config as InternalAxiosRequestConfig & { __perfStart?: number; __traceId?: string }
+    const traceId = traceFromHeaders(response.headers) || perfConfig?.__traceId || ''
     if (perfConfig?.__perfStart) {
       const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - perfConfig.__perfStart
-      recordApiTiming(response.config.method || 'GET', response.config.url || '', ms, response.status)
+      recordApiTiming(response.config.method || 'GET', response.config.url || '', ms, response.status, traceId)
     }
     // 自动接收后端刷新的 token
     const newToken = response.headers?.['x-new-token']
@@ -316,20 +334,27 @@ http.interceptors.response.use(
     return response.data
   },
   (error: AxiosError<{ message?: string; code?: string; data?: any }>) => {
-    const perfConfig = error.config as (InternalAxiosRequestConfig & { __perfStart?: number }) | undefined
+    const perfConfig = error.config as (InternalAxiosRequestConfig & { __perfStart?: number; __traceId?: string }) | undefined
+    const traceId = traceFromHeaders(error.response?.headers) || perfConfig?.__traceId || ''
     if (perfConfig?.__perfStart) {
       const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - perfConfig.__perfStart
-      recordApiTiming(perfConfig.method || 'GET', perfConfig.url || '', ms, error.response?.status || 0)
+      recordApiTiming(perfConfig.method || 'GET', perfConfig.url || '', ms, error.response?.status || 0, traceId)
     }
     if (error.response?.status === 401) {
       handleUnauthorized()
     }
-    const wrapped = new Error(describeHttpError(error)) as Error & { code?: string; data?: any }
+    const wrapped = new Error(describeHttpError(error)) as Error & { code?: string; data?: any; traceId?: string }
     // 非 2xx 也把后端结构化 code/data 透传出来（如 429/423 的 retryAfterSeconds）
     const body = error.response?.data
     if (body && typeof body === 'object') {
       if (body.code !== undefined && body.code !== null) wrapped.code = String(body.code)
       if (body.data !== undefined && body.data !== null) wrapped.data = body.data
+    }
+    if (traceId) {
+      wrapped.traceId = traceId
+      if (typeof console !== 'undefined') {
+        console.error(`[trace] ${perfConfig?.method?.toUpperCase() || 'GET'} ${perfConfig?.url || ''} 失败，trace_id=${traceId}`)
+      }
     }
     return Promise.reject(wrapped)
   }

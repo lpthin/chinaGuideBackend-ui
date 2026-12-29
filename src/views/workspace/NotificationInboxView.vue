@@ -162,12 +162,18 @@ const TENANT_CITATION: NotificationTarget = {
   action: '去引用与来源查看'
 }
 
+const PLATFORM_SLOW_SQL: NotificationTarget = {
+  path: '/workspace/system/slow-sql',
+  action: '去慢 SQL 治理查看'
+}
 const HEALTH_TARGETS = new Set(['portal_health', 'health:patrol'])
 const CITATION_TARGETS = new Set(['portal_citation', 'citation:probe'])
+const SLOW_SQL_TARGETS = new Set(['slow_sql', 'SLOW_SQL'])
 
-function targetKind(record: NotificationRecord): 'health' | 'citation' | null {
+function targetKind(record: NotificationRecord): 'health' | 'citation' | 'slow_sql' | null {
   if (HEALTH_TARGETS.has(record.targetType || '') || HEALTH_TARGETS.has(record.type)) return 'health'
   if (CITATION_TARGETS.has(record.targetType || '') || CITATION_TARGETS.has(record.type)) return 'citation'
+  if (SLOW_SQL_TARGETS.has(record.targetType || '') || SLOW_SQL_TARGETS.has(record.type)) return 'slow_sql'
   return null
 }
 
@@ -180,6 +186,9 @@ function targetOf(record: NotificationRecord | null) {
   if (kind === 'citation') {
     if (authStore.isSuperAdmin || authStore.hasPermission('geo:brand:view')) return PLATFORM_CITATION
     return authStore.hasPermission('analytics:view') ? TENANT_CITATION : null
+  }
+  if (kind === 'slow_sql') {
+    return authStore.isSuperAdmin ? PLATFORM_SLOW_SQL : null
   }
   return null
 }
