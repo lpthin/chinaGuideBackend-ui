@@ -15,7 +15,7 @@ import { createSubmitGuard } from '../../utils/submitGuard'
 import { ROBOT_COPY } from '../../copy/robot'
 import { robotCenter } from './robotCenter'
 import { buildRobotRollout, isRobotRolloutEnabled, resolveRobotRollout, type RobotRollout } from './robotRollout'
-import { collectRobotSignals } from './robotSignals'
+import { clearRobotSignalCache, collectRobotSignals } from './robotSignals'
 import {
   recordRobotTelemetry,
   robotTelemetrySummary,
@@ -88,15 +88,24 @@ watch(
  * 信号源（R-7 / R-8）：登录态或选中的客户一变就采一次待办 / 体检 / 引用结果。
  * 采集失败静默、没有客户上下文就不说；开关、频率与静音全部由中枢执行。
  */
+let signalTimer: ReturnType<typeof setTimeout> | null = null
 watch(
   () => [auth.user?.id ?? null, auth.selectedTenantId ?? null] as const,
   () => {
     if (!auth.user?.id) return
-    void collectRobotSignals(center, {
-      isSuperAdmin: auth.isSuperAdmin,
-      selectedTenantId: auth.selectedTenantId,
-      hasPermission: code => auth.hasPermission(code)
-    })
+    // 登录/切租户时「登录态 + 选中客户」常连着变两次：合并成一次，并等首屏页面的接口先发出去
+    // 再采信号，避免机器人后台的未读数/引用/体检请求跟页面自己的请求抢带宽把首屏拖慢
+    if (signalTimer) clearTimeout(signalTimer)
+    signalTimer = setTimeout(() => {
+      signalTimer = null
+      if (!auth.user?.id) return
+      clearRobotSignalCache()
+      void collectRobotSignals(center, {
+        isSuperAdmin: auth.isSuperAdmin,
+        selectedTenantId: auth.selectedTenantId,
+        hasPermission: code => auth.hasPermission(code)
+      })
+    }, 800)
   },
   { immediate: true }
 )
@@ -153,6 +162,10 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (signalTimer) {
+    clearTimeout(signalTimer)
+    signalTimer = null
+  }
   document.removeEventListener('focusout', flush)
   document.removeEventListener('click', flush)
   document.removeEventListener('visibilitychange', onVisibilityChange)

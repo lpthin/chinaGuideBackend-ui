@@ -40,24 +40,44 @@ export interface RobotSignalDeps {
 }
 
 let remoteDeps: RobotSignalDeps | null = null
+/** 信号是后台提示：短时缓存一次，避免每次登录/切租户都重复打未读数、体检与引用三个慢接口 */
+let signalCache: { at: number; unreadTodos?: number; openHealthFindings?: number; lastCitation?: { citedTargets: number, totalTargets: number } | null } | null = null
+const SIGNAL_CACHE_TTL_MS = 60_000
+
+/** 切换客户/账号时清掉短时缓存，避免把上一家的未读数、引用数安到这一家 */
+export function clearRobotSignalCache() {
+  signalCache = null
+}
 
 function defaultDeps(): RobotSignalDeps {
   if (remoteDeps) return remoteDeps
+  const cached = async <T>(key: 'unreadTodos' | 'openHealthFindings' | 'lastCitation', read: () => Promise<T>): Promise<T> => {
+    const now = Date.now()
+    if (signalCache && now - signalCache.at < SIGNAL_CACHE_TTL_MS && key in signalCache) {
+      return signalCache[key] as T
+    }
+    const value = await read()
+    if (!signalCache || now - signalCache.at >= SIGNAL_CACHE_TTL_MS) {
+      signalCache = { at: now }
+    }
+    ;(signalCache as any)[key] = value
+    return value
+  }
   remoteDeps = {
     async unreadTodos() {
       const { notificationsApi } = await import('../../api/notifications')
-      const result = await notificationsApi.unreadCount()
-      return Number(result.total) || 0
+      const result = await cached('unreadTodos', () => notificationsApi.unreadCount())
+      return Number((result as any).total) || 0
     },
     async openHealthFindings() {
       const { portalHealthApi } = await import('../../api/portalHealth')
-      const page = await portalHealthApi.findings({ status: 'open' })
-      return Number(page.total) || page.records.length
+      const page = await cached('openHealthFindings', () => portalHealthApi.findings({ status: 'open' }))
+      return Number((page as any).total) || (page as any).records.length
     },
     async lastCitation() {
       const { citationApi } = await import('../../api/citation')
-      const latest = await citationApi.summaryLatest()
-      const summary = latest.summary
+      const latest = await cached('lastCitation', () => citationApi.summaryLatest())
+      const summary = (latest as any)?.summary
       if (!summary) return null
       return { citedTargets: summary.citedTargets, totalTargets: summary.totalTargets }
     }
@@ -84,10 +104,19 @@ export async function collectRobotSignals(
   if (context.isSuperAdmin && context.selectedTenantId === null) return []
 
   const signals: RobotSignal[] = []
+  const wantsUnread = context.isSuperAdmin || context.hasPermission('notification:view')
+  const wantsHealth = context.hasPermission('portal:build:health')
+  const wantsCitation = context.hasPermission('analytics:view')
+
+  // 三条信号并行读：以前串行等「未读 → 体检 → 引用」，引用排在最后会把整轮后台请求拖到数秒
+  const [unread, open, citation] = await Promise.all([
+    wantsUnread ? safe(deps.unreadTodos) : Promise.resolve(null),
+    wantsHealth ? safe(deps.openHealthFindings) : Promise.resolve(null),
+    wantsCitation ? safe(deps.lastCitation) : Promise.resolve(null),
+  ])
 
   // 待办通知页挂 notification:view：没有这枚码的账号连未读数都不读，避免弹一条点了会被守卫挡回首页的消息
-  if (context.isSuperAdmin || context.hasPermission('notification:view')) {
-    const unread = await safe(deps.unreadTodos)
+  if (wantsUnread) {
     if (unread !== null && unread > 0) {
       const card = ROBOT_SIGNAL_CARDS['signal.todo.unread']
       signals.push({
@@ -101,8 +130,7 @@ export async function collectRobotSignals(
     }
   }
 
-  if (context.hasPermission('portal:build:health')) {
-    const open = await safe(deps.openHealthFindings)
+  if (wantsHealth) {
     if (open !== null && open > 0) {
       const card = ROBOT_SIGNAL_CARDS['signal.health.open']
       signals.push({
@@ -116,8 +144,7 @@ export async function collectRobotSignals(
     }
   }
 
-  if (context.hasPermission('analytics:view')) {
-    const citation = await safe(deps.lastCitation)
+  if (wantsCitation) {
     if (citation && citation.totalTargets > 0) {
       const card = ROBOT_SIGNAL_CARDS['signal.citation.latest']
       signals.push({

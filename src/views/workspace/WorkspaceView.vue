@@ -686,11 +686,11 @@ onMounted(() => {
       logWarn('workspace/workspace-view', '刷新当前用户信息失败:', e)
     })
   }
-  loadSectionEntries()
 })
 
-// 超管切换站点上下文之后，栏目开通态是另一个站点的，菜单得跟着重算
-watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSectionEntries)
+// 超管切换站点上下文之后，栏目开通态是另一个站点的，菜单得跟着重算。
+// 首屏由这一条 immediate 负责，避免 onMounted + watch 各打一次 /portal/sections。
+watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSectionEntries, { immediate: true })
 // 读者互动按租户开通：换客户、当前用户信息晚到（tenantId 从 0 变成真实值）都要重取
 watch(readerInteractionTenantId, loadReaderInteraction, { immediate: true })
 </script>
