@@ -257,6 +257,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, provide, watch, h } from 'vue'
+import { prefetchRoutes } from '../../utils/routePrefetch'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import TenantSwitcher from '../../components/TenantSwitcher.vue'
@@ -693,6 +694,14 @@ onMounted(() => {
 watch(() => [auth.selectedTenantId, auth.selectedTenantCode].join(':'), loadSectionEntries, { immediate: true })
 // 读者互动按租户开通：换客户、当前用户信息晚到（tenantId 从 0 变成真实值）都要重取
 watch(readerInteractionTenantId, loadReaderInteraction, { immediate: true })
+// 空闲时预取当前可见菜单的路由 chunk：点菜单不再等 chunk 下载（P1-2，限流 2 并发 / 最多 6 条）
+watch(
+  () => menuEntries.value.map(entry => `/workspace/${entry.key}`),
+  paths => {
+    if (paths.length) prefetchRoutes(router, paths, 6)
+  },
+  { immediate: true }
+)
 </script>
 
 <style scoped>

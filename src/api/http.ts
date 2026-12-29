@@ -5,6 +5,7 @@ import { router } from '../router'
 import { useAuthStore } from '../stores/auth'
 import { rememberRawDetail } from '../utils/errorRaw'
 import { ERROR_COPY } from '../utils/errorText'
+import { recordApiTiming } from '../utils/perfMetrics'
 
 let isRedirecting = false
 
@@ -240,6 +241,8 @@ export function tenantScopeHeaders(): Record<string, string> {
 
 http.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    ;(config as InternalAxiosRequestConfig & { __perfStart?: number }).__perfStart =
+      typeof performance !== 'undefined' ? performance.now() : Date.now()
     const token = currentAuthToken()
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
@@ -272,6 +275,11 @@ export function tenantUnresolvedFromHeaders(headers: unknown): string | null {
 
 http.interceptors.response.use(
   (response) => {
+    const perfConfig = response.config as InternalAxiosRequestConfig & { __perfStart?: number }
+    if (perfConfig?.__perfStart) {
+      const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - perfConfig.__perfStart
+      recordApiTiming(response.config.method || 'GET', response.config.url || '', ms, response.status)
+    }
     // 自动接收后端刷新的 token
     const newToken = response.headers?.['x-new-token']
     if (newToken) {
@@ -308,6 +316,11 @@ http.interceptors.response.use(
     return response.data
   },
   (error: AxiosError<{ message?: string; code?: string; data?: any }>) => {
+    const perfConfig = error.config as (InternalAxiosRequestConfig & { __perfStart?: number }) | undefined
+    if (perfConfig?.__perfStart) {
+      const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - perfConfig.__perfStart
+      recordApiTiming(perfConfig.method || 'GET', perfConfig.url || '', ms, error.response?.status || 0)
+    }
     if (error.response?.status === 401) {
       handleUnauthorized()
     }
@@ -321,5 +334,29 @@ http.interceptors.response.use(
     return Promise.reject(wrapped)
   }
 )
+
+// 并发 GET 去重：同一时刻页面多个组件请求同一地址（读接口、带相同租户头）只发一次。
+// 仅合并「在途」请求，不缓存结果，写完再读仍会拿到新数据。
+const inflightGet = new Map<string, Promise<any>>()
+const inflightTokens = new Map<string, symbol>()
+const rawGet = http.get.bind(http)
+http.get = ((url: string, config?: any) => {
+  if (config?.noDedupe) return rawGet(url, config)
+  const scope = JSON.stringify(tenantScopeHeaders())
+  const params = config?.params ? JSON.stringify(config.params) : ''
+  const key = `${scope}|${url}|${params}`
+  const existing = inflightGet.get(key)
+  if (existing) return existing
+  const token = Symbol(key)
+  inflightTokens.set(key, token)
+  const request = rawGet(url, config).finally(() => {
+    if (inflightTokens.get(key) === token) {
+      inflightGet.delete(key)
+      inflightTokens.delete(key)
+    }
+  })
+  inflightGet.set(key, request)
+  return request
+}) as HttpClient['get']
 
 export default http

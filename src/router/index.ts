@@ -8,6 +8,7 @@ import { isPortalPath, withSitePreviewToken } from '../portal/previewNavigation'
 import { useReviewMode } from '../portal/useReviewMode'
 import { safeInternalPath } from '../utils/redirect'
 import { recordPageView } from '../utils/errorMetrics'
+import { markNavigationEnd, markNavigationStart } from '../utils/perfMetrics'
 
 // 🔐 主布局
 const WorkspaceView = () => import('../views/workspace/WorkspaceView.vue')
@@ -1412,6 +1413,7 @@ export const router = createRouter({
 
 // 路由守卫
 router.beforeEach(async (to) => {
+  markNavigationStart(to.fullPath)
   // 整站预览翻页时把同一枚站级令牌补回地址栏（只补已经确认过作用域是 site:{id} 的那一条）。
   // 不补的话客户点一下候选站的导航就变成「该域名未绑定站点」——候选站在转正之前没有域名，
   // 那一整套站能被认出来，全靠 URL 上这一段令牌。返回 undefined 时这次导航原样继续。
@@ -1478,6 +1480,7 @@ router.beforeEach(async (to) => {
 // 这一刀不能放在页面组件的 onUnmounted 里：切页时新页先挂载、旧页后卸载（2026-11-05 现场实测），
 // 卸载钩子会把下一页刚激活的预览态连同记住的令牌一起抹掉——门户内部的去留由各页面自己看地址栏。
 router.afterEach((to, from) => {
+  markNavigationEnd(to.path)
   // 页面浏览是错误曝光率的分母（SPEC-UI-8 G1）：每落一页记一次。
   // 同一页内切 Tab 只改 query（`router.replace({ query: { tab } })`），那是一次新的浏览面
   // 而不是一次新的页面浏览——放进来会让分母每点一次 Tab 就涨一次（SPEC-UI-9 B1）。

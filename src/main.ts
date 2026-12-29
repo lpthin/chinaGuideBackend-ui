@@ -19,6 +19,7 @@ import type { AdminSkin } from './stores/adminSkin'
 import { logError } from './utils/errorLog'
 import { notifyChunkLoadFailure, setupChunkLoadGuard } from './utils/chunkLoad'
 import { getErrorMetrics, getErrorMetricsByPage } from './utils/errorMetrics'
+import { getPerfSummary, markNavigationFailed, resetPerfMetrics } from './utils/perfMetrics'
 
 declare global {
   interface Window {
@@ -79,11 +80,14 @@ app.config.errorHandler = (error, _instance, info) => {
 // 任一命中即给一次全屏提示；判定收口在 isChunkLoadFailure。
 setupChunkLoadGuard()
 router.onError((error) => {
+  markNavigationFailed()
   notifyChunkLoadFailure(error)
 })
 
 // 现场排障（SPEC-UI-9 H4-2）：浏览器控制台 `__uiErrorMetrics.getErrorMetrics()` 即可取数
 window.__uiErrorMetrics = { getErrorMetrics, getErrorMetricsByPage }
+// 性能排障：控制台 `__uiPerfMetrics.getSummary()` 可取路由切换 P50/P95 与慢接口 Top
+window.__uiPerfMetrics = { getSummary: getPerfSummary, reset: resetPerfMetrics }
 
 // 皮肤（2026-11-26）：pinia 装好、挂载之前先把 data-admin-skin 落到 html 上，
 // 首屏直接是记住的那套肤（默认霜白），不会先闪一下墨蓝再切

@@ -12,6 +12,7 @@ import { useRoute } from 'vue-router'
 import RouteErrorBoundary from './components/RouteErrorBoundary.vue'
 import { isOnline, networkRecovered, setupConnectivity } from './utils/connectivity'
 import { chunkLoadNoticeVisible, reloadPageForChunkFailure } from './utils/chunkLoad'
+import { routeLoading } from './utils/perfMetrics'
 
 const route = useRoute()
 const stopConnectivity = setupConnectivity()
@@ -24,6 +25,11 @@ function reloadForNetwork(): void {
 
 <template>
   <div class="app-root">
+    <!-- 路由切换慢时（>120ms）顶部进度条：只给轻反馈，不遮内容 -->
+    <div v-if="routeLoading" class="app-route-progress" role="progressbar" aria-label="页面加载中">
+      <span />
+    </div>
+
     <!-- 断网 / 恢复：全局只有这一条，页面错误块继续说「哪一页、哪个操作」 -->
     <div
       v-if="!isOnline"
@@ -72,6 +78,30 @@ function reloadForNetwork(): void {
 <style scoped lang="less">
 .app-root {
   min-height: 100%;
+}
+
+.app-route-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 1070;
+  overflow: hidden;
+  pointer-events: none;
+
+  span {
+    display: block;
+    height: 100%;
+    width: 40%;
+    background: linear-gradient(90deg, transparent, var(--admin-primary, #1677ff), transparent);
+    animation: app-route-progress-slide 1s ease-in-out infinite;
+  }
+}
+
+@keyframes app-route-progress-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
 }
 
 .app-network-banner {

@@ -181,6 +181,16 @@ export default defineConfig(({ command }) => {
     }
   },
   server: {
+    // 预编译首屏入口与常用页，避开 dev 首次点菜单才现编译的等待（P2-1）
+    warmup: {
+      clientFiles: [
+        './src/main.ts',
+        './src/App.vue',
+        './src/router/index.ts',
+        './src/views/workspace/WorkspaceView.vue',
+        './src/views/workspace/DashboardView.vue'
+      ]
+    },
     port: 5190,
     strictPort: true,
     proxy: {
