@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import Components from 'unplugin-vue-components/vite'
+import { fileURLToPath } from 'node:url'
 import { APP_NAME } from './src/copy/brand'
 
 /**
@@ -99,34 +100,66 @@ const ANTD_MODULES: Record<string, [folder: string, namedExport: string | null]>
   UploadDragger: ['upload', 'UploadDragger']
 }
 
-const antdDeepResolver = {
-  type: 'component' as const,
-  resolve(name: string) {
-    if (!name.startsWith('A')) return undefined
-    const entry = ANTD_MODULES[name.slice(1)]
-    if (!entry) return undefined
-    const [folder, namedExport] = entry
-    return {
-      from: `ant-design-vue/es/${folder}`,
-      ...(namedExport ? { name: namedExport } : {})
+/**
+ * 开发模式（dev server）下不走深路径：把 antd 统一回桶入口 + optimizeDeps 预构建。
+ * 深路径在生产构建能精准按需拆包，但在 Vite 开发模式下会让浏览器逐个模块请求
+ * （实测 230+ 个脚本请求、个别依赖请求挂起，页面 20s 才转完）。
+ * 测试环境单独走 vitest 的 alias，不受这里影响。
+ */
+const devAntdShim = (name: string) => fileURLToPath(new URL(`./src/tests/shims/${name}`, import.meta.url))
+
+export default defineConfig(({ command }) => {
+  const isBuild = command === 'build'
+  const antdResolver = {
+    type: 'component' as const,
+    resolve(name: string) {
+      if (!name.startsWith('A')) return undefined
+      const comp = name.slice(1)
+      if (!isBuild) {
+        return ANTD_MODULES[comp] ? { from: 'ant-design-vue', name: comp } : undefined
+      }
+      const entry = ANTD_MODULES[comp]
+      if (!entry) return undefined
+      const [folder, namedExport] = entry
+      return {
+        from: `ant-design-vue/es/${folder}`,
+        ...(namedExport ? { name: namedExport } : {})
+      }
     }
   }
-}
 
-export default defineConfig({
-  plugins: [
-    vue(),
-    Components({
-      resolvers: [antdDeepResolver],
-      dts: false
-    }),
-    injectAppName()
-  ],
-  resolve: {
-    alias: {
-      '@': '/src'
-    }
-  },
+  return {
+    plugins: [
+      vue(),
+      Components({
+        resolvers: [antdResolver],
+        dts: false
+      }),
+      injectAppName()
+    ],
+    resolve: {
+      alias: isBuild
+        ? [{ find: '@', replacement: '/src' }]
+        : [
+            { find: '@', replacement: '/src' },
+            // 生产代码里的 antd 深路径导入在 dev 下映射回桶入口（由 Vite 预构建成单个依赖）
+            { find: /^ant-design-vue\/es\/message$/, replacement: devAntdShim('antd-message.ts') },
+            { find: /^ant-design-vue\/es\/modal$/, replacement: devAntdShim('antd-modal.ts') },
+            { find: /^ant-design-vue\/es\/notification$/, replacement: devAntdShim('antd-notification.ts') },
+            { find: /^ant-design-vue\/es\/config-provider$/, replacement: devAntdShim('antd-config-provider.ts') },
+            { find: /^ant-design-vue\/es\/theme$/, replacement: devAntdShim('antd-theme.ts') },
+            { find: /^ant-design-vue\/es\/empty$/, replacement: devAntdShim('antd-empty.ts') },
+            { find: /^ant-design-vue\/es\/form$/, replacement: devAntdShim('antd-form.ts') },
+            { find: /^ant-design-vue\/es\/tree-select$/, replacement: devAntdShim('antd-tree-select.ts') },
+            { find: /^ant-design-vue\/es\/select$/, replacement: devAntdShim('antd-select.ts') },
+            { find: /^ant-design-vue\/es\/space$/, replacement: devAntdShim('antd-space.ts') },
+            { find: /^ant-design-vue\/es\/button$/, replacement: devAntdShim('antd-button.ts') }
+          ]
+    },
+    optimizeDeps: {
+      // 预先构建，避免开发时运行中才发现新依赖而整页重新优化
+      include: ['ant-design-vue', 'echarts']
+    },
   build: {
     rollupOptions: {
       output: {
@@ -160,5 +193,6 @@ export default defineConfig({
         changeOrigin: true
       }
     }
+  }
   }
 })
