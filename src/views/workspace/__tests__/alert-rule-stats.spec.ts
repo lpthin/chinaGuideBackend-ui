@@ -195,8 +195,8 @@ describe('AlertRuleManageView 的四张统计卡', () => {
 })
 
 /**
- * 平台档（超管没选客户）：这一页读得没问题，是所有客户的规则混在一起；
- * 但「新增」没有落脚的归属，后端会拒，界面得先拦住并说清去哪儿选客户。
+ * 平台档（超管没选客户）：报警规则是平台级配置，不再按客户逐家生成，
+ * 列表只摆平台名下的规则，因此也没有「归属」列。
  */
 describe('平台档（超管没选客户）', () => {
   const PLATFORM_ROWS = [
@@ -208,13 +208,12 @@ describe('平台档（超管没选客户）', () => {
     vi.clearAllMocks()
   })
 
-  it('这一页照读，摆出平台级说明与每一行的归属', async () => {
+  it('这一页照读，摆出平台级说明且不再有归属列', async () => {
     const wrapper = await mountView(PLATFORM_ROWS, 2)
 
-    expect(wrapper.text()).toContain('报警中心是平台级配置')
-    expect(wrapper.findComponent({ name: 'ATable' }).props('columns')).toContainEqual(
-      expect.objectContaining({ title: '归属', dataIndex: 'tenantLabel' })
-    )
+    expect(wrapper.text()).toContain('平台级配置')
+    const columns = wrapper.findComponent({ name: 'ATable' }).props('columns') as any[]
+    expect(columns).not.toContainEqual(expect.objectContaining({ title: '归属' }))
   })
 
   it('点新增直接弹窗：不再要求先选客户，也不发拦截提示', async () => {

@@ -4,15 +4,8 @@
       <div class="admin-sec">报警规则管理</div>
 
       <p class="scope-hint">
-        规则决定某类报警触发后走哪些通知渠道：没有命中启用规则的报警只会记录、不会发通知。
-        每家客户开通时会自动生成一条「每日产出未完成（站内信）」规则，可在这里按客户启停或调整渠道；
-        质量阈值等平台级规则挂在平台名下。
-      </p>
-
-      <!-- 报警中心只服务平台：没选客户时新增规则挂平台名下，不再要求先选客户 -->
-      <p v-if="isPlatformMode" class="scope-hint">
-        报警中心是平台级配置：不选客户时新增规则挂在平台名下，对所有报警生效；
-        编辑、删除、启停按表里那一行自己的归属执行。
+        报警规则是平台级配置：同一条规则对所有客户的该类报警统一生效，不再为每家客户单独生成。
+        规则决定某类报警触发后走哪些通知渠道，没有命中启用规则的报警只会记录、不会发通知。
       </p>
 
       <!-- 统计卡片 -->
@@ -312,8 +305,6 @@ import { useTenantReadGuard } from '../../utils/latestRead'
 
 const authStore = useAuthStore()
 
-const isPlatformMode = computed(() => authStore.isSuperAdmin && authStore.selectedTenantId === null)
-
 /** 切客户时只认最后一发：旧客户那几发晚到的回包不许落到界面上 */
 const tenantScope = computed(() => (authStore.isSuperAdmin ? authStore.selectedTenantId : authStore.tenantId))
 const latestRead = useTenantReadGuard(tenantScope)
@@ -393,13 +384,6 @@ const formRules = {
 
 const columns = [
   { title: 'ID', dataIndex: 'id', key: 'id', width: 70 },
-  {
-    title: '归属',
-    dataIndex: 'tenantLabel',
-    key: 'tenantLabel',
-    width: 140,
-    customRender: ({ text }: { text: string }) => text || '-'
-  },
   { title: '规则名称', dataIndex: 'name', key: 'name', ellipsis: true },
   { title: '报警类型', key: 'alertType', dataIndex: 'alertType', width: 140 },
   { title: '触发类型', key: 'triggerType', dataIndex: 'triggerType', width: 120 },
