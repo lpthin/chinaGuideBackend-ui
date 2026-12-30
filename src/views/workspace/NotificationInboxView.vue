@@ -126,6 +126,7 @@ import { useRouter } from 'vue-router'
 import message from 'ant-design-vue/es/message'
 import { describeHttpError } from '../../api/http'
 import { notificationsApi, type NotificationRecord, type NotificationGroupStat } from '../../api/notifications'
+import { notificationTargetKind, notificationTargetOf } from '../../utils/notificationTarget'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'
@@ -165,62 +166,7 @@ const READ = 'read'
 const router = useRouter()
 const authStore = useAuthStore()
 
-/**
- * 通知目标 → 可去处理的页面。
- *
- * 跳转目标要按当前账号的权限选：以前写死成平台侧页面（页面巡检 / 品牌引用探测），
- * 租户管理员点了会被路由守卫挡住——能看通知、却去不了处理的地方。
- * - 页面巡检只对超管开放（路由 requiresSuperAdmin + portal:build:health）；
- * - 旧品牌引用探测通知改跳 GEO 诊断台（路由 requiredPermission 是 geo:brand:view，超管跳过细粒度检查）；
- *   租户有 analytics:view 时去租户侧的「引用与来源」。
- * 没有任何可去页面时不显示处理按钮，并在弹窗里说明原因。
- */
-type NotificationTarget = { path: string; query?: Record<string, string>; action: string }
-const PLATFORM_HEALTH: NotificationTarget = { path: '/workspace/portal/health', action: '去页面巡检处理' }
-// GEO 诊断台是诊断工作台容器里的第二颗 tab（key=campaign），不带 tab 会默认落到排第一的 SEO 诊断台
-const PLATFORM_CITATION: NotificationTarget = {
-  path: '/workspace/geo/diagnostic',
-  query: { tab: 'campaign' },
-  action: '去 GEO 诊断台查看'
-}
-// 2026-12-26：引用与来源并入经营大盘的「引用与来源」页签（?tab=citations）
-const TENANT_CITATION: NotificationTarget = {
-  path: '/workspace/portal/analytics',
-  query: { tab: 'citations' },
-  action: '去引用与来源查看'
-}
-
-const PLATFORM_SLOW_SQL: NotificationTarget = {
-  path: '/workspace/system/slow-sql',
-  action: '去慢 SQL 治理查看'
-}
-const HEALTH_TARGETS = new Set(['portal_health', 'health:patrol'])
-const CITATION_TARGETS = new Set(['portal_citation', 'citation:probe'])
-const SLOW_SQL_TARGETS = new Set(['slow_sql', 'SLOW_SQL'])
-
-function targetKind(record: NotificationRecord): 'health' | 'citation' | 'slow_sql' | null {
-  if (HEALTH_TARGETS.has(record.targetType || '') || HEALTH_TARGETS.has(record.type)) return 'health'
-  if (CITATION_TARGETS.has(record.targetType || '') || CITATION_TARGETS.has(record.type)) return 'citation'
-  if (SLOW_SQL_TARGETS.has(record.targetType || '') || SLOW_SQL_TARGETS.has(record.type)) return 'slow_sql'
-  return null
-}
-
-function targetOf(record: NotificationRecord | null) {
-  if (!record) return null
-  const kind = targetKind(record)
-  if (kind === 'health') {
-    return authStore.isSuperAdmin && authStore.hasPermission('portal:build:health') ? PLATFORM_HEALTH : null
-  }
-  if (kind === 'citation') {
-    if (authStore.isSuperAdmin || authStore.hasPermission('geo:brand:view')) return PLATFORM_CITATION
-    return authStore.hasPermission('analytics:view') ? TENANT_CITATION : null
-  }
-  if (kind === 'slow_sql') {
-    return authStore.isSuperAdmin ? PLATFORM_SLOW_SQL : null
-  }
-  return null
-}
-
+// 「去处理」目标映射与权限判断在 utils/notificationTarget：统一报警记录页与这页共用同一份
 const records = ref<NotificationRecord[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -260,11 +206,11 @@ const markedAll = ref<number | null>(null)
 const detailOpen = ref(false)
 const detailLoading = ref(false)
 const activeRecord = ref<NotificationRecord | null>(null)
-const activeTarget = computed(() => targetOf(activeRecord.value))
+const activeTarget = computed(() => notificationTargetOf(activeRecord.value, authStore))
 /** 通知本身对应某个处理页，但当前账号没有去那里的权限：不显示按钮，改为说明原因 */
 const activeUnreachable = computed(() => {
   const record = activeRecord.value
-  return !!record && !activeTarget.value && targetKind(record) !== null
+  return !!record && !activeTarget.value && notificationTargetKind(record) !== null
 })
 
 const statusOptions = [

@@ -462,18 +462,26 @@ export interface AlertRecord {
   tenantId: number
   /** 归属的人话名字，后端读路径拼出来的：0 念「平台级」，认不出来的号念「未知租户 #号」 */
   tenantLabel?: string
-  ruleId: number
+  /** 事件类别：ALERT=报警记录，TODO=待办通知（统一事件表 alert_event，旧数据可能缺省） */
+  kind?: 'ALERT' | 'TODO'
+  siteId?: number | null
+  targetType?: string | null
+  targetId?: number | null
+  ruleId: number | null
   title: string
-  /** 报警类型（展示分类，如「每日产出未完成」） */
+  /** 展示分类（报警类型 / 待办类型，如「每日产出未完成」「慢SQL报警」） */
   alertType?: string
   content: string
-  severity: 'low' | 'medium' | 'high' | 'critical'
-  status: 'pending' | 'processing' | 'resolved' | 'ignored'
+  severity: 'info' | 'low' | 'medium' | 'warning' | 'high' | 'critical'
+  /** 报警：pending/processing/resolved/ignored；待办：unread/read */
+  status: string
+  triggerType?: string
   traceId?: string
   requestPath?: string
   userId?: number
   metadata?: Record<string, any>
-  triggeredAt: string
+  triggeredAt?: string
+  readAt?: string | null
   resolvedAt?: string
   createdAt: string
   updatedAt: string
@@ -488,6 +496,8 @@ export interface AlertRecordQuery {
   status?: string
   ruleId?: number
   alertType?: string
+  /** ALERT=只看报警，TODO=只看待办；不传两类一起列 */
+  kind?: 'ALERT' | 'TODO'
   startDate?: string
   endDate?: string
 }

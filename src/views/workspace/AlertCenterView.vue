@@ -1,10 +1,9 @@
 <script setup lang="ts">
 /**
- * 报警中心（Spec-H P3 / H-5；2026-12-30 并入「待办通知」第四 tab）：
- * 把「报警记录 / 报警规则 / 通知渠道 / 待办通知」收成一颗，页内四 tab；
- * 默认落在「报警记录」（人最常看的是已经发生了什么），规则配置排在其后。
- * 四个子视图原来是四个入口（其中待办通知单独占一颗菜单），但它们是同一主题
- * （平台要盯的报警与待办）的不同面，用户以前要在多个入口之间跳来跳去。
+ * 报警中心（Spec-H P3 / H-5；2026-12-30 待办通知并入报警记录）：
+ * 页内三 tab：报警记录 / 报警规则 / 通知渠道，默认落在「报警记录」。
+ * 待办通知已物理并入统一事件表与报警记录列表（`?tab=records&kind=TODO`），
+ * 不再单独占一个页签；旧待办页地址 `/workspace/notifications` 保留给租户直达与外部链接。
  *
  * 容器只负责：
  * 1. 读 `route.query.tab`，落到 `<a-tabs>` 的 activeKey；
@@ -19,13 +18,11 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   AlertOutlined,
   HistoryOutlined,
-  NotificationOutlined,
   SettingOutlined
 } from '@ant-design/icons-vue'
 import AlertRuleManageView from './AlertRuleManageView.vue'
 import AlertRecordView from './AlertRecordView.vue'
 import AlertChannelView from './AlertChannelView.vue'
-import NotificationInboxView from './NotificationInboxView.vue'
 import PageTitle from '../../components/PageTitle.vue'
 import { alertApi } from '../../api/workspace'
 import { useAuthStore } from '../../stores/auth'
@@ -33,7 +30,7 @@ import { useAuthStore } from '../../stores/auth'
 const route = useRoute()
 const router = useRouter()
 
-const VALID_TABS = ['records', 'rules', 'channels', 'todos'] as const
+const VALID_TABS = ['records', 'rules', 'channels'] as const
 type AlertTab = typeof VALID_TABS[number]
 
 interface AlertTabDef {
@@ -57,9 +54,14 @@ function onTabChange(key: string | number) {
 const TABS: AlertTabDef[] = [
   { key: 'records', label: '报警记录', icon: HistoryOutlined, component: AlertRecordView },
   { key: 'rules', label: '报警规则', icon: AlertOutlined, component: AlertRuleManageView },
-  { key: 'channels', label: '通知渠道', icon: SettingOutlined, component: AlertChannelView },
-  { key: 'todos', label: '待办通知', icon: NotificationOutlined, component: NotificationInboxView, props: { embedded: true } }
+  { key: 'channels', label: '通知渠道', icon: SettingOutlined, component: AlertChannelView }
 ]
+
+/** 顶部铃铛跳待办：`?tab=records&kind=TODO` 让报警记录页只看待办那一类 */
+const recordsProps = computed(() => {
+  const kind = route.query.kind
+  return typeof kind === 'string' && kind ? { initialKind: kind } : {}
+})
 
 /**
  * PLAT-03：通道状态挂在整个报警中心的顶上，不是只挂在「渠道」tab。
@@ -104,7 +106,7 @@ watch(() => authStore.selectedTenantId, loadChannelNotice)
             {{ tab.label }}
           </span>
         </template>
-        <component :is="tab.component" v-bind="tab.props" />
+        <component :is="tab.component" v-bind="tab.key === 'records' ? recordsProps : tab.props" />
       </a-tab-pane>
     </a-tabs>
   </div>

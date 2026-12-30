@@ -32,6 +32,7 @@ vi.mock('../../../api/workspace', () => ({
     },
     records: {
       list: vi.fn(),
+      get: vi.fn(),
       getStats: vi.fn(),
       updateStatus: vi.fn(),
       alertTypes: vi.fn()
@@ -225,6 +226,52 @@ async function mountView(
 
 const cellOf = (wrapper: any, rowId: number, columnKey: string) =>
   wrapper.find(`.row[data-row="${rowId}"] .cell-${columnKey}`).text().trim()
+
+/**
+ * 2026-12-30 待办通知并入报警记录：同一张列表里 kind=TODO 的行念「待办」，
+ * 给的行内动作是「标为已读 / 查看」而不是报警那套「更新状态」。
+ */
+const TODO_ROW = {
+  ...PLATFORM_ROW,
+  id: 21,
+  kind: 'TODO',
+  title: '慢 SQL 告警：SlowSqlLogMapper 最大耗时 3200ms',
+  alertType: '慢SQL报警',
+  severity: 'info',
+  status: 'unread',
+  triggerType: 'SLOW_SQL',
+  targetType: 'slow_sql',
+  requestPath: undefined
+} as unknown as AlertRecord
+
+describe('AlertRecordView 合并待办通知', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('待办行念「待办」与「未读」，操作区给标为已读与查看', async () => {
+    const wrapper = await mountView([TODO_ROW])
+
+    expect(cellOf(wrapper, 21, 'kind')).toBe('待办')
+    expect(cellOf(wrapper, 21, 'status')).toBe('未读')
+    const actions = wrapper.find('.row[data-row="21"] .cell-actions').text()
+    expect(actions).toContain('标为已读')
+    expect(actions).toContain('查看')
+    expect(actions).not.toContain('更新状态')
+  })
+
+  it('标为已读走统一状态接口，传的是 read', async () => {
+    vi.mocked((alertApi.records as any).updateStatus).mockResolvedValue({} as any)
+    const wrapper = await mountView([TODO_ROW])
+
+    const btn = wrapper.findAll('.row[data-row="21"] .cell-actions button')
+      .find((node: any) => node.text().includes('标为已读'))
+    await btn!.trigger('click')
+    await flushPromises()
+
+    expect((alertApi.records as any).updateStatus).toHaveBeenCalledWith(21, 'read')
+  })
+})
 
 describe('AlertRecordView 的归属列', () => {
   beforeEach(() => {

@@ -352,9 +352,9 @@ export const MENU_EXCLUDED: Record<string, string> = {
   // 统一成「提示词模板」一页（system-prompt）——那一页既有建站那一族，也有其它用途。
   // 旧地址改成 redirect 到它，收藏夹与文档链接不断。
   'workspace-portal-prompts': '建站提示词并入「系统与告警 → 提示词模板」：同一张 prompt_template 表不再有两个入口；旧地址 redirect 到 system-prompt',
-  // 2026-12-30 报警中心与待办通知合并：两者都是平台要盯的事，平台菜单只留「报警中心」一颗，
-  // 待办通知成为报警中心的第四个 tab；旧地址保留（租户账号没有报警中心，仍从这里直达自己的待办）。
-  'workspace-notifications': '待办通知并入「系统与告警 → 报警中心 → 待办通知」页签，平台菜单不再单列；旧地址保留给租户直达与外部链接',
+  // 2026-12-30 待办通知并入报警记录（统一事件表 alert_event + 同一张列表）：平台菜单只留「报警中心」，
+  // 待办在报警记录页按类别筛出（?tab=records&kind=TODO）；旧地址保留（租户账号没有报警中心，仍从这里直达自己的待办）。
+  'workspace-notifications': '待办通知并入「系统与告警 → 报警中心 → 报警记录」列表（类别筛待办），平台菜单不再单列；旧地址保留给租户直达与外部链接',
   // 2026-12-25 建站资产收敛：四个旧一级入口并入「模板中心」对应 tab，地址全部 redirect 并带 tab 参数。
   'workspace-portal-skeletons': '模板库并入「模板中心 → 模板库」tab；旧地址 redirect 到 workspace-portal-templates?tab=skeletons',
   'workspace-portal-presets': '样式库并入「模板中心 → 风格主题」tab；旧地址 redirect 到 workspace-portal-templates?tab=presets',

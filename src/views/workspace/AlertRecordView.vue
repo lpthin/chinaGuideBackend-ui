@@ -17,7 +17,7 @@
       <a-row :gutter="16" style="margin-bottom: 16px">
         <a-col :span="6">
           <a-statistic
-            title="报警总数"
+            title="事件总数"
             :value="stats.total"
             :value-style="{ color: 'var(--admin-primary)' }"
           >
@@ -26,7 +26,7 @@
         </a-col>
         <a-col :span="6">
           <a-statistic
-            title="今日报警"
+            title="今日事件"
             :value="stats.todayCount"
             :value-style="{ color: 'var(--admin-warning-text)' }"
           >
@@ -66,6 +66,17 @@
 
       <!-- 筛选区 -->
       <FilterBar class="filter-form">
+        <a-form-item label="类别">
+          <a-select
+            v-model:value="filterForm.kind"
+            placeholder="全部类别"
+            style="width: 130px"
+            allowClear
+          >
+            <a-select-option value="ALERT">报警</a-select-option>
+            <a-select-option value="TODO">待办</a-select-option>
+          </a-select>
+        </a-form-item>
         <a-form-item label="严重级别">
           <a-select
             v-model:value="filterForm.severity"
@@ -73,6 +84,7 @@
             style="width: 150px"
             allowClear
           >
+            <a-select-option value="info">提示</a-select-option>
             <a-select-option value="low">低</a-select-option>
             <a-select-option value="medium">中</a-select-option>
             <a-select-option value="warning">警告</a-select-option>
@@ -91,12 +103,14 @@
             <a-select-option value="processing">处理中</a-select-option>
             <a-select-option value="resolved">已解决</a-select-option>
             <a-select-option value="ignored">已忽略</a-select-option>
+            <a-select-option value="unread">未读</a-select-option>
+            <a-select-option value="read">已读</a-select-option>
           </a-select>
         </a-form-item>
-        <a-form-item label="报警类型">
+        <a-form-item label="类型">
           <a-select
             v-model:value="filterForm.alertType"
-            placeholder="请选择报警类型"
+            placeholder="请选择类型"
             style="width: 180px"
             allowClear
             showSearch
@@ -173,6 +187,11 @@
           />
         </template>
         <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'kind'">
+            <a-tag :color="record.kind === 'TODO' ? 'blue' : 'red'">
+              {{ record.kind === 'TODO' ? '待办' : '报警' }}
+            </a-tag>
+          </template>
           <template v-if="column.key === 'severity'">
             <a-tag :color="getSeverityColor(record.severity)">
               {{ getSeverityName(record.severity) }}
@@ -185,23 +204,38 @@
           </template>
           <template v-if="column.key === 'actions'">
             <a-space>
-              <a-button type="link" size="small" @click="viewDetail(record)">
-                详情
-              </a-button>
-              <a-dropdown>
-                <a-button type="link" size="small">
-                  更新状态
-                  <template #icon><DownOutlined /></template>
+              <template v-if="record.kind === 'TODO'">
+                <a-button
+                  v-if="record.status === 'unread'"
+                  type="link"
+                  size="small"
+                  @click="handleMarkRead(record)"
+                >
+                  标为已读
                 </a-button>
-                <template #overlay>
-                  <a-menu @click="({ key }: { key: string }) => handleUpdateStatus(record, key)">
-                    <a-menu-item key="pending">待处理</a-menu-item>
-                    <a-menu-item key="processing">处理中</a-menu-item>
-                    <a-menu-item key="resolved">已解决</a-menu-item>
-                    <a-menu-item key="ignored">已忽略</a-menu-item>
-                  </a-menu>
-                </template>
-              </a-dropdown>
+                <a-button type="link" size="small" @click="viewDetail(record)">
+                  查看
+                </a-button>
+              </template>
+              <template v-else>
+                <a-button type="link" size="small" @click="viewDetail(record)">
+                  详情
+                </a-button>
+                <a-dropdown>
+                  <a-button type="link" size="small">
+                    更新状态
+                    <template #icon><DownOutlined /></template>
+                  </a-button>
+                  <template #overlay>
+                    <a-menu @click="({ key }: { key: string }) => handleUpdateStatus(record, key)">
+                      <a-menu-item key="pending">待处理</a-menu-item>
+                      <a-menu-item key="processing">处理中</a-menu-item>
+                      <a-menu-item key="resolved">已解决</a-menu-item>
+                      <a-menu-item key="ignored">已忽略</a-menu-item>
+                    </a-menu>
+                  </template>
+                </a-dropdown>
+              </template>
             </a-space>
           </template>
         </template>
@@ -211,13 +245,16 @@
     <!-- 详情抽屉 -->
     <a-drawer
       v-model:open="detailDrawerVisible"
-      title="报警详情"
+      :title="currentRecord?.kind === 'TODO' ? '待办详情' : '报警详情'"
       placement="right"
       :width="600"
     >
       <a-descriptions v-if="currentRecord" :column="1" bordered>
         <a-descriptions-item label="归属">
           {{ currentRecord.tenantLabel || '-' }}
+        </a-descriptions-item>
+        <a-descriptions-item label="类别">
+          {{ currentRecord.kind === 'TODO' ? '待办' : '报警' }}
         </a-descriptions-item>
         <a-descriptions-item label="标题">
           {{ currentRecord.title }}
@@ -232,8 +269,14 @@
             {{ getStatusName(currentRecord.status) }}
           </a-tag>
         </a-descriptions-item>
+        <a-descriptions-item label="类型">
+          {{ currentRecord.alertType || '-' }}
+        </a-descriptions-item>
         <a-descriptions-item label="规则ID">
-          {{ currentRecord.ruleId }}
+          {{ currentRecord.ruleId || '-' }}
+        </a-descriptions-item>
+        <a-descriptions-item label="站点" v-if="currentRecord.kind === 'TODO'">
+          {{ currentRecord.siteId ?? '不绑站点' }}
         </a-descriptions-item>
         <a-descriptions-item label="请求路径">
           {{ currentRecord.requestPath || '-' }}
@@ -250,10 +293,13 @@
         <a-descriptions-item label="触发时间">
           {{ formatDateTime(currentRecord.triggeredAt) }}
         </a-descriptions-item>
-        <a-descriptions-item label="解决时间">
+        <a-descriptions-item label="已读时间" v-if="currentRecord.kind === 'TODO'">
+          {{ formatDateTime(currentRecord.readAt) }}
+        </a-descriptions-item>
+        <a-descriptions-item label="解决时间" v-if="currentRecord.kind !== 'TODO'">
           {{ formatDateTime(currentRecord.resolvedAt) }}
         </a-descriptions-item>
-        <a-descriptions-item label="报警内容">
+        <a-descriptions-item :label="currentRecord.kind === 'TODO' ? '待办内容' : '报警内容'">
           <div style="white-space: pre-wrap; word-break: break-all;">
             {{ currentRecord.content }}
           </div>
@@ -268,20 +314,41 @@
         </a-descriptions-item>
       </a-descriptions>
       <div v-if="currentRecord" style="margin-top: 24px">
-        <a-space>
-          <a-select
-            v-model:value="updateStatusValue"
-            placeholder="更新状态"
-            style="width: 150px"
-          >
-            <a-select-option value="pending">待处理</a-select-option>
-            <a-select-option value="processing">处理中</a-select-option>
-            <a-select-option value="resolved">已解决</a-select-option>
-            <a-select-option value="ignored">已忽略</a-select-option>
-          </a-select>
-          <a-button type="primary" :loading="statusUpdateLoading" :disabled="statusUpdateLoading" @click="handleStatusUpdate">
-            确认更新
-          </a-button>
+        <a-space wrap>
+          <template v-if="currentRecord.kind === 'TODO'">
+            <a-select
+              v-model:value="updateStatusValue"
+              placeholder="更新状态"
+              style="width: 150px"
+            >
+              <a-select-option value="unread">未读</a-select-option>
+              <a-select-option value="read">已读</a-select-option>
+            </a-select>
+            <a-button type="primary" :loading="statusUpdateLoading" :disabled="statusUpdateLoading" @click="handleStatusUpdate">
+              确认更新
+            </a-button>
+            <a-button v-if="detailTarget" type="primary" @click="goSolve">
+              {{ detailTarget.action }}
+            </a-button>
+            <span v-else-if="detailUnreachable" class="alert-record__unreachable">
+              这条待办对应平台侧页面，当前账号没有处理权限，请转交平台管理员处理。
+            </span>
+          </template>
+          <template v-else>
+            <a-select
+              v-model:value="updateStatusValue"
+              placeholder="更新状态"
+              style="width: 150px"
+            >
+              <a-select-option value="pending">待处理</a-select-option>
+              <a-select-option value="processing">处理中</a-select-option>
+              <a-select-option value="resolved">已解决</a-select-option>
+              <a-select-option value="ignored">已忽略</a-select-option>
+            </a-select>
+            <a-button type="primary" :loading="statusUpdateLoading" :disabled="statusUpdateLoading" @click="handleStatusUpdate">
+              确认更新
+            </a-button>
+          </template>
         </a-space>
       </div>
     </a-drawer>
@@ -308,8 +375,16 @@ import EmptyListHint from '../../components/EmptyListHint.vue'
 import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'
 import { JUMP_BACK_NOTICE, asEmptyReason, shouldJumpBackToFirstPage, type EmptyReason } from '../../utils/emptyPage'
+import { notificationTargetKind, notificationTargetOf } from '../../utils/notificationTarget'
 import { useAuthStore } from '../../stores/auth'
 import type { AlertRecord } from '../../types/workspace'
+
+/**
+ * 报警记录（2026-12-30 起含待办通知）：后端统一事件表 alert_event 一张表，
+ * `kind=ALERT` 是报警、`kind=TODO` 是待办，本页默认两类一起列，可按类别筛。
+ * `initialKind` 由报警中心外壳从 `?kind=TODO`（顶栏铃铛跳待办）带进来。
+ */
+const props = defineProps<{ initialKind?: string }>()
 
 const authStore = useAuthStore()
 
@@ -322,7 +397,9 @@ const currentRecord = ref<AlertRecord | null>(null)
 const recordList = ref<AlertRecord[]>([])
 const rowSelection = computed(() => ({
   selectedRowKeys: selectedRowKeys.value,
-  onChange: (keys: (string | number)[]) => { selectedRowKeys.value = keys.map(Number) }
+  onChange: (keys: (string | number)[]) => { selectedRowKeys.value = keys.map(Number) },
+  // 批量动作是「标记已解决」（报警词表）；待办行用行内的「标为已读」，不混进这一批
+  getCheckboxProps: (record: AlertRecord) => ({ disabled: record.kind === 'TODO' })
 }))
 const updateStatusValue = ref<string>('')
 /** 空态那句成因：只存后端回的那一格，界面不拼第二份 */
@@ -332,7 +409,11 @@ const emptyReason = ref<EmptyReason>(null)
 /** 这一发读失败了（它和「没有行」是两件事，混在一起就是谎报） */
 const readFailed = ref('')
 
+const normalizeKind = (value?: string): string | undefined =>
+  value === 'ALERT' || value === 'TODO' ? value : undefined
+
 const filterForm = reactive({
+  kind: normalizeKind(props.initialKind),
   severity: undefined as string | undefined,
   status: undefined as string | undefined,
   alertType: undefined as string | undefined,
@@ -372,8 +453,9 @@ const columns = [
     width: 140,
     customRender: ({ text }: { text: string }) => text || '-'
   },
+  { title: '类别', key: 'kind', dataIndex: 'kind', width: 80 },
   { title: '标题', dataIndex: 'title', key: 'title', ellipsis: true },
-  { title: '报警类型', dataIndex: 'alertType', key: 'alertType', width: 140, customRender: ({ text }: { text: string }) => text || '-' },
+  { title: '类型', dataIndex: 'alertType', key: 'alertType', width: 140, customRender: ({ text }: { text: string }) => text || '-' },
   { title: '严重级别', key: 'severity', dataIndex: 'severity', width: 100 },
   { title: '状态', key: 'status', dataIndex: 'status', width: 100 },
   { title: '请求路径', dataIndex: 'requestPath', key: 'requestPath', ellipsis: true },
@@ -394,6 +476,7 @@ const formatMetadata = (metadata: unknown) => {
 }
 
 const severityMap: Record<string, { name: string; color: string }> = {
+  info: { name: '提示', color: 'cyan' },
   low: { name: '低', color: 'green' },
   medium: { name: '中', color: 'blue' },
   warning: { name: '警告', color: 'gold' },
@@ -405,7 +488,9 @@ const statusMap: Record<string, { name: string; color: string }> = {
   pending: { name: '待处理', color: 'red' },
   processing: { name: '处理中', color: 'blue' },
   resolved: { name: '已解决', color: 'green' },
-  ignored: { name: '已忽略', color: 'default' }
+  ignored: { name: '已忽略', color: 'default' },
+  unread: { name: '未读', color: 'red' },
+  read: { name: '已读', color: 'green' }
 }
 
 const getSeverityName = (severity: string) => {
@@ -440,6 +525,9 @@ const fetchRecords = async () => {
       params.tenantId = authStore.selectedTenantId
     }
 
+    if (filterForm.kind) {
+      params.kind = filterForm.kind
+    }
     if (filterForm.severity) {
       params.severity = filterForm.severity
     }
@@ -491,6 +579,7 @@ const handleSearch = () => {
 }
 
 const handleReset = () => {
+  filterForm.kind = undefined
   filterForm.severity = undefined
   filterForm.status = undefined
   filterForm.alertType = undefined
@@ -514,10 +603,61 @@ const handleTableChange = (pag: TablePaginationConfig) => {
   fetchRecords()
 }
 
-const viewDetail = (record: AlertRecord) => {
+const viewDetail = async (record: AlertRecord) => {
   currentRecord.value = record
   updateStatusValue.value = record.status
   detailDrawerVisible.value = true
+  // 待办被点开即已读（与老通知详情接口一致）；报警记录没有「查看即读」的语义
+  if (record.kind === 'TODO' && record.status === 'unread') {
+    try {
+      const fresh = await alertApi.records.get(record.id)
+      if (fresh) currentRecord.value = fresh
+      updateStatusValue.value = 'read'
+      fetchRecords()
+      fetchStats()
+      window.dispatchEvent(new Event('app:refresh-bell'))
+    } catch {
+      // 详情没读完整不挡住查看，列表照旧
+    }
+  }
+}
+
+/** 待办行「标为已读」：统一表里待办状态是 unread/read，走同一支状态接口 */
+const handleMarkRead = async (record: AlertRecord) => {
+  try {
+    await alertApi.records.updateStatus(record.id, 'read')
+    message.success('已标为已读')
+    fetchRecords()
+    fetchStats()
+    window.dispatchEvent(new Event('app:refresh-bell'))
+  } catch (error) {
+    message.error(`标为已读失败：${describeHttpError(error)}`)
+  }
+}
+
+/** 待办详情的「去处理」目标：与老待办页共用 utils/notificationTarget 的权限判断 */
+const detailTarget = computed(() => {
+  const record = currentRecord.value
+  if (!record || record.kind !== 'TODO') return null
+  return notificationTargetOf({ type: record.triggerType, triggerType: record.triggerType, targetType: record.targetType }, authStore)
+})
+const detailUnreachable = computed(() => {
+  const record = currentRecord.value
+  if (!record || record.kind !== 'TODO' || detailTarget.value) return false
+  return notificationTargetKind({ type: record.triggerType, triggerType: record.triggerType, targetType: record.targetType }) !== null
+})
+
+/** 懒引入 router：只在真正点「去处理」时用，避免本页单测挂载时依赖路由实例 */
+const goSolve = async () => {
+  const target = detailTarget.value
+  const record = currentRecord.value
+  if (!target || !record) return
+  const query: Record<string, string> = { ...(target.query ?? {}) }
+  if (record.siteId !== null && record.siteId !== undefined) query.siteId = String(record.siteId)
+  if (record.targetId !== null && record.targetId !== undefined) query.targetId = String(record.targetId)
+  detailDrawerVisible.value = false
+  const { default: router } = await import('../../router')
+  void router.push({ path: target.path, query })
 }
 
 const handleUpdateStatus = async (record: AlertRecord, status: string) => {
@@ -586,6 +726,16 @@ watch(
   }
 )
 
+/** 顶栏铃铛跳 `?tab=records&kind=TODO`：页面已打开时 query 变了也要跟着收窄 */
+watch(
+  () => props.initialKind,
+  (value) => {
+    filterForm.kind = normalizeKind(value)
+    pagination.current = 1
+    fetchRecords()
+  }
+)
+
 onMounted(() => {
   loadAlertTypes()
   fetchRecords()
@@ -605,6 +755,11 @@ onMounted(() => {
     margin: -4px 0 12px;
     font-size: 12px;
     color: var(--admin-text-secondary, #8c8c8c);
+  }
+
+  &__unreachable {
+    color: var(--admin-text-secondary);
+    font-size: 12px;
   }
 }
 
