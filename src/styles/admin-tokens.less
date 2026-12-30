@@ -57,6 +57,10 @@
   --admin-primary-line: #dbe5ff;
   --admin-primary-glow: rgba(36, 91, 255, 0.32);
 
+  /* 滚动条：轨道透明、滑块半透明，暗色皮肤单独覆盖，避免系统默认白色轨道在暗底上形成白条 */
+  --admin-scrollbar-thumb: rgba(86, 100, 124, 0.32);
+  --admin-scrollbar-thumb-hover: rgba(86, 100, 124, 0.56);
+
   /* ── 外壳（顶栏 / 深墨蓝侧栏）：只在 WorkspaceView 与登录页壳层引用 ── */
   --admin-shell-header-bg: rgba(255, 255, 255, 0.82);
   --admin-shell-sidebar-bg: linear-gradient(180deg, #0b1526 0%, #0e1b30 58%, #101f38 100%);
@@ -548,6 +552,10 @@ html[data-admin-skin='linear'] {
   --admin-info-bg: rgba(94, 106, 210, 0.14);
   --admin-info-line: rgba(94, 106, 210, 0.4);
   --admin-burn-text: #f2994a;
+
+  /* Linear 暗色皮肤下滚动条滑块用浅灰半透明，配透明轨道 */
+  --admin-scrollbar-thumb: rgba(208, 214, 224, 0.22);
+  --admin-scrollbar-thumb-hover: rgba(208, 214, 224, 0.42);
 
   --admin-shell-header-bg: rgba(15, 16, 17, 0.9);
   --admin-shell-sidebar-bg: #0f1011;

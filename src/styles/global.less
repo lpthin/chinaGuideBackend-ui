@@ -15,14 +15,34 @@ form.ant-form-inline {
   overflow-x: auto;
 }
 
-/* 3. 带固定列的表格（scroll.x 已设置）滚动条常驻会遮挡末行内容 */
-.ant-table-content::-webkit-scrollbar {
-  height: 8px;
+/* 3. 全站滚动条收窄：默认系统滚动条在暗色皮肤下会露出白色轨道，这里统一 6px 细条 + 透明轨道，
+      滑块颜色走 --admin-scrollbar-* 令牌（Linear 暗色皮肤单独覆盖），表格横向滚动条同样收细。 */
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
 
-.ant-table-content::-webkit-scrollbar-thumb {
-  background: #d9d9d9;
-  border-radius: 4px;
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--admin-scrollbar-thumb, rgba(86, 100, 124, 0.32));
+  border-radius: 999px;
+  border: none;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--admin-scrollbar-thumb-hover, rgba(86, 100, 124, 0.56));
+}
+
+/* Firefox 不认 webkit 伪元素：仅在它自己支持的语法里启用标准细滚动条，避免 Chrome 121+ 用标准属性覆盖 6px 设置 */
+@supports (-moz-appearance: none) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--admin-scrollbar-thumb, rgba(86, 100, 124, 0.32)) transparent;
+  }
 }
 
 /* 4. 筛选栏控件普遍写了固定宽度（width:150px/280px），窄容器下 max-width 让它们收缩，
