@@ -748,9 +748,10 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // （旧地址 redirect 与路由名保留，见 MENU_EXCLUDED）⇒ 租户段 27 → 26、总数 61 → 60；平台段不变（34）。
     // 2026-12-30 全站性能优化：系统与告警组新增「慢SQL」超管治理页 ⇒ 平台段 34 → 35、总数 60 → 61；租户段不变（26）。
     // 2026-12-30 待办通知并入报警中心页签，平台菜单不再单列 ⇒ 平台段 35 → 34、总数 61 → 60；租户段不变（26）。
-    expect(grouped).toHaveLength(60)
+    // 2026-12-31 慢SQL 入口收进报警记录（按类型筛），平台菜单不再单列 ⇒ 平台段 34 → 33、总数 60 → 59；租户段不变（26）。
+    expect(grouped).toHaveLength(59)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(26)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(34)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(33)
   })
 
   /**
@@ -951,7 +952,7 @@ describe('Spec-H P3 / H-5：报警三件收成一颗「报警中心」', () => {
     expect(childNames).toContain('workspace-alert-center')
   })
 
-  it('系统与告警组：待办通知并入报警中心后为 10 项，菜单只留「报警中心」一口', () => {
+  it('系统与告警组：待办通知与慢SQL 都不单列，菜单只留各既有入口', () => {
     const systemItems = grouped.filter(leaf => leaf.group === 'system')
     // H-5 那一步是 11 → 9（报警三件收一颗）；M-P110 拍板 Q-1 在这组里新加一颗「账号安全」⇒ 10。
     // 这一颗是一个菜单项带页内两个标签（照上面「报警中心」一口三项的先例），不新开第二颗。
@@ -959,11 +960,12 @@ describe('Spec-H P3 / H-5：报警三件收成一颗「报警中心」', () => {
     // 2026-12-12 摘掉「系统设置」（写 system_settings 死配置、无消费方）⇒ 11 → 10。
     // 2026-12-30 全站性能优化新增「慢SQL」⇒ 10 → 11。
     // 2026-12-30「待办通知」并入「报警中心 → 待办通知」页签，平台菜单不再单列 ⇒ 11 → 10。
-    expect(systemItems).toHaveLength(10)
+    // 2026-12-31「慢SQL」收进报警记录按类型筛选，平台菜单不再单列 ⇒ 10 → 9。
+    expect(systemItems).toHaveLength(9)
     const labels = systemItems.map(leaf => leaf.label)
     expect(labels).toContain('报警中心')
     expect(labels).toContain('账号安全')
-    expect(labels).toContain('慢SQL')
+    expect(labels).not.toContain('慢SQL')
     expect(labels).not.toContain('待办通知')
     expect(labels).not.toContain('报警规则')
     expect(labels).not.toContain('报警记录')

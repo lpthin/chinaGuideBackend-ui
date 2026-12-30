@@ -279,8 +279,7 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-audit-log': 'system',
   'workspace-account-security': 'system',
   'workspace-media-storage': 'system',
-  'workspace-alert-center': 'system',
-  'workspace-slow-sql': 'system'
+  'workspace-alert-center': 'system'
 }
 
 /**
@@ -355,6 +354,9 @@ export const MENU_EXCLUDED: Record<string, string> = {
   // 2026-12-30 待办通知并入报警记录（统一事件表 alert_event + 同一张列表）：平台菜单只留「报警中心」，
   // 待办在报警记录页按类别筛出（?tab=records&kind=TODO）；旧地址保留（租户账号没有报警中心，仍从这里直达自己的待办）。
   'workspace-notifications': '待办通知并入「系统与告警 → 报警中心 → 报警记录」列表（类别筛待办），平台菜单不再单列；旧地址保留给租户直达与外部链接',
+  // 2026-12-31 慢 SQL 记录已并入「报警中心 → 报警记录」按类型筛出，不再单独占一颗菜单入口；
+  // 原治理页地址与路由保留（通知跳转 / 收藏链接仍可达）。
+  'workspace-slow-sql': '慢 SQL 记录并入「报警中心 → 报警记录」按类型筛选，菜单不再单列；治理页地址与路由保留',
   // 2026-12-25 建站资产收敛：四个旧一级入口并入「模板中心」对应 tab，地址全部 redirect 并带 tab 参数。
   'workspace-portal-skeletons': '模板库并入「模板中心 → 模板库」tab；旧地址 redirect 到 workspace-portal-templates?tab=skeletons',
   'workspace-portal-presets': '样式库并入「模板中心 → 风格主题」tab；旧地址 redirect 到 workspace-portal-templates?tab=presets',
