@@ -57,10 +57,13 @@ const TABS: AlertTabDef[] = [
   { key: 'channels', label: '通知渠道', icon: SettingOutlined, component: AlertChannelView }
 ]
 
-/** 顶部铃铛跳待办：`?tab=records&kind=TODO` 让报警记录页只看待办那一类 */
+/** 顶部铃铛跳待办：`?tab=records&status=unread` 让报警记录页默认只看未读（待办未读） */
 const recordsProps = computed(() => {
-  const kind = route.query.kind
-  return typeof kind === 'string' && kind ? { initialKind: kind } : {}
+  const status = route.query.status
+  if (typeof status === 'string' && status) return { initialStatus: status }
+  // 兼容旧链接：`?kind=TODO` 等价于看待办未读
+  if (route.query.kind === 'TODO') return { initialStatus: 'unread' }
+  return {}
 })
 
 /**

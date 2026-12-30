@@ -469,7 +469,7 @@ export interface AlertRecord {
   targetId?: number | null
   ruleId: number | null
   title: string
-  /** 展示分类（报警类型 / 待办类型，如「每日产出未完成」「慢SQL报警」） */
+  /** 展示分类（报警类型 / 待办类型，如「每日产出未完成」「慢SQL」） */
   alertType?: string
   content: string
   severity: 'info' | 'low' | 'medium' | 'warning' | 'high' | 'critical'
@@ -496,8 +496,6 @@ export interface AlertRecordQuery {
   status?: string
   ruleId?: number
   alertType?: string
-  /** ALERT=只看报警，TODO=只看待办；不传两类一起列 */
-  kind?: 'ALERT' | 'TODO'
   startDate?: string
   endDate?: string
 }

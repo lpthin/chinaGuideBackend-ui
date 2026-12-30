@@ -640,8 +640,8 @@ async function loadBellCount() {
 
 function openBell() {
   if (isPlatformMode.value) {
-    // 待办通知已并入报警记录：落报警记录页并只看待办那一类
-    router.push({ path: '/workspace/alert/center', query: { tab: 'records', kind: 'TODO' } })
+    // 待办通知已并入报警记录：落报警记录页并只看未读（待办未读）
+    router.push({ path: '/workspace/alert/center', query: { tab: 'records', status: 'unread' } })
     return
   }
   router.push('/workspace/portal/messages')

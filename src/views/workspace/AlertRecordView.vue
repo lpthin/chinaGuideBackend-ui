@@ -66,17 +66,6 @@
 
       <!-- 筛选区 -->
       <FilterBar class="filter-form">
-        <a-form-item label="类别">
-          <a-select
-            v-model:value="filterForm.kind"
-            placeholder="全部类别"
-            style="width: 130px"
-            allowClear
-          >
-            <a-select-option value="ALERT">报警</a-select-option>
-            <a-select-option value="TODO">待办</a-select-option>
-          </a-select>
-        </a-form-item>
         <a-form-item label="严重级别">
           <a-select
             v-model:value="filterForm.severity"
@@ -187,11 +176,6 @@
           />
         </template>
         <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'kind'">
-            <a-tag :color="record.kind === 'TODO' ? 'blue' : 'red'">
-              {{ record.kind === 'TODO' ? '待办' : '报警' }}
-            </a-tag>
-          </template>
           <template v-if="column.key === 'severity'">
             <a-tag :color="getSeverityColor(record.severity)">
               {{ getSeverityName(record.severity) }}
@@ -381,10 +365,10 @@ import type { AlertRecord } from '../../types/workspace'
 
 /**
  * 报警记录（2026-12-30 起含待办通知）：后端统一事件表 alert_event 一张表，
- * `kind=ALERT` 是报警、`kind=TODO` 是待办，本页默认两类一起列，可按类别筛。
- * `initialKind` 由报警中心外壳从 `?kind=TODO`（顶栏铃铛跳待办）带进来。
+ * 两类一起列（不设「类别」列与筛选，靠状态/操作区分）。
+ * 状态筛选默认落在「待处理」；`initialStatus` 由报警中心外壳从路由 `?status=` 带进来。
  */
-const props = defineProps<{ initialKind?: string }>()
+const props = defineProps<{ initialStatus?: string }>()
 
 const authStore = useAuthStore()
 
@@ -409,13 +393,12 @@ const emptyReason = ref<EmptyReason>(null)
 /** 这一发读失败了（它和「没有行」是两件事，混在一起就是谎报） */
 const readFailed = ref('')
 
-const normalizeKind = (value?: string): string | undefined =>
-  value === 'ALERT' || value === 'TODO' ? value : undefined
+/** 状态筛选默认「待处理」；路由带了显式状态（如铃铛跳 `?status=unread`）时用路由值 */
+const DEFAULT_STATUS = 'pending'
 
 const filterForm = reactive({
-  kind: normalizeKind(props.initialKind),
   severity: undefined as string | undefined,
-  status: undefined as string | undefined,
+  status: props.initialStatus || DEFAULT_STATUS,
   alertType: undefined as string | undefined,
   dateRange: [] as string[]
 })
@@ -453,7 +436,6 @@ const columns = [
     width: 140,
     customRender: ({ text }: { text: string }) => text || '-'
   },
-  { title: '类别', key: 'kind', dataIndex: 'kind', width: 80 },
   { title: '标题', dataIndex: 'title', key: 'title', ellipsis: true },
   { title: '类型', dataIndex: 'alertType', key: 'alertType', width: 140, customRender: ({ text }: { text: string }) => text || '-' },
   { title: '严重级别', key: 'severity', dataIndex: 'severity', width: 100 },
@@ -525,9 +507,6 @@ const fetchRecords = async () => {
       params.tenantId = authStore.selectedTenantId
     }
 
-    if (filterForm.kind) {
-      params.kind = filterForm.kind
-    }
     if (filterForm.severity) {
       params.severity = filterForm.severity
     }
@@ -579,9 +558,8 @@ const handleSearch = () => {
 }
 
 const handleReset = () => {
-  filterForm.kind = undefined
   filterForm.severity = undefined
-  filterForm.status = undefined
+  filterForm.status = DEFAULT_STATUS
   filterForm.alertType = undefined
   filterForm.dateRange = []
   pagination.current = 1
@@ -726,11 +704,11 @@ watch(
   }
 )
 
-/** 顶栏铃铛跳 `?tab=records&kind=TODO`：页面已打开时 query 变了也要跟着收窄 */
+/** 顶栏铃铛跳 `?tab=records&status=unread`：页面已打开时 query 变了也要跟着收窄 */
 watch(
-  () => props.initialKind,
+  () => props.initialStatus,
   (value) => {
-    filterForm.kind = normalizeKind(value)
+    filterForm.status = value || DEFAULT_STATUS
     pagination.current = 1
     fetchRecords()
   }

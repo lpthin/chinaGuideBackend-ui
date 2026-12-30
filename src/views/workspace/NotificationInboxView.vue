@@ -191,7 +191,7 @@ const groupItems = computed(() =>
     .map(group => ({
       key: group.type,
       // 慢SQL告警用后端固定类型码 SLOW_SQL，分组摆到人眼前时念中文；其余类型码原样展示
-      label: group.type === 'SLOW_SQL' ? '慢SQL报警' : group.type,
+      label: group.type === 'SLOW_SQL' ? '慢SQL' : group.type,
       total: Number(group.total) || 0,
       unread: Number(group.unread) || 0
     }))
