@@ -690,6 +690,8 @@ export const adminApi = {
     rules: {
       list: (params: AlertRuleQuery) =>
         http.get<PageResult<AlertRule>>('/admin/alert/rules', { params }),
+      names: (tenantId?: number | null) =>
+        http.get<string[]>('/admin/alert/rules/names', { params: tenantId ? { tenantId } : {} }),
       get: (id: number) =>
         http.get<AlertRule>(`/admin/alert/rules/${id}`),
       create: (data: Partial<AlertRule>) =>

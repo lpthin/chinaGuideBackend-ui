@@ -52,11 +52,18 @@
       <!-- 筛选区 -->
       <FilterBar class="filter-form">
         <a-form-item label="规则名称">
-          <a-input
+          <a-select
             v-model:value="filterForm.name"
-            placeholder="请输入规则名称"
-            style="width: 150px"
-          />
+            placeholder="请选择规则名称"
+            style="width: 220px"
+            allowClear
+            showSearch
+            option-filter-prop="label"
+          >
+            <a-select-option v-for="name in ruleNameOptions" :key="name" :value="name">
+              {{ name }}
+            </a-select-option>
+          </a-select>
         </a-form-item>
         <a-form-item label="触发类型">
           <a-select
@@ -308,8 +315,10 @@ const emptyLine = ref('')
 const emptyReason = ref<EmptyReason>(null)
 const readFailed = ref('')
 
+const ruleNameOptions = ref<string[]>([])
+
 const filterForm = reactive({
-  name: '',
+  name: undefined as string | undefined,
   triggerType: undefined as string | undefined,
   severity: undefined as string | undefined,
   isActive: undefined as number | undefined
@@ -515,8 +524,17 @@ const handleSearch = () => {
   fetchRules()
 }
 
+const loadRuleNames = async () => {
+  try {
+    const names = await alertApi.rules.names(authStore.selectedTenantId || undefined)
+    ruleNameOptions.value = Array.isArray(names) ? names : []
+  } catch {
+    ruleNameOptions.value = []
+  }
+}
+
 const handleReset = () => {
-  filterForm.name = ''
+  filterForm.name = undefined
   filterForm.triggerType = undefined
   filterForm.severity = undefined
   filterForm.isActive = undefined
@@ -628,11 +646,13 @@ watch(
   () => authStore.selectedTenantId,
   () => {
     pagination.current = 1
+    loadRuleNames()
     fetchRules()
   }
 )
 
 onMounted(() => {
+  loadRuleNames()
   fetchRules()
 })
 </script>

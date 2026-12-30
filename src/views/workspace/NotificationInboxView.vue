@@ -234,8 +234,8 @@ const groupItems = computed(() =>
     .filter(group => Number(group.total) > 0)
     .map(group => ({
       key: group.type,
-      // 类型码原样当分组名：不在前端另造一套中文词表，避免和库里写入的类型码对不上
-      label: group.type,
+      // 慢SQL告警用后端固定类型码 SLOW_SQL，分组摆到人眼前时念中文；其余类型码原样展示
+      label: group.type === 'SLOW_SQL' ? '慢SQL报警' : group.type,
       total: Number(group.total) || 0,
       unread: Number(group.unread) || 0
     }))

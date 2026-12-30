@@ -54,9 +54,9 @@ function onTabChange(key: string | number) {
 }
 
 const TABS: AlertTabDef[] = [
-  { key: 'rules', label: '规则', icon: AlertOutlined, component: AlertRuleManageView },
-  { key: 'records', label: '记录', icon: HistoryOutlined, component: AlertRecordView },
-  { key: 'channels', label: '渠道', icon: SettingOutlined, component: AlertChannelView },
+  { key: 'rules', label: '报警规则', icon: AlertOutlined, component: AlertRuleManageView },
+  { key: 'records', label: '报警记录', icon: HistoryOutlined, component: AlertRecordView },
+  { key: 'channels', label: '通知渠道', icon: SettingOutlined, component: AlertChannelView },
   { key: 'todos', label: '待办通知', icon: NotificationOutlined, component: NotificationInboxView, props: { embedded: true } }
 ]
 

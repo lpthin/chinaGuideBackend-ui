@@ -26,6 +26,7 @@ vi.mock('../../../api/workspace', () => ({
   alertApi: {
     rules: {
       list: vi.fn(),
+      names: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
@@ -103,6 +104,7 @@ const ROWS = [
 ]
 
 async function mountView(records: any[], total: number) {
+  vi.mocked(alertApi.rules.names).mockResolvedValue(['严重且启用', '中危且停用', '高危且启用'] as any)
   vi.mocked(alertApi.rules.list).mockResolvedValue({
     records,
     total,
