@@ -650,12 +650,14 @@ let bellTimer: ReturnType<typeof setInterval> | null = null
 onMounted(() => {
   loadBellCount()
   bellTimer = setInterval(loadBellCount, 30000)
+  window.addEventListener('app:refresh-bell', loadBellCount)
 })
 onUnmounted(() => {
   if (bellTimer) {
     clearInterval(bellTimer)
     bellTimer = null
   }
+  window.removeEventListener('app:refresh-bell', loadBellCount)
 })
 watch(
   () => [isPlatformMode.value, bellTenantId.value, auth.accessToken].join(':'),

@@ -3,6 +3,20 @@
     <PageTitle :embedded="props.embedded" />
     <!-- 页面口径已搬进机器人（SPEC-UI-11 R-7）：首访说一句，页头问号可复看全文 -->
 
+    <MessageGroupBar
+      v-if="groupItems.length > 0"
+      :groups="groupItems"
+      :active-key="appliedType"
+      :all-total="groupAllTotal"
+      :all-unread="groupAllUnread"
+      :loading-key="readingGroup"
+      all-label="全部类型"
+      all-read-label="全部已读"
+      group-read-label="整组已读"
+      @select="selectGroup"
+      @read="readGroup"
+    />
+
     <!-- 筛选靠左、动作靠右由 FilterBar 一处定（Spec-UI-2 规则 3）：不再手写 a-form inline + toolbar-actions -->
     <div class="admin-card">
       <FilterBar>
@@ -101,10 +115,11 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import message from 'ant-design-vue/es/message'
 import { describeHttpError } from '../../api/http'
-import { notificationsApi, type NotificationRecord } from '../../api/notifications'
+import { notificationsApi, type NotificationRecord, type NotificationGroupStat } from '../../api/notifications'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'
+import MessageGroupBar from '../../components/MessageGroupBar.vue'
 import {
   asEmptyReason,
   shouldJumpBackToFirstPage,
@@ -212,6 +227,21 @@ const scopeWhat = computed(() => (appliedType.value ? `类型码「${appliedType
 
 const loading = ref(false)
 const readingAll = ref(false)
+const readingGroup = ref<string | null>(null)
+const groupStats = ref<NotificationGroupStat[]>([])
+const groupItems = computed(() =>
+  groupStats.value
+    .filter(group => Number(group.total) > 0)
+    .map(group => ({
+      key: group.type,
+      // 类型码原样当分组名：不在前端另造一套中文词表，避免和库里写入的类型码对不上
+      label: group.type,
+      total: Number(group.total) || 0,
+      unread: Number(group.unread) || 0
+    }))
+)
+const groupAllTotal = computed(() => groupItems.value.reduce((sum, group) => sum + group.total, 0))
+const groupAllUnread = computed(() => groupItems.value.reduce((sum, group) => sum + group.unread, 0))
 const readFailed = ref('')
 const emptyLine = ref('')
 const emptyReason = ref<EmptyReason>(null)
@@ -293,11 +323,45 @@ async function loadUnread() {
   }
 }
 
+async function loadGroups() {
+  try {
+    const result = await notificationsApi.groupStats()
+    groupStats.value = Array.isArray(result) ? result : []
+  } catch {
+    // 分组读数取不到就收起分组条，不拿它拦住列表与未读提示
+    groupStats.value = []
+  }
+}
+
 function reload() {
   page.value = 1
   // 点了刷新/切筛选才把输入框里的字算成生效条件：之后列表、未读数、按钮范围都只认它
   appliedType.value = typeFilter.value.trim()
-  return Promise.all([load(), loadUnread()])
+  return Promise.all([load(), loadUnread(), loadGroups()])
+}
+
+function selectGroup(type: string) {
+  typeFilter.value = type
+  page.value = 1
+  appliedType.value = type
+  void Promise.all([load(), loadUnread()])
+}
+
+/** 分组已读：只动这个类型码下的未读；不传类型码时由后端把当前范围未读全标掉 */
+async function readGroup(type: string) {
+  if (readingGroup.value) return
+  readingGroup.value = type === '' ? '*' : type
+  readFailed.value = ''
+  try {
+    const changed = await notificationsApi.readAll(type || undefined)
+    markedAll.value = typeof changed === 'number' ? changed : 0
+    await reload()
+    window.dispatchEvent(new Event('app:refresh-bell'))
+  } catch (err) {
+    message.error(`分组标为已读失败：${describeHttpError(err)}`)
+  } finally {
+    readingGroup.value = null
+  }
 }
 
 function onTableChange(pager: { current?: number; pageSize?: number }) {
@@ -309,7 +373,8 @@ function onTableChange(pager: { current?: number; pageSize?: number }) {
 async function markRead(record: NotificationRecord) {
   try {
     await notificationsApi.read(record.id)
-    await Promise.all([load(), loadUnread()])
+    await Promise.all([load(), loadUnread(), loadGroups()])
+    window.dispatchEvent(new Event('app:refresh-bell'))
   } catch (err) {
     message.error(`标为已读失败：${describeHttpError(err)}`)
   }
@@ -336,7 +401,8 @@ async function openDetail(record: NotificationRecord) {
     const fresh = await notificationsApi.detail(record.id)
     if (fresh) activeRecord.value = fresh
     if (record.status === UNREAD) {
-      await Promise.all([load(), loadUnread()])
+      await Promise.all([load(), loadUnread(), loadGroups()])
+      window.dispatchEvent(new Event('app:refresh-bell'))
     }
   } catch (err) {
     message.warning(`详情没读完整：${describeHttpError(err)}`)
@@ -364,6 +430,7 @@ async function readAll() {
     const changed = await notificationsApi.readAll(appliedType.value || undefined)
     markedAll.value = typeof changed === 'number' ? changed : 0
     await reload()
+    window.dispatchEvent(new Event('app:refresh-bell'))
   } catch (err) {
     message.error(`全部标为已读失败：${describeHttpError(err)}`)
   } finally {

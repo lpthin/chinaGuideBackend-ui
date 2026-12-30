@@ -40,6 +40,13 @@ export interface NotificationPage extends EmptyCauseFields {
   pages?: number
 }
 
+/** 待办通知按类型分组的一组统计：type 原样来自后端，不在前端另造中文词表 */
+export interface NotificationGroupStat {
+  type: string
+  total: number
+  unread: number
+}
+
 export interface NotificationFilters {
   page?: number
   size?: number
@@ -68,6 +75,10 @@ export const notificationsApi = {
     http.get<{ total: number; system: number; audit: number; ai: number }>('/notifications/unread-count', {
       params: { type: type?.trim() || undefined }
     }),
+
+  /** 待办通知按类型分组（每组 total / unread），待办通知页的分组切换与分组已读用 */
+  groupStats: () =>
+    http.get<NotificationGroupStat[]>('/notifications/group-stats'),
 
   /** 取详情；后端在这一步会把未读自动标为已读 */
   detail: (id: number) => http.get<NotificationRecord>(`/notifications/${id}`),

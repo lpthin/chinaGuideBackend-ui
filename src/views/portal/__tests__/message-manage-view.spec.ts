@@ -23,6 +23,8 @@ vi.mock('../../../api/portal', () => ({
     stats: vi.fn(),
     list: vi.fn(),
     outbox: vi.fn(),
+    groupStats: vi.fn(),
+    markGroupRead: vi.fn(),
     markRead: vi.fn(),
     delete: vi.fn(),
     broadcast: vi.fn(),
@@ -259,6 +261,8 @@ beforeEach(() => {
   vi.mocked(portalMessageApi.outbox).mockResolvedValue({ records: outboxRecords(), total: 1 } as any)
   // 平台档那张跨租户的公告阅读表（后端 BroadcastReadRow 的原样形状）；默认空表，各例自己覆盖
   vi.mocked(portalMessageApi.broadcastSummary).mockResolvedValue([] as any)
+  vi.mocked(portalMessageApi.groupStats).mockResolvedValue([] as any)
+  vi.mocked(portalMessageApi.markGroupRead).mockResolvedValue(0 as any)
 })
 
 describe('站内信入口按职能收', () => {

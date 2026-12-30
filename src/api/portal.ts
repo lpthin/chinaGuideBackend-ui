@@ -5,6 +5,7 @@ import type {
   JobPost,
   PortalMessage,
   PortalMessageStats,
+  PortalMessageGroupStat,
   PortalBroadcastReadRow,
   PortalMessageBroadcast,
   Guestbook,
@@ -90,6 +91,19 @@ export const portalMessageApi = {
   // 获取消息统计（超管切进某家客户时显式带 tenantId，与留言统计同一口径）
   stats: (tenantId?: number | null) =>
     http.get<PortalMessageStats>('/messages/stats', { params: tenantId ? { tenantId } : {} }),
+
+  // 我收到的消息按类型分组（每组 total / unread），站内信页分组与分组已读用
+  groupStats: (tenantId?: number | null) =>
+    http.get<PortalMessageGroupStat[]>('/messages/group-stats', { params: tenantId ? { tenantId } : {} }),
+
+  // 分组已读：不传 messageType 时把收件箱所有未读标已读，传了只动这一组；返回改动条数
+  markGroupRead: (messageType?: string, tenantId?: number | null) =>
+    http.put<number>('/messages/read-all', undefined, {
+      params: {
+        messageType: messageType?.trim() || undefined,
+        tenantId: tenantId || undefined
+      }
+    }),
 
   // 获取发件箱列表
   outbox: (params: PortalMessageQuery) =>

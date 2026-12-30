@@ -30,7 +30,8 @@ vi.mock('../../../api/notifications', () => ({
     unreadCount: vi.fn(),
     detail: vi.fn(),
     read: vi.fn(),
-    readAll: vi.fn()
+    readAll: vi.fn(),
+    groupStats: vi.fn()
   }
 }))
 
@@ -117,6 +118,7 @@ async function mountView(options: Options = {}) {
     vi.mocked(notificationsApi.unreadCount).mockResolvedValue({ total: unread } as any)
   }
   vi.mocked(notificationsApi.readAll).mockResolvedValue(readAll as any)
+  vi.mocked(notificationsApi.groupStats).mockResolvedValue([] as any)
   vi.mocked(notificationsApi.read).mockResolvedValue({} as any)
   vi.mocked(notificationsApi.detail).mockImplementation(async (id: number) => {
     const found = records.find(item => item.id === id) || record(id, 'read')

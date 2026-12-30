@@ -58,6 +58,16 @@
 
         <!-- 这一块的壳（筛选靠左动作靠右、读数、三态、表格滚层）走 Spec-Q 的 RecordListPage；
              页头由上面那份 PageTitle 摆，所以这里用 `section` 形——这一屏不止一张卡。 -->
+        <MessageGroupBar
+          v-if="showGroupBar"
+          :groups="groupItems"
+          :active-key="activeGroup"
+          :all-total="stats.inbox"
+          :all-unread="stats.unread"
+          :loading-key="readingGroup"
+          @select="selectGroup"
+          @read="handleGroupRead"
+        />
         <record-list-page
           section
           :loading="loading"
@@ -231,7 +241,7 @@ import {
   SendOutlined,
 } from '@ant-design/icons-vue'
 import { portalMessageApi } from '../../api/portal'
-import type { PortalMessage, PortalMessageStats, PortalMessageQuery, PortalMessageBroadcast, PortalBroadcastReadRow } from '../../types/portal'
+import type { PortalMessage, PortalMessageStats, PortalMessageGroupStat, PortalMessageQuery, PortalMessageBroadcast, PortalBroadcastReadRow } from '../../types/portal'
 import type { Tenant } from '../../types/workspace'
 import TenantSelect from '../../components/TenantSelect.vue'
 import RecordListPage from '../../components/RecordListPage.vue'
@@ -245,6 +255,7 @@ import { useAuthStore } from '../../stores/auth'
 import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import PageTitle from '../../components/PageTitle.vue'
+import MessageGroupBar from '../../components/MessageGroupBar.vue'
 
 const auth = useAuthStore()
 const loading = ref(false)
@@ -272,6 +283,32 @@ const queryParams = reactive({
   status: undefined as string | undefined,
   keyword: '',
 })
+
+// 收件箱按消息类型分组（SYSTEM 系统通知 / NOTICE 公告 / ALERT 系统报警 / OTHER 其他）
+const groupStats = ref<PortalMessageGroupStat[]>([])
+const activeGroup = ref('')
+const readingGroup = ref<string | null>(null)
+const GROUP_ORDER = ['SYSTEM', 'NOTICE', 'ALERT', 'OTHER']
+
+const groupItems = computed(() => {
+  const orderOf = (type: string) => {
+    const index = GROUP_ORDER.indexOf(type)
+    return index < 0 ? GROUP_ORDER.length : index
+  }
+  return [...groupStats.value]
+    .filter(group => Number(group.total) > 0)
+    .map(group => ({
+      key: String(group.type || '').toUpperCase() || 'OTHER',
+      label: getTypeName(group.type),
+      total: Number(group.total) || 0,
+      unread: Number(group.unread) || 0,
+    }))
+    .sort((a, b) => orderOf(a.key) - orderOf(b.key) || a.key.localeCompare(b.key))
+})
+
+const showGroupBar = computed(() =>
+  !isPlatformMode.value && queryParams.type === 'inbox' && groupItems.value.length > 0
+)
 
 // 翻页条挪进模板的 footer 槽以后，这里只剩「当前第几页 / 每页几条 / 一共几条」三件事，
 // 控件怎么摆（每页条数候选、跳页、共 N 条那句话）由模板那一份写死，全站同一形
@@ -500,6 +537,7 @@ async function loadMessageList() {
     // 之前这里发的是 isRead=true/false，后端没这个形参、多余键直接丢，状态筛选点了没反应。
     if (queryParams.type === 'inbox') {
       params.status = queryParams.status
+      if (activeGroup.value) params.messageType = activeGroup.value
     }
     const result = queryParams.type === 'inbox'
       ? await portalMessageApi.list(params)
@@ -524,8 +562,60 @@ async function loadMessageList() {
   }
 }
 
+async function loadGroupStats() {
+  if (isPlatformMode.value) {
+    groupStats.value = []
+    return
+  }
+  try {
+    const result = await portalMessageApi.groupStats()
+    groupStats.value = Array.isArray(result) ? result : []
+    const previousGroup = activeGroup.value
+    if (previousGroup && !groupStats.value.some(group => String(group.type || '').toUpperCase() === previousGroup)) {
+      activeGroup.value = ''
+      if (queryParams.type === 'inbox') await loadMessageList()
+    }
+  } catch (error: any) {
+    groupStats.value = []
+    logError('portal/message-manage-view', '加载消息分组失败:', error)
+  }
+}
+
 async function loadAllData() {
-  await Promise.all([loadStats(), loadMessageList(), loadBroadcastSummary()])
+  await Promise.all([loadStats(), loadMessageList(), loadGroupStats(), loadBroadcastSummary()])
+}
+
+function selectGroup(groupType: string) {
+  if (activeGroup.value === groupType) return
+  activeGroup.value = groupType
+  paginationConfig.current = 1
+  loadMessageList()
+}
+
+/**
+ * 分组已读：只动当前收件人收件箱里这一组的未读（后端按 tenant_id + receiver_id + UPPER(type) 收口），
+ * 成功后把统计、分组读数、列表一次性重取，避免角标与表格各说各话。
+ */
+async function handleGroupRead(groupType: string) {
+  if (readingGroup.value) return
+  readingGroup.value = groupType === '' ? '*' : groupType
+  try {
+    const changed = await portalMessageApi.markGroupRead(groupType || undefined)
+    const count = typeof changed === 'number' ? changed : 0
+    const label = groupType ? getTypeName(groupType) : '全部'
+    if (count > 0) {
+      message.success(`已把「${label}」分组内 ${count} 条未读消息标为已读`)
+    } else {
+      message.info('这一组没有未读消息')
+    }
+    await loadAllData()
+    window.dispatchEvent(new Event('app:refresh-bell'))
+  } catch (error: any) {
+    message.error(`标为已读失败：${describeHttpError(error)}`)
+    logError('portal/message-manage-view', '分组标为已读失败:', error)
+  } finally {
+    readingGroup.value = null
+  }
 }
 
 function handleTypeChange() {

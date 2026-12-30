@@ -280,9 +280,18 @@ export interface JobPostQuery {
 export interface PortalMessageQuery {
   tenantId?: number
   status?: string
+  /** 消息分组筛选：后端按 UPPER(type) 匹配（SYSTEM / NOTICE / ALERT / OTHER） */
+  messageType?: string
   keyword?: string
   page?: number
   size?: number
+}
+
+/** 站内信收件箱按类型分组的一组统计：页面上分组切换与「整组已读」的读数来源 */
+export interface PortalMessageGroupStat {
+  type: string
+  total: number
+  unread: number
 }
 
 export interface GuestbookQuery {
