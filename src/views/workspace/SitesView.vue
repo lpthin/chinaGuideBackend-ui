@@ -650,111 +650,112 @@ onMounted(() => {
       </template>
     </a-alert>
 
-    <DataTable
-      :data-source="visibleSites"
-      :loading="loading"
-      :error="sitesError"
-      :retry="load"
-      :pagination="false"
-      row-key="id"
-      bordered
-      :row-class-name="rowClassName"
-      :scroll="{ x: 1660 }"
-    >
-      <a-table-column title="ID" data-index="id" width="70" align="center">
-        <template #default="{ text }">{{ text || '-' }}</template>
-      </a-table-column>
-      <a-table-column title="编码" data-index="code" width="150">
-        <template #default="{ text }">{{ text || '-' }}</template>
-      </a-table-column>
-      <a-table-column title="名称" data-index="name" min-width="180">
-        <template #default="{ text }">{{ text || '-' }}</template>
-      </a-table-column>
-      <a-table-column title="归属客户" width="160" ellipsis show-overflow-tooltip>
-        <template #default="{ record }">{{ tenantLabel(record) }}</template>
-      </a-table-column>
-      <!-- 语言方案一眼可见（2026-11-19）：新建客户时选了中文/英文/双语，这里要能对上那一句话 -->
-      <a-table-column title="语言" width="160">
-        <template #default="{ record }">
-          {{ localePlanLabel(record.defaultLocale, record.enabledLocales) }}
-        </template>
-      </a-table-column>
-      <a-table-column title="来源需求单" width="230">
-        <template #default="{ record }">
-          <!-- 有单号才给链接：没这一列（后端 P2 之前）时这里说的是实话，不是一个点了没反应的号。
-               链接文字压成单行省略 + 悬浮提示全文：a-button 自带的 padding 会把
-               「需求单 #1690 · 第 2 套」挤出列宽，折行裁切比省略更难认（2026-11-21 用户反馈） -->
-          <a-tooltip v-if="fromBrief(record)" :content="sourceText(record)" placement="top">
-            <a-button class="sites-view__brief-link" type="link" size="small" @click="openBrief(record)">
-              {{ sourceText(record) }}
+    <!-- 表格宽度固定撑满容器：列宽按百分比摊定，不随内容伸缩；文本放不下统一单行省略截字 -->
+    <div class="sites-view__table-wrap">
+      <DataTable
+        :data-source="visibleSites"
+        :loading="loading"
+        :error="sitesError"
+        :retry="load"
+        :pagination="false"
+        row-key="id"
+        bordered
+        :row-class-name="rowClassName"
+        :scroll="false"
+        table-layout="fixed"
+      >
+        <a-table-column title="ID" data-index="id" width="6%" align="center">
+          <template #default="{ text }">{{ text || '-' }}</template>
+        </a-table-column>
+        <a-table-column title="名称" data-index="name" width="12%" ellipsis show-overflow-tooltip>
+          <template #default="{ text }">{{ text || '-' }}</template>
+        </a-table-column>
+        <a-table-column title="归属客户" width="9%" ellipsis show-overflow-tooltip>
+          <template #default="{ record }">{{ tenantLabel(record) }}</template>
+        </a-table-column>
+        <!-- 语言方案一眼可见（2026-11-19）：新建客户时选了中文/英文/双语，这里要能对上那一句话 -->
+        <a-table-column title="语言" width="9%" ellipsis show-overflow-tooltip>
+          <template #default="{ record }">
+            {{ localePlanLabel(record.defaultLocale, record.enabledLocales) }}
+          </template>
+        </a-table-column>
+        <a-table-column title="来源需求单" width="10%" ellipsis>
+          <template #default="{ record }">
+            <!-- 有单号才给链接：没这一列（后端 P2 之前）时这里说的是实话，不是一个点了没反应的号。
+                 链接文字压成单行省略 + 悬浮提示全文：a-button 自带的 padding 会把
+                 「需求单 #1690 · 第 2 套」挤出列宽，折行裁切比省略更难认（2026-11-21 用户反馈） -->
+            <a-tooltip v-if="fromBrief(record)" :content="sourceText(record)" placement="top">
+              <a-button class="sites-view__brief-link" type="link" size="small" @click="openBrief(record)">
+                {{ sourceText(record) }}
+              </a-button>
+            </a-tooltip>
+            <span v-else class="sites-view__muted" :title="sourceText(record)">{{ sourceText(record) }}</span>
+          </template>
+        </a-table-column>
+        <a-table-column title="域名" data-index="domain" width="12%" ellipsis show-overflow-tooltip>
+          <template #default="{ text }">{{ text || '-' }}</template>
+        </a-table-column>
+        <a-table-column title="行业" data-index="industry" width="7%" ellipsis show-overflow-tooltip>
+          <template #default="{ text }">{{ text || '-' }}</template>
+        </a-table-column>
+        <a-table-column title="目标市场" data-index="targetRegions" width="8%" ellipsis show-overflow-tooltip>
+          <template #default="{ text }">{{ text || '-' }}</template>
+        </a-table-column>
+        <a-table-column title="种子词" data-index="seedKeywords" width="8%" ellipsis show-overflow-tooltip>
+          <template #default="{ text }">{{ text || '-' }}</template>
+        </a-table-column>
+        <a-table-column title="状态" width="8%" align="center">
+          <template #default="{ record }">
+            <span class="sites-view__status" :class="statusChipClass(record.status)">{{ siteStatusText(record.status) }}</span>
+            <div v-if="record.status === 'candidate' && fromBrief(record)" class="sites-view__muted" title="等客户选中，选中才转正">等客户选中，选中才转正</div>
+            <div v-else-if="record.status === 'candidate'" class="sites-view__muted" title="手建的站，点这一行的「启用」才对外">手建的站，点这一行的「启用」才对外</div>
+            <div v-else-if="record.status === 'archived'" class="sites-view__muted" title="旧方案，留着备查">旧方案，留着备查</div>
+            <div v-else-if="record.promotedAt" class="sites-view__muted" :title="`转正于 ${formatDateTime(record.promotedAt)}`">转正于 {{ formatDateTime(record.promotedAt) }}</div>
+          </template>
+        </a-table-column>
+        <a-table-column title="操作" width="11%" align="center">
+          <template #default="{ record }">
+            <a-button v-if="canEnable(record)" type="link" size="small" @click="enableSite(record)">
+              启用
             </a-button>
-          </a-tooltip>
-          <span v-else class="sites-view__muted">{{ sourceText(record) }}</span>
+            <a-popconfirm
+              v-if="canArchive(record)"
+              title="归档后这一站从客户后台消失（只超级管理员可查），一行都不会删；点错了可以放回「已停用」。确认归档？"
+              ok-text="归档"
+              cancel-text="先不"
+              @confirm="archiveSite(record)"
+            >
+              <a-button type="link" size="small" :loading="archiveGuard.pending.value">归档</a-button>
+            </a-popconfirm>
+            <a-popconfirm
+              v-if="canRestoreArchivedPlaceholder(record)"
+              title="把这一站放回「已停用」：客户后台会重新列出它。确认？"
+              ok-text="放回已停用"
+              cancel-text="先不"
+              @confirm="restoreArchivedPlaceholder(record)"
+            >
+              <a-button type="link" size="small">放回已停用</a-button>
+            </a-popconfirm>
+            <a-button v-if="record.id" type="link" size="small" @click="openDomainWizard(record)">
+              绑定域名
+            </a-button>
+            <a-button v-if="record.id" type="link" size="small" @click="resetForm(record); modalVisible = true">
+              编辑
+            </a-button>
+            <!-- 双语站把缺的第二语言一次性补齐（2026-11-20）：单页翻译做不完 20+ 页 -->
+            <a-button v-if="canTranslateMissing(record)" type="link" size="small"
+                      :loading="translatingSiteId === record.id" @click="translateMissing(record)">
+              翻译缺失页
+            </a-button>
+            <span v-if="!record.id">-</span>
+          </template>
+        </a-table-column>
+        <template #emptyText>
+          <!-- 筛完为空不等于一站都没有：把「当前过滤下没有」和「一个站都没有」分开说 -->
+          <a-empty :description="emptyText" />
         </template>
-      </a-table-column>
-      <a-table-column title="域名" data-index="domain" min-width="220" ellipsis show-overflow-tooltip>
-        <template #default="{ text }">{{ text || '-' }}</template>
-      </a-table-column>
-      <a-table-column title="行业" data-index="industry" width="140" ellipsis>
-        <template #default="{ text }">{{ text || '-' }}</template>
-      </a-table-column>
-      <a-table-column title="目标市场" data-index="targetRegions" width="160" ellipsis show-overflow-tooltip>
-        <template #default="{ text }">{{ text || '-' }}</template>
-      </a-table-column>
-      <a-table-column title="种子词" data-index="seedKeywords" min-width="220" ellipsis show-overflow-tooltip>
-        <template #default="{ text }">{{ text || '-' }}</template>
-      </a-table-column>
-      <a-table-column title="状态" width="150" align="center">
-        <template #default="{ record }">
-          <span class="sites-view__status" :class="statusChipClass(record.status)">{{ siteStatusText(record.status) }}</span>
-          <div v-if="record.status === 'candidate' && fromBrief(record)" class="sites-view__muted">等客户选中，选中才转正</div>
-          <div v-else-if="record.status === 'candidate'" class="sites-view__muted">手建的站，点这一行的「启用」才对外</div>
-          <div v-else-if="record.status === 'archived'" class="sites-view__muted">旧方案，留着备查</div>
-          <div v-else-if="record.promotedAt" class="sites-view__muted">转正于 {{ formatDateTime(record.promotedAt) }}</div>
-        </template>
-      </a-table-column>
-      <a-table-column title="操作" width="190" fixed="right" align="center">
-        <template #default="{ record }">
-          <a-button v-if="canEnable(record)" type="link" size="small" @click="enableSite(record)">
-            启用
-          </a-button>
-          <a-popconfirm
-            v-if="canArchive(record)"
-            title="归档后这一站从客户后台消失（只超级管理员可查），一行都不会删；点错了可以放回「已停用」。确认归档？"
-            ok-text="归档"
-            cancel-text="先不"
-            @confirm="archiveSite(record)"
-          >
-            <a-button type="link" size="small" :loading="archiveGuard.pending.value">归档</a-button>
-          </a-popconfirm>
-          <a-popconfirm
-            v-if="canRestoreArchivedPlaceholder(record)"
-            title="把这一站放回「已停用」：客户后台会重新列出它。确认？"
-            ok-text="放回已停用"
-            cancel-text="先不"
-            @confirm="restoreArchivedPlaceholder(record)"
-          >
-            <a-button type="link" size="small">放回已停用</a-button>
-          </a-popconfirm>
-          <a-button v-if="record.id" type="link" size="small" @click="openDomainWizard(record)">
-            绑定域名
-          </a-button>
-          <a-button v-if="record.id" type="link" size="small" @click="resetForm(record); modalVisible = true">
-            编辑
-          </a-button>
-          <!-- 双语站把缺的第二语言一次性补齐（2026-11-20）：单页翻译做不完 20+ 页 -->
-          <a-button v-if="canTranslateMissing(record)" type="link" size="small"
-                    :loading="translatingSiteId === record.id" @click="translateMissing(record)">
-            翻译缺失页
-          </a-button>
-          <span v-if="!record.id">-</span>
-        </template>
-      </a-table-column>
-      <template #emptyText>
-        <!-- 筛完为空不等于一站都没有：把「当前过滤下没有」和「一个站都没有」分开说 -->
-        <a-empty :description="emptyText" />
-      </template>
-    </DataTable>
+      </DataTable>
+    </div>
 
     <SiteDomainWizard v-model:open="wizardOpen" :site="wizardSite" @saved="onWizardSaved" />
 
@@ -942,6 +943,44 @@ onMounted(() => {
 }
 .sites-view__toolbar {
   margin-bottom: 12px;
+}
+/* 列表整体宽度固定撑满容器，不横向滚动；列宽均匀收紧，内容超长一律单行省略 */
+.sites-view__table-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+.sites-view__table-wrap :deep(.ant-table-wrapper),
+.sites-view__table-wrap :deep(.ant-table),
+.sites-view__table-wrap :deep(.ant-table-container),
+.sites-view__table-wrap :deep(.ant-table-content) {
+  width: 100%;
+  max-width: 100%;
+}
+.sites-view__table-wrap :deep(.ant-table-content) {
+  overflow-x: hidden !important;
+}
+.sites-view__table-wrap :deep(.ant-table table) {
+  width: 100% !important;
+  table-layout: fixed !important;
+}
+.sites-view__table-wrap :deep(.ant-table-thead > tr > th),
+.sites-view__table-wrap :deep(.ant-table-tbody > tr > td) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 操作列是一列链接按钮，放不下时折行，不裁成半个按钮 */
+.sites-view__table-wrap :deep(.ant-table-tbody > tr > td:last-child) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.sites-view__table-wrap :deep(.sites-view__muted) {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sites-view__filter-alert {
   margin-bottom: 12px;
