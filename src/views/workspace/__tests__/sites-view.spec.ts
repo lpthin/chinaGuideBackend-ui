@@ -179,7 +179,8 @@ function click(node: Element) {
 
 function tenantSelect(wrapper: any) {
   return wrapper.findAllComponents(Select).find(
-    (node: any) => ((node.props('options') ?? []) as { value: unknown }[]).some(option => option.value === 15)
+    (node: any) => node.props('placeholder') !== '全部客户'
+      && ((node.props('options') ?? []) as { value: unknown }[]).some(option => option.value === 15)
   )
 }
 
@@ -206,6 +207,63 @@ beforeEach(() => {
   document.body.innerHTML = ''
   routeQuery.current = {}
   vi.clearAllMocks()
+})
+
+describe('站点清单条件筛选', () => {
+  const SITE_A = { ...BASE_SITE, id: 7, name: '旧站', code: 'old-site', domain: 'old.example.com', status: 'enabled', tenantId: 15 }
+  const SITE_B = { ...BASE_SITE, id: 8, name: '新站', code: 'new-site', domain: 'new.example.com', status: 'candidate', tenantId: 99 }
+
+  const tableRows = (wrapper: any) =>
+    wrapper.findComponent({ name: 'ATable' }).props('dataSource') as Record<string, unknown>[]
+
+  it('关键词可按名称 / 编码 / 域名 / 客户名过滤', async () => {
+    const wrapper = await mountView([SITE_A, SITE_B])
+    expect(tableRows(wrapper)).toHaveLength(2)
+
+    const input = wrapper.findAllComponents(Input).find(
+      (node: any) => node.props('placeholder') === '站点名称 / 编码 / 域名 / 客户'
+    )
+    expect(input).toBeTruthy()
+    input!.vm.$emit('update:value', 'new-site')
+    await nextTick()
+    expect(tableRows(wrapper).map(row => row.id)).toEqual([8])
+
+    input!.vm.$emit('update:value', '甲租户')
+    await nextTick()
+    expect(tableRows(wrapper).map(row => row.id)).toEqual([7])
+
+    input!.vm.$emit('update:value', '')
+    await nextTick()
+    expect(tableRows(wrapper)).toHaveLength(2)
+  })
+
+  it('归属客户与站点状态可单独筛选，重置筛选恢复全部', async () => {
+    const wrapper = await mountView([SITE_A, SITE_B])
+
+    const tenantFilter = wrapper.findAllComponents(Select).find(
+      (node: any) => node.props('placeholder') === '全部客户'
+    )
+    expect(tenantFilter).toBeTruthy()
+    tenantFilter!.vm.$emit('update:value', 99)
+    await nextTick()
+    expect(tableRows(wrapper).map(row => row.id)).toEqual([8])
+
+    tenantFilter!.vm.$emit('update:value', undefined)
+    const statusFilter = wrapper.findAllComponents(Select).find(
+      (node: any) => ((node.props('options') ?? []) as { value: unknown }[]).some(option => option.value === 'candidate')
+        && node.props('placeholder') === '全部状态'
+    )
+    expect(statusFilter).toBeTruthy()
+    statusFilter!.vm.$emit('update:value', 'candidate')
+    await nextTick()
+    expect(tableRows(wrapper).map(row => row.id)).toEqual([8])
+
+    const reset = byText('重置筛选')[0]
+    expect(reset).toBeTruthy()
+    click(reset)
+    await nextTick()
+    expect(tableRows(wrapper)).toHaveLength(2)
+  })
 })
 
 describe('建站向导第一跳：归属租户与建后进前采', () => {

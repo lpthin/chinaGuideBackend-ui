@@ -183,6 +183,30 @@ const archiveScopeOptions = [
 /** 「从需求单进入」：详情页带 `?briefId=12` 过来时只列这一单名下的站（含归档的），清了回到全量 */
 const briefFilter = ref<number | null>(null)
 
+/** 条件筛选：关键词（名称/编码/域名/客户）、归属客户、站点状态、行业；均为前端即时过滤 */
+const keyword = ref('')
+const filterTenantId = ref<number | undefined>(undefined)
+const filterStatus = ref<string | undefined>(undefined)
+const filterIndustry = ref<string | undefined>(undefined)
+const statusFilterOptions = [
+  { value: 'enabled', label: '正式站' },
+  { value: 'candidate', label: '候选站' },
+  { value: 'disabled', label: '已停用' }
+]
+const industryFilterOptions = computed(() =>
+  industryOptions.value.map(option => ({ value: option.value, label: option.label }))
+)
+const hasSiteFilters = computed(() =>
+  !!keyword.value.trim() || filterTenantId.value !== undefined || !!filterStatus.value || !!filterIndustry.value
+)
+const resetSiteFilters = () => {
+  keyword.value = ''
+  filterTenantId.value = undefined
+  filterStatus.value = undefined
+  filterIndustry.value = undefined
+  archiveScope.value = 'hide'
+}
+
 function queryBriefFilter(): number | null {
   const query = (route.query ?? {}) as Record<string, unknown>
   const parsed = Number(query.briefId)
@@ -194,14 +218,36 @@ function fromBrief(site: Site): boolean {
   return typeof site.buildBriefId === 'number' && site.buildBriefId > 0
 }
 
-const visibleSites = computed(() =>
-  sites.value.filter(site => {
-    if (briefFilter.value !== null) return site.buildBriefId === briefFilter.value
-    if (archiveScope.value === 'only') return site.status === 'archived'
-    if (archiveScope.value === 'hide') return site.status !== 'archived'
+const visibleSites = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  return sites.value.filter(site => {
+    // 归档范围与需求单来路筛
+    if (briefFilter.value !== null) {
+      if (site.buildBriefId !== briefFilter.value) return false
+    } else if (archiveScope.value === 'only') {
+      if (site.status !== 'archived') return false
+    } else if (archiveScope.value === 'hide') {
+      if (site.status === 'archived') return false
+    }
+    if (kw) {
+      const haystack = [site.name, site.code, site.domain, site.brandName, tenantLabel(site)]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      if (!haystack.includes(kw)) return false
+    }
+    if (filterTenantId.value !== undefined && site.tenantId !== filterTenantId.value) return false
+    if (filterStatus.value) {
+      // 后端历史数据里正式站有 enabled / active 两种码，筛选按同一档处理
+      const matched = filterStatus.value === 'enabled'
+        ? site.status === 'enabled' || site.status === 'active'
+        : site.status === filterStatus.value
+      if (!matched) return false
+    }
+    if (filterIndustry.value && site.industry !== filterIndustry.value) return false
     return true
   })
-)
+})
 
 /** 默认视图里被收起来的归档站有多少：不说数量的「不列归档」等于把东西藏了 */
 const archivedHiddenCount = computed(() =>
@@ -223,6 +269,7 @@ const emptyText = computed(() => {
   if (!sites.value.length) return '一个站点都没有：可以「新建站点」，也可以从「新建站点」向导录一份前采需求单让流水线建候选站'
   if (briefFilter.value !== null) return `需求单 #${briefFilter.value} 名下没有站点（这一列还没回填时也会是这样）`
   if (archiveScope.value === 'only') return '现在没有归档候选：还没有客户否掉过方案'
+  if (hasSiteFilters.value) return '当前筛选条件下没有站点：清空关键词 / 归属客户 / 状态 / 行业，或调整「归档候选」范围再看'
   return '当前筛选下没有站点：把上面的「归档候选」切回默认再看'
 })
 
@@ -419,6 +466,13 @@ function tenantLabel(site: Site) {
   return tenantNames.value[site.tenantId] || `客户 #${site.tenantId}`
 }
 
+/** 筛选栏的归属客户下拉：与表格 tenantLabel 同源（tenantNames），不另抄一份客户名单 */
+const tenantFilterOptions = computed(() =>
+  Object.entries(tenantNames.value)
+    .map(([id, name]) => ({ value: Number(id), label: name }))
+    .sort((a, b) => a.value - b.value)
+)
+
 function parseList(value?: string) {
   const items = (value || '')
     .split(/[，,\n]/)
@@ -603,6 +657,46 @@ onMounted(() => {
     </PageTitle>
 
     <FilterBar class="sites-view__toolbar">
+      <a-form-item label="关键词">
+        <a-input
+          v-model:value="keyword"
+          placeholder="站点名称 / 编码 / 域名 / 客户"
+          style="width: 220px"
+          allowClear
+        />
+      </a-form-item>
+      <a-form-item label="归属客户">
+        <a-select
+          v-model:value="filterTenantId"
+          :options="tenantFilterOptions"
+          placeholder="全部客户"
+          style="width: 170px"
+          allowClear
+          showSearch
+          option-filter-prop="label"
+        />
+      </a-form-item>
+      <a-form-item label="站点状态">
+        <a-select
+          v-model:value="filterStatus"
+          :options="statusFilterOptions"
+          placeholder="全部状态"
+          style="width: 140px"
+          allowClear
+        />
+      </a-form-item>
+      <a-form-item label="行业">
+        <a-select
+          v-model:value="filterIndustry"
+          :options="industryFilterOptions"
+          placeholder="全部行业"
+          style="width: 150px"
+          allowClear
+          showSearch
+          option-filter-prop="label"
+          :not-found-content="profileLoading ? '词表加载中…' : profileFailed ? '词表没取到，刷新重试' : '没有可选项'"
+        />
+      </a-form-item>
       <a-form-item label="归档候选">
         <a-select
           :value="archiveScope"
@@ -620,6 +714,7 @@ onMounted(() => {
       </a-form-item>
       <template #actions>
         <a-space wrap>
+          <a-button :disabled="!hasSiteFilters && archiveScope === 'hide'" @click="resetSiteFilters">重置筛选</a-button>
           <a-button @click="load">刷新站点</a-button>
         </a-space>
       </template>
