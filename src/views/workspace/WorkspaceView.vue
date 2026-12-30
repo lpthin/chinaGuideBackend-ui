@@ -29,6 +29,13 @@
           >
             返回管理员端
           </a-button>
+          <a-tooltip :title="bellTooltip">
+            <a-badge :count="bellCount" :overflow-count="99" :offset="[-6, 4]">
+              <a-button type="text" class="header-bell" aria-label="消息通知" @click="openBell">
+                <BellOutlined />
+              </a-button>
+            </a-badge>
+          </a-tooltip>
           <a-tooltip title="统计面板">
             <a-button type="text" @click="openDashboard">
               <BarChartOutlined />
@@ -284,6 +291,7 @@ import { moduleNotice } from '../../components/robot/robotRegistry'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 import {
   BarChartOutlined,
+  BellOutlined,
   DownOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
@@ -321,6 +329,8 @@ import {
 import { menuGroupGlyph as groupGlyph } from '../../navigation/menuGroupGlyphs'
 import { portalSectionsApi } from '../../api/portalSections'
 import { portalSitesApi } from '../../api/portalSites'
+import { guestbookApi, portalMessageApi } from '../../api/portal'
+import { notificationsApi } from '../../api/notifications'
 import { useReaderInteractionOpen } from '../../composables/useReaderInteractionOpen'
 import message from 'ant-design-vue/es/message'
 import { describeHttpError } from '../../api/http'
@@ -558,6 +568,102 @@ const openDashboard = () => {
 }
 
 /**
+ * 顶栏消息铃铛。
+ * - 平台模式（超管未选客户）：只数平台待办通知未读，平台消息与租户数据互不可见；
+ * - 租户视角（含超管选中客户）：数「我的站内信未读 + 留言待回复」，两个数都按当前租户与当前账号收口，不混入平台消息；
+ * - 点铃铛：租户去站内信，平台去报警中心（待办通知已并入报警中心的待办通知页签）。
+ */
+const bellCount = ref(0)
+const bellMessages = ref(0)
+const bellGuestbook = ref(0)
+const bellPlatform = ref(0)
+let bellSeq = 0
+
+const bellTenantId = computed<number | null>(() => {
+  if (auth.isSuperAdmin) return auth.selectedTenantId
+  return auth.tenantId > 0 ? auth.tenantId : null
+})
+
+const bellTooltip = computed(() => {
+  if (isPlatformMode.value) {
+    return bellPlatform.value > 0
+      ? `待办通知未读 ${bellPlatform.value} 条，点击去报警中心处理`
+      : '暂无新待办'
+  }
+  const parts: string[] = []
+  if (bellMessages.value > 0) parts.push(`站内信未读 ${bellMessages.value} 条`)
+  if (bellGuestbook.value > 0) parts.push(`留言待回复 ${bellGuestbook.value} 条`)
+  return parts.length ? `${parts.join(' · ')}，点击查看站内信` : '暂无新消息'
+})
+
+async function loadBellCount() {
+  if (!auth.accessToken) {
+    bellCount.value = 0
+    return
+  }
+  const seq = ++bellSeq
+  if (isPlatformMode.value) {
+    try {
+      const result = await notificationsApi.unreadCount()
+      if (seq !== bellSeq) return
+      bellPlatform.value = Number((result as any)?.total) || 0
+    } catch {
+      if (seq !== bellSeq) return
+      bellPlatform.value = 0
+    }
+    bellMessages.value = 0
+    bellGuestbook.value = 0
+    bellCount.value = bellPlatform.value
+    return
+  }
+  const tenantId = bellTenantId.value
+  if (!tenantId) {
+    if (seq !== bellSeq) return
+    bellMessages.value = 0
+    bellGuestbook.value = 0
+    bellPlatform.value = 0
+    bellCount.value = 0
+    return
+  }
+  // 没有留言管理权限的租户账号不申请这一口，避免每 30 秒一条必败的 403
+  const canSeeGuestbook = auth.isSuperAdmin || auth.hasPermission('portal:siteinfo:manage')
+  const [msgResult, guestResult] = await Promise.all([
+    portalMessageApi.stats(tenantId).catch(() => null),
+    canSeeGuestbook ? guestbookApi.stats(tenantId).catch(() => null) : Promise.resolve(null)
+  ])
+  if (seq !== bellSeq) return
+  bellPlatform.value = 0
+  bellMessages.value = Number((msgResult as any)?.unread) || 0
+  bellGuestbook.value = Number((guestResult as any)?.pendingCount) || 0
+  bellCount.value = bellMessages.value + bellGuestbook.value
+}
+
+function openBell() {
+  if (isPlatformMode.value) {
+    router.push({ path: '/workspace/alert/center', query: { tab: 'todos' } })
+    return
+  }
+  router.push('/workspace/portal/messages')
+}
+
+let bellTimer: ReturnType<typeof setInterval> | null = null
+onMounted(() => {
+  loadBellCount()
+  bellTimer = setInterval(loadBellCount, 30000)
+})
+onUnmounted(() => {
+  if (bellTimer) {
+    clearInterval(bellTimer)
+    bellTimer = null
+  }
+})
+watch(
+  () => [isPlatformMode.value, bellTenantId.value, auth.accessToken].join(':'),
+  loadBellCount
+)
+watch(() => route.fullPath, loadBellCount)
+
+/**
  * 刷新要能报错：以前只是 router.replace(同一路径) 再无条件弹「已刷新」，
  * 后端整体 502 时用户看到的仍是成功提示。现在先探活，再重挂载当前页让子组件重新拉数据。
  */
@@ -574,6 +680,7 @@ const refresh = async () => {
   // 栏目开通态一并重取：超管刚开的栏目不该等用户换入口才发现菜单里多了那一项
   loadSectionEntries()
   loadReaderInteraction()
+  loadBellCount()
   pageKey.value += 1
   message.success('已刷新')
   refreshing.value = false
@@ -811,6 +918,12 @@ watch(
 .header-robot-help {
   display: inline-flex;
   align-items: center;
+}
+
+.header-bell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .main-layout {

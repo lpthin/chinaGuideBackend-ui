@@ -71,9 +71,11 @@ const TENANT = {
 }
 
 describe('菜单从路由单源生成', () => {
-  it('租户管理员持 notification:view 时能看见待办通知入口，不再被当成超管专属', () => {
+  it('待办通知并入报警中心后不再占菜单项，但路由与通知权限仍在，租户账号仍可直达自己的待办', () => {
     const notifications = leaves.find(leaf => leaf.routeName === 'workspace-notifications')
     expect(notifications, '路由表里缺待办通知').toBeTruthy()
+    expect(notifications!.group, '平台菜单不再单列待办通知').toBe('')
+    expect(grouped.some(leaf => leaf.routeName === 'workspace-notifications')).toBe(false)
     expect(notifications!.superAdminOnly).toBe(false)
     expect(notifications!.permission).toBe('notification:view')
     expect(leafVisible(notifications!, {
@@ -745,9 +747,10 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // 2026-12-26 GEO 单次诊断并入诊断工作台的 GEO 诊断台 → 单次诊断分段，独立菜单再摘一颗
     // （旧地址 redirect 与路由名保留，见 MENU_EXCLUDED）⇒ 租户段 27 → 26、总数 61 → 60；平台段不变（34）。
     // 2026-12-30 全站性能优化：系统与告警组新增「慢SQL」超管治理页 ⇒ 平台段 34 → 35、总数 60 → 61；租户段不变（26）。
-    expect(grouped).toHaveLength(61)
+    // 2026-12-30 待办通知并入报警中心页签，平台菜单不再单列 ⇒ 平台段 35 → 34、总数 61 → 60；租户段不变（26）。
+    expect(grouped).toHaveLength(60)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(26)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(35)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(34)
   })
 
   /**
@@ -948,18 +951,20 @@ describe('Spec-H P3 / H-5：报警三件收成一颗「报警中心」', () => {
     expect(childNames).toContain('workspace-alert-center')
   })
 
-  it('系统与告警组：H-5 收到 9，M-P110 加「账号安全」到 10，FR-P4-1 加「平台账号」到 11，系统设置下线回 10', () => {
+  it('系统与告警组：待办通知并入报警中心后为 10 项，菜单只留「报警中心」一口', () => {
     const systemItems = grouped.filter(leaf => leaf.group === 'system')
     // H-5 那一步是 11 → 9（报警三件收一颗）；M-P110 拍板 Q-1 在这组里新加一颗「账号安全」⇒ 10。
     // 这一颗是一个菜单项带页内两个标签（照上面「报警中心」一口三项的先例），不新开第二颗。
     // FR-P4-1（2026-11-12）再加一颗「平台账号」⇒ 11：平台自己的人单独一屏，不挤进用户管理。
     // 2026-12-12 摘掉「系统设置」（写 system_settings 死配置、无消费方）⇒ 11 → 10。
-    // 2026-12-30 全站性能优化新增「慢SQL」（超管慢 SQL 治理页）⇒ 10 → 11。
-    expect(systemItems).toHaveLength(11)
+    // 2026-12-30 全站性能优化新增「慢SQL」⇒ 10 → 11。
+    // 2026-12-30「待办通知」并入「报警中心 → 待办通知」页签，平台菜单不再单列 ⇒ 11 → 10。
+    expect(systemItems).toHaveLength(10)
     const labels = systemItems.map(leaf => leaf.label)
     expect(labels).toContain('报警中心')
     expect(labels).toContain('账号安全')
     expect(labels).toContain('慢SQL')
+    expect(labels).not.toContain('待办通知')
     expect(labels).not.toContain('报警规则')
     expect(labels).not.toContain('报警记录')
     expect(labels).not.toContain('通知渠道')

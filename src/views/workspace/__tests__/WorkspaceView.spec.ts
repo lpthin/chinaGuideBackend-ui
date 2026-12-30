@@ -27,6 +27,19 @@ vi.mock('../../../api/portalSites', () => ({
   portalSitesApi: { listMine: vi.fn() }
 }))
 
+vi.mock('../../../api/notifications', () => ({
+  notificationsApi: { unreadCount: vi.fn().mockResolvedValue({ total: 0 }) }
+}))
+
+vi.mock('../../../api/portal', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../api/portal')>()
+  return {
+    ...actual,
+    portalMessageApi: { ...actual.portalMessageApi, stats: vi.fn().mockResolvedValue({ unread: 0 }) },
+    guestbookApi: { ...actual.guestbookApi, stats: vi.fn().mockResolvedValue({ pendingCount: 0 }) }
+  }
+})
+
 vi.mock('../../../api/interaction', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/interaction')>()
   return {
@@ -101,12 +114,12 @@ const ALL_CODES = Array.from(
 
 const SUPER_USER = { username: 'admin', roles: ['SUPER_ADMIN'], permissions: ALL_CODES }
 
-function mountView(user: Record<string, any>) {
+function mountView(user: Record<string, any>, selectedTenantId: number | null = null) {
   const auth = useAuthStore()
   auth.accessToken = 'token'
   auth.user = user as any
   // 默认不设置租户 ID，进入平台模式（只显示平台段）
-  auth.selectedTenantId = null
+  auth.selectedTenantId = selectedTenantId
   return mount(WorkspaceView, {
     global: {
       stubs: {
@@ -120,6 +133,7 @@ function mountView(user: Record<string, any>) {
         'a-dropdown': true,
         'a-divider': true,
         'a-avatar': true,
+        'a-badge': { name: 'ABadge', props: ['count'], template: '<span class="badge-stub" :data-count="count"><slot /></span>' },
         'a-space': { name: 'ASpace', template: '<div class="a-space-stub"><slot /></div>' },
         // 站点停用弹窗：antd 的 Modal 会 Teleport，用例里换成「open 才渲染」的替身；
         // 按钮也要渲出默认槽，否则弹窗里那颗「去站点清单启用」在用例里没有字
@@ -180,6 +194,31 @@ describe('WorkspaceView 侧边菜单', () => {
     expect(text).not.toContain('建站工作台')
   })
 
+  it('顶栏消息铃铛：平台模式只数平台待办未读', async () => {
+    const { notificationsApi } = await import('../../../api/notifications')
+    const { portalMessageApi } = await import('../../../api/portal')
+    ;(notificationsApi.unreadCount as any).mockResolvedValue({ total: 5 })
+    ;(portalMessageApi.stats as any).mockResolvedValue({ unread: 9 })
+    const wrapper = mountView(SUPER_USER)
+    await flushPromises()
+    expect(wrapper.find('.badge-stub').attributes('data-count')).toBe('5')
+    expect(portalMessageApi.stats).not.toHaveBeenCalled()
+  })
+
+  it('顶栏消息铃铛：租户视角合计站内信未读与留言待回复', async () => {
+    const { notificationsApi } = await import('../../../api/notifications')
+    const { portalMessageApi, guestbookApi } = await import('../../../api/portal')
+    ;(notificationsApi.unreadCount as any).mockResolvedValue({ total: 99 })
+    ;(portalMessageApi.stats as any).mockResolvedValue({ unread: 2 })
+    ;(guestbookApi.stats as any).mockResolvedValue({ pendingCount: 3 })
+    const wrapper = mountView(SUPER_USER, 15)
+    await flushPromises()
+    expect(wrapper.find('.badge-stub').attributes('data-count')).toBe('5')
+    expect(notificationsApi.unreadCount).not.toHaveBeenCalled()
+    expect(portalMessageApi.stats).toHaveBeenCalledWith(15)
+    expect(guestbookApi.stats).toHaveBeenCalledWith(15)
+  })
+
   it('租户模式（超管选中租户）：只看租户段，平台段一项不出现', async () => {
     const auth = useAuthStore()
     auth.accessToken = 'token'
@@ -203,6 +242,7 @@ describe('WorkspaceView 侧边菜单', () => {
           'a-dropdown': true,
           'a-divider': true,
           'a-avatar': true,
+          'a-badge': { name: 'ABadge', props: ['count'], template: '<span class="badge-stub" :data-count="count"><slot /></span>' },
           'a-space': { name: 'ASpace', template: '<div class="a-space-stub"><slot /></div>' },
           'router-view': true,
           'router-link': true,
@@ -312,6 +352,7 @@ describe('WorkspaceView 侧边菜单', () => {
           'a-dropdown': true,
           'a-divider': true,
           'a-avatar': true,
+          'a-badge': { name: 'ABadge', props: ['count'], template: '<span class="badge-stub" :data-count="count"><slot /></span>' },
           'a-space': { name: 'ASpace', template: '<div class="a-space-stub"><slot /></div>' },
           'router-view': true,
           'router-link': true,
@@ -354,6 +395,7 @@ describe('WorkspaceView 侧边菜单', () => {
           'a-dropdown': true,
           'a-divider': true,
           'a-avatar': true,
+          'a-badge': { name: 'ABadge', props: ['count'], template: '<span class="badge-stub" :data-count="count"><slot /></span>' },
           'a-space': { name: 'ASpace', template: '<div class="a-space-stub"><slot /></div>' },
           'router-view': true,
           'router-link': true,
@@ -402,6 +444,7 @@ describe('WorkspaceView 侧边菜单', () => {
           'a-dropdown': true,
           'a-divider': true,
           'a-avatar': true,
+          'a-badge': { name: 'ABadge', props: ['count'], template: '<span class="badge-stub" :data-count="count"><slot /></span>' },
           'a-space': { name: 'ASpace', template: '<div class="a-space-stub"><slot /></div>' },
           'router-view': true,
           'router-link': true,
@@ -454,6 +497,7 @@ describe('WorkspaceView 侧边菜单', () => {
           'a-dropdown': true,
           'a-divider': true,
           'a-avatar': true,
+          'a-badge': { name: 'ABadge', props: ['count'], template: '<span class="badge-stub" :data-count="count"><slot /></span>' },
           'a-space': { name: 'ASpace', template: '<div class="a-space-stub"><slot /></div>' },
           'router-view': true,
           'router-link': true,
@@ -526,6 +570,7 @@ describe('WorkspaceView 侧边菜单', () => {
           'a-dropdown': true,
           'a-divider': true,
           'a-avatar': true,
+          'a-badge': { name: 'ABadge', props: ['count'], template: '<span class="badge-stub" :data-count="count"><slot /></span>' },
           'a-space': { name: 'ASpace', template: '<div class="a-space-stub"><slot /></div>' },
           'router-view': true,
           'router-link': true,
@@ -575,6 +620,7 @@ describe('WorkspaceView 侧边菜单', () => {
           'a-dropdown': true,
           'a-divider': true,
           'a-avatar': true,
+          'a-badge': { name: 'ABadge', props: ['count'], template: '<span class="badge-stub" :data-count="count"><slot /></span>' },
           'a-space': { name: 'ASpace', template: '<div class="a-space-stub"><slot /></div>' },
           'router-view': true,
           'router-link': true,
@@ -613,6 +659,7 @@ describe('WorkspaceView 侧边菜单', () => {
           'a-dropdown': true,
           'a-divider': true,
           'a-avatar': true,
+          'a-badge': { name: 'ABadge', props: ['count'], template: '<span class="badge-stub" :data-count="count"><slot /></span>' },
           'a-space': { name: 'ASpace', template: '<div class="a-space-stub"><slot /></div>' },
           'router-view': true,
           'router-link': true,
@@ -650,6 +697,7 @@ describe('WorkspaceView 侧边菜单', () => {
           'a-dropdown': true,
           'a-divider': true,
           'a-avatar': true,
+          'a-badge': { name: 'ABadge', props: ['count'], template: '<span class="badge-stub" :data-count="count"><slot /></span>' },
           'a-space': { name: 'ASpace', template: '<div class="a-space-stub"><slot /></div>' },
           'router-view': true,
           'router-link': true,
@@ -703,6 +751,7 @@ describe('WorkspaceView 侧边菜单', () => {
           'a-dropdown': true,
           'a-divider': true,
           'a-avatar': true,
+          'a-badge': { name: 'ABadge', props: ['count'], template: '<span class="badge-stub" :data-count="count"><slot /></span>' },
           'a-space': { name: 'ASpace', template: '<div class="a-space-stub"><slot /></div>' },
           'router-view': true,
           'router-link': true,
@@ -767,6 +816,7 @@ describe('WorkspaceView 侧边菜单', () => {
           'a-dropdown': true,
           'a-divider': true,
           'a-avatar': true,
+          'a-badge': { name: 'ABadge', props: ['count'], template: '<span class="badge-stub" :data-count="count"><slot /></span>' },
           'a-space': { name: 'ASpace', template: '<div class="a-space-stub"><slot /></div>' },
           'router-view': true,
           'router-link': true,

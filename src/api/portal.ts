@@ -87,9 +87,9 @@ export const portalMessageApi = {
   list: (params: PortalMessageQuery) =>
     http.get<PageResult<PortalMessage>>('/messages', { params }),
 
-  // 获取消息统计
-  stats: () =>
-    http.get<PortalMessageStats>('/messages/stats'),
+  // 获取消息统计（超管切进某家客户时显式带 tenantId，与留言统计同一口径）
+  stats: (tenantId?: number | null) =>
+    http.get<PortalMessageStats>('/messages/stats', { params: tenantId ? { tenantId } : {} }),
 
   // 获取发件箱列表
   outbox: (params: PortalMessageQuery) =>

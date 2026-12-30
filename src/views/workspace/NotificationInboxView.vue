@@ -1,6 +1,6 @@
 <template>
   <div class="admin-page notification-inbox">
-    <PageTitle />
+    <PageTitle :embedded="props.embedded" />
     <!-- 页面口径已搬进机器人（SPEC-UI-11 R-7）：首访说一句，页头问号可复看全文 -->
 
     <!-- 筛选靠左、动作靠右由 FilterBar 一处定（Spec-UI-2 规则 3）：不再手写 a-form inline + toolbar-actions -->
@@ -130,6 +130,9 @@ import { useAuthStore } from '../../stores/auth'
  *    就只把这一类送上去；未读数那一句也按同一份条件念，不许拿全类型的总数报在筛过类型的屏上；
  *    列表切到「已读」时按钮不给点——那一屏没有可标为未读的行，点了只会动到看不见的那些。
  */
+
+/** 嵌进「报警中心 → 待办通知」页签时由外壳页头负责标题，里面不再重复一遍屏名 */
+const props = defineProps<{ embedded?: boolean }>()
 
 const UNREAD = 'unread'
 const READ = 'read'

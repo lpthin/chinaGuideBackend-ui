@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
- * 报警中心（Spec-H P3 / H-5）：把「报警规则 / 报警记录 / 通知渠道」三颗收成一颗，
- * 页内三 tab。三个子视图原来各自独占一个路由、一个菜单项，但它们是同一主题
- * （报警这件事的 CRUD / 列表 / 配置）的不同面，用户以前要在三个入口之间跳来跳去。
+ * 报警中心（Spec-H P3 / H-5；2026-12-30 并入「待办通知」第四 tab）：
+ * 把「报警规则 / 报警记录 / 通知渠道 / 待办通知」收成一颗，页内四 tab。
+ * 四个子视图原来是四个入口（其中待办通知单独占一颗菜单），但它们是同一主题
+ * （平台要盯的报警与待办）的不同面，用户以前要在多个入口之间跳来跳去。
  *
  * 容器只负责：
  * 1. 读 `route.query.tab`，落到 `<a-tabs>` 的 activeKey；
@@ -17,11 +18,13 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   AlertOutlined,
   HistoryOutlined,
+  NotificationOutlined,
   SettingOutlined
 } from '@ant-design/icons-vue'
 import AlertRuleManageView from './AlertRuleManageView.vue'
 import AlertRecordView from './AlertRecordView.vue'
 import AlertChannelView from './AlertChannelView.vue'
+import NotificationInboxView from './NotificationInboxView.vue'
 import PageTitle from '../../components/PageTitle.vue'
 import { alertApi } from '../../api/workspace'
 import { useAuthStore } from '../../stores/auth'
@@ -29,8 +32,16 @@ import { useAuthStore } from '../../stores/auth'
 const route = useRoute()
 const router = useRouter()
 
-const VALID_TABS = ['rules', 'records', 'channels'] as const
+const VALID_TABS = ['rules', 'records', 'channels', 'todos'] as const
 type AlertTab = typeof VALID_TABS[number]
+
+interface AlertTabDef {
+  key: AlertTab
+  label: string
+  icon: unknown
+  component: unknown
+  props?: Record<string, unknown>
+}
 
 const activeTab = computed<AlertTab>(() => {
   const raw = route.query.tab
@@ -42,10 +53,11 @@ function onTabChange(key: string | number) {
   router.replace({ query: { ...route.query, tab: String(key) } })
 }
 
-const TABS = [
+const TABS: AlertTabDef[] = [
   { key: 'rules', label: '规则', icon: AlertOutlined, component: AlertRuleManageView },
   { key: 'records', label: '记录', icon: HistoryOutlined, component: AlertRecordView },
-  { key: 'channels', label: '渠道', icon: SettingOutlined, component: AlertChannelView }
+  { key: 'channels', label: '渠道', icon: SettingOutlined, component: AlertChannelView },
+  { key: 'todos', label: '待办通知', icon: NotificationOutlined, component: NotificationInboxView, props: { embedded: true } }
 ]
 
 /**
@@ -91,7 +103,7 @@ watch(() => authStore.selectedTenantId, loadChannelNotice)
             {{ tab.label }}
           </span>
         </template>
-        <component :is="tab.component" />
+        <component :is="tab.component" v-bind="tab.props" />
       </a-tab-pane>
     </a-tabs>
   </div>
