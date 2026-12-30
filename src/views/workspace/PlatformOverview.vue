@@ -164,6 +164,7 @@ function statusText(row: PlatformTenantRow): string {
               <span>近 {{ days }} 天浏览</span>
               <span>待审</span>
               <span>状态</span>
+              <span aria-hidden="true"></span>
             </div>
             <div
               v-for="row in visibleTenants"
@@ -417,7 +418,8 @@ function statusText(row: PlatformTenantRow): string {
 .po-thead,
 .po-row {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) 60px 96px 56px 88px;
+  /* 「切到这家」是行的第 6 个格子，列轨必须给它留一列；否则它会掉到第二行把整行撑歪 */
+  grid-template-columns: minmax(0, 2fr) 60px 96px 56px 88px 66px;
   align-items: center;
   gap: var(--admin-space-1);
   padding: 9px var(--admin-space-1);
@@ -474,18 +476,19 @@ function statusText(row: PlatformTenantRow): string {
   }
 
   &__go {
-    display: none;
+    display: inline-flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 4px;
-    margin-left: auto;
     font-size: var(--admin-font-size-caption);
     color: var(--admin-primary);
     white-space: nowrap;
+    visibility: hidden;
   }
 
   &:hover &__go,
   &:focus-visible &__go {
-    display: inline-flex;
+    visibility: visible;
   }
 }
 
@@ -745,7 +748,7 @@ function statusText(row: PlatformTenantRow): string {
 @media (max-width: 720px) {
   .po-thead,
   .po-row {
-    grid-template-columns: minmax(0, 2fr) 48px 76px 44px 76px;
+    grid-template-columns: minmax(0, 2fr) 48px 76px 44px 76px 58px;
   }
 
   .po-audit-head,
