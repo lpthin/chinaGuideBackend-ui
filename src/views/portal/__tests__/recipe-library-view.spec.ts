@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Button } from 'ant-design-vue'
 import RecipeLibraryView from '../RecipeLibraryView.vue'
 import { recipesApi, type RecipeDetail, type RecipeSummary, type RecipeUsageRow, type RecipeValidation, type RecipeVersionRow } from '../../../api/recipes'
+import { themePresetsApi } from '../../../api/themePresets'
 import { useAuthStore } from '../../../stores/auth'
 
 /**
@@ -42,6 +43,10 @@ vi.mock('../../../api/recipes', () => ({
     licenses: vi.fn(),
     saveLicenses: vi.fn()
   }
+}))
+
+vi.mock('../../../api/themePresets', () => ({
+  themePresetsApi: { list: vi.fn() }
 }))
 
 /** 按 dataSource 逐行走 bodyCell 插槽的表壳：真 a-table 在这个环境里渲不出表体 */
@@ -178,6 +183,7 @@ async function mountView(list: RecipeSummary[], extra: Extra = {}) {
   vi.mocked(recipesApi.publish).mockResolvedValue(detailOf({ status: 'published' }))
   vi.mocked(recipesApi.disable).mockResolvedValue(detailOf({ status: 'disabled' }))
   vi.mocked(recipesApi.rollback).mockResolvedValue(detailOf({ status: 'draft', version: 3 }))
+  vi.mocked(themePresetsApi.list).mockResolvedValue([{ id: 4, name: '诊所蓝' }] as any)
 
   const wrapper = mount(RecipeLibraryView, {
     attachTo: document.body,

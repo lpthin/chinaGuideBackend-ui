@@ -21,8 +21,18 @@
     <div class="admin-card">
       <FilterBar>
         <a-select v-model:value="status" style="width: 140px" :options="statusOptions" @change="reload" />
-        <a-input v-model:value="typeFilter" style="width: 200px" placeholder="照后端写入时那个类型码填"
-                 allow-clear @press-enter="reload" />
+        <a-select
+          v-model:value="typeFilter"
+          style="width: 200px"
+          placeholder="按类型筛选"
+          allow-clear
+          show-search
+          option-filter-prop="label"
+        >
+          <a-select-option v-for="group in groupItems" :key="group.key" :value="group.key">
+            {{ group.label }}
+          </a-select-option>
+        </a-select>
         <template #actions>
           <a-button @click="reload">刷新</a-button>
           <a-button type="primary"
@@ -218,8 +228,8 @@ const size = ref(20)
 const unread = ref<number | null>(null)
 
 const status = ref<string | undefined>(UNREAD)
-const typeFilter = ref('')
-/** 已经生效的那一份类型条件：列表、未读数、按钮范围都读它，不读输入框里还没提交的字 */
+const typeFilter = ref<string | undefined>('')
+/** 已经生效的那一份类型条件：列表、未读数、按钮范围都读它，不读下拉里还没点刷新的选择 */
 const appliedType = ref('')
 const scopeText = computed(() => (appliedType.value ? `只看类型码「${appliedType.value}」` : '全部类型'))
 /** 同一份范围的另一种说法：放进「只动……的未读行」这句里才通顺 */
@@ -335,8 +345,8 @@ async function loadGroups() {
 
 function reload() {
   page.value = 1
-  // 点了刷新/切筛选才把输入框里的字算成生效条件：之后列表、未读数、按钮范围都只认它
-  appliedType.value = typeFilter.value.trim()
+  // 点了刷新/切筛选才把下拉选中的类型算成生效条件：之后列表、未读数、按钮范围都只认它
+  appliedType.value = (typeFilter.value || '').trim()
   return Promise.all([load(), loadUnread(), loadGroups()])
 }
 

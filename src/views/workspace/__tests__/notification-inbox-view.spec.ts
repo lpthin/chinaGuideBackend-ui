@@ -441,14 +441,13 @@ describe('两条已读动作：一条按 id 打，一条报后端那个数', () 
  */
 describe('筛了什么就只动什么，念的也是同一份范围', () => {
   function typeBox(wrapper: any) {
-    return wrapper.findAll('input').find(
-      (node: any) => node.attributes('placeholder') === '照后端写入时那个类型码填'
-    )
+    return wrapper.findAllComponents(Select)[1]
   }
 
   it('筛了类型：列表、未读数、全部标为已读 都只带这一类', async () => {
     const wrapper = await mountView({ records: [record(1, 'unread')], unread: 5 })
-    await typeBox(wrapper).setValue('  AI  ')
+    typeBox(wrapper).vm.$emit('update:value', 'AI')
+    await flushPromises()
     click(byText('刷新')[0])
     await flushPromises()
 
@@ -466,9 +465,10 @@ describe('筛了什么就只动什么，念的也是同一份范围', () => {
     expect(wrapper.text()).toContain('刚把 2 条标为已读，只看类型码「AI」')
   })
 
-  it('输入框里还没提交的字不算生效条件：按钮动的还是上一份', async () => {
+  it('下拉选了但还没点刷新的类型不算生效条件：按钮动的还是上一份', async () => {
     const wrapper = await mountView()
-    await typeBox(wrapper).setValue('AI')
+    typeBox(wrapper).vm.$emit('update:value', 'AI')
+    await flushPromises()
     expect(wrapper.text()).toContain('全部类型')
     click(byText('全部标为已读')[0])
     await flushPromises()

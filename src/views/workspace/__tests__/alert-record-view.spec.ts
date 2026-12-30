@@ -27,6 +27,9 @@ vi.mock('ant-design-vue', async () => {
 
 vi.mock('../../../api/workspace', () => ({
   alertApi: {
+    rules: {
+      list: vi.fn()
+    },
     records: {
       list: vi.fn(),
       getStats: vi.fn(),
@@ -179,6 +182,7 @@ async function mountView(
     processingCount: 0,
     criticalCount: 0
   } as any)
+  vi.mocked(alertApi.rules.list).mockResolvedValue({ records: [], total: 0, page: 1, size: 200 } as any)
 
   const wrapper = mount(AlertRecordView, {
     attachTo: document.body,

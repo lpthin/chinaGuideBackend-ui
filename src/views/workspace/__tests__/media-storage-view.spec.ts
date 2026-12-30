@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises, mount, VueWrapper } from '@vue/test-utils'
 import MediaStorageView from '../MediaStorageView.vue'
 import { mediaStorageApi } from '../../../api/mediaStorage'
+import { tenantApi } from '../../../api/workspace'
 import { router } from '../../../router'
 
 /**
@@ -29,6 +30,10 @@ vi.mock('../../../api/mediaStorage', () => ({
   },
   MIGRATE_TIMEOUT: 600000,
   TEST_TIMEOUT: 60000
+}))
+
+vi.mock('../../../api/workspace', () => ({
+  tenantApi: { list: vi.fn() }
 }))
 
 const PASS_THROUGH = (name: string) => ({
@@ -60,7 +65,7 @@ const PASSWORD_STUB = {
 
 const SELECT_STUB = {
   name: 'ASelect',
-  props: ['disabled'],
+  props: ['disabled', 'value', 'options'],
   emits: ['update:value'],
   template: `<select class="select-stub" :disabled="disabled"
              @change="$emit('update:value', $event.target.value)"><slot /></select>`
@@ -212,6 +217,9 @@ async function mountView(options: Options = {}): Promise<VueWrapper> {
   } else {
     vi.mocked(mediaStorageApi.saveConfig).mockResolvedValue((options.saved ?? config({ storage: 'oss' })) as any)
   }
+  vi.mocked(tenantApi.list).mockResolvedValue([
+    { id: 15, name: '演示客户' }, { id: 7, name: '另一家客户' }
+  ] as any)
 
   const wrapper = mount(MediaStorageView, {
     global: {
@@ -260,6 +268,12 @@ async function confirmMigrate(wrapper: VueWrapper) {
 
 function field(wrapper: VueWrapper, selector: string) {
   return wrapper.find(`${selector}.input-stub, ${selector}.password-stub, ${selector}.select-stub, ${selector}.number-stub`)
+}
+
+/** 客户那格是第二个下拉（第一个是「新素材写到哪儿」） */
+async function pickTenant(wrapper: VueWrapper, value: number | undefined) {
+  wrapper.findAllComponents({ name: 'ASelect' })[1].vm.$emit('update:value', value)
+  await flushPromises()
 }
 
 describe('MediaStorageView · 状态与搬迁', () => {
@@ -332,16 +346,18 @@ describe('MediaStorageView · 状态与搬迁', () => {
     expect(wrapper.text()).not.toContain('对象存储未启用')
   })
 
-  it('租户号填了一半（非正整数）时不让跑：半截输入不能变成「搬全平台」', async () => {
+  it('客户从下拉里选，清空后按全平台搬', async () => {
     const wrapper = await mountView()
-    await field(wrapper, '.js-tenant').setValue('abc')
-
-    expect(isDisabled(wrapper, '.js-migrate')).toBe(true)
+    await pickTenant(wrapper, 15)
+    expect(wrapper.find('.js-migrate-pop .popconfirm-stub__title').text()).toContain('演示客户')
+    await pickTenant(wrapper, undefined)
+    expect(wrapper.find('.js-migrate-pop .popconfirm-stub__title').text()).toContain('全平台')
+    expect(isDisabled(wrapper, '.js-migrate')).toBe(false)
   })
 
-  it('确认之后才发请求，带上填的租户与批次，跑完重新拉状态', async () => {
+  it('确认之后才发请求，带上选的客户与批次，跑完重新拉状态', async () => {
     const wrapper = await mountView()
-    await field(wrapper, '.js-tenant').setValue('15')
+    await pickTenant(wrapper, 15)
 
     // 光渲染出这一屏不会动任何东西：这屏唯一会改数据的是那一次确认
     expect(mediaStorageApi.migrateToOss).not.toHaveBeenCalled()
@@ -355,9 +371,9 @@ describe('MediaStorageView · 状态与搬迁', () => {
 
   it('确认框上说的是这次要动多少行、往哪儿去', async () => {
     const wrapper = await mountView()
-    await field(wrapper, '.js-tenant').setValue('15')
+    await pickTenant(wrapper, 15)
 
-    expect(wrapper.find('.js-migrate-pop .popconfirm-stub__title').text()).toContain('客户 15')
+    expect(wrapper.find('.js-migrate-pop .popconfirm-stub__title').text()).toContain('演示客户')
     expect(wrapper.find('.js-migrate-pop .popconfirm-stub__title').text()).toContain('500')
   })
 

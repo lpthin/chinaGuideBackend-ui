@@ -4,6 +4,7 @@ import { Button, Input, Select } from 'ant-design-vue'
 import SkeletonLibraryView from '../SkeletonLibraryView.vue'
 import { portalSkeletonsApi, type SkeletonView } from '../../../api/portalSkeletons'
 import { portalPagesApi } from '../../../api/portalPages'
+import { portalReferenceApi } from '../../../api/referenceSites'
 import { siteApi } from '../../../api/workspace'
 import { useAuthStore } from '../../../stores/auth'
 
@@ -49,6 +50,7 @@ vi.mock('../../../api/portalSkeletons', () => ({
 }))
 vi.mock('../../../api/portalPages', () => ({ portalPagesApi: { blocks: vi.fn() } }))
 vi.mock('../../../api/workspace', () => ({ siteApi: { list: vi.fn() } }))
+vi.mock('../../../api/referenceSites', () => ({ portalReferenceApi: { list: vi.fn() } }))
 
 /** 按 dataSource 逐行走 bodyCell 插槽的表壳：真 a-table 在这个环境里渲不出表体 */
 const TABLE_STUB = {
@@ -234,6 +236,10 @@ async function mountView(
   ] as any)
   vi.mocked(siteApi.list).mockResolvedValue([
     { id: 3, name: '演示站甲' }, { id: 4, name: '演示站乙' }
+  ] as any)
+  vi.mocked(portalReferenceApi.list).mockResolvedValue([
+    { id: 12, sourceUrl: 'https://ref-a.example', status: 'ingested' },
+    { id: 7, sourceUrl: 'https://ref-b.example', status: 'ingested' }
   ] as any)
   const wrapper = mount(SkeletonLibraryView, {
     attachTo: document.body,
@@ -589,21 +595,20 @@ describe('待审核的沉淀骨架：清单只有一个来源，发布/退役各
 })
 
 describe('参考站 → 骨架沉淀：产物只是待审骨架，证据要当场看得到', () => {
-  it('任务 ID 不是一个数字之前不给点，也不发请求', async () => {
+  it('没选参考站任务之前不给点，选了才发请求', async () => {
     currentWrapper = await mountView([skeleton()])
     const distillButton = buttonContaining('洗成待审骨架')
     expect(distillButton).toHaveLength(1)
     expect((distillButton[0] as HTMLButtonElement).disabled).toBe(true)
-    await currentWrapper.find('input[placeholder="任务 ID"]').setValue('12x')
-    expect((buttonContaining('洗成待审骨架')[0] as HTMLButtonElement).disabled).toBe(true)
-    await currentWrapper.find('input[placeholder="任务 ID"]').setValue('-3')
-    expect((buttonContaining('洗成待审骨架')[0] as HTMLButtonElement).disabled).toBe(true)
+    pickSelect(2, 12)
+    await flushPromises()
+    expect((buttonContaining('洗成待审骨架')[0] as HTMLButtonElement).disabled).toBe(false)
     expect(portalSkeletonsApi.distill).not.toHaveBeenCalled()
   })
 
-  it('填了 ID 才发那一发，可空字段按 null 送过去让后端自己兜', async () => {
+  it('选了任务才发那一发，可空字段按 null 送过去让后端自己兜', async () => {
     currentWrapper = await mountView([skeleton()])
-    await currentWrapper.find('input[placeholder="任务 ID"]').setValue('12')
+    pickSelect(2, 12)
     await flushPromises()
     buttonContaining('洗成待审骨架')[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await flushPromises()
@@ -614,7 +619,8 @@ describe('参考站 → 骨架沉淀：产物只是待审骨架，证据要当�
 
   it('回执里洗掉了什么、哪几页没带进来，逐条照后端原话列出来', async () => {
     currentWrapper = await mountView([skeleton()], undefined, { distillReceipt: distilled() })
-    await currentWrapper.find('input[placeholder="任务 ID"]').setValue('12')
+    pickSelect(2, 12)
+    await flushPromises()
     buttonContaining('洗成待审骨架')[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await flushPromises()
 
@@ -637,7 +643,8 @@ describe('参考站 → 骨架沉淀：产物只是待审骨架，证据要当�
     currentWrapper = await mountView([skeleton()], undefined, {
       distillReceipt: distilled({ stripped: [], skippedPages: [] })
     })
-    await currentWrapper.find('input[placeholder="任务 ID"]').setValue('12')
+    pickSelect(2, 12)
+    await flushPromises()
     buttonContaining('洗成待审骨架')[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await flushPromises()
     expect(currentWrapper.findAll('.skeleton-library__evidence-list li')).toHaveLength(0)
@@ -646,14 +653,13 @@ describe('参考站 → 骨架沉淀：产物只是待审骨架，证据要当�
     expect(currentWrapper.text()).not.toContain('已清洗')
   })
 
-  it('从参考站任务抽屉过来：?distillTaskId= 自动填好任务号并说清来路', async () => {
+  it('从参考站任务抽屉过来：?distillTaskId= 自动选好任务并说清来路', async () => {
     routeQuery.current = { distillTaskId: '7' }
     currentWrapper = await mountView([skeleton()])
 
-    const taskInput = currentWrapper.find('input[placeholder="任务 ID"]')
-    expect((taskInput.element as HTMLInputElement).value).toBe('7')
+    expect(wrapperSelects()[2].props('value')).toBe(7)
     expect(currentWrapper.text()).toContain('来自参考站任务 #7')
-    // 深链只是把 ID 填好，不替人发布：待审清单的发布按钮仍然各要一次确认
+    // 深链只是把任务选好，不替人发布：待审清单的发布按钮仍然各要一次确认
     expect(currentWrapper.text()).toContain('这一发只多出一套待审骨架')
   })
 
@@ -661,7 +667,8 @@ describe('参考站 → 骨架沉淀：产物只是待审骨架，证据要当�
     currentWrapper = await mountView([skeleton()], undefined, {
       distillError: '参考站任务当前是「结构归纳中」，映射就绪之后才能沉淀骨架'
     })
-    await currentWrapper.find('input[placeholder="任务 ID"]').setValue('12')
+    pickSelect(2, 12)
+    await flushPromises()
     buttonContaining('洗成待审骨架')[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await flushPromises()
     expect(currentWrapper.text()).toContain('映射就绪之后才能沉淀骨架')

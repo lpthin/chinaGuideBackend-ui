@@ -93,12 +93,19 @@
             <a-select-option value="ignored">已忽略</a-select-option>
           </a-select>
         </a-form-item>
-        <a-form-item label="规则ID">
-          <a-input
+        <a-form-item label="报警规则">
+          <a-select
             v-model:value="filterForm.ruleId"
-            placeholder="请输入规则ID"
-            style="width: 150px"
-          />
+            placeholder="请选择规则"
+            style="width: 220px"
+            allowClear
+            showSearch
+            option-filter-prop="label"
+          >
+            <a-select-option v-for="rule in ruleOptions" :key="rule.id" :value="rule.id">
+              {{ ruleLabel(rule) }}
+            </a-select-option>
+          </a-select>
         </a-form-item>
         <a-form-item label="时间范围">
           <a-range-picker
@@ -302,7 +309,7 @@ import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'
 import { JUMP_BACK_NOTICE, asEmptyReason, shouldJumpBackToFirstPage, type EmptyReason } from '../../utils/emptyPage'
 import { useAuthStore } from '../../stores/auth'
-import type { AlertRecord } from '../../types/workspace'
+import type { AlertRecord, AlertRule } from '../../types/workspace'
 
 const authStore = useAuthStore()
 
@@ -328,9 +335,15 @@ const readFailed = ref('')
 const filterForm = reactive({
   severity: undefined as string | undefined,
   status: undefined as string | undefined,
-  ruleId: '',
+  ruleId: undefined as number | undefined,
   dateRange: [] as string[]
 })
+
+/** 规则下拉选项：让用户在名字里挑，不再手填规则 ID */
+const ruleOptions = ref<AlertRule[]>([])
+
+const ruleLabel = (rule: AlertRule) =>
+  rule.tenantLabel ? `${rule.name} · ${rule.tenantLabel}` : rule.name
 
 const stats = reactive({
   total: 0,
@@ -482,10 +495,23 @@ const handleSearch = () => {
 const handleReset = () => {
   filterForm.severity = undefined
   filterForm.status = undefined
-  filterForm.ruleId = ''
+  filterForm.ruleId = undefined
   filterForm.dateRange = []
   pagination.current = 1
   fetchRecords()
+}
+
+const loadRuleOptions = async () => {
+  try {
+    const params: any = { page: 1, size: 200 }
+    if (authStore.selectedTenantId) {
+      params.tenantId = authStore.selectedTenantId
+    }
+    const result = await alertApi.rules.list(params) as any
+    ruleOptions.value = result?.records || []
+  } catch {
+    ruleOptions.value = []
+  }
 }
 
 const handleTableChange = (pag: TablePaginationConfig) => {
@@ -559,12 +585,15 @@ watch(
   () => authStore.selectedTenantId,
   () => {
     pagination.current = 1
+    filterForm.ruleId = undefined
+    loadRuleOptions()
     fetchRecords()
     fetchStats()
   }
 )
 
 onMounted(() => {
+  loadRuleOptions()
   fetchRecords()
   fetchStats()
 })

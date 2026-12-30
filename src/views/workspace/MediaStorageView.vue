@@ -162,7 +162,16 @@
     <a-card size="small" title="搬一批过去" class="media-storage__card">
       <FilterBar class="media-storage__toolbar">
         <a-form-item label="只搬这个客户">
-          <a-input v-model:value="tenantId" class="js-tenant" style="width: 140px" placeholder="留空 = 全平台" allow-clear />
+          <a-select
+            v-model:value="tenantId"
+            class="js-tenant"
+            style="width: 220px"
+            placeholder="全部客户（全平台）"
+            allow-clear
+            show-search
+            option-filter-prop="label"
+            :options="tenantOptions"
+          />
         </a-form-item>
         <a-form-item label="这次最多处理">
           <a-input-number v-model:value="limit" class="js-limit" :min="1" :max="2000" style="width: 120px" />
@@ -251,6 +260,7 @@ import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
+import { tenantApi } from '../../api/workspace'
 
 const robot = useRobotNotices()
 
@@ -273,8 +283,22 @@ const state = ref<MediaStorageState | null>(null)
 const report = ref<MediaMigrationReport | null>(null)
 const config = ref<MediaStorageConfig | null>(null)
 const testResult = ref<MediaStorageTestResult | null>(null)
-const tenantId = ref('')
+const tenantId = ref<number | string | undefined>(undefined)
+const tenantOptions = ref<Array<{ label: string; value: number }>>([])
 const limit = ref(500)
+
+/** 客户下拉：搬哪一家从列表里选，不让超管背租户号 */
+async function loadTenants() {
+  try {
+    const list = await tenantApi.list()
+    tenantOptions.value = (list || []).map((tenant: any) => ({
+      label: tenant.name,
+      value: tenant.id
+    }))
+  } catch {
+    tenantOptions.value = []
+  }
+}
 
 const loadingState = ref(false)
 const loadingConfig = ref(false)
@@ -403,19 +427,29 @@ const blockedReason = computed(() => {
 })
 
 const parsedTenantId = computed(() => {
-  const trimmed = tenantId.value.trim()
-  if (!trimmed) return null
-  const parsed = Number(trimmed)
+  const raw: unknown = tenantId.value
+  if (raw === undefined || raw === null || raw === '') return null
+  const parsed = Number(raw)
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null
 })
 
-/** 填了就必须是个正整数：半截的租户号会让后端按「全平台」搬，那正是最怕的误操作 */
-const tenantIdValid = computed(() => !tenantId.value.trim() || parsedTenantId.value !== null)
+/** 选了就只能是合法的客户号：半截的值会让后端按「全平台」搬，那正是最怕的误操作 */
+const tenantIdValid = computed(() => {
+  const raw: unknown = tenantId.value
+  if (raw === undefined || raw === null || raw === '') return true
+  return parsedTenantId.value !== null
+})
 const canRun = computed(() => migratable.value && tenantIdValid.value)
+
+const tenantDisplayName = computed(() => {
+  const id = parsedTenantId.value
+  if (!id) return ''
+  return tenantOptions.value.find((option) => option.value === id)?.label || `客户 #${id}`
+})
 
 const confirmTitle = computed(() =>
   parsedTenantId.value
-    ? `把客户 ${parsedTenantId.value} 的素材往 ${state.value?.activeStorage} 搬最多 ${limit.value} 行？`
+    ? `把客户「${tenantDisplayName.value}」的素材往 ${state.value?.activeStorage} 搬最多 ${limit.value} 行？`
     : `把全平台的素材往 ${state.value?.activeStorage} 搬最多 ${limit.value} 行？`)
 
 /** 后端回的是 LocalDateTime 的序列化值，这里只做「看得顺一点」，不做时区换算 */
@@ -523,6 +557,7 @@ onMounted(() => {
   )
   loadConfig()
   loadState()
+  loadTenants()
 })
 </script>
 

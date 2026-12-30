@@ -313,8 +313,16 @@
             </a-form-item>
           </a-col>
           <a-col :span="6">
-            <a-form-item label="皮肤预设 ID">
-              <a-input-number v-model:value="form.themePresetId" :min="1" style="width: 100%" />
+            <a-form-item label="皮肤预设">
+              <a-select
+                v-model:value="form.themePresetId"
+                style="width: 100%"
+                placeholder="选择皮肤预设（可不选）"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                :options="themePresetOptions"
+              />
             </a-form-item>
           </a-col>
         </a-row>
@@ -493,6 +501,7 @@ import {
   type RecipeVersionRow
 } from '../../api/recipes'
 import { formatDateTime } from '../../utils/format'
+import { themePresetsApi } from '../../api/themePresets'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import { useAuthStore } from '../../stores/auth'
 
@@ -610,6 +619,20 @@ const saving = ref(false)
 const formOpen = ref(false)
 const formMode = ref<'create' | 'edit'>('create')
 const form = ref<RecipeForm>(emptyForm())
+const themePresetOptions = ref<Array<{ label: string; value: number }>>([])
+
+/** 皮肤预设从清单里选，不再让人填数字 ID */
+async function loadThemePresets() {
+  try {
+    const list = await themePresetsApi.list()
+    themePresetOptions.value = (list || []).map(preset => ({
+      value: preset.id,
+      label: preset.name ? `${preset.name}（#${preset.id}）` : `皮肤预设 #${preset.id}`
+    }))
+  } catch {
+    themePresetOptions.value = []
+  }
+}
 
 const cloneOpen = ref(false)
 const cloneSource = ref('')
@@ -1053,6 +1076,7 @@ async function submitForm() {
       ownerFrontend: payload.ownerFrontend?.trim() || null,
       styleCode: payload.styleCode?.trim() || null,
       skeletonKey: payload.skeletonKey.trim(),
+      themePresetId: payload.themePresetId ?? null,
       attributionText: payload.attributionText?.trim() || null
     }
     if (formMode.value === 'create') {
@@ -1256,6 +1280,7 @@ async function rollbackTo(version: number) {
 
 onMounted(() => {
   load()
+  loadThemePresets()
 })
 </script>
 
