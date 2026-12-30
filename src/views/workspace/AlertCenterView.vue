@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * 报警中心（Spec-H P3 / H-5；2026-12-30 并入「待办通知」第四 tab）：
- * 把「报警规则 / 报警记录 / 通知渠道 / 待办通知」收成一颗，页内四 tab。
+ * 把「报警记录 / 报警规则 / 通知渠道 / 待办通知」收成一颗，页内四 tab；
+ * 默认落在「报警记录」（人最常看的是已经发生了什么），规则配置排在其后。
  * 四个子视图原来是四个入口（其中待办通知单独占一颗菜单），但它们是同一主题
  * （平台要盯的报警与待办）的不同面，用户以前要在多个入口之间跳来跳去。
  *
@@ -32,7 +33,7 @@ import { useAuthStore } from '../../stores/auth'
 const route = useRoute()
 const router = useRouter()
 
-const VALID_TABS = ['rules', 'records', 'channels', 'todos'] as const
+const VALID_TABS = ['records', 'rules', 'channels', 'todos'] as const
 type AlertTab = typeof VALID_TABS[number]
 
 interface AlertTabDef {
@@ -46,7 +47,7 @@ interface AlertTabDef {
 const activeTab = computed<AlertTab>(() => {
   const raw = route.query.tab
   if (typeof raw === 'string' && VALID_TABS.includes(raw as AlertTab)) return raw as AlertTab
-  return 'rules'
+  return 'records'
 })
 
 function onTabChange(key: string | number) {
@@ -54,8 +55,8 @@ function onTabChange(key: string | number) {
 }
 
 const TABS: AlertTabDef[] = [
-  { key: 'rules', label: '报警规则', icon: AlertOutlined, component: AlertRuleManageView },
   { key: 'records', label: '报警记录', icon: HistoryOutlined, component: AlertRecordView },
+  { key: 'rules', label: '报警规则', icon: AlertOutlined, component: AlertRuleManageView },
   { key: 'channels', label: '通知渠道', icon: SettingOutlined, component: AlertChannelView },
   { key: 'todos', label: '待办通知', icon: NotificationOutlined, component: NotificationInboxView, props: { embedded: true } }
 ]

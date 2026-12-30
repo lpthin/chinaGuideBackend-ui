@@ -1332,7 +1332,7 @@ export const routes: RouteRecordRaw[] = [
         meta: {
           title: '报警中心',
           icon: 'alert',
-          desc: '报警规则、触发记录、通知渠道与待办通知：平台要盯的事都在这一页，不再分多颗入口',
+          desc: '报警记录、报警规则、通知渠道与待办通知：平台要盯的事都在这一页，不再分多颗入口',
           requiresSuperAdmin: true
         }
       },

@@ -3,6 +3,12 @@
     <div class="admin-card">
       <div class="admin-sec">报警规则管理</div>
 
+      <p class="scope-hint">
+        规则决定某类报警触发后走哪些通知渠道：没有命中启用规则的报警只会记录、不会发通知。
+        每家客户开通时会自动生成一条「每日产出未完成（站内信）」规则，可在这里按客户启停或调整渠道；
+        质量阈值等平台级规则挂在平台名下。
+      </p>
+
       <!-- 报警中心只服务平台：没选客户时新增规则挂平台名下，不再要求先选客户 -->
       <p v-if="isPlatformMode" class="scope-hint">
         报警中心是平台级配置：不选客户时新增规则挂在平台名下，对所有报警生效；
@@ -72,11 +78,9 @@
             style="width: 150px"
             allowClear
           >
-            <a-select-option value="api_error">API错误</a-select-option>
-            <a-select-option value="exception">异常</a-select-option>
-            <a-select-option value="ai_model_unreachable">AI模型不可用</a-select-option>
-            <a-select-option value="ai_model_missing">AI模型未配置</a-select-option>
-            <a-select-option value="custom">自定义</a-select-option>
+            <a-select-option v-for="opt in triggerTypeOptions" :key="opt.value" :value="opt.value">
+              {{ opt.label }}
+            </a-select-option>
           </a-select>
         </a-form-item>
         <a-form-item label="严重级别">
@@ -88,6 +92,7 @@
           >
             <a-select-option value="low">低</a-select-option>
             <a-select-option value="medium">中</a-select-option>
+            <a-select-option value="warning">警告</a-select-option>
             <a-select-option value="high">高</a-select-option>
             <a-select-option value="critical">严重</a-select-option>
           </a-select>
@@ -217,11 +222,9 @@
           <a-col :span="12">
             <a-form-item label="触发类型" name="triggerType">
               <a-select v-model:value="formData.triggerType" placeholder="请选择触发类型">
-                <a-select-option value="api_error">API错误</a-select-option>
-                <a-select-option value="exception">异常</a-select-option>
-                <a-select-option value="ai_model_unreachable">AI模型不可用</a-select-option>
-                <a-select-option value="ai_model_missing">AI模型未配置</a-select-option>
-                <a-select-option value="custom">自定义</a-select-option>
+                <a-select-option v-for="opt in triggerTypeOptions" :key="opt.value" :value="opt.value">
+                  {{ opt.label }}
+                </a-select-option>
               </a-select>
             </a-form-item>
           </a-col>
@@ -230,6 +233,7 @@
               <a-select v-model:value="formData.severity" placeholder="请选择严重级别">
                 <a-select-option value="low">低</a-select-option>
                 <a-select-option value="medium">中</a-select-option>
+                <a-select-option value="warning">警告</a-select-option>
                 <a-select-option value="high">高</a-select-option>
                 <a-select-option value="critical">严重</a-select-option>
               </a-select>
@@ -386,17 +390,29 @@ const columns = [
   { title: '操作', key: 'actions', fixed: 'right' as const, width: 150 }
 ]
 
-const triggerTypeMap: Record<string, string> = {
-  api_error: 'API错误',
-  exception: '异常',
-  ai_model_unreachable: 'AI模型不可用',
-  ai_model_missing: 'AI模型未配置',
-  custom: '自定义'
-}
+const triggerTypeOptions = [
+  { value: 'api_error', label: 'API错误' },
+  { value: 'exception', label: '异常' },
+  { value: 'ai_model_unreachable', label: 'AI模型不可用' },
+  { value: 'ai_model_missing', label: 'AI模型未配置' },
+  { value: 'ai_image_model_failed', label: 'AI图片模型失败' },
+  { value: 'quality_warning', label: '质量阈值（初级）' },
+  { value: 'quality_critical', label: '质量阈值（高级）' },
+  { value: 'daily_output_partial', label: '每日产出未完成' },
+  { value: 'site_validation_patrol', label: '站点巡检拦项' },
+  { value: 'reference_ingest', label: '参考站采集异常' },
+  { value: 'snapshot_error', label: '门户快照生成失败' },
+  { value: 'custom', label: '自定义' }
+]
+
+const triggerTypeMap: Record<string, string> = Object.fromEntries(
+  triggerTypeOptions.map((opt) => [opt.value, opt.label])
+)
 
 const severityMap: Record<string, { name: string; color: string }> = {
   low: { name: '低', color: 'green' },
   medium: { name: '中', color: 'blue' },
+  warning: { name: '警告', color: 'gold' },
   high: { name: '高', color: 'orange' },
   critical: { name: '严重', color: 'red' }
 }

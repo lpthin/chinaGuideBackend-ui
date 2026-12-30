@@ -75,6 +75,7 @@
           >
             <a-select-option value="low">低</a-select-option>
             <a-select-option value="medium">中</a-select-option>
+            <a-select-option value="warning">警告</a-select-option>
             <a-select-option value="high">高</a-select-option>
             <a-select-option value="critical">严重</a-select-option>
           </a-select>
@@ -384,6 +385,7 @@ const formatMetadata = (metadata: unknown) => {
 const severityMap: Record<string, { name: string; color: string }> = {
   low: { name: '低', color: 'green' },
   medium: { name: '中', color: 'blue' },
+  warning: { name: '警告', color: 'gold' },
   high: { name: '高', color: 'orange' },
   critical: { name: '严重', color: 'red' }
 }
