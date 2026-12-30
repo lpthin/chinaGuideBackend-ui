@@ -93,17 +93,17 @@
             <a-select-option value="ignored">已忽略</a-select-option>
           </a-select>
         </a-form-item>
-        <a-form-item label="报警规则">
+        <a-form-item label="报警类型">
           <a-select
-            v-model:value="filterForm.ruleId"
-            placeholder="请选择规则"
-            style="width: 220px"
+            v-model:value="filterForm.alertType"
+            placeholder="请选择报警类型"
+            style="width: 180px"
             allowClear
             showSearch
             option-filter-prop="label"
           >
-            <a-select-option v-for="rule in ruleOptions" :key="rule.id" :value="rule.id">
-              {{ ruleLabel(rule) }}
+            <a-select-option v-for="type in alertTypeOptions" :key="type" :value="type">
+              {{ type }}
             </a-select-option>
           </a-select>
         </a-form-item>
@@ -309,7 +309,7 @@ import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'
 import { JUMP_BACK_NOTICE, asEmptyReason, shouldJumpBackToFirstPage, type EmptyReason } from '../../utils/emptyPage'
 import { useAuthStore } from '../../stores/auth'
-import type { AlertRecord, AlertRule } from '../../types/workspace'
+import type { AlertRecord } from '../../types/workspace'
 
 const authStore = useAuthStore()
 
@@ -335,15 +335,12 @@ const readFailed = ref('')
 const filterForm = reactive({
   severity: undefined as string | undefined,
   status: undefined as string | undefined,
-  ruleId: undefined as number | undefined,
+  alertType: undefined as string | undefined,
   dateRange: [] as string[]
 })
 
-/** 规则下拉选项：让用户在名字里挑，不再手填规则 ID */
-const ruleOptions = ref<AlertRule[]>([])
-
-const ruleLabel = (rule: AlertRule) =>
-  rule.tenantLabel ? `${rule.name} · ${rule.tenantLabel}` : rule.name
+/** 报警类型下拉选项：按记录里实际出现的类型去重，不再列各家重复的规则名 */
+const alertTypeOptions = ref<string[]>([])
 
 const stats = reactive({
   total: 0,
@@ -376,6 +373,7 @@ const columns = [
     customRender: ({ text }: { text: string }) => text || '-'
   },
   { title: '标题', dataIndex: 'title', key: 'title', ellipsis: true },
+  { title: '报警类型', dataIndex: 'alertType', key: 'alertType', width: 140, customRender: ({ text }: { text: string }) => text || '-' },
   { title: '严重级别', key: 'severity', dataIndex: 'severity', width: 100 },
   { title: '状态', key: 'status', dataIndex: 'status', width: 100 },
   { title: '请求路径', dataIndex: 'requestPath', key: 'requestPath', ellipsis: true },
@@ -448,8 +446,8 @@ const fetchRecords = async () => {
     if (filterForm.status) {
       params.status = filterForm.status
     }
-    if (filterForm.ruleId) {
-      params.ruleId = filterForm.ruleId
+    if (filterForm.alertType) {
+      params.alertType = filterForm.alertType
     }
     if (filterForm.dateRange && filterForm.dateRange.length === 2) {
       params.startDate = filterForm.dateRange[0]
@@ -495,22 +493,18 @@ const handleSearch = () => {
 const handleReset = () => {
   filterForm.severity = undefined
   filterForm.status = undefined
-  filterForm.ruleId = undefined
+  filterForm.alertType = undefined
   filterForm.dateRange = []
   pagination.current = 1
   fetchRecords()
 }
 
-const loadRuleOptions = async () => {
+const loadAlertTypes = async () => {
   try {
-    const params: any = { page: 1, size: 200 }
-    if (authStore.selectedTenantId) {
-      params.tenantId = authStore.selectedTenantId
-    }
-    const result = await alertApi.rules.list(params) as any
-    ruleOptions.value = result?.records || []
+    const types = await alertApi.records.alertTypes()
+    alertTypeOptions.value = Array.isArray(types) ? types : []
   } catch {
-    ruleOptions.value = []
+    alertTypeOptions.value = []
   }
 }
 
@@ -585,15 +579,15 @@ watch(
   () => authStore.selectedTenantId,
   () => {
     pagination.current = 1
-    filterForm.ruleId = undefined
-    loadRuleOptions()
+    filterForm.alertType = undefined
+    loadAlertTypes()
     fetchRecords()
     fetchStats()
   }
 )
 
 onMounted(() => {
-  loadRuleOptions()
+  loadAlertTypes()
   fetchRecords()
   fetchStats()
 })

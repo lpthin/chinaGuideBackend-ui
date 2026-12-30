@@ -418,6 +418,8 @@ export interface AlertRule {
   /** 归属的人话名字，后端读路径拼出来的：认不出来（含已注销）的号念「未知客户 #号」 */
   tenantLabel?: string
   name: string
+  /** 报警类型（展示分类，如「每日产出未完成」） */
+  alertType?: string
   triggerType: 'api_error' | 'exception' | 'ai_model_unreachable' | 'ai_model_missing' | 'custom'
   triggerCondition: string | null
   severity: 'low' | 'medium' | 'high' | 'critical'
@@ -433,6 +435,7 @@ export interface AlertRuleForm {
   id?: number
   tenantId?: number
   name: string
+  alertType: string
   triggerType: AlertRule['triggerType']
   triggerCondition: Record<string, any>
   severity: AlertRule['severity']
@@ -447,6 +450,7 @@ export interface AlertRuleQuery {
   size?: number
   tenantId?: number
   name?: string
+  alertType?: string
   triggerType?: string
   severity?: string
   isActive?: number
@@ -460,6 +464,8 @@ export interface AlertRecord {
   tenantLabel?: string
   ruleId: number
   title: string
+  /** 报警类型（展示分类，如「每日产出未完成」） */
+  alertType?: string
   content: string
   severity: 'low' | 'medium' | 'high' | 'critical'
   status: 'pending' | 'processing' | 'resolved' | 'ignored'
@@ -481,6 +487,7 @@ export interface AlertRecordQuery {
   severity?: string
   status?: string
   ruleId?: number
+  alertType?: string
   startDate?: string
   endDate?: string
 }

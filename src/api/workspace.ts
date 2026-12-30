@@ -716,6 +716,8 @@ export const adminApi = {
           { params: { ids: ids.join(','), status } }),
       getStats: (tenantId?: number) =>
         http.get<AlertRecordStats>('/admin/alert/records/stats', tenantId ? { params: { tenantId } } : {}),
+      alertTypes: () =>
+        http.get<string[]>('/admin/alert/records/alert-types'),
     },
     channels: {
       list: (params: AlertChannelQuery) =>

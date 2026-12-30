@@ -33,7 +33,8 @@ vi.mock('../../../api/workspace', () => ({
     records: {
       list: vi.fn(),
       getStats: vi.fn(),
-      updateStatus: vi.fn()
+      updateStatus: vi.fn(),
+      alertTypes: vi.fn()
     }
   }
 }))
@@ -182,7 +183,7 @@ async function mountView(
     processingCount: 0,
     criticalCount: 0
   } as any)
-  vi.mocked(alertApi.rules.list).mockResolvedValue({ records: [], total: 0, page: 1, size: 200 } as any)
+  vi.mocked(alertApi.records.alertTypes).mockResolvedValue(['每日产出未完成', '质量阈值（初级）'] as any)
 
   const wrapper = mount(AlertRecordView, {
     attachTo: document.body,

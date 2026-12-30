@@ -71,15 +71,15 @@
             </a-select-option>
           </a-select>
         </a-form-item>
-        <a-form-item label="触发类型">
+        <a-form-item label="报警类型">
           <a-select
-            v-model:value="filterForm.triggerType"
-            placeholder="请选择触发类型"
-            style="width: 150px"
+            v-model:value="filterForm.alertType"
+            placeholder="请选择报警类型"
+            style="width: 180px"
             allowClear
           >
-            <a-select-option v-for="opt in triggerTypeOptions" :key="opt.value" :value="opt.value">
-              {{ opt.label }}
+            <a-select-option v-for="label in alertTypeOptions" :key="label" :value="label">
+              {{ label }}
             </a-select-option>
           </a-select>
         </a-form-item>
@@ -154,6 +154,9 @@
           />
         </template>
         <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'alertType'">
+            {{ record.alertType || getTriggerTypeName(record.triggerType) }}
+          </template>
           <template v-if="column.key === 'triggerType'">
             {{ getTriggerTypeName(record.triggerType) }}
           </template>
@@ -217,6 +220,13 @@
       >
         <a-form-item label="规则名称" name="name">
           <a-input v-model:value="formData.name" placeholder="请输入规则名称" />
+        </a-form-item>
+        <a-form-item label="报警类型" name="alertType">
+          <a-select v-model:value="formData.alertType" placeholder="请选择报警类型">
+            <a-select-option v-for="label in alertTypeOptions" :key="label" :value="label">
+              {{ label }}
+            </a-select-option>
+          </a-select>
         </a-form-item>
         <a-row :gutter="16">
           <a-col :span="12">
@@ -323,7 +333,7 @@ const ruleNameOptions = ref<string[]>([])
 
 const filterForm = reactive({
   name: undefined as string | undefined,
-  triggerType: undefined as string | undefined,
+  alertType: undefined as string | undefined,
   severity: undefined as string | undefined,
   isActive: undefined as number | undefined
 })
@@ -346,12 +356,20 @@ const pagination = reactive<TablePaginationConfig>({
 
 const formData = reactive<AlertRuleForm>({
   name: '',
+  alertType: 'API错误',
   triggerType: 'api_error',
   severity: 'medium',
   channels: [],
   receivers: [],
   triggerCondition: {},
   isActive: true
+})
+
+// 新建时报警类型默认跟着触发类型走；人手动改过报警类型后不再覆盖
+watch(() => formData.triggerType, (val, old) => {
+  if (!formData.alertType || formData.alertType === triggerTypeMap[old]) {
+    formData.alertType = triggerTypeMap[val] || ''
+  }
 })
 
 const triggerConditionStr = computed({
@@ -367,6 +385,7 @@ const triggerConditionStr = computed({
 
 const formRules = {
   name: [{ required: true, message: '请输入规则名称', trigger: 'blur' }],
+  alertType: [{ required: true, message: '请选择报警类型', trigger: 'change' }],
   triggerType: [{ required: true, message: '请选择触发类型', trigger: 'change' }],
   severity: [{ required: true, message: '请选择严重级别', trigger: 'change' }],
   channels: [{ required: true, message: '请选择通知渠道', trigger: 'change' }]
@@ -382,6 +401,7 @@ const columns = [
     customRender: ({ text }: { text: string }) => text || '-'
   },
   { title: '规则名称', dataIndex: 'name', key: 'name', ellipsis: true },
+  { title: '报警类型', key: 'alertType', dataIndex: 'alertType', width: 140 },
   { title: '触发类型', key: 'triggerType', dataIndex: 'triggerType', width: 120 },
   { title: '严重级别', key: 'severity', dataIndex: 'severity', width: 100 },
   { title: '通知渠道', key: 'channels', dataIndex: 'channels', width: 200 },
@@ -408,6 +428,9 @@ const triggerTypeOptions = [
 const triggerTypeMap: Record<string, string> = Object.fromEntries(
   triggerTypeOptions.map((opt) => [opt.value, opt.label])
 )
+
+/** 报警类型下拉选项：与触发类型中文名同一套词，去重后给规则表单与筛选共用 */
+const alertTypeOptions = Array.from(new Set(triggerTypeOptions.map((opt) => opt.label)))
 
 const severityMap: Record<string, { name: string; color: string }> = {
   low: { name: '低', color: 'green' },
@@ -459,6 +482,7 @@ const parseCondition = (value?: string | null): Record<string, any> => {
 const toRulePayload = (form: AlertRuleForm): Partial<AlertRule> => {
   return {
     name: form.name,
+    alertType: form.alertType,
     triggerType: form.triggerType,
     severity: form.severity,
     channels: form.channels.join(','),
@@ -488,8 +512,8 @@ const fetchRules = async (): Promise<boolean> => {
     if (filterForm.name) {
       params.name = filterForm.name
     }
-    if (filterForm.triggerType) {
-      params.triggerType = filterForm.triggerType
+    if (filterForm.alertType) {
+      params.alertType = filterForm.alertType
     }
     if (filterForm.severity) {
       params.severity = filterForm.severity
@@ -551,7 +575,7 @@ const loadRuleNames = async () => {
 
 const handleReset = () => {
   filterForm.name = undefined
-  filterForm.triggerType = undefined
+  filterForm.alertType = undefined
   filterForm.severity = undefined
   filterForm.isActive = undefined
   pagination.current = 1
@@ -571,6 +595,7 @@ const handleAdd = () => {
     id: undefined,
     tenantId: undefined,
     name: '',
+    alertType: 'API错误',
     triggerType: 'api_error',
     severity: 'medium',
     channels: [],
@@ -587,6 +612,7 @@ const handleEdit = (record: AlertRule) => {
     id: record.id,
     tenantId: record.tenantId,
     name: record.name,
+    alertType: record.alertType || getTriggerTypeName(record.triggerType),
     triggerType: record.triggerType,
     severity: record.severity,
     channels: splitList(record.channels),
