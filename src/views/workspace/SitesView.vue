@@ -226,13 +226,6 @@ const emptyText = computed(() => {
   return '当前筛选下没有站点：把上面的「归档候选」切回默认再看'
 })
 
-/** 候选/归档整行 tint：扫一眼就把「还没见客的站」和正式站分开，不用逐格读状态 */
-function rowClassName(record: Site): string {
-  if (record.status === 'candidate') return 'sites-view__row--candidate'
-  if (record.status === 'archived') return 'sites-view__row--archived'
-  return ''
-}
-
 /**
  * 状态色片（SPEC 批3：状态 tag 色对齐 tokens）：语义与 api/siteBriefs 的 SITE_STATUS_COLORS
  * 同一张表（正式=绿、候选=紫、归档=灰、停用=橙），色值改走 admin-tokens，本页不再吃 antd preset。
@@ -660,7 +653,6 @@ onMounted(() => {
         :pagination="false"
         row-key="id"
         bordered
-        :row-class-name="rowClassName"
         :scroll="false"
         table-layout="fixed"
       >
@@ -1033,13 +1025,5 @@ onMounted(() => {
 .sites-view__status.is-off {
   color: var(--admin-text-secondary);
   background: var(--admin-table-header-bg);
-}
-/* 候选/归档整行 tint：不用逐格读状态也知道这一站还没见客（或已经不再是方案之一）；色值走 tokens */
-.sites-view :deep(.sites-view__row--candidate) > td {
-  background: var(--admin-ai-bg);
-}
-.sites-view :deep(.sites-view__row--archived) > td {
-  background: var(--admin-table-header-bg);
-  color: var(--admin-text-secondary);
 }
 </style>
