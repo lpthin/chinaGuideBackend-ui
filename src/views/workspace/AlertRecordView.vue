@@ -6,119 +6,81 @@
       <!-- SEC-05：这组数得先说自己是谁的数，否则平台合计会被念成「本客户」 -->
       <p v-if="statsScope" class="stats-scope">
         <template v-if="statsScope === 'platform'">
-          这四张卡是所有客户的合计（平台全局视角），不是某一家的数。
+          这五张卡是所有客户的合计（平台全局视角），不是某一家的数；点卡片可快速筛选。
         </template>
         <template v-else>
-          这四张卡只算当前选中的客户{{ statsScopeTenantId ? `（编号 ${statsScopeTenantId}）` : '' }}。
+          这五张卡只算当前选中的客户{{ statsScopeTenantId ? `（编号 ${statsScopeTenantId}）` : '' }}；点卡片可快速筛选。
         </template>
       </p>
 
-      <!-- 统计卡片 -->
-      <a-row :gutter="16" style="margin-bottom: 16px">
-        <a-col :span="6">
-          <a-statistic
-            title="事件总数"
-            :value="stats.total"
-            :value-style="{ color: 'var(--admin-primary)' }"
-          >
-            <template #prefix><FileTextOutlined /></template>
-          </a-statistic>
-        </a-col>
-        <a-col :span="6">
-          <a-statistic
-            title="今日事件"
-            :value="stats.todayCount"
-            :value-style="{ color: 'var(--admin-warning-text)' }"
-          >
-            <template #prefix><ClockCircleOutlined /></template>
-          </a-statistic>
-        </a-col>
-        <a-col :span="6">
-          <a-statistic
-            title="待处理"
-            :value="stats.pendingCount"
-            :value-style="{ color: 'var(--admin-danger-text)' }"
-          >
-            <template #prefix><ExclamationCircleOutlined /></template>
-          </a-statistic>
-        </a-col>
-        <a-col :span="6">
-          <a-statistic
-            title="处理中"
-            :value="stats.processingCount"
-            :value-style="{ color: 'var(--admin-primary)' }"
-          >
-            <template #prefix><SyncOutlined /></template>
-          </a-statistic>
-        </a-col>
-      </a-row>
+      <!-- 统计卡片：一行五张，可点击当快捷筛选；当前生效的卡片高亮 -->
+      <div class="alert-record__stats">
+        <button
+          v-for="card in statCards"
+          :key="card.key"
+          type="button"
+          class="stat-card"
+          :class="[`stat-card--${card.tone}`, { 'is-active': activeStatKey === card.key }]"
+          :title="card.tip"
+          :aria-pressed="activeStatKey === card.key"
+          @click="applyStatFilter(card.key)"
+        >
+          <span class="stat-card__title">
+            <component :is="card.icon" class="stat-card__icon" />
+            {{ card.title }}
+          </span>
+          <span class="stat-card__value">{{ card.value }}</span>
+        </button>
+      </div>
 
-      <!-- 严重级别统计 -->
-      <a-row :gutter="16" style="margin-bottom: 16px">
-        <a-col :span="6">
-          <a-statistic
-            title="严重"
-            :value="stats.criticalCount"
-            :value-style="{ color: 'var(--admin-danger-text)' }"
-          />
-        </a-col>
-      </a-row>
-
-      <!-- 筛选区 -->
-      <FilterBar class="filter-form">
-        <a-form-item label="严重级别">
-          <a-select
-            v-model:value="filterForm.severity"
-            placeholder="请选择严重级别"
-            style="width: 150px"
-            allowClear
-          >
-            <a-select-option value="info">提示</a-select-option>
-            <a-select-option value="low">低</a-select-option>
-            <a-select-option value="medium">中</a-select-option>
-            <a-select-option value="warning">警告</a-select-option>
-            <a-select-option value="high">高</a-select-option>
-            <a-select-option value="critical">严重</a-select-option>
-          </a-select>
-        </a-form-item>
-        <a-form-item label="状态">
-          <a-select
-            v-model:value="filterForm.status"
-            placeholder="请选择状态"
-            style="width: 150px"
-            allowClear
-          >
-            <a-select-option value="pending">待处理</a-select-option>
-            <a-select-option value="processing">处理中</a-select-option>
-            <a-select-option value="resolved">已解决</a-select-option>
-            <a-select-option value="ignored">已忽略</a-select-option>
-            <a-select-option value="unread">未读</a-select-option>
-            <a-select-option value="read">已读</a-select-option>
-          </a-select>
-        </a-form-item>
-        <a-form-item label="类型">
-          <a-select
-            v-model:value="filterForm.alertType"
-            placeholder="请选择类型"
-            style="width: 180px"
-            allowClear
-            showSearch
-            option-filter-prop="label"
-          >
-            <a-select-option v-for="type in alertTypeOptions" :key="type" :value="type">
-              {{ type }}
-            </a-select-option>
-          </a-select>
-        </a-form-item>
-        <a-form-item label="时间范围">
-          <a-range-picker
-            v-model:value="filterForm.dateRange"
-            style="width: 280px"
-            value-format="YYYY-MM-DD"
-          />
-        </a-form-item>
+      <!-- 筛选区：四个条件与搜索/重置保持同一行，控件随容器宽度自适应 -->
+      <FilterBar class="filter-form" style="flex-wrap: nowrap">
+        <a-select
+          v-model:value="filterForm.severity"
+          class="filter-control"
+          placeholder="严重级别"
+          allowClear
+        >
+          <a-select-option value="info">提示</a-select-option>
+          <a-select-option value="low">低</a-select-option>
+          <a-select-option value="medium">中</a-select-option>
+          <a-select-option value="warning">警告</a-select-option>
+          <a-select-option value="high">高</a-select-option>
+          <a-select-option value="critical">严重</a-select-option>
+        </a-select>
+        <a-select
+          v-model:value="filterForm.status"
+          class="filter-control"
+          placeholder="状态"
+          allowClear
+        >
+          <a-select-option value="pending">待处理</a-select-option>
+          <a-select-option value="processing">处理中</a-select-option>
+          <a-select-option value="resolved">已解决</a-select-option>
+          <a-select-option value="ignored">已忽略</a-select-option>
+          <a-select-option value="unread">未读</a-select-option>
+          <a-select-option value="read">已读</a-select-option>
+        </a-select>
+        <a-select
+          v-model:value="filterForm.alertType"
+          class="filter-control"
+          placeholder="类型"
+          allowClear
+          showSearch
+          option-filter-prop="label"
+        >
+          <a-select-option v-for="type in alertTypeOptions" :key="type" :value="type">
+            {{ type }}
+          </a-select-option>
+        </a-select>
+        <a-range-picker
+          v-model:value="filterForm.dateRange"
+          class="filter-range"
+          :placeholder="['开始日期', '结束日期']"
+          value-format="YYYY-MM-DD"
+        />
         <template #actions>
-          <a-space>
+          <a-space :size="8">
             <a-button type="primary" :loading="loading" :disabled="loading" @click="handleSearch">
               <template #icon><SearchOutlined /></template>
               搜索
@@ -131,20 +93,33 @@
         </template>
       </FilterBar>
 
-      <!-- 批量处理：报警中心积压 145 条时逐条点不现实；租户管理员同样可用，后端按归属闸逐条收口 -->
-      <div class="alert-record__batch-bar" style="margin-bottom: 12px">
-        <a-space>
+      <!-- 批量处理：报警行标已解决，待办行标已读；全选包含当前页所有行，两类分别计数 -->
+      <div class="alert-record__batch-bar">
+        <span v-if="selectedRowKeys.length" class="alert-record__batch-hint">
+          已选 {{ selectedRowKeys.length }} 条
+          <template v-if="selectedCounts.alert || selectedCounts.todo">
+            （报警 {{ selectedCounts.alert }} / 待办 {{ selectedCounts.todo }}）
+          </template>
+        </span>
+        <span v-else class="alert-record__batch-hint alert-record__batch-hint--muted">
+          勾选下方行后可批量处理（表头复选框可全选本页）
+        </span>
+        <a-space :size="8">
           <a-button
             type="primary"
-            :disabled="!selectedRowKeys.length || batchLoading"
-            :loading="batchLoading"
+            :disabled="!selectedTodoIds.length || batchLoading"
+            :loading="batchLoading && batchAction === 'read'"
+            @click="handleBatchRead"
+          >
+            批量标为已读
+          </a-button>
+          <a-button
+            :disabled="!selectedAlertIds.length || batchLoading"
+            :loading="batchLoading && batchAction === 'resolve'"
             @click="handleBatchResolve"
           >
             批量标记已解决
           </a-button>
-          <span v-if="selectedRowKeys.length" class="alert-record__batch-hint">
-            已选 {{ selectedRowKeys.length }} 条
-          </span>
         </a-space>
       </div>
 
@@ -349,6 +324,7 @@ import {
   ClockCircleOutlined,
   ExclamationCircleOutlined,
   SyncOutlined,
+  AlertOutlined,
   DownOutlined
 } from '@ant-design/icons-vue'
 import type { TablePaginationConfig } from 'ant-design-vue'
@@ -379,11 +355,24 @@ const selectedRowKeys = ref<number[]>([])
 const detailDrawerVisible = ref(false)
 const currentRecord = ref<AlertRecord | null>(null)
 const recordList = ref<AlertRecord[]>([])
+const batchAction = ref<'read' | 'resolve' | ''>('')
+// 所有行都可勾选（表头全选才能覆盖整页）；两类分别走各自的批量动作
 const rowSelection = computed(() => ({
   selectedRowKeys: selectedRowKeys.value,
-  onChange: (keys: (string | number)[]) => { selectedRowKeys.value = keys.map(Number) },
-  // 批量动作是「标记已解决」（报警词表）；待办行用行内的「标为已读」，不混进这一批
-  getCheckboxProps: (record: AlertRecord) => ({ disabled: record.kind === 'TODO' })
+  onChange: (keys: (string | number)[]) => { selectedRowKeys.value = keys.map(Number) }
+}))
+const selectedRecords = computed(() =>
+  recordList.value.filter(record => selectedRowKeys.value.includes(record.id))
+)
+const selectedTodoIds = computed(() =>
+  selectedRecords.value.filter(record => record.kind === 'TODO').map(record => record.id)
+)
+const selectedAlertIds = computed(() =>
+  selectedRecords.value.filter(record => record.kind !== 'TODO').map(record => record.id)
+)
+const selectedCounts = computed(() => ({
+  todo: selectedTodoIds.value.length,
+  alert: selectedAlertIds.value.length
 }))
 const updateStatusValue = ref<string>('')
 /** 空态那句成因：只存后端回的那一格，界面不拼第二份 */
@@ -398,7 +387,7 @@ const DEFAULT_STATUS = 'pending'
 
 const filterForm = reactive({
   severity: undefined as string | undefined,
-  status: props.initialStatus || DEFAULT_STATUS,
+  status: (props.initialStatus || DEFAULT_STATUS) as string | undefined,
   alertType: undefined as string | undefined,
   dateRange: [] as string[]
 })
@@ -417,6 +406,54 @@ const stats = reactive({
 /** SEC-05：后端显式标了这组统计的视角（platform=全站合计 / tenant=单一客户），没标时界面不猜 */
 const statsScope = ref<'platform' | 'tenant' | ''>('')
 const statsScopeTenantId = ref<number | null>(null)
+
+/** 本地日期 YYYY-MM-DD：今日事件卡片筛选用，不转 UTC 免得凌晨跨天 */
+const todayStr = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const isTodayRange = () =>
+  filterForm.dateRange?.length === 2
+  && filterForm.dateRange[0] === todayStr()
+  && filterForm.dateRange[1] === todayStr()
+
+const statCards = computed(() => [
+  { key: 'all', title: '事件总数', value: stats.total, tone: 'primary', icon: FileTextOutlined, tip: '查看全部事件（清除状态/严重级别/时间/类型筛选）' },
+  { key: 'today', title: '今日事件', value: stats.todayCount, tone: 'warning', icon: ClockCircleOutlined, tip: '只看今天新增的事件' },
+  { key: 'pending', title: '待处理', value: stats.pendingCount, tone: 'danger', icon: ExclamationCircleOutlined, tip: '只看待处理（报警 pending + 待办未读）' },
+  { key: 'processing', title: '处理中', value: stats.processingCount, tone: 'primary', icon: SyncOutlined, tip: '只看处理中的报警' },
+  { key: 'critical', title: '严重', value: stats.criticalCount, tone: 'danger', icon: AlertOutlined, tip: '只看严重级别为「严重」的事件' }
+])
+
+/** 当前筛选落在那张卡上：只给对应卡片加高亮 */
+const activeStatKey = computed(() => {
+  if (isTodayRange() && !filterForm.status && !filterForm.severity) return 'today'
+  if (filterForm.status === 'pending' && !filterForm.severity) return 'pending'
+  if (filterForm.status === 'processing' && !filterForm.severity) return 'processing'
+  if (filterForm.severity === 'critical' && !filterForm.status) return 'critical'
+  if (!filterForm.status && !filterForm.severity && !filterForm.alertType && !isTodayRange()) return 'all'
+  return ''
+})
+
+/** 点统计卡 = 套一套快捷筛选（保留类型筛选，方便先选慢SQL再点待处理） */
+const applyStatFilter = (key: string) => {
+  filterForm.status = undefined
+  filterForm.severity = undefined
+  filterForm.dateRange = []
+  if (key === 'all') {
+    filterForm.alertType = undefined
+  } else if (key === 'today') {
+    filterForm.dateRange = [todayStr(), todayStr()]
+  } else if (key === 'pending') {
+    filterForm.status = 'pending'
+  } else if (key === 'processing') {
+    filterForm.status = 'processing'
+  } else if (key === 'critical') {
+    filterForm.severity = 'critical'
+  }
+  pagination.current = 1
+  fetchRecords()
+}
 
 const pagination = reactive<TablePaginationConfig>({
   current: 1,
@@ -669,19 +706,50 @@ const handleStatusUpdate = async () => {
 }
 
 /**
- * 批量标记已解决：逐条由后端做归属闸；返回里 skipped 是「不存在或无权限」的 id，
+ * 批量标为已读（只动选中的待办行）：逐条由后端做归属闸；skipped 要点名，
+ * 不能吞掉——一页里混进一条别家的记录时，其余照常处理，但被跳过几条要当场说清。
+ */
+const handleBatchRead = async () => {
+  const ids = selectedTodoIds.value
+  if (!ids.length) {
+    message.warning('请先勾选要标记已读的待办')
+    return
+  }
+  batchLoading.value = true
+  batchAction.value = 'read'
+  try {
+    const result = await alertApi.records.batchUpdateStatus(ids, 'read')
+    const skipped = result?.skipped?.length ?? 0
+    message.success(`已标为已读 ${result?.updated ?? 0} 条待办`
+      + (skipped > 0 ? `，${skipped} 条无权处理或不存在，已跳过` : ''))
+    selectedRowKeys.value = []
+    fetchRecords()
+    fetchStats()
+    window.dispatchEvent(new Event('app:refresh-bell'))
+  } catch (error) {
+    message.error(`批量标为已读失败：${describeHttpError(error)}`)
+  } finally {
+    batchLoading.value = false
+    batchAction.value = ''
+  }
+}
+
+/**
+ * 批量标记已解决（只动选中的报警行）：逐条由后端做归属闸；返回里 skipped 是「不存在或无权限」的 id，
  * 不能吞掉——一页里混进一条别家的记录时，其余照常处理，但被跳过几条要当场说清。
  */
 const handleBatchResolve = async () => {
-  if (!selectedRowKeys.value.length) {
+  const ids = selectedAlertIds.value
+  if (!ids.length) {
     message.warning('请先勾选要处理的报警记录')
     return
   }
   batchLoading.value = true
+  batchAction.value = 'resolve'
   try {
-    const result = await alertApi.records.batchUpdateStatus(selectedRowKeys.value, 'resolved')
+    const result = await alertApi.records.batchUpdateStatus(ids, 'resolved')
     const skipped = result?.skipped?.length ?? 0
-    message.success(`已处理 ${result?.updated ?? 0} 条报警`
+    message.success(`已标记已解决 ${result?.updated ?? 0} 条报警`
       + (skipped > 0 ? `，${skipped} 条无权处理或不存在，已跳过` : ''))
     selectedRowKeys.value = []
     fetchRecords()
@@ -690,6 +758,7 @@ const handleBatchResolve = async () => {
     message.error(`批量处理失败：${describeHttpError(error)}`)
   } finally {
     batchLoading.value = false
+    batchAction.value = ''
   }
 }
 
@@ -725,12 +794,123 @@ onMounted(() => {
 .alert-record {
 
   /* 卡片里不再垫灰底：.admin-card 已经是白卡（Spec-Q 那支 var(--admin-surface-subtle) 收进 --admin-table-header-bg） */
-  .filter-form {
+  .stats-scope {
+    margin: -4px 0 12px;
+    font-size: 12px;
+    color: var(--admin-text-secondary, #8c8c8c);
+  }
+
+  /* 五张统计卡一行摆开，全部可点击当快捷筛选 */
+  &__stats {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
     margin-bottom: 16px;
   }
 
-  .stats-scope {
-    margin: -4px 0 12px;
+  .stat-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 16px;
+    border: 1px solid var(--admin-border-soft, #e8e8e8);
+    border-radius: 10px;
+    background: var(--admin-surface, #fff);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+
+    &:hover {
+      border-color: var(--admin-primary, #1677ff);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+      transform: translateY(-1px);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--admin-primary, #1677ff);
+      outline-offset: 2px;
+    }
+
+    &.is-active {
+      border-color: var(--admin-primary, #1677ff);
+      box-shadow: inset 0 0 0 1px var(--admin-primary, #1677ff);
+      background: var(--admin-primary-bg, rgba(22, 119, 255, 0.05));
+    }
+
+    &__title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--admin-text-secondary, #8c8c8c);
+    }
+
+    &__icon {
+      font-size: 14px;
+      color: var(--admin-primary, #1677ff);
+    }
+
+    &__value {
+      font-size: 26px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+
+    &--warning {
+      .stat-card__icon,
+      .stat-card__value {
+        color: var(--admin-warning-text, #d48806);
+      }
+    }
+
+    &--danger {
+      .stat-card__icon,
+      .stat-card__value {
+        color: var(--admin-danger-text, #cf1322);
+      }
+    }
+  }
+
+  /* 筛选条件与搜索/重置必须同一行：用网格把宽度按比例摊开，控件随容器收缩 */
+  .filter-form {
+    margin-bottom: 12px;
+
+    :deep(.admin-filter-bar__fields) {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: grid;
+      grid-template-columns: minmax(88px, 1fr) minmax(88px, 1fr) minmax(104px, 1.1fr) minmax(180px, 1.9fr);
+      gap: 8px;
+      flex-wrap: nowrap;
+
+      > * {
+        width: 100%;
+        min-width: 0;
+      }
+
+      :deep(.ant-select),
+      :deep(.ant-picker) {
+        width: 100%;
+      }
+    }
+
+    :deep(.admin-filter-bar__actions) {
+      flex: 0 0 auto;
+    }
+  }
+
+  &__batch-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 32px;
+    margin-bottom: 12px;
+  }
+
+  &__batch-hint {
     font-size: 12px;
     color: var(--admin-text-secondary, #8c8c8c);
   }
@@ -739,11 +919,5 @@ onMounted(() => {
     color: var(--admin-text-secondary);
     font-size: 12px;
   }
-}
-
-:deep(.ant-statistic-content) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 </style>
