@@ -760,10 +760,18 @@
                   />
                 </a-form-item>
                 <a-form-item label="封面图片">
-                  <a-upload list-type="picture-card" :max-count="1">
-                    <PlusOutlined />
-                    <div style="margin-top: 8px">上传</div>
-                  </a-upload>
+                  <div class="cover-upload">
+                    <img v-if="articleForm.coverImage" :src="articleForm.coverImage" alt="封面预览" class="cover-upload__preview" />
+                    <a-space>
+                      <a-button size="small" @click="coverModalOpen = true">
+                        {{ articleForm.coverImage ? '更换封面' : '上传 / 选择封面' }}
+                      </a-button>
+                      <a-button v-if="articleForm.coverImage" type="link" size="small" @click="articleForm.coverImage = ''">
+                        清空
+                      </a-button>
+                    </a-space>
+                    <p v-if="!articleForm.coverImage" class="cover-upload__hint">还没配封面：发布门禁会拦下。</p>
+                  </div>
                 </a-form-item>
                 <a-form-item label="文章标签">
                   <a-select v-model:value="articleForm.tags" mode="tags" style="width: 100%" placeholder="输入标签回车添加">
@@ -804,6 +812,14 @@
           </div>
         </div>
       </a-modal>
+
+      <MediaImageLibraryModal
+        v-if="coverModalOpen"
+        v-model:open="coverModalOpen"
+        :tenant-id="requestedTenantId"
+        title="选择或上传封面图片"
+        @pick="onPickCover"
+      />
     </a-spin>
   </div>
 </template>
@@ -850,7 +866,6 @@ import {
   CloudDownloadOutlined,
   VerticalAlignTopOutlined,
   StarOutlined,
-  PlusOutlined,
   RightOutlined,
   AuditOutlined,
   CloseCircleOutlined,
@@ -874,6 +889,7 @@ import { useAuthStore } from '../../stores/auth'
 import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import PageTitle from '../../components/PageTitle.vue'
+import MediaImageLibraryModal from '../../components/MediaImageLibraryModal.vue'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -939,6 +955,11 @@ const emptyLine = ref('')
 const emptyReason = ref<EmptyReason>(null)
 const showArticleEditor = ref(false)
 const showArticlePreview = ref(false)
+const coverModalOpen = ref(false)
+
+function onPickCover(url: string) {
+  articleForm.coverImage = url
+}
 const editingArticle = ref<any>(null)
 const previewArticle = ref<any>(null)
 const previewHtml = ref('')
@@ -2738,6 +2759,28 @@ onMounted(() => {
 
 .editor-container {
   padding: 8px;
+}
+
+.cover-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cover-upload__preview {
+  width: 100%;
+  max-width: 260px;
+  height: 120px;
+  object-fit: cover;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 6px;
+  background: var(--admin-surface-subtle);
+}
+
+.cover-upload__hint {
+  margin: 0;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-caption);
 }
 
 .preview-content {

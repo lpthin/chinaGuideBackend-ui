@@ -554,6 +554,13 @@ export const diagnosticApi = {
   brandConfig: () => http.get<DiagnosticBrandConfig>('/diagnostic/brand-config'),
   saveBrandConfig: (payload: DiagnosticBrandConfig) =>
     http.put<DiagnosticBrandConfig>('/diagnostic/brand-config', payload),
+  uploadBrandImage: (slot: 'logo' | 'wechat-qr', file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return http.post<{ url: string }>(`/diagnostic/brand-config/images/${slot}`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  },
 
   // ---------- 公开只读 ----------
   publicReport: (token: string) =>

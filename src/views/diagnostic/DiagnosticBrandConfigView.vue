@@ -12,6 +12,8 @@ const loading = ref(false)
 const saving = ref(false)
 const loadError = ref<string | null>(null)
 const defaultDisclaimer = ref('')
+const uploadingSlot = ref<'logo' | 'wechat-qr' | null>(null)
+const BRAND_IMAGE_MAX_BYTES = 3 * 1024 * 1024
 
 const form = reactive({
   logoUrl: '',
@@ -74,6 +76,34 @@ function resetDisclaimer() {
   if (defaultDisclaimer.value) form.footerDisclaimer = defaultDisclaimer.value
 }
 
+async function uploadBrandImage(slot: 'logo' | 'wechat-qr', file: File) {
+  if (!file) return
+  if (!/\.(png|jpe?g|gif|bmp)$/i.test(file.name)) {
+    message.warning('只支持 PNG、JPG、GIF、BMP 图片（要嵌入 PDF，不支持 SVG / WebP）')
+    return
+  }
+  if (file.size > BRAND_IMAGE_MAX_BYTES) {
+    message.warning('图片不能超过 3MB，请压缩后再上传')
+    return
+  }
+  uploadingSlot.value = slot
+  try {
+    const result = await diagnosticApi.uploadBrandImage(slot, file)
+    const url = result?.url
+    if (!url) {
+      message.error('上传成功了但没有返回图片地址，请再试一次')
+      return
+    }
+    if (slot === 'logo') form.logoUrl = url
+    else form.wechatQrUrl = url
+    message.success('图片已上传，点「保存设置」后生效')
+  } catch (e) {
+    message.error(describeHttpError(e))
+  } finally {
+    uploadingSlot.value = null
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -106,8 +136,25 @@ onMounted(load)
             <a-form-item label="公司名称">
               <a-input v-model:value="form.companyName" placeholder="如：某某数字营销有限公司" :maxlength="120" />
             </a-form-item>
-            <a-form-item label="Logo 图片地址（URL，会嵌入 PDF 封面）">
-              <a-input v-model:value="form.logoUrl" placeholder="https://...png（建议 PNG/JPG 直链）" :maxlength="400" />
+            <a-form-item label="Logo 图片（会嵌入 PDF 封面）">
+              <div class="brand-image-field">
+                <div v-if="form.logoUrl" class="brand-image-preview brand-image-preview--logo">
+                  <img :src="form.logoUrl" alt="Logo 预览" />
+                </div>
+                <div class="brand-image-actions">
+                  <a-upload
+                    :show-upload-list="false"
+                    accept=".png,.jpg,.jpeg,.gif,.bmp,image/png,image/jpeg,image/gif,image/bmp"
+                    :custom-request="({ file }: any) => uploadBrandImage('logo', file)"
+                  >
+                    <a-button :loading="uploadingSlot === 'logo'">
+                      {{ form.logoUrl ? '更换 Logo' : '上传 Logo' }}
+                    </a-button>
+                  </a-upload>
+                  <a-button v-if="form.logoUrl" type="link" @click="form.logoUrl = ''">清空</a-button>
+                </div>
+                <p class="brand-image-hint">支持 PNG / JPG / GIF / BMP，不超过 3MB；上传后点右上角「保存设置」生效。</p>
+              </div>
             </a-form-item>
             <a-form-item label="顾问姓名">
               <a-input v-model:value="form.contactName" placeholder="如：张顾问" :maxlength="60" />
@@ -118,8 +165,25 @@ onMounted(load)
             <a-form-item label="邮箱">
               <a-input v-model:value="form.email" placeholder="如：advisor@example.com" :maxlength="120" />
             </a-form-item>
-            <a-form-item label="微信二维码图片地址（URL，会嵌入 PDF 封面/页脚）">
-              <a-input v-model:value="form.wechatQrUrl" placeholder="https://...png（建议 PNG/JPG 直链）" :maxlength="400" />
+            <a-form-item label="微信二维码图片（会嵌入 PDF 封面/页脚）">
+              <div class="brand-image-field">
+                <div v-if="form.wechatQrUrl" class="brand-image-preview brand-image-preview--qr">
+                  <img :src="form.wechatQrUrl" alt="微信二维码预览" />
+                </div>
+                <div class="brand-image-actions">
+                  <a-upload
+                    :show-upload-list="false"
+                    accept=".png,.jpg,.jpeg,.gif,.bmp,image/png,image/jpeg,image/gif,image/bmp"
+                    :custom-request="({ file }: any) => uploadBrandImage('wechat-qr', file)"
+                  >
+                    <a-button :loading="uploadingSlot === 'wechat-qr'">
+                      {{ form.wechatQrUrl ? '更换二维码' : '上传二维码' }}
+                    </a-button>
+                  </a-upload>
+                  <a-button v-if="form.wechatQrUrl" type="link" @click="form.wechatQrUrl = ''">清空</a-button>
+                </div>
+                <p class="brand-image-hint">建议上传微信二维码原图，不超过 3MB；上传后点右上角「保存设置」生效。</p>
+              </div>
             </a-form-item>
             <a-form-item label="水印文案（PDF 页面背景水印，留空不加）">
               <a-input v-model:value="form.watermarkText" placeholder="如：对外保密 / 售前诊断样稿" :maxlength="60" />
@@ -211,6 +275,51 @@ onMounted(load)
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0 18px;
+}
+
+.brand-image-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.brand-image-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  padding: 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+
+  img {
+    display: block;
+    max-width: 200px;
+    object-fit: contain;
+  }
+}
+
+.brand-image-preview--logo img {
+  max-height: 64px;
+}
+
+.brand-image-preview--qr img {
+  width: 96px;
+  height: 96px;
+}
+
+.brand-image-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.brand-image-hint {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .switch-row {

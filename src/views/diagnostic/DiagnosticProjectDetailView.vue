@@ -1720,7 +1720,7 @@ onUnmounted(stopPoll)
                 默认跟随「报告品牌设置」；可单独强制白标（隐藏我方名称/Logo/微信二维码）或强制露出我方品牌。
                 切换后立即作用于当前预览、分享链接与 PDF 导出。
               </p>
-              <p class="ws-hint">PDF 中的 Logo 与微信二维码读取报告品牌设置里的图片地址（建议 PNG/JPG 直链或小尺寸 data URI）。</p>
+              <p class="ws-hint">PDF 中的 Logo 与微信二维码读取「报告品牌设置」里上传的图片（支持 PNG/JPG，不超过 3MB）。</p>
             </div>
 
             <div class="wb-block">
