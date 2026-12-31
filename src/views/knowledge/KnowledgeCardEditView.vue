@@ -1,10 +1,7 @@
 <template>
   <div class="knowledge-card-edit-page">
     <a-spin :spinning="loading">
-      <a-page-header
-        :title="isEdit ? '编辑知识卡片' : '新建知识卡片'"
-        @back="goBack"
-      >
+      <PageTitle :title="isEdit ? '编辑知识卡片' : '新建知识卡片'">
         <template #extra>
           <a-space>
             <a-button @click="goBack">取消</a-button>
@@ -18,7 +15,7 @@
             </a-button>
           </a-space>
         </template>
-      </a-page-header>
+      </PageTitle>
 
       <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
       <p class="scope-hint">{{ scopeNotice }}</p>
@@ -169,6 +166,7 @@ import { knowledgeCardApi, knowledgeCategoryApi, knowledgeTagApi, knowledgeDocum
 import { describeHttpError } from '../../api/http'
 import type { KnowledgeCategory, KnowledgeCardForm, KnowledgeTag, KnowledgeDocument } from '../../types/knowledge'
 import { useAuthStore } from '../../stores/auth'
+import PageTitle from '../../components/PageTitle.vue'
 
 const authStore = useAuthStore()
 

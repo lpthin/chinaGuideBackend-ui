@@ -1216,14 +1216,6 @@ onMounted(() => {
  * 本层排在上面结构层之后，只覆盖形状与字面，不动栅格与断点。
  */
 .portal-workbench {
-  /* 页头大标题走衬线：这是内容页的「刊头」，不是全站标题换字体 */
-  :deep(.page-title__text) {
-    font-family: var(--admin-font-serif);
-    font-size: var(--admin-font-size-display-lg);
-    font-weight: 600;
-    letter-spacing: 0.02em;
-  }
-
   /**
    * 上线自检：从一张白卡改成页眉下方的一条批注——
    * 上下各一条细线，标签回到衬线小字，步骤序号改成空心圈。

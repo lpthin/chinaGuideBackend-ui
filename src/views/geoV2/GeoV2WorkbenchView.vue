@@ -565,12 +565,12 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.geo-v2-page { max-width: 1180px; margin: 0 auto; padding: 20px 20px 60px; color: #1b2430; }
+.geo-v2-page { max-width: none; margin: 0; padding: 0 0 60px; color: var(--admin-text-primary); font-family: var(--admin-font-family); }
 .geo-v2-page--embedded { max-width: none; margin: 0; padding: 0; }
 .geo-v2-page--embedded .page-head { justify-content: flex-start; margin-bottom: 14px; }
-.page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
-.page-head h1 { font-size: 22px; margin: 0 0 6px; }
-.page-head p { margin: 0; color: #5b6b7f; font-size: 13px; max-width: 720px; line-height: 1.6; }
+.page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+.page-head h1 { font-family: var(--admin-font-family); font-size: var(--admin-font-size-page); font-weight: 600; line-height: 28px; letter-spacing: 0; color: var(--admin-text-primary); margin: 0 0 4px; }
+.page-head p { margin: 0; color: var(--admin-text-secondary); font-size: var(--admin-font-size-dense); max-width: 720px; line-height: 20px; }
 .head-actions { display: flex; gap: 8px; }
 .stack { display: flex; flex-direction: column; gap: 14px; }
 .card { background: #fff; border: 1px solid #e6ebf3; border-radius: 14px; padding: 18px 20px; box-shadow: 0 4px 18px rgba(30, 50, 90, .04); }

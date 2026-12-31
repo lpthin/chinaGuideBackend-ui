@@ -974,8 +974,8 @@ watch(() => [id.value, props.token], () => void load())
 
 <style scoped lang="less">
 .geo-report {
-  max-width: 1120px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   padding-bottom: 24px;
   color: var(--admin-text-primary);
   font-family: var(--admin-font-family);

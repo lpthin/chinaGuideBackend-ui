@@ -11,17 +11,14 @@
       :message="loadFailureNotice"
     />
     <a-spin :spinning="loading">
-      <a-page-header
-        :title="card?.title"
-        @back="goBack"
-      >
+      <PageTitle :title="card?.title">
         <template #extra>
           <a-space>
             <a-button @click="goBack">返回</a-button>
             <a-button type="primary" :disabled="!canWrite" @click="goToEdit">编辑</a-button>
           </a-space>
         </template>
-      </a-page-header>
+      </PageTitle>
 
       <a-row :gutter="24" style="margin-top: 16px">
         <a-col :span="18">
@@ -89,6 +86,7 @@ import { formatDateTime } from '../../utils/format'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import type { KnowledgeCard } from '../../types/knowledge'
 import { useAuthStore } from '../../stores/auth'
+import PageTitle from '../../components/PageTitle.vue'
 
 const router = useRouter()
 const route = useRoute()

@@ -571,7 +571,7 @@ onMounted(() => {
 }
 
 .media-storage {
-  padding: 16px;
+  padding: 0;
 
   &__notice {
     margin-bottom: 12px;

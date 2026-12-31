@@ -721,7 +721,7 @@ onMounted(() => {
 /* 这一屏是「页头 + 七张数字卡 + 队列」，块与块的间距只在这一处定 */
 .interaction-page {
   width: 100%;
-  padding: var(--admin-space-1) 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: var(--admin-space-2);

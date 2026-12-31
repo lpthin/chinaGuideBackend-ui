@@ -415,7 +415,7 @@ onMounted(async () => {
 }
 
 .reference-site-page {
-  padding: 16px;
+  padding: 0;
 
   &__filter {
     margin-bottom: 12px;

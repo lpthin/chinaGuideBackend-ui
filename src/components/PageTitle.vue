@@ -11,17 +11,20 @@
  * <p>`description` 与 `#extra` 是给原来用 `a-page-header` 摆屏名的那 10 屏留的位置：副标题和右侧按钮照摆，
  * 只有标题那一行字换成菜单名那一份。</p>
  */
-import { computed } from 'vue'
+import { computed, getCurrentInstance } from 'vue'
 import { useRoute } from 'vue-router'
 
-const props = defineProps<{ description?: string; embedded?: boolean }>()
+const props = defineProps<{ title?: string; description?: string; embedded?: boolean }>()
 
-const route = useRoute()
+/** 单元测试里 mount 不带 router，这里先确认 router 存在；显式传入的 title 优先（详情/编辑这类动态屏名） */
+const instance = getCurrentInstance()
+const route = instance?.appContext.config.globalProperties.$router ? useRoute() : null
 const title = computed(() => {
   // 嵌进「写稿工作台」这类外壳的 tab 时，屏名由外壳那一份页头负责，里面不再重复一遍；
   // 升成独立路由时照旧读 meta.title（2026-11-25 收口 AI 写稿菜单）
   if (props.embedded) return ''
-  const raw = route.meta.title
+  if (props.title) return props.title
+  const raw = route?.meta?.title
   return typeof raw === 'string' ? raw : ''
 })
 </script>
@@ -45,9 +48,11 @@ const title = computed(() => {
 .page-title {
   margin-bottom: 16px;
 
+  /* 全站页标题唯一定式：不随右侧按钮有无、说明有无而上下漂移（此前 align-items:center
+     会让没有说明的页标题被 32px 按钮顶下去约 5px，各页标题基线对不齐）。 */
   &__head {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
     flex-wrap: wrap;
@@ -63,17 +68,18 @@ const title = computed(() => {
 
   &__text {
     margin: 0;
+    font-family: var(--admin-font-family);
     font-size: var(--admin-font-size-page);
     font-weight: 600;
-    /* Spec-Q P0：原来是 var(--admin-text-primary)（偏蓝的近黑）。这一支被 82 个页面共用，
-       而「站点内容」那 12 页正文各自抄的是 var(--admin-text-primary) ⇒ 同一个产品两支近黑。
-       换成令牌是往多数那一支靠，肉眼差不到，但从此只有一个出处。 */
+    line-height: 28px;
+    letter-spacing: 0;
     color: var(--admin-text-primary);
   }
 
   &__desc {
     margin: 4px 0 0;
     font-size: var(--admin-font-size-dense);
+    line-height: 20px;
     color: var(--admin-text-secondary);
   }
 }

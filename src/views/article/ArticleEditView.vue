@@ -1,12 +1,10 @@
 <template>
   <div class="article-edit-page">
     <a-spin :spinning="loading">
-      <a-page-header
-        :title="isEdit ? '编辑文章' : '新建文章'"
-        @back="goBack"
-      >
+      <PageTitle :title="isEdit ? '编辑文章' : '新建文章'">
         <template #extra>
           <a-space>
+            <a-button @click="goBack">返回</a-button>
             <a-button :loading="savingDraft" :disabled="isPlatformMode" @click="handleSaveDraft">保存草稿</a-button>
             <a-button type="primary" :loading="submittingReview" :disabled="isPlatformMode" @click="handleSubmitReview">
               提交审核
@@ -37,7 +35,7 @@
             </a-button>
           </a-space>
         </template>
-      </a-page-header>
+      </PageTitle>
 
       <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
       <p class="scope-hint">{{ scopeNotice }}</p>
@@ -455,6 +453,7 @@ import { formatDate } from '../../utils/format'
 import MediaImageLibraryModal from '../../components/MediaImageLibraryModal.vue'
 import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
+import PageTitle from '../../components/PageTitle.vue'
 
 const router = useRouter()
 const route = useRoute()

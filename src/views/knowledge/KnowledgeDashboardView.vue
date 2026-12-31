@@ -1127,24 +1127,6 @@ onUnmounted(() => {
     transparent 70%
   );
 
-  :deep(.page-title) {
-    max-width: 1200px;
-    margin: 0 auto 6px;
-  }
-
-  :deep(.page-title__text) {
-    font-family: var(--admin-font-serif);
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: 1px;
-  }
-
-  :deep(.page-title__desc) {
-    margin-top: 2px;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-  }
-
   /* 顶栏右侧：站点选择 + 统计范围 + 刷新，都收成一行小字 */
   .header-tools {
     display: flex;

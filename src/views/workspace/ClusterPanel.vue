@@ -1457,7 +1457,7 @@ onUnmounted(() => {
 
 .cluster-panel-page {
   width: 100%;
-  padding: 4px 0 24px 0;
+  padding: 0 0 24px 0;
   box-sizing: border-box;
 }
 

@@ -797,7 +797,7 @@ onMounted(() => {
 <style scoped lang="less">
 .image-library-page {
   width: 100%;
-  padding: 8px 0;
+  padding: 0;
 }
 
 .scope-hint {

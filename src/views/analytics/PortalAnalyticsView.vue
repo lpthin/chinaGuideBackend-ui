@@ -779,23 +779,6 @@ watch(() => authStore.selectedTenantId, async () => {
     transparent 70%
   );
 
-  :deep(.page-title) {
-    max-width: 1200px;
-    margin: 0 auto 10px;
-  }
-
-  :deep(.page-title__text) {
-    font-family: var(--admin-font-serif);
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: 1px;
-  }
-
-  :deep(.page-title__desc) {
-    margin-top: 2px;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-  }
 }
 
 /* 顶栏右侧：站点 / 语言 / 区间 / 刷新，收成一行小工具，不再单独占一条筛选栏 */

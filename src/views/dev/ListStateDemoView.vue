@@ -51,19 +51,6 @@ const OPTIONS: Array<{ value: DemoState; label: string }> = [
 
 <template>
   <div class="list-state-demo">
-    <div class="list-state-demo__bar">
-      <span class="list-state-demo__hint">切换状态看三态块怎么换话；在读失败里点「重试」，1.2s 后回到有行（这一页不进菜单）</span>
-      <a-button
-        v-for="option in OPTIONS"
-        :key="option.value"
-        :type="state === option.value ? 'primary' : 'default'"
-        size="small"
-        @click="switchTo(option.value)"
-      >
-        {{ option.label }}
-      </a-button>
-    </div>
-
     <RecordListPage
       description="列表三态契约示例：读失败时整张表退场，只说失败那一句"
       :loading="loading"
@@ -74,7 +61,22 @@ const OPTIONS: Array<{ value: DemoState; label: string }> = [
       :retry="retry"
       empty-line="示例记录：这一档查过了，一条都没有。"
       empty-reason="NONE"
-    />
+    >
+      <template #notice>
+        <div class="list-state-demo__bar">
+          <span class="list-state-demo__hint">切换状态看三态块怎么换话；在读失败里点「重试」，1.2s 后回到有行（这一页不进菜单）</span>
+          <a-button
+            v-for="option in OPTIONS"
+            :key="option.value"
+            :type="state === option.value ? 'primary' : 'default'"
+            size="small"
+            @click="switchTo(option.value)"
+          >
+            {{ option.label }}
+          </a-button>
+        </div>
+      </template>
+    </RecordListPage>
   </div>
 </template>
 

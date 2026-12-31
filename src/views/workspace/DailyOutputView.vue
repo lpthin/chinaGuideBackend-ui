@@ -432,7 +432,7 @@ watch(
 <style scoped lang="less">
 .daily-output-page {
   width: 100%;
-  padding: 8px 0;
+  padding: 0;
 }
 
 .readiness-blockers {

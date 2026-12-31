@@ -724,29 +724,32 @@ onMounted(() => {
 
 <style scoped lang="less">
 .diag-page {
-  padding: 20px 24px 32px;
+  padding: 0 0 32px;
 }
 
 .diag-head {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 18px;
+  gap: 16px;
   margin-bottom: 16px;
 
   h1 {
-    font-size: 20px;
-    font-weight: 700;
-    color: #0f172a;
-    margin: 0 0 6px;
+    font-family: var(--admin-font-family);
+    font-size: var(--admin-font-size-page);
+    font-weight: 600;
+    line-height: 28px;
+    letter-spacing: 0;
+    color: var(--admin-text-primary);
+    margin: 0 0 4px;
   }
 }
 
 .diag-sub {
-  color: #64748b;
-  font-size: 13px;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
   max-width: 720px;
-  line-height: 1.7;
+  line-height: 20px;
   margin: 0;
 }
 

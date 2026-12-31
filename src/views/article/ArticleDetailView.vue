@@ -16,19 +16,17 @@
       当前没有选定客户，这一屏只读：可以看这一篇属于哪家客户；要编辑或删除，请先在右上角选那一家客户。
     </p>
     <a-spin :spinning="loading">
-      <a-page-header
-        :title="article?.title"
-        @back="goBack"
-      >
+      <PageTitle :title="article?.title">
         <template #extra>
           <a-space>
+            <a-button @click="goBack">返回</a-button>
             <a-button @click="copyLink">
               <ShareAltOutlined /> 复制本页链接
             </a-button>
             <a-button type="primary" :disabled="!canWrite" @click="goToEdit">编辑</a-button>
           </a-space>
         </template>
-      </a-page-header>
+      </PageTitle>
 
       <a-row :gutter="24" style="margin-top: 16px">
         <a-col :span="18">
@@ -265,6 +263,7 @@ import { useAuthStore } from '../../stores/auth'
 import { marked } from 'marked'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
+import PageTitle from '../../components/PageTitle.vue'
 
 const router = useRouter()
 const route = useRoute()

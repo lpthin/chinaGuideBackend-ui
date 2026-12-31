@@ -2354,8 +2354,8 @@ onUnmounted(stopPoll)
 
 <style scoped lang="less">
 .ws-page {
-  padding: 18px 24px 36px;
-  max-width: 1480px;
+  padding: 0 0 36px;
+  max-width: none;
 }
 
 .ws-loading {
@@ -2396,7 +2396,14 @@ onUnmounted(stopPoll)
   align-items: flex-start;
   gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+}
+
+.ws-head-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
 }
 
 .ws-back {
@@ -2404,7 +2411,7 @@ onUnmounted(stopPoll)
   font-size: 12.5px;
   color: #1d4ed8;
   cursor: pointer;
-  margin-bottom: 4px;
+  margin-bottom: 0;
 }
 
 .ws-title-row {
@@ -2414,18 +2421,22 @@ onUnmounted(stopPoll)
   gap: 8px;
 
   h1 {
-    font-size: 20px;
-    font-weight: 700;
-    color: #0f172a;
+    font-family: var(--admin-font-family);
+    font-size: var(--admin-font-size-page);
+    font-weight: 600;
+    line-height: 28px;
+    letter-spacing: 0;
+    color: var(--admin-text-primary);
     margin: 0;
   }
 }
 
 .ws-sub {
+  flex-basis: 100%;
   margin: 4px 0 0;
-  font-size: 12.5px;
-  color: #64748b;
-  line-height: 1.7;
+  font-size: var(--admin-font-size-dense);
+  color: var(--admin-text-secondary);
+  line-height: 20px;
 }
 
 .ws-link-text {

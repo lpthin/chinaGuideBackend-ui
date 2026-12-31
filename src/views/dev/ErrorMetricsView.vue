@@ -167,22 +167,27 @@ onMounted(refresh)
 
 <style scoped lang="less">
 .metrics-page {
-  padding: var(--admin-space-3, 24px);
+  padding: 0;
 
   &__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    margin-bottom: 4px;
   }
 
   &__title {
     margin: 0;
-    font-size: var(--admin-font-size-title);
+    font-family: var(--admin-font-family);
+    font-size: var(--admin-font-size-page);
+    font-weight: 600;
+    line-height: 28px;
+    letter-spacing: 0;
     color: var(--admin-text-primary, rgba(0, 0, 0, 0.88));
   }
 
   &__note {
-    margin: var(--admin-space-1, 8px) 0 var(--admin-space-3, 24px);
+    margin: 4px 0 var(--admin-space-3, 24px);
     font-size: var(--admin-font-size-caption);
     color: var(--admin-text-tertiary, var(--admin-text-muted));
   }

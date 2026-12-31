@@ -1620,7 +1620,7 @@ onMounted(async () => {
      下面动作条要与之对齐，只认这一支，不写第二个数。 */
   --pb-row-left: 18px;
 
-  padding: 16px;
+  padding: 0;
 
   &__anchors {
     display: flex;

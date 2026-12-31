@@ -241,10 +241,10 @@ onBeforeUnmount(stopPoll)
 </template>
 
 <style scoped>
-.geo-run-page { max-width: 1240px; margin: 0 auto; padding: 18px 20px 50px; color: #1b2430; }
-.run-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
-.run-head .title { display: flex; align-items: center; gap: 10px; flex: 1; }
-.run-head h1 { font-size: 20px; margin: 0; }
+.geo-run-page { max-width: none; margin: 0; padding: 0 0 50px; color: var(--admin-text-primary); font-family: var(--admin-font-family); }
+.run-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.run-head .title { display: flex; align-items: center; gap: 10px; flex: 1; min-height: 28px; }
+.run-head h1 { font-family: var(--admin-font-family); font-size: var(--admin-font-size-page); font-weight: 600; line-height: 28px; letter-spacing: 0; color: var(--admin-text-primary); margin: 0; }
 .badge { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #e9efff; color: #2449c4; }
 .badge.succeeded { background: #e6f7ee; color: #147a4b; }
 .badge.partial { background: #fff4e0; color: #a86200; }

@@ -1549,7 +1549,7 @@ watch(statusFilter, (next, prev) => {
 <style scoped lang="less">
 .review-panel-page {
   width: 100%;
-  padding: 8px 0;
+  padding: 0;
 
   .scope-hint {
     margin-bottom: 16px;

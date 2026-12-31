@@ -776,7 +776,7 @@ async function applySiteFromQuery() {
 
 <style scoped lang="less">
 .assemble-job-page {
-  padding: 16px;
+  padding: 0;
 
   &__panel {
     margin-bottom: 16px;

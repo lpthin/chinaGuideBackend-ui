@@ -2191,7 +2191,7 @@ onMounted(() => {
 
 .articles-panel-page {
   width: 100%;
-  padding: 8px 0;
+  padding: 0;
 }
 
 .card-title {
@@ -2979,26 +2979,6 @@ onMounted(() => {
  * 这一层排在全部旧样式之后，只覆盖形状与字面；颜色仍只引用 admin-tokens 的语义槽，
  * 暖纸底由宣纸肤（html[data-admin-skin='xuan']）自己给，这里不写死任何色值。
  */
-.articles-panel-page {
-  :deep(.page-title__head) {
-    align-items: flex-start;
-    gap: 12px 16px;
-  }
-
-  :deep(.page-title__names) {
-    flex: 1 1 140px;
-    min-width: 0;
-  }
-
-  :deep(.page-title__text) {
-    font-family: var(--admin-font-serif);
-    font-size: var(--admin-font-size-display-lg);
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-  }
-}
-
 /* 主卡退成一张纸：列表自己带账本线，不再套一层圆角卡 */
 .main-card {
   background: transparent;
@@ -3256,10 +3236,6 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
-  .articles-panel-page {
-    padding: 4px 0;
-  }
-
   .view-toolbar {
     flex-direction: column;
     align-items: flex-start;
@@ -3303,30 +3279,6 @@ onMounted(() => {
  * 页头收紧；主行只留搜索框 + 高级筛选 + 重置；状态用下划线页签；
  * 译文详情与其余筛选全部按需展开，画布不再铺大块灰底。
  * ============================================================ */
-.articles-panel-page {
-  padding: 4px 0;
-
-  :deep(.page-title__head) {
-    align-items: center;
-    gap: 10px 16px;
-    margin-bottom: 10px;
-  }
-
-  :deep(.page-title__names) {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  :deep(.page-title__text) {
-    font-family: var(--admin-font-sans, inherit);
-    font-size: 17px;
-    font-weight: 600;
-    letter-spacing: 0;
-    line-height: 1.3;
-    white-space: nowrap;
-  }
-}
-
 .article-command-bar {
   display: flex;
   align-items: center;
