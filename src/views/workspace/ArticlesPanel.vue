@@ -569,58 +569,56 @@
                 :not-sent="notSentLine"
               />
               <span v-else-if="filteredArticles.length === 0">没有符合当前筛选条件的文章。</span>
-              <a-row :gutter="[16, 16]">
-                <a-col :xs="24" :sm="12" :md="8" :xl="6" v-for="article in filteredArticles" :key="article.id">
-                  <a-card class="article-card" hoverable>
-                    <div class="card-cover" @click="viewArticle(article)">
-                      <img v-if="article.coverImage" :src="article.coverImage" :alt="article.title" />
-                      <div v-else class="default-cover">
-                        <FileTextOutlined />
-                      </div>
-                      <div class="card-status">
-                        <a-tag :color="statusMeta(article.status).color" size="small">
-                          {{ statusMeta(article.status).label }}
-                        </a-tag>
-                      </div>
-                      <div v-if="article.isTop" class="card-badge top">置顶</div>
-                      <div v-if="article.isRecommend" class="card-badge recommend">推荐</div>
+              <div v-if="filteredArticles.length" class="article-card-grid">
+                <article v-for="article in filteredArticles" :key="article.id" class="article-card">
+                  <div class="card-cover" @click="viewArticle(article)">
+                    <img v-if="article.coverImage" :src="article.coverImage" :alt="article.title" loading="lazy" />
+                    <div v-else class="default-cover">
+                      <FileTextOutlined />
                     </div>
-                    <div class="card-content">
-                      <h4 class="card-title" @click="viewArticle(article)">{{ article.titleInLocale || article.title }}</h4>
-                      <p class="card-summary">{{ article.summary || '暂无摘要' }}</p>
-                      <div class="card-meta">
-                        <span>
-                          <UserOutlined /> {{ article.authorName || '未知' }}
-                        </span>
-                        <span>
-                          <CalendarOutlined /> {{ formatDate(article.createdAt) }}
-                        </span>
-                      </div>
-                      <div class="card-stats">
-                        <span><EyeOutlined /> {{ article.viewCount || 0 }}</span>
-                        <span><LikeOutlined /> {{ article.likes || 0 }}</span>
-                        <span><MessageOutlined /> {{ article.comments || 0 }}</span>
-                      </div>
-                      <div class="card-tags">
-                        <a-tag v-for="tag in article.tags?.slice(0, 3)" :key="tag" size="small">{{ tag }}</a-tag>
-                      </div>
+                    <div class="card-status">
+                      <a-tag :color="statusMeta(article.status).color" size="small">
+                        {{ statusMeta(article.status).label }}
+                      </a-tag>
+                    </div>
+                    <div v-if="article.isTop" class="card-badge top">置顶</div>
+                    <div v-if="article.isRecommend" class="card-badge recommend">推荐</div>
+                  </div>
+                  <div class="card-content">
+                    <h4 class="card-title" :title="article.titleInLocale || article.title" @click="viewArticle(article)">
+                      {{ article.titleInLocale || article.title }}
+                    </h4>
+                    <p class="card-summary">{{ article.summary || '暂无摘要' }}</p>
+                    <div class="card-tags">
+                      <a-tag v-for="tag in article.tags?.slice(0, 3)" :key="tag" size="small">{{ tag }}</a-tag>
+                    </div>
+                    <div class="card-meta">
+                      <span class="card-meta__author">
+                        <UserOutlined /> {{ article.authorName || '未知' }}
+                      </span>
+                      <span class="card-meta__date">
+                        <CalendarOutlined /> {{ formatDate(article.createdAt) }}
+                      </span>
+                    </div>
+                  </div>
+                  <div class="card-footer">
+                    <div class="card-stats">
+                      <span><EyeOutlined /> {{ article.viewCount || 0 }}</span>
+                      <span><LikeOutlined /> {{ article.likes || 0 }}</span>
+                      <span><MessageOutlined /> {{ article.comments || 0 }}</span>
                     </div>
                     <div v-if="canManageArticles" class="card-actions">
-                      <a-checkbox :checked="selectedRowKeys.includes(article.id)" @change="(e: any) => toggleSelect(article, e.target.checked)">
-                        选择
-                      </a-checkbox>
-                      <a-space>
-                        <a-button type="link" size="small" @click="editArticle(article)">
-                          <EditOutlined /> 编辑
-                        </a-button>
-                        <a-button type="link" size="small" danger @click="deleteArticle(article)">
-                          <DeleteOutlined /> 删除
-                        </a-button>
-                      </a-space>
+                      <a-checkbox :checked="selectedRowKeys.includes(article.id)" @change="(e: any) => toggleSelect(article, e.target.checked)" />
+                      <a-button type="link" size="small" @click="editArticle(article)">
+                        <EditOutlined /> 编辑
+                      </a-button>
+                      <a-button type="link" size="small" danger @click="deleteArticle(article)">
+                        <DeleteOutlined /> 删除
+                      </a-button>
                     </div>
-                  </a-card>
-                </a-col>
-              </a-row>
+                  </div>
+                </article>
+              </div>
             </div>
 
             <!-- 缩略图视图 -->
@@ -2347,77 +2345,89 @@ onMounted(() => {
 }
 
 .card-view {
+  /* 自动换行的固定卡宽网格：不再依赖 24 栅格断点，任何宽度都排成规整卡片，封面统一 16:9 */
+  .article-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px;
+    align-items: stretch;
+  }
+
   .article-card {
-    height: 100%;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    border-radius: 12px;
+    border: 1px solid var(--admin-border-soft);
+    border-radius: 2px;
+    background: var(--admin-bg-card, transparent);
     overflow: hidden;
-    transition: all 0.3s;
-
-    :deep(.ant-card-body) {
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-    }
+    transition: border-color 0.2s ease;
 
     &:hover {
-      transform: translateY(-4px);
-      box-shadow: var(--admin-shadow-hover);
+      border-color: var(--admin-primary-line);
     }
   }
 
   .card-cover {
     position: relative;
-    height: 160px;
+    flex: 0 0 auto;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    height: auto;
+    max-height: 190px;
     overflow: hidden;
     cursor: pointer;
+    background: var(--admin-border-soft);
 
     img {
+      position: absolute;
+      inset: 0;
+      display: block;
       width: 100%;
       height: 100%;
       object-fit: cover;
-      transition: transform 0.3s;
+      transition: transform 0.35s ease;
     }
 
     &:hover img {
-      transform: scale(1.05);
+      transform: scale(1.04);
     }
 
     .default-cover {
-      width: 100%;
-      height: 100%;
+      position: absolute;
+      inset: 0;
       display: flex;
       align-items: center;
       justify-content: center;
       background: var(--admin-border-soft);
-      font-size: 48px;
+      font-size: 40px;
       color: var(--admin-text-muted);
     }
 
     .card-status {
       position: absolute;
-      top: 12px;
-      right: 12px;
+      top: 10px;
+      right: 10px;
+      z-index: 2;
     }
 
     .card-badge {
       position: absolute;
-      top: 12px;
+      top: 10px;
+      z-index: 2;
       padding: 2px 8px;
-      border-radius: 4px;
+      border-radius: 2px;
       font-size: var(--admin-font-size-caption);
       font-weight: 500;
       color: var(--admin-surface);
 
       &.top {
-        left: 12px;
+        left: 10px;
         background: var(--admin-danger-text);
       }
 
       &.recommend {
-        left: 60px;
+        left: 54px;
         background: var(--admin-burn-text);
       }
     }
@@ -2425,66 +2435,110 @@ onMounted(() => {
 
   .card-content {
     flex: 1;
-    padding: 16px;
+    min-width: 0;
+    padding: 14px 16px 10px;
     display: flex;
     flex-direction: column;
+  }
 
-    .card-title {
-      font-size: var(--admin-font-size-title);
-      font-weight: 600;
-      margin-bottom: 8px;
+  .card-title {
+    margin: 0 0 6px;
+    font-family: var(--admin-font-serif);
+    font-size: var(--admin-font-size-title);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--admin-text-primary);
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+
+    &:hover {
+      color: var(--admin-primary);
+    }
+  }
+
+  .card-summary {
+    margin: 0 0 10px;
+    min-height: 3em;
+    font-size: var(--admin-font-size-dense);
+    line-height: 1.5;
+    color: var(--admin-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 10px;
+    min-height: 22px;
+
+    :deep(.ant-tag) {
+      margin-inline-end: 0;
+    }
+  }
+
+  .card-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
+
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      cursor: pointer;
-      color: var(--admin-text-primary);
-
-      &:hover {
-        color: var(--admin-primary);
-      }
     }
+  }
 
-    .card-summary {
-      font-size: var(--admin-font-size-dense);
-      color: var(--admin-text-muted);
-      margin-bottom: 12px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      line-height: 1.5;
-    }
+  .card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 16px;
+    border-top: 1px solid var(--admin-border-soft);
+    min-height: 42px;
+  }
 
-    .card-meta {
-      display: flex;
-      justify-content: space-between;
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-muted);
-      margin-bottom: 8px;
-    }
+  .card-stats {
+    display: flex;
+    gap: 12px;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
+    white-space: nowrap;
 
-    .card-stats {
-      display: flex;
-      gap: 16px;
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-muted);
-      margin-bottom: 8px;
-    }
-
-    .card-tags {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
     }
   }
 
   .card-actions {
-    padding: 12px 16px;
-    border-top: 1px solid var(--admin-border-soft);
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    gap: 2px;
+    white-space: nowrap;
+
+    :deep(.ant-btn) {
+      padding-inline: 4px;
+      height: 24px;
+    }
   }
 }
 
@@ -2578,6 +2632,7 @@ onMounted(() => {
   background: var(--admin-primary);
   border: 1px solid var(--admin-primary);
   box-shadow: none;
+  white-space: nowrap;
 
   &:hover {
     background: var(--admin-primary-2);
@@ -2597,6 +2652,7 @@ onMounted(() => {
   color: var(--admin-text-secondary);
   box-shadow: none;
   font-size: var(--admin-font-size-dense);
+  white-space: nowrap;
 
   &:hover:not(:disabled),
   &:focus:not(:disabled) {
@@ -2775,11 +2831,22 @@ onMounted(() => {
  * 暖纸底由宣纸肤（html[data-admin-skin='xuan']）自己给，这里不写死任何色值。
  */
 .articles-panel-page {
+  :deep(.page-title__head) {
+    align-items: flex-start;
+    gap: 12px 16px;
+  }
+
+  :deep(.page-title__names) {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
   :deep(.page-title__text) {
     font-family: var(--admin-font-serif);
     font-size: var(--admin-font-size-display-lg);
     font-weight: 600;
     letter-spacing: 0.02em;
+    white-space: nowrap;
   }
 }
 
@@ -3024,8 +3091,7 @@ onMounted(() => {
   font-family: var(--admin-font-serif);
 }
 
-/* 卡片与缩略图视图同样不再浮起：hover 只把描边压到纸色上 */
-.card-view .article-card,
+/* 缩略图视图同样不再浮起：hover 只把描边压到纸色上 */
 .thumbnail-view .thumbnail-card {
   border-radius: 0;
 
