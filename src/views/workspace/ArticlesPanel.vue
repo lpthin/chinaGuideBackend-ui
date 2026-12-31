@@ -198,14 +198,6 @@
                       <a-select-option v-for="tag in allTags" :key="tag" :value="tag">{{ tag }}</a-select-option>
                     </a-select>
                   </div>
-                  <div class="v2-field">
-                    <label>搜索范围</label>
-                    <a-select v-model:value="searchType" style="width: 100%">
-                      <a-select-option value="all">标题 + 内容</a-select-option>
-                      <a-select-option value="title">仅标题</a-select-option>
-                      <a-select-option value="content">仅内容</a-select-option>
-                    </a-select>
-                  </div>
                 </div>
                 <div class="v2-adv-foot">
                   <span class="v2-adv-hint">主行只保留最常用的搜索与状态，其余条件都在这里按需展开。</span>
@@ -284,7 +276,7 @@
                   >
                     <span class="v2-trans-chip__dot"></span>
                     <template v-if="serverMode">
-                      译文 {{ langName(localeFilter || '') }}（{{ langCode(localeFilter || '') }}）· 可用 {{ serverSummary.ok }} / 缺译 {{ serverSummary.missing }}
+                      译文 {{ langName(localeFilter || '') }} · 可用 {{ serverSummary.ok }} / 缺译 {{ serverSummary.missing }}
                     </template>
                     <template v-else>
                       译文 · 按已取的 {{ articles.length }} 篇
@@ -296,61 +288,43 @@
             </div>
 
 
-            <!-- 译文详情面板：默认收起，只占一个胶囊按钮；点开看语言 / 译文状态与校样计数 -->
-            <div v-show="showTranslationPanel && requestedTenantId !== null && (serverMode || articles.length)" class="v2-detail-panel">
-              <content-locale-filter
-                v-if="siteOptions.length && (siteFilter || localeFilter)"
-                :site-id="siteFilter ?? null"
-                :locale="localeFilter || ''"
-                :translation-state="translationStateFilter"
-                :default-locale="currentSiteLocaleInfo.defaultLocale"
-                :enabled-locales="currentSiteLocaleInfo.enabledLocales"
-                :summary="localeSummary"
-                @update:locale="onLocaleFilterChange"
-                @update:translation-state="onTranslationStateChange"
-              />
-              <!--
-                译文校样：与内容工作台同一套印章口径，但这里统计的是「已取的 N 篇」——
-                列表只取前 100 篇，不许说成全量。没读到就只留一句说明，不摆空章。
-              -->
-              <div v-if="serverMode" class="translate-strip" data-translate-strip>
-                <span class="translate-strip__kicker">
-                  译文 · {{ langName(localeFilter || '') }}（{{ langCode(localeFilter || '') }}）· 共 {{ serverSummary.total }} 篇
-                </span>
-                <span class="translate-strip__count" data-server-summary>
-                  可用 {{ serverSummary.ok }}<i>·</i>过期 {{ serverSummary.stale }}<i>·</i>缺译 {{ serverSummary.missing }}<i>·</i>失败 {{ serverSummary.failed }}
-                </span>
-                <span v-if="localeMeta?.sourceLocale" class="translate-strip__source">
-                  <span class="locale-stamp locale-stamp--src" :title="`源语言：${langName(localeMeta.sourceLocale)}`">{{ langCode(localeMeta.sourceLocale) }}</span>
-                  源
-                </span>
+            <!-- 译文详情面板：每个语言 / 状态按钮都可点；语言名用中文，不再露 ZH / EN 短码 -->
+            <div v-show="showTranslationPanel && requestedTenantId !== null && (serverMode || articles.length)" class="v2-detail-panel v2-lang-panel">
+              <div class="v2-lang-row">
+                <span class="v2-lang-label">查看语言</span>
+                <div class="v2-lang-pills">
+                  <button
+                    v-for="loc in translationLocaleOptions"
+                    :key="loc.code"
+                    type="button"
+                    class="v2-pill"
+                    :class="{ 'is-active': sameLocale(activeTranslationLocale, loc.code) }"
+                    @click="selectLocaleForView(loc.code)"
+                  >
+                    {{ loc.label }}
+                    <span v-if="loc.source" class="v2-pill__tag">源</span>
+                  </button>
+                </div>
               </div>
-              <div v-else-if="articles.length" class="translate-strip" data-translate-strip>
-                <span class="translate-strip__kicker">译文 · 按已取的 {{ articles.length }} 篇</span>
-                <span v-if="sourceStamp" class="translate-strip__source">
-                  <span class="locale-stamp locale-stamp--src" :title="`源语言：${sourceStamp.label}`">{{ sourceStamp.code }}</span>
-                  源
-                </span>
-                <a-tooltip v-for="locale in localeProofs" :key="locale.code" :title="locale.tip">
-                  <span class="translate-strip__lang">
-                    <span class="locale-stamp" :class="`locale-stamp--${locale.level}`">{{ locale.code }}</span>
-                    <span class="translate-strip__count">
-                      已译 {{ locale.ok }}<i>·</i>过期 {{ locale.stale }}<i>·</i>缺译 {{ locale.miss }}<template v-if="locale.failed"><i>·</i>失败 {{ locale.failed }}</template>
-                    </span>
-                  </span>
-                </a-tooltip>
-                <span v-if="!localeProofs.length" class="translate-strip__note">
-                  {{ localeRead ? '这一批没有别的语言需要校对' : '这一批文章的译文状态还没读到' }}
-                </span>
-                <a
-                  v-if="localeProofs.length"
-                  class="translate-strip__toggle"
-                  :class="{ 'translate-strip__toggle--on': onlyTranslateGap }"
-                  data-stale-toggle
-                  @click="onlyTranslateGap = !onlyTranslateGap"
-                >{{ onlyTranslateGap ? '看全部文章' : `只看译文过期 / 缺译（${translateGapCount}）` }}</a>
+              <div class="v2-lang-row">
+                <span class="v2-lang-label">译文状态</span>
+                <div class="v2-lang-pills">
+                  <button
+                    v-for="opt in translationStateOptions"
+                    :key="opt.value"
+                    type="button"
+                    class="v2-pill v2-pill--state"
+                    :class="[`v2-pill--${opt.value}`, { 'is-active': activeTranslationState === opt.value }]"
+                    @click="selectTranslationStateForView(opt.value)"
+                  >
+                    {{ opt.label }}
+                    <span class="v2-pill__count">{{ translationStateCount(opt.value) }}</span>
+                  </button>
+                </div>
               </div>
-              <p v-if="siteOptions.length > 1 && !siteFilter" class="v2-detail-hint">选择站点后可按语言与译文状态筛选。</p>
+              <p class="v2-detail-hint">
+                {{ serverMode ? `按当前站点口径统计（共 ${serverSummary.total} 篇）` : `按已取的 ${articles.length} 篇文章统计` }}；点语言看对应语种，点状态筛译文。
+              </p>
             </div>
 
             <!-- 一行小字摘要：替代四张灰色大统计卡 -->
@@ -848,7 +822,6 @@ import { formatTime, formatDate } from '../../utils/format'
 import { entryStampLevel, langCode, langName, localeStateText, stateToStampLevel, stampTip, type StampLevel } from '../../utils/localeStamps'
 import DataTable from '../../components/DataTable.vue'
 import DemoFlag from '../../components/DemoFlag.vue'
-import ContentLocaleFilter from '../../components/ContentLocaleFilter.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import { articleStatusMeta as statusMeta } from '../../utils/contentStatus'
 import { describeHttpError } from '../../api/http'
@@ -934,7 +907,6 @@ const previewHtml = ref('')
 const viewMode = ref<'list' | 'card' | 'thumbnail'>('list')
 const showAdvancedFilter = ref(false)
 const showTranslationPanel = ref(false)
-const searchType = ref('all')
 
 /**
  * 四个卡片的数全部取后端统计口（/workspace/dashboard/stats），不再拿本屏已取的那 100 篇冒充全量；
@@ -989,6 +961,7 @@ const siteOptions = ref<Array<{
   id: number
   name: string
   archived?: boolean
+  primary?: boolean
   defaultLocale?: string
   enabledLocales?: string[]
 }>>([])
@@ -1009,10 +982,9 @@ const advancedActiveCount = computed(() => {
   let count = 0
   if (siteFilter.value) count++
   if (filterForm.columnPageId) count++
-  if (filterForm.authorId) count++
+  if (filterForm.authorId !== undefined && filterForm.authorId !== null) count++
   if (filterForm.dateRange?.length) count++
   if (filterForm.tags?.length) count++
-  if (searchType.value !== 'all') count++
   return count
 })
 
@@ -1025,12 +997,17 @@ const currentSiteLocaleInfo = computed(() => {
 
 const serverSummary = computed(() => {
   const s = localeSummary.value || {}
+  const ok = Number(s.ok ?? 0)
+  const stale = Number(s.stale ?? 0)
+  const missing = Number(s.missing ?? 0)
+  const failed = Number(s.failed ?? 0)
   return {
-    total: Number(s.total ?? 0),
-    ok: Number(s.ok ?? 0),
-    stale: Number(s.stale ?? 0),
-    missing: Number(s.missing ?? 0),
-    failed: Number(s.failed ?? 0),
+    // 后端四态计数口不单独给 total，合计由四态相加；兼容未来带 total 的返回
+    total: Number(s.total ?? s.all ?? (ok + stale + missing + failed)),
+    ok,
+    stale,
+    missing,
+    failed,
   }
 })
 
@@ -1044,20 +1021,30 @@ function parseLocaleList(raw: any): string[] {
 
 async function loadSiteOptions() {
   try {
-    const res = await portalSitesApi.listOptions()
+    // 只列内容口径内、对访客开放且已交付的站点：候选 / 归档 / 开通占位站不进入内容页筛选
+    const res = await portalSitesApi.listOptions({ scope: 'content' })
     const rows = Array.isArray(res) ? res : []
     siteOptions.value = rows
-      .filter((s: any) => s?.id != null)
+      .filter((s: any) => s?.id != null && s.status !== 'archived' && s.isArchived !== true)
       .map((s: any) => {
         const enabledLocales = parseLocaleList(s.enabledLocales)
         return {
           id: Number(s.id),
           name: String(s.name || s.code || s.id),
           archived: s.status === 'archived' || s.isArchived === true,
+          primary: s.primary === true,
           defaultLocale: String(s.defaultLocale || enabledLocales[0] || '').trim(),
           enabledLocales,
         }
       })
+      .sort((a, b) => Number(b.primary) - Number(a.primary))
+    // 内容口径下只有一套站点时直接锁定它（如单站多语言），省得再选一次；多站点才摆「全部站点」
+    if (!siteFilter.value && siteOptions.value.length === 1) {
+      const only = siteOptions.value[0]
+      siteFilter.value = only.id
+      if (!localeFilter.value) localeFilter.value = only.defaultLocale || only.enabledLocales?.[0] || undefined
+      if (translationStateFilter.value === 'ok') translationStateFilter.value = 'all'
+    }
   } catch {
     // 站点清单只是辅助筛选项，读不到就不显示下拉，不挡主列表
   }
@@ -1104,6 +1091,127 @@ const onlyTranslateGap = ref(false)
 
 /** 读到过状态（哪怕每篇都没有别的语言）与压根没读到，是两句话，不能混 */
 const localeRead = computed(() => Object.keys(localeStatuses.value).length > 0)
+
+function sameLocale(a: string | undefined, b: string | undefined): boolean {
+  const left = String(a || '').trim()
+  const right = String(b || '').trim()
+  if (!left || !right) return false
+  return left.toLowerCase() === right.toLowerCase() || langCode(left) === langCode(right)
+}
+
+function stateMatchesLevel(level: StampLevel, state: string): boolean {
+  if (!state || state === 'all') return true
+  if (state === 'missing') return level === 'miss'
+  return level === state
+}
+
+const sourceLocaleCode = computed(() => {
+  if (localeMeta.value?.sourceLocale) return String(localeMeta.value.sourceLocale)
+  for (const item of Object.values(localeStatuses.value)) {
+    if (item?.sourceLocale) return String(item.sourceLocale)
+  }
+  return String(
+    currentSiteLocaleInfo.value.defaultLocale ||
+    localeFilter.value ||
+    'zh-CN'
+  )
+})
+
+/** 译文语言选项：站点语言方案 + 译文状态里出现过的语言；源语言排第一，名称用中文 */
+const translationLocaleOptions = computed(() => {
+  const seen = new Set<string>()
+  const list: Array<{ code: string; label: string; source: boolean }> = []
+  const source = sourceLocaleCode.value
+  const push = (raw: any) => {
+    const code = String(raw || '').trim()
+    if (!code) return
+    const key = langCode(code)
+    if (seen.has(key)) return
+    seen.add(key)
+    list.push({ code, label: langName(code), source: sameLocale(code, source) })
+  }
+  push(source)
+  for (const code of currentSiteLocaleInfo.value.enabledLocales || []) push(code)
+  for (const code of siteOptions.value.find(s => s.id === siteFilter.value)?.enabledLocales || []) push(code)
+  for (const code of localeMeta.value?.enabledLocales || []) push(code)
+  for (const code of localeMeta.value?.targetLocales || []) push(code)
+  for (const status of Object.values(localeStatuses.value)) {
+    if (status?.sourceLocale) push(status.sourceLocale)
+    for (const entry of status?.entries ?? []) push(entry?.locale)
+  }
+  if (localeFilter.value) push(localeFilter.value)
+  return list
+})
+
+const translationStateOptions = [
+  { value: 'all', label: '全部' },
+  { value: 'ok', label: '可用' },
+  { value: 'stale', label: '过期' },
+  { value: 'missing', label: '缺译' },
+  { value: 'failed', label: '失败' },
+]
+
+const activeTranslationLocale = computed(() => localeFilter.value || sourceLocaleCode.value)
+
+const activeTranslationState = computed(() => {
+  if (serverMode.value) return translationStateFilter.value || 'ok'
+  if (!localeFilter.value) return 'all'
+  return translationStateFilter.value || 'all'
+})
+
+function stateCountForLocale(locale: string, state: string): number {
+  let count = 0
+  for (const item of Object.values(localeStatuses.value)) {
+    const entries = item?.entries ?? []
+    const entry = entries.find((e: any) => sameLocale(e?.locale, locale))
+    if (!entry) continue
+    if (stateMatchesLevel(entryStampLevel(entry.present, entry.stale), state)) count += 1
+  }
+  return count
+}
+
+function translationStateCount(state: string): number {
+  if (serverMode.value) {
+    if (state === 'all') return serverSummary.value.total
+    if (state === 'ok') return serverSummary.value.ok
+    if (state === 'stale') return serverSummary.value.stale
+    if (state === 'missing') return serverSummary.value.missing
+    if (state === 'failed') return serverSummary.value.failed
+    return 0
+  }
+  const active = activeTranslationLocale.value
+  if (sameLocale(active, sourceLocaleCode.value)) {
+    if (state === 'all') return articles.value.length
+    let count = 0
+    for (const article of articles.value) {
+      if (state !== 'all' && stampsOf(article).some(s => stateMatchesLevel(s.level, state))) count += 1
+    }
+    return count
+  }
+  if (state === 'all') return stateCountForLocale(active, 'all')
+  return stateCountForLocale(active, state)
+}
+
+function selectLocaleForView(locale: string) {
+  if (!locale) return
+  if (serverMode.value || siteFilter.value) {
+    onLocaleFilterChange(locale)
+    return
+  }
+  localeFilter.value = locale
+  translationStateFilter.value = 'all'
+  tableCurrentPage.value = 1
+}
+
+function selectTranslationStateForView(state: string) {
+  if (serverMode.value) {
+    onTranslationStateChange(state)
+    return
+  }
+  if (!localeFilter.value) localeFilter.value = activeTranslationLocale.value
+  translationStateFilter.value = state || 'all'
+  tableCurrentPage.value = 1
+}
 
 /** 源语言：取任一篇文章报的 sourceLocale；每家站点一档，不在这里猜默认值 */
 const sourceStamp = computed(() => {
@@ -1248,8 +1356,9 @@ const filteredArticles = computed(() => {
   if (filterForm.status) {
     list = list.filter(item => item.status?.toLowerCase() === filterForm.status)
   }
-  if (filterForm.authorId) {
-    list = list.filter(item => item.authorId === filterForm.authorId)
+  if (filterForm.authorId !== undefined && filterForm.authorId !== null) {
+    const wantedAuthor = filterForm.authorId
+    list = list.filter(item => wantedAuthor === 0 ? item.authorId == null : item.authorId === wantedAuthor)
   }
   // 时间范围按创建时间比较：后端列表接口不支持时间参数，只能在本页已加载的数据里筛
   const range = filterForm.dateRange
@@ -1269,16 +1378,25 @@ const filteredArticles = computed(() => {
     list = list.filter(item => item.tags?.some((t: string) => filterForm.tags.includes(t)))
   }
   if (filterForm.keyword) {
-    const kw = filterForm.keyword.toLowerCase()
-    list = list.filter(item => {
-      if (searchType.value === 'title') {
-        return item.title?.toLowerCase().includes(kw)
-      } else if (searchType.value === 'content') {
-        return item.content?.toLowerCase().includes(kw)
-      } else {
-        return item.title?.toLowerCase().includes(kw) || item.content?.toLowerCase().includes(kw)
-      }
-    })
+    const kw = filterForm.keyword.trim().toLowerCase()
+    list = list.filter(item =>
+      [item.title, item.summary, item.content]
+        .some(text => String(text || '').toLowerCase().includes(kw))
+    )
+  }
+  // 未走服务端分页时，译文面板选中的语言 / 状态在本屏按已读到的译文状态过滤
+  if (!serverMode.value) {
+    const activeLocale = activeTranslationLocale.value
+    const activeState = activeTranslationState.value
+    if (activeLocale && activeState && activeState !== 'all') {
+      const isSource = sameLocale(activeLocale, sourceLocaleCode.value)
+      list = list.filter(item => {
+        const stamps = stampsOf(item)
+        if (!stamps.length) return false
+        const candidates = isSource ? stamps : stamps.filter(s => sameLocale(s.locale, activeLocale))
+        return candidates.some(s => stateMatchesLevel(s.level, activeState))
+      })
+    }
   }
   // 译文缺口只筛「已经读到状态」的文章：没读到的那几篇不算缺口，也不在这一轮里被误判
   if (onlyTranslateGap.value) {
@@ -1306,7 +1424,7 @@ const tablePagination = computed(() => ({
 
 // 筛选条件变了就回到第 1 页；服务端模式下同时重新按条件取一页
 watch(
-  () => [filterForm.columnPageId, filterForm.status, filterForm.authorId, filterForm.tags, filterForm.keyword, filterForm.dateRange, searchType.value, onlyTranslateGap.value],
+  () => [filterForm.columnPageId, filterForm.status, filterForm.authorId, filterForm.tags, filterForm.keyword, filterForm.dateRange, onlyTranslateGap.value],
   () => {
     tableCurrentPage.value = 1
     if (serverMode.value) loadData()
@@ -1374,7 +1492,6 @@ function resetFilter() {
   filterForm.dateRange = []
   filterForm.tags = []
   filterForm.keyword = ''
-  searchType.value = 'all'
   onlyTranslateGap.value = false
   if (serverMode.value && localeFilter.value) {
     translationStateFilter.value = 'ok'
@@ -1468,7 +1585,7 @@ async function editArticle(article: any) {
       columnPageId: detail.columnPageId,
       coverImage: detail.coverImage || '',
       tags: detail.tags || [],
-      authorId: detail.authorId,
+      authorId: detail.authorId ?? (authors.value.some(a => a.id === 0) ? 0 : undefined),
       isTop: !!detail.isTop,
       isRecommend: !!detail.isRecommend,
     })
@@ -1794,7 +1911,7 @@ async function saveDraft() {
     return
   }
   try {
-    const payload = { ...articleForm, status: 'draft' }
+    const payload = { ...articleForm, authorId: articleForm.authorId === 0 ? null : articleForm.authorId, status: 'draft' }
     if (articleForm.id) {
       await articleManageApi.update(articleForm.id, payload as any)
     } else {
@@ -1814,7 +1931,7 @@ async function submitReview() {
     return
   }
   try {
-    const payload = { ...articleForm, status: 'pending_review' }
+    const payload = { ...articleForm, authorId: articleForm.authorId === 0 ? null : articleForm.authorId, status: 'pending_review' }
     if (articleForm.id) {
       await articleManageApi.update(articleForm.id, payload as any)
     } else {
@@ -1870,10 +1987,9 @@ async function loadData() {
       listParams.size = tablePageSize.value
       if (filterForm.columnPageId) listParams.columnPageId = filterForm.columnPageId
       if (filterForm.status) listParams.status = filterForm.status
-      if (filterForm.authorId) listParams.authorId = filterForm.authorId
+      if (filterForm.authorId !== undefined && filterForm.authorId !== null) listParams.authorId = filterForm.authorId
       if (filterForm.keyword) {
         listParams.keyword = filterForm.keyword
-        listParams.searchType = searchType.value
       }
       const range = filterForm.dateRange
       if (range && range.length === 2 && range[0] && range[1]) {
@@ -1926,10 +2042,31 @@ async function loadData() {
     // 译文状态是加注，不挡主读数：不 await，回来之前校样条只说「还没读到」
     void loadLocaleStatuses(articleList.map((a: any) => a.id), tenantId)
     categories.value = categoryList
-    authors.value = authorList.map((u: any) => ({
-      id: u.id,
-      name: u.nickname || u.username || u.name,
-    }))
+    // 作者选项只认这批文章里真实出现过的作者：AI 生成（authorId 为空）+ 实际写过文章的管理员/租户用户；
+    // 不再把这家客户下所有用户（含测试号）一股脑铺进下拉。
+    const userNameById = new Map<number, string>()
+    for (const u of authorList) {
+      if (u?.id != null) {
+        userNameById.set(Number(u.id), String(u.nickname || u.username || u.name || `用户 #${u.id}`))
+      }
+    }
+    const realAuthors = new Map<number, string>()
+    let hasAiAuthor = false
+    for (const a of articleList) {
+      if (a.authorId == null) {
+        hasAiAuthor = true
+        continue
+      }
+      const id = Number(a.authorId)
+      if (!realAuthors.has(id)) {
+        realAuthors.set(id, String(a.authorName || userNameById.get(id) || `用户 #${id}`))
+      }
+    }
+    if (!articleList.length) hasAiAuthor = true
+    authors.value = [
+      ...(hasAiAuthor ? [{ id: 0, name: 'AI 生成' }] : []),
+      ...[...realAuthors.entries()].map(([id, name]) => ({ id, name })),
+    ]
 
     const tagSet = new Set<string>()
     articleList.forEach((a: any) => {
@@ -1970,9 +2107,11 @@ async function loadData() {
 
 watch(
   requestedTenantId,
-  () => {
+  async () => {
     siteFilter.value = undefined
-    loadSiteOptions()
+    localeFilter.value = undefined
+    translationStateFilter.value = 'ok'
+    await loadSiteOptions()
     loadData()
   }
 )
@@ -3584,5 +3723,87 @@ onMounted(() => {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+.v2-search,
+.v2-advanced,
+.v2-detail-panel {
+  border-radius: 12px;
+}
+
+.v2-lang-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.v2-lang-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.v2-lang-label {
+  min-width: 56px;
+  font-size: 11.5px;
+  color: var(--admin-text-muted);
+}
+
+.v2-lang-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.v2-pill {
+  height: 30px;
+  padding: 0 13px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 999px;
+  background: var(--admin-bg-card, #fff);
+  color: var(--admin-text-secondary);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+
+  &:hover {
+    border-color: var(--admin-primary);
+    color: var(--admin-text-primary);
+  }
+
+  &.is-active {
+    border-color: var(--admin-primary);
+    color: var(--admin-primary);
+    background: var(--admin-primary-soft);
+    font-weight: 600;
+  }
+}
+
+.v2-pill__tag {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--admin-border-soft);
+  color: var(--admin-text-muted);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.v2-pill.is-active .v2-pill__tag {
+  background: var(--admin-primary);
+  color: #fff;
+}
+
+.v2-pill__count {
+  font-size: 11px;
+  color: var(--admin-text-muted);
+  font-variant-numeric: var(--admin-font-nums);
+}
+
+.v2-pill.is-active .v2-pill__count {
+  color: var(--admin-primary);
 }
 </style>
