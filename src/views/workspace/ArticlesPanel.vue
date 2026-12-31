@@ -79,124 +79,227 @@
       </template>
     </a-alert>
     <a-spin :spinning="loading">
-      <!-- 顶部数据概览：一条横向指标带，不再用四张大卡片占屏 -->
-      <div class="article-metrics">
-        <div class="stat-card stat-card-blue">
-          <div class="stat-content">
-            <div class="stat-icon">
-              <FileTextOutlined />
-            </div>
-            <div class="stat-info">
-              <div class="stat-title">文章总数</div>
-              <div class="stat-value">{{ statText(stats.totalArticles) }}</div>
-            </div>
-          </div>
-          <div class="stat-footer">
-            <span class="stat-trend">{{ statText(stats.publishedCount) }}</span>
-            <span class="stat-label">已发布</span>
-          </div>
-        </div>
-        <div class="stat-card stat-card-purple">
-          <div class="stat-content">
-            <div class="stat-icon">
-              <PlusCircleOutlined />
-            </div>
-            <div class="stat-info">
-              <div class="stat-title">今日新增</div>
-              <div class="stat-value">{{ statText(stats.todayCount) }}</div>
-            </div>
-          </div>
-          <div class="stat-footer">
-            <span class="stat-trend">{{ statText(stats.weekCount) }}</span>
-            <span class="stat-label">近 7 天新增</span>
-          </div>
-        </div>
-        <div class="stat-card stat-card-green">
-          <div class="stat-content">
-            <div class="stat-icon">
-              <CalendarOutlined />
-            </div>
-            <div class="stat-info">
-              <div class="stat-title">待审核</div>
-              <div class="stat-value">{{ statText(stats.pendingReview) }}</div>
-            </div>
-          </div>
-          <div class="stat-footer">
-            <span class="stat-trend">{{ statText(stats.monthCreated) }}</span>
-            <span class="stat-label">本月新增</span>
-          </div>
-        </div>
-        <div class="stat-card stat-card-orange">
-          <div class="stat-content">
-            <div class="stat-icon">
-              <FireOutlined />
-            </div>
-            <div class="stat-info">
-              <div class="stat-title">前 {{ articles.length }} 篇最高阅读量</div>
-              <div class="stat-value">{{ statText(stats.topViews) }}</div>
-            </div>
-          </div>
-          <div class="stat-footer">
-            <span class="stat-trend">{{ statText(stats.viewsSum) }}</span>
-            <span class="stat-label">前 {{ articles.length }} 篇阅读合计</span>
-          </div>
-        </div>
-      </div>
 
       <!-- 主内容区：列表占满整行，快捷动作都收进页头按钮 -->
       <div class="articles-main">
           <a-card class="main-card" :bordered="false">
-            <!-- 筛选与搜索区 -->
-            <div class="filter-section">
-              <!-- 筛选靠左、动作靠右，统一并进 FilterBar；不再单独占一行粗标题 -->
-              <filter-bar>
-                <a-select
-                  v-if="siteOptions.length"
-                  v-model:value="siteFilter"
-                  class="site-filter"
-                  placeholder="全部站点"
-                  allow-clear
-                  style="width: 180px; margin-right: 8px"
-                  @change="onSiteChange"
-                >
-                  <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">
-                    {{ s.name }}{{ s.archived ? '（已归档）' : '' }}
-                  </a-select-option>
-                </a-select>
-                <!-- 搜索框：类型下拉与输入框分开留缝，关键词命中即由 filteredArticles 响应式生效 -->
-                <div class="search-row">
-                  <a-select v-model:value="searchType" class="search-type">
-                    <a-select-option value="title">标题</a-select-option>
-                    <a-select-option value="content">内容</a-select-option>
-                    <a-select-option value="all">全部</a-select-option>
+            <!-- 方案二 · 搜索优先：主行只留搜索 + 高级筛选 + 重置 -->
+            <div class="v2-toolbar">
+              <div class="v2-search-row">
+                <div class="v2-search">
+                  <SearchOutlined class="v2-search__icon" />
+                  <a-select
+                    v-if="siteOptions.length > 1"
+                    v-model:value="siteFilter"
+                    class="v2-scope"
+                    placeholder="全部站点"
+                    allow-clear
+                    :bordered="false"
+                    :dropdown-match-select-width="false"
+                    title="当前客户下的站点范围；选择后只看该站点的文章"
+                    @change="onSiteChange"
+                  >
+                    <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">
+                      {{ s.name }}{{ s.archived ? '（已归档）' : '' }}
+                    </a-select-option>
                   </a-select>
                   <a-input
                     v-model:value="filterForm.keyword"
-                    class="search-input"
-                    placeholder="搜索文章标题或内容..."
+                    class="v2-search__input"
+                    placeholder="搜索标题、摘要或正文..."
                     allow-clear
-                  >
-                    <template #prefix><SearchOutlined /></template>
-                  </a-input>
+                    :bordered="false"
+                  />
                 </div>
+                <a-button
+                  class="v2-filter-toggle"
+                  :class="{ 'is-open': showAdvancedFilter }"
+                  @click="showAdvancedFilter = !showAdvancedFilter"
+                >
+                  <template #icon><FilterOutlined /></template>
+                  {{ showAdvancedFilter ? '收起筛选' : '高级筛选' }}
+                  <span v-if="advancedActiveCount" class="v2-filter-count">{{ advancedActiveCount }}</span>
+                </a-button>
+                <a-button class="v2-reset-btn" title="重置筛选" @click="resetFilter">
+                  <template #icon><ReloadOutlined /></template>
+                  重置
+                </a-button>
+              </div>
 
-                <template #actions>
-                  <a-space>
-                    <a-button @click="showAdvancedFilter = !showAdvancedFilter">
-                      <template #icon><DownOutlined v-if="!showAdvancedFilter" /><UpOutlined v-else /></template>
-                      {{ showAdvancedFilter ? '收起筛选' : '高级筛选' }}
-                    </a-button>
-                    <a-button @click="resetFilter">
-                      <template #icon><ReloadOutlined /></template>
-                      重置
-                    </a-button>
-                  </a-space>
-                </template>
-              </filter-bar>
+              <!-- 高级筛选面板：站点 / 栏目 / 状态 / 作者 / 时间 / 标签 / 搜索范围 -->
+              <div v-show="showAdvancedFilter" class="v2-advanced">
+                <div class="v2-adv-grid">
+                  <div v-if="siteOptions.length > 1" class="v2-field">
+                    <label>所属站点 <span class="v2-field__tip">（按站点缩小范围，仅多站点时显示）</span></label>
+                    <a-select
+                      v-model:value="siteFilter"
+                      style="width: 100%"
+                      placeholder="全部站点"
+                      allow-clear
+                      @change="onSiteChange"
+                    >
+                      <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">
+                        {{ s.name }}{{ s.archived ? '（已归档）' : '' }}
+                      </a-select-option>
+                    </a-select>
+                  </div>
+                  <div v-if="canReadColumns" class="v2-field">
+                    <label>所属栏目</label>
+                    <a-tree-select
+                      v-model:value="filterForm.columnPageId"
+                      :tree-data="categoryTreeData"
+                      placeholder="选择栏目"
+                      style="width: 100%"
+                      :tree-default-expand-all="true"
+                      allow-clear
+                    />
+                  </div>
+                  <div class="v2-field">
+                    <label>文章状态</label>
+                    <a-select
+                      v-model:value="filterForm.status"
+                      style="width: 100%"
+                      allow-clear
+                      placeholder="全部状态"
+                    >
+                      <a-select-option value="draft">草稿</a-select-option>
+                      <a-select-option value="pending_review">待审核</a-select-option>
+                      <a-select-option value="approved">审核通过</a-select-option>
+                      <a-select-option value="scheduled">已排期</a-select-option>
+                      <a-select-option value="published">已发布</a-select-option>
+                      <a-select-option value="offline">已下架</a-select-option>
+                      <a-select-option value="rejected">已驳回</a-select-option>
+                    </a-select>
+                  </div>
+                  <div v-if="canReadUsers" class="v2-field">
+                    <label>作者</label>
+                    <a-select
+                      v-model:value="filterForm.authorId"
+                      style="width: 100%"
+                      allow-clear
+                      placeholder="选择作者"
+                    >
+                      <a-select-option v-for="a in authors" :key="a.id" :value="a.id">{{ a.name }}</a-select-option>
+                    </a-select>
+                  </div>
+                  <div class="v2-field">
+                    <label>时间范围</label>
+                    <a-range-picker v-model:value="filterForm.dateRange" style="width: 100%" />
+                  </div>
+                  <div class="v2-field">
+                    <label>标签</label>
+                    <a-select
+                      v-model:value="filterForm.tags"
+                      mode="multiple"
+                      style="width: 100%"
+                      placeholder="选择标签"
+                      allow-clear
+                    >
+                      <a-select-option v-for="tag in allTags" :key="tag" :value="tag">{{ tag }}</a-select-option>
+                    </a-select>
+                  </div>
+                  <div class="v2-field">
+                    <label>搜索范围</label>
+                    <a-select v-model:value="searchType" style="width: 100%">
+                      <a-select-option value="all">标题 + 内容</a-select-option>
+                      <a-select-option value="title">仅标题</a-select-option>
+                      <a-select-option value="content">仅内容</a-select-option>
+                    </a-select>
+                  </div>
+                </div>
+                <div class="v2-adv-foot">
+                  <span class="v2-adv-hint">主行只保留最常用的搜索与状态，其余条件都在这里按需展开。</span>
+                  <div class="v2-adv-actions">
+                    <a-button @click="resetFilter">重置条件</a-button>
+                    <a-button type="primary" @click="showAdvancedFilter = false">应用筛选</a-button>
+                  </div>
+                </div>
+              </div>
 
-              <!-- 站点内的查看语言与译文四态筛选：中文为主，英文按 lang 派生 -->
+              <!-- 状态页签 + 译文摘要胶囊 -->
+              <div v-if="requestedTenantId !== null" class="v2-tabs">
+                <button
+                  type="button"
+                  class="v2-tab"
+                  :class="{ 'is-active': !filterForm.status }"
+                  @click="setQuickStatus('')"
+                >
+                  全部
+                  <span class="status-count">{{ statText(stats.totalArticles) }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="v2-tab"
+                  :class="{ 'is-active': filterForm.status === 'draft' }"
+                  @click="setQuickStatus('draft')"
+                >
+                  草稿
+                  <span class="status-count">{{ statusCounts.draft }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="v2-tab"
+                  :class="{ 'is-active': filterForm.status === 'pending_review' }"
+                  @click="setQuickStatus('pending_review')"
+                >
+                  待审核
+                  <span class="status-count">{{ statusCounts.pending_review }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="v2-tab"
+                  :class="{ 'is-active': filterForm.status === 'published' }"
+                  @click="setQuickStatus('published')"
+                >
+                  已发布
+                  <span class="status-count">{{ statusCounts.published }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="v2-tab"
+                  :class="{ 'is-active': filterForm.status === 'offline' }"
+                  @click="setQuickStatus('offline')"
+                >
+                  已下架
+                  <span class="status-count">{{ statusCounts.offline }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="v2-tab"
+                  :class="{ 'is-active': filterForm.status === 'rejected' }"
+                  @click="setQuickStatus('rejected')"
+                >
+                  已驳回
+                  <span class="status-count">{{ statusCounts.rejected }}</span>
+                </button>
+
+                <div class="v2-tabs__right">
+                  <button
+                    v-if="serverMode || articles.length"
+                    type="button"
+                    class="v2-trans-chip"
+                    :class="{ 'is-open': showTranslationPanel }"
+                    title="查看译文详情与语言 / 译文状态筛选"
+                    @click="showTranslationPanel = !showTranslationPanel"
+                  >
+                    <span class="v2-trans-chip__dot"></span>
+                    <template v-if="serverMode">
+                      译文 {{ langName(localeFilter || '') }}（{{ langCode(localeFilter || '') }}）· 可用 {{ serverSummary.ok }} / 缺译 {{ serverSummary.missing }}
+                    </template>
+                    <template v-else>
+                      译文 · 按已取的 {{ articles.length }} 篇
+                    </template>
+                    <DownOutlined class="v2-trans-chip__caret" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+
+            <!-- 译文详情面板：默认收起，只占一个胶囊按钮；点开看语言 / 译文状态与校样计数 -->
+            <div v-show="showTranslationPanel && requestedTenantId !== null && (serverMode || articles.length)" class="v2-detail-panel">
               <content-locale-filter
-                v-if="requestedTenantId !== null && siteOptions.length && (siteFilter || localeFilter)"
+                v-if="siteOptions.length && (siteFilter || localeFilter)"
                 :site-id="siteFilter ?? null"
                 :locale="localeFilter || ''"
                 :translation-state="translationStateFilter"
@@ -206,181 +309,78 @@
                 @update:locale="onLocaleFilterChange"
                 @update:translation-state="onTranslationStateChange"
               />
-
-              <!-- 状态快速标签：统一纸面细框，颜色只落在图标字形上 -->
-              <div v-if="requestedTenantId !== null" class="status-tags">
-                <span class="status-tags-label">{{ serverMode ? '按当前页统计：' : `按已取的 ${articles.length} 篇统计：` }}</span>
-                <a-space wrap size="small">
-                  <a-tag
-                    :class="{ 'status-tag-active': !filterForm.status }"
-                    class="status-tag"
-                    @click="setQuickStatus('')"
-                  >
-                    全部
-                  </a-tag>
-                  <a-tag
-                    :class="{ 'status-tag-active': filterForm.status === 'draft' }"
-                    class="status-tag status-tag--draft"
-                    @click="setQuickStatus('draft')"
-                  >
-                    <EditOutlined /> 草稿
-                    <span class="status-count">{{ statusCounts.draft }}</span>
-                  </a-tag>
-                  <a-tag
-                    :class="{ 'status-tag-active': filterForm.status === 'pending_review' }"
-                    class="status-tag status-tag--pending_review"
-                    @click="setQuickStatus('pending_review')"
-                  >
-                    <ClockCircleOutlined /> 待审核
-                    <span class="status-count">{{ statusCounts.pending_review }}</span>
-                  </a-tag>
-                  <a-tag
-                    :class="{ 'status-tag-active': filterForm.status === 'published' }"
-                    class="status-tag status-tag--published"
-                    @click="setQuickStatus('published')"
-                  >
-                    <CheckCircleOutlined /> 已发布
-                    <span class="status-count">{{ statusCounts.published }}</span>
-                  </a-tag>
-                  <a-tag
-                    :class="{ 'status-tag-active': filterForm.status === 'offline' }"
-                    class="status-tag status-tag--offline"
-                    @click="setQuickStatus('offline')"
-                  >
-                    <CloudDownloadOutlined /> 已下架
-                    <span class="status-count">{{ statusCounts.offline }}</span>
-                  </a-tag>
-                  <a-tag
-                    :class="{ 'status-tag-active': filterForm.status === 'rejected' }"
-                    class="status-tag status-tag--rejected"
-                    @click="setQuickStatus('rejected')"
-                  >
-                    <CloseCircleOutlined /> 已驳回
-                    <span class="status-count">{{ statusCounts.rejected }}</span>
-                  </a-tag>
-                </a-space>
-              </div>
-
-              <!-- 高级筛选面板 -->
-              <div v-show="showAdvancedFilter" class="advanced-filter">
-                <a-form layout="horizontal" :label-col="{ span: 4 }" :wrapper-col="{ span: 20 }">
-                  <a-row :gutter="24">
-                    <a-col v-if="canReadColumns" :xs="24" :md="12">
-                      <a-form-item label="所属栏目">
-                        <a-tree-select
-                          v-model:value="filterForm.columnPageId"
-                          :tree-data="categoryTreeData"
-                          placeholder="选择栏目"
-                          style="width: 100%"
-                          :tree-default-expand-all="true"
-                          allow-clear
-                        />
-                      </a-form-item>
-                    </a-col>
-                    <a-col :xs="24" :md="12">
-                      <a-form-item label="文章状态">
-                        <a-select
-                          v-model:value="filterForm.status"
-                          style="width: 100%"
-                          allow-clear
-                          placeholder="选择状态"
-                        >
-                          <a-select-option value="draft">草稿</a-select-option>
-                          <a-select-option value="pending_review">待审核</a-select-option>
-                          <a-select-option value="approved">审核通过</a-select-option>
-                          <a-select-option value="scheduled">已排期</a-select-option>
-                          <a-select-option value="published">已发布</a-select-option>
-                          <a-select-option value="offline">已下架</a-select-option>
-                          <a-select-option value="rejected">已驳回</a-select-option>
-                        </a-select>
-                      </a-form-item>
-                    </a-col>
-                    <a-col v-if="canReadUsers" :xs="24" :md="12">
-                      <a-form-item label="作者">
-                        <a-select
-                          v-model:value="filterForm.authorId"
-                          style="width: 100%"
-                          allow-clear
-                          placeholder="选择作者"
-                        >
-                          <a-select-option v-for="a in authors" :key="a.id" :value="a.id">{{ a.name }}</a-select-option>
-                        </a-select>
-                      </a-form-item>
-                    </a-col>
-                    <a-col :xs="24" :md="12">
-                      <a-form-item label="时间范围">
-                        <a-range-picker
-                          v-model:value="filterForm.dateRange"
-                          style="width: 100%"
-                        />
-                      </a-form-item>
-                    </a-col>
-                    <a-col :xs="24" :md="12">
-                      <a-form-item label="标签">
-                        <a-select
-                          v-model:value="filterForm.tags"
-                          mode="multiple"
-                          style="width: 100%"
-                          placeholder="选择标签"
-                          allow-clear
-                        >
-                          <a-select-option v-for="tag in allTags" :key="tag" :value="tag">{{ tag }}</a-select-option>
-                        </a-select>
-                      </a-form-item>
-                    </a-col>
-                  </a-row>
-                </a-form>
-              </div>
-            </div>
-
-            <!--
-              译文校样条（方案 A）：与内容工作台同一套印章口径，但这里统计的是「已取的 N 篇」——
-              列表只取前 100 篇，校样条不许说成全量。没读到就只留一句说明，不摆空章。
-            -->
-            <div v-if="requestedTenantId !== null && serverMode" class="translate-strip" data-translate-strip>
-              <span class="translate-strip__kicker">
-                译文 · {{ langName(localeFilter || '') }}（{{ langCode(localeFilter || '') }}）· 共 {{ serverSummary.total }} 篇
-              </span>
-              <span class="translate-strip__count" data-server-summary>
-                可用 {{ serverSummary.ok }}<i>·</i>过期 {{ serverSummary.stale }}<i>·</i>缺译 {{ serverSummary.missing }}<i>·</i>失败 {{ serverSummary.failed }}
-              </span>
-              <span v-if="localeMeta?.sourceLocale" class="translate-strip__source">
-                <span class="locale-stamp locale-stamp--src" :title="`源语言：${langName(localeMeta.sourceLocale)}`">{{ langCode(localeMeta.sourceLocale) }}</span>
-                源
-              </span>
-            </div>
-            <div v-else-if="requestedTenantId !== null && articles.length" class="translate-strip" data-translate-strip>
-              <span class="translate-strip__kicker">译文 · 按已取的 {{ articles.length }} 篇</span>
-              <span v-if="sourceStamp" class="translate-strip__source">
-                <span class="locale-stamp locale-stamp--src" :title="`源语言：${sourceStamp.label}`">{{ sourceStamp.code }}</span>
-                源
-              </span>
-              <a-tooltip v-for="locale in localeProofs" :key="locale.code" :title="locale.tip">
-                <span class="translate-strip__lang">
-                  <span class="locale-stamp" :class="`locale-stamp--${locale.level}`">{{ locale.code }}</span>
-                  <span class="translate-strip__count">
-                    已译 {{ locale.ok }}<i>·</i>过期 {{ locale.stale }}<i>·</i>缺译 {{ locale.miss }}<template v-if="locale.failed"><i>·</i>失败 {{ locale.failed }}</template>
-                  </span>
+              <!--
+                译文校样：与内容工作台同一套印章口径，但这里统计的是「已取的 N 篇」——
+                列表只取前 100 篇，不许说成全量。没读到就只留一句说明，不摆空章。
+              -->
+              <div v-if="serverMode" class="translate-strip" data-translate-strip>
+                <span class="translate-strip__kicker">
+                  译文 · {{ langName(localeFilter || '') }}（{{ langCode(localeFilter || '') }}）· 共 {{ serverSummary.total }} 篇
                 </span>
-              </a-tooltip>
-              <span v-if="!localeProofs.length" class="translate-strip__note">
-                {{ localeRead ? '这一批没有别的语言需要校对' : '这一批文章的译文状态还没读到' }}
-              </span>
-              <a
-                v-if="localeProofs.length"
-                class="translate-strip__toggle"
-                :class="{ 'translate-strip__toggle--on': onlyTranslateGap }"
-                data-stale-toggle
-                @click="onlyTranslateGap = !onlyTranslateGap"
-              >{{ onlyTranslateGap ? '看全部文章' : `只看译文过期 / 缺译（${translateGapCount}）` }}</a>
+                <span class="translate-strip__count" data-server-summary>
+                  可用 {{ serverSummary.ok }}<i>·</i>过期 {{ serverSummary.stale }}<i>·</i>缺译 {{ serverSummary.missing }}<i>·</i>失败 {{ serverSummary.failed }}
+                </span>
+                <span v-if="localeMeta?.sourceLocale" class="translate-strip__source">
+                  <span class="locale-stamp locale-stamp--src" :title="`源语言：${langName(localeMeta.sourceLocale)}`">{{ langCode(localeMeta.sourceLocale) }}</span>
+                  源
+                </span>
+              </div>
+              <div v-else-if="articles.length" class="translate-strip" data-translate-strip>
+                <span class="translate-strip__kicker">译文 · 按已取的 {{ articles.length }} 篇</span>
+                <span v-if="sourceStamp" class="translate-strip__source">
+                  <span class="locale-stamp locale-stamp--src" :title="`源语言：${sourceStamp.label}`">{{ sourceStamp.code }}</span>
+                  源
+                </span>
+                <a-tooltip v-for="locale in localeProofs" :key="locale.code" :title="locale.tip">
+                  <span class="translate-strip__lang">
+                    <span class="locale-stamp" :class="`locale-stamp--${locale.level}`">{{ locale.code }}</span>
+                    <span class="translate-strip__count">
+                      已译 {{ locale.ok }}<i>·</i>过期 {{ locale.stale }}<i>·</i>缺译 {{ locale.miss }}<template v-if="locale.failed"><i>·</i>失败 {{ locale.failed }}</template>
+                    </span>
+                  </span>
+                </a-tooltip>
+                <span v-if="!localeProofs.length" class="translate-strip__note">
+                  {{ localeRead ? '这一批没有别的语言需要校对' : '这一批文章的译文状态还没读到' }}
+                </span>
+                <a
+                  v-if="localeProofs.length"
+                  class="translate-strip__toggle"
+                  :class="{ 'translate-strip__toggle--on': onlyTranslateGap }"
+                  data-stale-toggle
+                  @click="onlyTranslateGap = !onlyTranslateGap"
+                >{{ onlyTranslateGap ? '看全部文章' : `只看译文过期 / 缺译（${translateGapCount}）` }}</a>
+              </div>
+              <p v-if="siteOptions.length > 1 && !siteFilter" class="v2-detail-hint">选择站点后可按语言与译文状态筛选。</p>
             </div>
 
-            <!-- 视图切换区 -->
-            <div class="view-toolbar">
+            <!-- 一行小字摘要：替代四张灰色大统计卡 -->
+            <div class="v2-summary">
+              <span>共 <b class="stat-value">{{ statText(stats.totalArticles) }}</b> 篇</span>
+              <i>·</i>
+              <span>已发布 <b class="stat-trend">{{ statText(stats.publishedCount) }}</b></span>
+              <i>·</i>
+              <span>今日新增 <b class="stat-value">{{ statText(stats.todayCount) }}</b></span>
+              <i>·</i>
+              <span>近 7 天 <b class="stat-trend">{{ statText(stats.weekCount) }}</b></span>
+              <i>·</i>
+              <span>待审核 <b class="stat-value">{{ statText(stats.pendingReview) }}</b></span>
+              <i>·</i>
+              <span>本月新增 <b class="stat-trend">{{ statText(stats.monthCreated) }}</b></span>
+              <i>·</i>
+              <span>前 {{ articles.length }} 篇最高阅读 <b class="stat-value">{{ statText(stats.topViews) }}</b></span>
+              <i>·</i>
+              <span>阅读合计 <b class="stat-trend">{{ statText(stats.viewsSum) }}</b></span>
+            </div>
+
+            <!-- 列表工具条：结果数 + 口径说明 + 视图切换 -->
+            <div class="v2-listbar">
               <div class="view-info">
                 <span class="view-count">
                   共 <strong>{{ requestedTenantId === null ? '—' : (serverMode ? serverTotal : filteredArticles.length) }}</strong> 篇文章
                   <span v-if="fetchedNote" class="view-note">（{{ fetchedNote }}）</span>
+                </span>
+                <span v-if="requestedTenantId !== null" class="status-tags-label">
+                  {{ serverMode ? '按当前页统计' : `按已取的 ${articles.length} 篇统计` }}
                 </span>
               </div>
               <a-space>
@@ -815,6 +815,7 @@ import {
   FireOutlined,
   ArrowUpOutlined,
   SearchOutlined,
+  FilterOutlined,
   DownOutlined,
   UpOutlined,
   SaveOutlined,
@@ -847,7 +848,6 @@ import { formatTime, formatDate } from '../../utils/format'
 import { entryStampLevel, langCode, langName, localeStateText, stateToStampLevel, stampTip, type StampLevel } from '../../utils/localeStamps'
 import DataTable from '../../components/DataTable.vue'
 import DemoFlag from '../../components/DemoFlag.vue'
-import FilterBar from '../../components/FilterBar.vue'
 import ContentLocaleFilter from '../../components/ContentLocaleFilter.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import { articleStatusMeta as statusMeta } from '../../utils/contentStatus'
@@ -933,6 +933,7 @@ const previewArticle = ref<any>(null)
 const previewHtml = ref('')
 const viewMode = ref<'list' | 'card' | 'thumbnail'>('list')
 const showAdvancedFilter = ref(false)
+const showTranslationPanel = ref(false)
 const searchType = ref('all')
 
 /**
@@ -1002,6 +1003,18 @@ const serverTotal = ref(0)
 const translatingId = ref<number | null>(null)
 
 const serverMode = computed(() => !!siteFilter.value && !!localeFilter.value)
+
+/** 高级筛选里已经生效的条件数，只数收起面板后看不见的那些（状态页签在明面上，不重复计） */
+const advancedActiveCount = computed(() => {
+  let count = 0
+  if (siteFilter.value) count++
+  if (filterForm.columnPageId) count++
+  if (filterForm.authorId) count++
+  if (filterForm.dateRange?.length) count++
+  if (filterForm.tags?.length) count++
+  if (searchType.value !== 'all') count++
+  return count
+})
 
 const currentSiteLocaleInfo = computed(() => {
   const site = siteOptions.value.find(s => s.id === siteFilter.value)
@@ -3147,6 +3160,429 @@ onMounted(() => {
 
   .translate-strip__toggle {
     margin-left: 0;
+  }
+}
+/* ============================================================
+ * 方案二 · 搜索优先（2026-12-31）
+ * 页头收紧；主行只留搜索框 + 高级筛选 + 重置；状态用下划线页签；
+ * 译文详情与其余筛选全部按需展开，画布不再铺大块灰底。
+ * ============================================================ */
+.articles-panel-page {
+  padding: 4px 0;
+
+  :deep(.page-title__head) {
+    align-items: center;
+    gap: 10px 16px;
+    margin-bottom: 10px;
+  }
+
+  :deep(.page-title__names) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  :deep(.page-title__text) {
+    font-family: var(--admin-font-sans, inherit);
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+}
+
+.article-command-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.article-command-bar .create-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.article-command-bar .command-btn {
+  height: 32px;
+  padding: 0 9px;
+  border-color: transparent;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12.5px;
+  white-space: nowrap;
+
+  .entry-count {
+    margin-left: 1px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--admin-border-soft);
+    font-size: 11px;
+    line-height: 18px;
+  }
+}
+
+.v2-toolbar {
+  margin-bottom: 8px;
+}
+
+.v2-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.v2-search {
+  flex: 1 1 360px;
+  min-width: 220px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  background: var(--admin-bg-card, #fff);
+  border: 1.5px solid var(--admin-border-soft);
+  border-radius: 10px;
+  box-shadow: var(--admin-shadow-soft, none);
+  transition: border-color 0.2s ease;
+
+  &:focus-within {
+    border-color: var(--admin-primary);
+  }
+}
+
+.v2-search__icon {
+  flex: none;
+  font-size: 15px;
+  color: var(--admin-text-muted);
+}
+
+.v2-scope {
+  flex: 0 0 auto;
+  min-width: 96px;
+  max-width: 180px;
+
+  :deep(.ant-select-selector) {
+    height: 26px !important;
+    padding: 0 8px !important;
+    border: 0 !important;
+    border-radius: 6px !important;
+    background: var(--admin-surface-subtle, var(--admin-border-soft)) !important;
+    box-shadow: none !important;
+  }
+
+  :deep(.ant-select-selection-item),
+  :deep(.ant-select-selection-placeholder) {
+    line-height: 26px !important;
+    font-size: 11.5px;
+  }
+}
+
+.v2-search__input {
+  flex: 1;
+  min-width: 0;
+
+  :deep(.ant-input-affix-wrapper),
+  :deep(.ant-input) {
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font-size: 13px;
+  }
+}
+
+.v2-filter-toggle,
+.v2-reset-btn {
+  height: 42px !important;
+  padding: 0 13px !important;
+  border-radius: 10px !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.v2-filter-toggle.is-open {
+  border-color: var(--admin-primary);
+  color: var(--admin-primary);
+  background: var(--admin-primary-soft);
+}
+
+.v2-filter-count {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--admin-primary);
+  color: #fff;
+  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  padding: 0 2px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--admin-border-soft);
+}
+
+.v2-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: -1px;
+  padding: 8px 0 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--admin-text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+
+  .status-count {
+    margin-left: 0;
+    color: var(--admin-text-muted);
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  &:hover {
+    color: var(--admin-text-primary);
+  }
+
+  &.is-active {
+    color: var(--admin-text-primary);
+    font-weight: 600;
+    border-bottom-color: var(--admin-primary);
+
+    .status-count {
+      color: var(--admin-primary);
+    }
+  }
+}
+
+.v2-tabs__right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.v2-trans-chip {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 999px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--admin-text-secondary);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease;
+
+  &:hover,
+  &.is-open {
+    border-color: var(--admin-primary);
+    color: var(--admin-text-primary);
+  }
+}
+
+.v2-trans-chip__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--admin-success-text);
+}
+
+.v2-trans-chip__caret {
+  font-size: 10px;
+  color: var(--admin-text-muted);
+}
+
+.v2-advanced,
+.v2-detail-panel {
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 8px;
+  background: var(--admin-bg-card, #fff);
+}
+
+.v2-advanced {
+  box-shadow: var(--admin-shadow-soft, none);
+}
+
+.v2-detail-panel {
+  :deep(.content-locale-filter) {
+    margin: 0 0 10px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .translate-strip {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+}
+
+.v2-detail-hint {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--admin-text-muted);
+}
+
+.v2-adv-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.v2-field {
+  min-width: 0;
+
+  label {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 11px;
+    color: var(--admin-text-muted);
+  }
+}
+
+.v2-field__tip {
+  opacity: 0.8;
+}
+
+.v2-adv-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--admin-border-soft);
+}
+
+.v2-adv-hint {
+  font-size: 11.5px;
+  color: var(--admin-text-muted);
+}
+
+.v2-adv-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.v2-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0 2px 8px;
+  font-size: 11.5px;
+  color: var(--admin-text-muted);
+
+  i {
+    font-style: normal;
+    color: var(--admin-border-soft);
+  }
+
+  b {
+    font-weight: 600;
+    color: var(--admin-text-secondary);
+    font-variant-numeric: var(--admin-font-nums);
+  }
+
+  .stat-value {
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.2;
+    color: var(--admin-text-primary);
+  }
+
+  .stat-trend {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--admin-text-secondary);
+  }
+}
+
+.v2-listbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 10px;
+
+  .view-info {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  .view-count {
+    font-size: 12.5px;
+    color: var(--admin-text-secondary);
+
+    strong {
+      font-family: var(--admin-font-serif);
+      font-size: 14px;
+      color: var(--admin-text-primary);
+    }
+  }
+
+  .view-note,
+  .status-tags-label {
+    font-size: 11px;
+    color: var(--admin-text-muted);
+  }
+}
+
+@media (max-width: 900px) {
+  .v2-adv-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .v2-adv-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .v2-tabs {
+    gap: 2px 12px;
+  }
+
+  .v2-tabs__right {
+    margin-left: 0;
+    width: 100%;
+    padding-bottom: 8px;
+  }
+
+  .v2-adv-foot {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 </style>
