@@ -1,6 +1,58 @@
 <template>
   <div class="articles-panel-page">
-    <PageTitle />
+    <PageTitle>
+      <template #extra>
+        <div class="article-command-bar">
+          <a-button
+            v-if="canManageArticles"
+            type="primary"
+            class="create-btn"
+            :disabled="requestedTenantId === null"
+            @click="showArticleEditor = true"
+          >
+            <template #icon><PlusOutlined /></template>
+            新建文章
+          </a-button>
+          <a-button class="command-btn quick-entry-btn" :disabled="requestedTenantId === null" @click="goToDrafts">
+            <FileTextOutlined class="command-btn__icon" />
+            <span>草稿箱</span>
+            <span class="entry-count">{{ statText(stats.draftCount) }} 篇</span>
+          </a-button>
+          <a-button class="command-btn quick-entry-btn" :disabled="requestedTenantId === null" @click="goToReview">
+            <AuditOutlined class="command-btn__icon" />
+            <span>待审核</span>
+            <span class="entry-count">{{ statText(stats.pendingReview) }} 篇</span>
+          </a-button>
+          <a-dropdown :trigger="['click']" placement="bottomRight">
+            <a-button class="command-btn recent-edits-btn">
+              <ClockCircleOutlined class="command-btn__icon" />
+              <span>最近编辑</span>
+              <DownOutlined class="command-btn__caret" />
+            </a-button>
+            <template #overlay>
+              <a-menu class="recent-edits-menu">
+                <a-menu-item v-if="!recentEdits.length" disabled>暂无编辑记录</a-menu-item>
+                <a-menu-item
+                  v-for="item in recentEdits.slice(0, 6)"
+                  :key="item.id"
+                  class="recent-menu-item"
+                  @click="canManageArticles ? editArticle(item) : viewArticle(item)"
+                >
+                  <div class="recent-menu-item__thumb">
+                    <img v-if="item.coverImage" :src="item.coverImage" />
+                    <FileTextOutlined v-else />
+                  </div>
+                  <div class="recent-menu-item__info">
+                    <div class="recent-menu-item__title">{{ item.title }}</div>
+                    <div class="recent-menu-item__time">{{ formatDate(item.updatedAt) }}</div>
+                  </div>
+                </a-menu-item>
+              </a-menu>
+            </template>
+          </a-dropdown>
+        </div>
+      </template>
+    </PageTitle>
     <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
     <!-- 发布被门禁拦下时的常驻红条：toast 一闪就没了，缺项清单得留在屏上直到补完（R0-4） -->
@@ -27,90 +79,72 @@
       </template>
     </a-alert>
     <a-spin :spinning="loading">
-      <!-- 顶部数据概览区 -->
-      <a-row :gutter="[16, 16]" style="margin-bottom: 20px">
-        <a-col :xs="24" :sm="12" :md="6">
-          <a-card class="stat-card stat-card-blue" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon">
-                <FileTextOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(stats.totalArticles) }}</div>
-                <div class="stat-title">文章总数</div>
-              </div>
+      <!-- 顶部数据概览：一条横向指标带，不再用四张大卡片占屏 -->
+      <div class="article-metrics">
+        <div class="stat-card stat-card-blue">
+          <div class="stat-content">
+            <div class="stat-icon">
+              <FileTextOutlined />
             </div>
-            <div class="stat-footer">
-              <span class="stat-trend">
-                {{ statText(stats.publishedCount) }}
-              </span>
-              <span class="stat-label">已发布</span>
+            <div class="stat-info">
+              <div class="stat-title">文章总数</div>
+              <div class="stat-value">{{ statText(stats.totalArticles) }}</div>
             </div>
-          </a-card>
-        </a-col>
-        <a-col :xs="24" :sm="12" :md="6">
-          <a-card class="stat-card stat-card-purple" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon">
-                <PlusCircleOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(stats.todayCount) }}</div>
-                <div class="stat-title">今日新增</div>
-              </div>
+          </div>
+          <div class="stat-footer">
+            <span class="stat-trend">{{ statText(stats.publishedCount) }}</span>
+            <span class="stat-label">已发布</span>
+          </div>
+        </div>
+        <div class="stat-card stat-card-purple">
+          <div class="stat-content">
+            <div class="stat-icon">
+              <PlusCircleOutlined />
             </div>
-            <div class="stat-footer">
-              <span class="stat-trend">
-                {{ statText(stats.weekCount) }}
-              </span>
-              <span class="stat-label">近 7 天新增</span>
+            <div class="stat-info">
+              <div class="stat-title">今日新增</div>
+              <div class="stat-value">{{ statText(stats.todayCount) }}</div>
             </div>
-          </a-card>
-        </a-col>
-        <a-col :xs="24" :sm="12" :md="6">
-          <a-card class="stat-card stat-card-green" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon">
-                <CalendarOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(stats.pendingReview) }}</div>
-                <div class="stat-title">待审核</div>
-              </div>
+          </div>
+          <div class="stat-footer">
+            <span class="stat-trend">{{ statText(stats.weekCount) }}</span>
+            <span class="stat-label">近 7 天新增</span>
+          </div>
+        </div>
+        <div class="stat-card stat-card-green">
+          <div class="stat-content">
+            <div class="stat-icon">
+              <CalendarOutlined />
             </div>
-            <div class="stat-footer">
-              <span class="stat-trend">
-                {{ statText(stats.monthCreated) }}
-              </span>
-              <span class="stat-label">本月新增</span>
+            <div class="stat-info">
+              <div class="stat-title">待审核</div>
+              <div class="stat-value">{{ statText(stats.pendingReview) }}</div>
             </div>
-          </a-card>
-        </a-col>
-        <a-col :xs="24" :sm="12" :md="6">
-          <a-card class="stat-card stat-card-orange" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon">
-                <FireOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(stats.topViews) }}</div>
-                <div class="stat-title">前 {{ articles.length }} 篇最高阅读量</div>
-              </div>
+          </div>
+          <div class="stat-footer">
+            <span class="stat-trend">{{ statText(stats.monthCreated) }}</span>
+            <span class="stat-label">本月新增</span>
+          </div>
+        </div>
+        <div class="stat-card stat-card-orange">
+          <div class="stat-content">
+            <div class="stat-icon">
+              <FireOutlined />
             </div>
-            <div class="stat-footer">
-              <span class="stat-trend">
-                {{ statText(stats.viewsSum) }}
-              </span>
-              <span class="stat-label">前 {{ articles.length }} 篇阅读合计</span>
+            <div class="stat-info">
+              <div class="stat-title">前 {{ articles.length }} 篇最高阅读量</div>
+              <div class="stat-value">{{ statText(stats.topViews) }}</div>
             </div>
-          </a-card>
-        </a-col>
-      </a-row>
+          </div>
+          <div class="stat-footer">
+            <span class="stat-trend">{{ statText(stats.viewsSum) }}</span>
+            <span class="stat-label">前 {{ articles.length }} 篇阅读合计</span>
+          </div>
+        </div>
+      </div>
 
-      <!-- 主内容区 -->
-      <a-row :gutter="20">
-        <!-- 左侧主内容 -->
-        <a-col :xs="24" :xl="18">
+      <!-- 主内容区：列表占满整行，快捷动作都收进页头按钮 -->
+      <div class="articles-main">
           <a-card class="main-card" :bordered="false">
             <!-- 筛选与搜索区 -->
             <div class="filter-section">
@@ -628,70 +662,7 @@
               </a-row>
             </div>
           </a-card>
-        </a-col>
-
-        <!-- 右侧快捷操作侧边栏 -->
-        <a-col :xs="24" :xl="6">
-          <div class="sidebar">
-            <!-- 新建文章按钮 -->
-            <a-button v-if="canManageArticles" type="primary" size="large" block class="create-btn" :disabled="requestedTenantId === null" @click="showArticleEditor = true">
-              <template #icon><EditOutlined /></template>
-              新建文章
-            </a-button>
-
-            <!-- 快捷入口 -->
-            <a-card class="sidebar-card" :bordered="false">
-              <template #title>
-                <div class="sidebar-title">快捷入口</div>
-              </template>
-              <div class="quick-entries">
-                <div class="quick-entry" @click="goToDrafts">
-                  <div class="entry-icon draft">
-                    <FileTextOutlined />
-                  </div>
-                  <div class="entry-info">
-                    <div class="entry-name">草稿箱</div>
-                    <div class="entry-count">{{ statText(stats.draftCount) }} 篇</div>
-                  </div>
-                  <RightOutlined class="entry-arrow" />
-                </div>
-                <div class="quick-entry" @click="goToReview">
-                  <div class="entry-icon review">
-                    <AuditOutlined />
-                  </div>
-                  <div class="entry-info">
-                    <div class="entry-name">待审核</div>
-                    <div class="entry-count">{{ statText(stats.pendingReview) }} 篇</div>
-                  </div>
-                  <RightOutlined class="entry-arrow" />
-                </div>
-              </div>
-            </a-card>
-
-            <!-- 最近编辑记录 -->
-            <a-card class="sidebar-card" :bordered="false">
-              <template #title>
-                <div class="sidebar-title">最近编辑</div>
-              </template>
-              <div class="recent-list">
-                <div v-for="item in recentEdits" :key="item.id" class="recent-item" @click="canManageArticles ? editArticle(item) : viewArticle(item)">
-                  <div class="recent-thumb">
-                    <img v-if="item.coverImage" :src="item.coverImage" />
-                    <div v-else class="recent-thumb-default">
-                      <FileTextOutlined />
-                    </div>
-                  </div>
-                  <div class="recent-info">
-                    <div class="recent-title">{{ item.title }}</div>
-                    <div class="recent-time">{{ formatDate(item.updatedAt) }}</div>
-                  </div>
-                </div>
-                <a-empty v-if="!recentEdits.length" description="暂无编辑记录" :image="Empty.PRESENTED_IMAGE_SIMPLE" />
-              </div>
-            </a-card>
-          </div>
-        </a-col>
-      </a-row>
+      </div>
 
       <!-- 文章预览弹窗 -->
       <a-modal
@@ -829,7 +800,6 @@ import { ref, reactive, computed, onMounted, h, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import message from 'ant-design-vue/es/message'
 import Modal from 'ant-design-vue/es/modal'
-import Empty from 'ant-design-vue/es/empty'
 import AForm from 'ant-design-vue/es/form'
 import { FormItem as AFormItem } from 'ant-design-vue/es/form'
 import ATreeSelect from 'ant-design-vue/es/tree-select'
@@ -839,6 +809,7 @@ import AButton from 'ant-design-vue/es/button'
 import { marked } from 'marked'
 import {
   FileTextOutlined,
+  PlusOutlined,
   CheckCircleOutlined,
   EyeOutlined,
   PlusCircleOutlined,
@@ -866,7 +837,6 @@ import {
   CloudDownloadOutlined,
   VerticalAlignTopOutlined,
   StarOutlined,
-  RightOutlined,
   AuditOutlined,
   CloseCircleOutlined,
   ClockCircleOutlined,
@@ -2090,96 +2060,104 @@ onMounted(() => {
   }
 }
 
-.stat-card {
-  cursor: pointer;
-  transition: all 0.3s;
-  border-radius: 12px;
-  overflow: hidden;
+/* 指标带：一条细框横栏分四格，贴着纸面走，不再用四张大卡片 */
+.article-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--admin-border-soft);
+  margin-bottom: 18px;
+}
 
-  :deep(.ant-card-body) {
-    padding: 20px;
+.stat-card {
+  min-width: 0;
+  padding: 14px 18px 12px;
+  border-left: 1px solid var(--admin-border-soft);
+  transition: background 0.2s ease;
+
+  &:first-child {
+    border-left: 0;
   }
 
   &:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--admin-shadow-hover);
+    background: var(--admin-fill-hover);
   }
 
-  &.stat-card-blue {
-    .stat-icon {
-      background: var(--admin-primary-soft);
-      color: var(--admin-primary);
-    }
+  &.stat-card-blue .stat-icon {
+    color: var(--admin-primary);
   }
 
-  &.stat-card-purple {
-    .stat-icon {
-      background: var(--admin-ai-bg);
-      color: var(--admin-ai-text);
-    }
+  &.stat-card-purple .stat-icon {
+    color: var(--admin-ai-text);
   }
 
-  &.stat-card-green {
-    .stat-icon {
-      background: var(--admin-success-bg);
-      color: var(--admin-success-text);
-    }
+  &.stat-card-green .stat-icon {
+    color: var(--admin-success-text);
   }
 
-  &.stat-card-orange {
-    .stat-icon {
-      background: var(--admin-wait-bg);
-      color: var(--admin-burn-text);
-    }
+  &.stat-card-orange .stat-icon {
+    color: var(--admin-burn-text);
   }
 }
 
 .stat-content {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 12px;
+  gap: 10px;
+  margin-bottom: 8px;
 }
 
 .stat-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 2px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
-  box-shadow: var(--admin-shadow-soft);
+  font-size: 16px;
+  flex-shrink: 0;
+  background: transparent;
 }
 
 .stat-info {
   flex: 1;
+  min-width: 0;
 }
 
 .stat-value {
-  font-size: var(--admin-font-size-display);
-  font-weight: 700;
+  font-family: var(--admin-font-serif);
+  font-size: var(--admin-font-size-display-lg);
+  font-weight: 600;
   color: var(--admin-text-primary);
-  line-height: 1.2;
+  line-height: 1.15;
+  font-variant-numeric: var(--admin-font-nums);
 }
 
 .stat-title {
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--admin-font-size-caption);
   color: var(--admin-text-muted);
-  margin-top: 4px;
+  margin-bottom: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .stat-footer {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--admin-border-soft);
+  align-items: baseline;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--admin-border-soft);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .stat-trend {
   font-size: var(--admin-font-size-caption);
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--admin-text-primary);
+  font-variant-numeric: var(--admin-font-nums);
 
   &.up {
     color: var(--admin-success-text);
@@ -2193,6 +2171,8 @@ onMounted(() => {
 .stat-label {
   font-size: var(--admin-font-size-caption);
   color: var(--admin-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .main-card {
@@ -2581,15 +2561,18 @@ onMounted(() => {
   }
 }
 
-.sidebar {
+/* 页头快捷动作：新建 / 草稿箱 / 待审核 / 最近编辑 全部收成一行按钮，不再占右侧整列 */
+.article-command-bar {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .create-btn {
-  height: 44px;
-  font-size: var(--admin-font-size-body);
+  height: 34px;
+  font-size: var(--admin-font-size-dense);
   font-weight: 600;
   border-radius: 2px;
   background: var(--admin-primary);
@@ -2602,157 +2585,102 @@ onMounted(() => {
   }
 }
 
-.sidebar-card {
-  border-radius: 12px;
-
-  :deep(.ant-card-head) {
-    border-bottom: 1px solid var(--admin-border-soft);
-    min-height: 44px;
-    padding: 0 14px;
-  }
-
-  :deep(.ant-card-head-title) {
-    padding: 10px 0;
-  }
-
-  :deep(.ant-card-body) {
-    padding: 12px 14px;
-  }
-}
-
-.sidebar-title {
-  font-size: var(--admin-font-size-body);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-}
-
-.quick-entries {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.quick-entry {
-  display: flex;
+.command-btn {
+  height: 34px;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.3s;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 2px;
+  border-color: var(--admin-border-soft);
+  background: transparent;
+  color: var(--admin-text-secondary);
+  box-shadow: none;
+  font-size: var(--admin-font-size-dense);
 
-  &:hover {
-    background: var(--admin-border-soft);
-  }
-
-  .entry-icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 16px;
-    flex-shrink: 0;
-
-    &.draft {
-      background: var(--admin-primary-soft);
-      color: var(--admin-primary);
-    }
-
-    &.review {
-      background: var(--admin-wait-bg);
-      color: var(--admin-burn-text);
-    }
-  }
-
-  .entry-info {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .entry-name {
-    font-size: var(--admin-font-size-body);
-    font-weight: 500;
+  &:hover:not(:disabled),
+  &:focus:not(:disabled) {
     color: var(--admin-text-primary);
-    margin-bottom: 2px;
-    white-space: nowrap;
+    border-color: var(--admin-primary);
+    background: var(--admin-fill-hover);
+  }
+
+  .command-btn__icon {
+    color: var(--admin-text-muted);
+    font-size: 14px;
+  }
+
+  .command-btn__caret {
+    margin-left: 2px;
+    font-size: 10px;
+    color: var(--admin-text-muted);
   }
 
   .entry-count {
+    margin-left: 2px;
+    padding: 0 6px;
+    border-radius: 2px;
+    background: var(--admin-border-soft);
+    color: var(--admin-text-primary);
     font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-    white-space: nowrap;
+    line-height: 20px;
     font-variant-numeric: var(--admin-font-nums);
-  }
-
-  .entry-arrow {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
-    flex-shrink: 0;
+    white-space: nowrap;
   }
 }
 
-.recent-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+/* 下拉菜单走 teleport 挂到 body，作用域样式够不到，只能用 :global */
+:global(.recent-edits-menu) {
+  min-width: 280px;
+  max-width: 340px;
+  padding: 4px;
 }
 
-.recent-item {
-  display: flex;
+:global(.recent-edits-menu .recent-menu-item) {
+  height: auto !important;
+  padding: 8px 10px !important;
+  line-height: 1.4 !important;
+  display: flex !important;
   align-items: center;
   gap: 10px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.3s;
-
-  &:hover {
-    background: var(--admin-border-soft);
-  }
+  white-space: normal;
 }
 
-.recent-thumb {
+:global(.recent-menu-item__thumb) {
   width: 44px;
-  height: 34px;
-  border-radius: 4px;
+  height: 32px;
+  border-radius: 2px;
   overflow: hidden;
   flex-shrink: 0;
-
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .recent-thumb-default {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--admin-border-soft);
-    font-size: 16px;
-    color: var(--admin-text-muted);
-  }
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--admin-border-soft);
+  color: var(--admin-text-muted);
+  font-size: 14px;
 }
 
-.recent-info {
+:global(.recent-menu-item__thumb img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+:global(.recent-menu-item__info) {
   flex: 1;
   min-width: 0;
 }
 
-.recent-title {
+:global(.recent-menu-item__title) {
   font-size: var(--admin-font-size-dense);
   color: var(--admin-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  margin-bottom: 4px;
 }
 
-.recent-time {
+:global(.recent-menu-item__time) {
+  margin-top: 2px;
   font-size: var(--admin-font-size-caption);
   color: var(--admin-text-muted);
 }
@@ -2853,53 +2781,6 @@ onMounted(() => {
     font-weight: 600;
     letter-spacing: 0.02em;
   }
-}
-
-/* 四张统计卡：去浮起、去圆角、去阴影，只留上下两条账本线与衬线数字 */
-.stat-card {
-  background: transparent;
-  border: 0;
-  border-top: 1px solid var(--admin-border-soft);
-  border-bottom: 1px solid var(--admin-border-soft);
-  border-radius: 0;
-  box-shadow: none;
-
-  &:hover {
-    transform: none;
-    background: var(--admin-fill-hover);
-    box-shadow: none;
-  }
-
-  :deep(.ant-card-body) {
-    padding: 14px 0;
-  }
-
-  // 四色图标块压成细框小方章：颜色只在字形上，底不再铺色
-  &.stat-card-blue .stat-icon,
-  &.stat-card-purple .stat-icon,
-  &.stat-card-green .stat-icon,
-  &.stat-card-orange .stat-icon {
-    width: 40px;
-    height: 40px;
-    font-size: 20px;
-    border-radius: 2px;
-    border: 1px solid var(--admin-border-soft);
-    background: transparent;
-    box-shadow: none;
-  }
-}
-
-.stat-content {
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.stat-value {
-  font-family: var(--admin-font-serif);
-  font-size: var(--admin-font-size-display-lg);
-  font-weight: 600;
-  line-height: 1.15;
 }
 
 /* 主卡退成一张纸：列表自己带账本线，不再套一层圆角卡 */
@@ -3174,12 +3055,28 @@ onMounted(() => {
     align-items: flex-start;
   }
 
+  .article-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat-card {
+    border-top: 1px solid var(--admin-border-soft);
+
+    &:nth-child(-n + 2) {
+      border-top: 0;
+    }
+
+    &:nth-child(odd) {
+      border-left: 0;
+    }
+  }
+
   .stat-value {
     font-size: var(--admin-font-size-display);
   }
 
-  .stat-card :deep(.ant-card-body) {
-    padding: 12px 0;
+  .article-command-bar {
+    justify-content: flex-start;
   }
 
   .translate-strip__toggle {
