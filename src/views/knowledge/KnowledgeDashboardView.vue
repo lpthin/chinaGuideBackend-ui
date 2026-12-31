@@ -1186,10 +1186,9 @@ onUnmounted(() => {
   .dashboard-content {
     display: flex;
     flex-direction: column;
-    max-width: 1200px;
     min-height: calc(100vh - 150px);
-    margin: 0 auto;
-    padding: 4px 0 8px;
+    margin: 0;
+    padding: 0 0 8px;
   }
 
   .scope-hint {

@@ -838,19 +838,17 @@ watch(() => authStore.selectedTenantId, async () => {
   }
 }
 
-/* 顶部口径切换：访问与抓取 / 引用与来源 */
+/* 顶部口径切换：访问与抓取 / 引用与来源；与页标题、下方内容同一条左基线 */
 .view-switch-row {
-  max-width: 1200px;
-  margin: 0 auto 12px;
+  margin: 0 0 16px;
 }
 
 .analytics-content {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 4px 0 16px;
+  margin: 0;
+  padding: 0 0 16px;
 }
 
 /* 统计范围：一条轻量工具条，范围在左、口径提醒在右，不再和指标挤在一起 */
