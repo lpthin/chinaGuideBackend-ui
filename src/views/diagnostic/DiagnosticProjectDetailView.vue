@@ -1320,7 +1320,6 @@ onUnmounted(stopPoll)
       <!-- 顶部项目信息 -->
       <header class="ws-head">
         <div class="ws-head-left">
-          <a class="ws-back" @click="router.push('/workspace/diagnosis')">← 诊断项目</a>
           <div class="ws-title-row">
             <h1>{{ project.name }}</h1>
             <a-tag :color="projectStatusColor[project.status] || 'default'">{{ project.statusLabel }}</a-tag>
@@ -1337,6 +1336,7 @@ onUnmounted(stopPoll)
           </p>
         </div>
         <div class="ws-head-right">
+          <a-button size="small" @click="router.push('/workspace/diagnosis')">返回</a-button>
           <span class="ws-lead-label">发送</span>
           <a-select
             :value="project.leadStatus || '未发送'"
@@ -2400,18 +2400,7 @@ onUnmounted(stopPoll)
 }
 
 .ws-head-left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 10px;
-}
-
-.ws-back {
-  display: inline-block;
-  font-size: 12.5px;
-  color: #1d4ed8;
-  cursor: pointer;
-  margin-bottom: 0;
+  min-width: 0;
 }
 
 .ws-title-row {
@@ -2432,7 +2421,6 @@ onUnmounted(stopPoll)
 }
 
 .ws-sub {
-  flex-basis: 100%;
   margin: 4px 0 0;
   font-size: var(--admin-font-size-dense);
   color: var(--admin-text-secondary);

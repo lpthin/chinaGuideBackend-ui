@@ -1,15 +1,5 @@
 <template>
   <div class="knowledge-card-detail-page">
-    <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类）。
-         下面那条「没读到」是错误态（C 类），保留原 a-alert。 -->
-    <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
-    <a-alert
-      v-else-if="loadFailure"
-      class="scope-alert"
-      type="error"
-      show-icon
-      :message="loadFailureNotice"
-    />
     <a-spin :spinning="loading">
       <PageTitle :title="card?.title">
         <template #extra>
@@ -19,6 +9,16 @@
           </a-space>
         </template>
       </PageTitle>
+      <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类）。
+           下面那条「没读到」是错误态（C 类），保留原 a-alert。 -->
+      <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
+      <a-alert
+        v-else-if="loadFailure"
+        class="scope-alert"
+        type="error"
+        show-icon
+        :message="loadFailureNotice"
+      />
 
       <a-row :gutter="24" style="margin-top: 16px">
         <a-col :span="18">

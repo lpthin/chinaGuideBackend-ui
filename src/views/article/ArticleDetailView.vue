@@ -1,20 +1,5 @@
 <template>
   <div class="article-detail-page">
-    <!-- 平台档能看这一篇、也能看出它属于哪家，但编辑/删除要落到某一家的账上：
-         没选客户时先摆说明、按钮置灰，别让人点了才被后端拒 -->
-    <!-- 读失败排在第一位：哪种档位下都要先把「没读到」说出来，不能被「只读」那条盖住 -->
-    <a-alert
-      v-if="loadFailure"
-      type="error"
-      show-icon
-      class="article-detail-page__notice"
-      :message="`这一篇没读到：${loadFailure}`"
-      description="读不到不等于「文章已被删除」；恢复后请重新打开本页。"
-    />
-    <!-- 平台档「只读」说明属于前置条件，按 B 类改内联（SPEC-UI-11）：读失败那条仍留在上面。 -->
-    <p v-else-if="isPlatformMode" class="article-detail-page__hint">
-      当前没有选定客户，这一屏只读：可以看这一篇属于哪家客户；要编辑或删除，请先在右上角选那一家客户。
-    </p>
     <a-spin :spinning="loading">
       <PageTitle :title="article?.title">
         <template #extra>
@@ -27,6 +12,21 @@
           </a-space>
         </template>
       </PageTitle>
+      <!-- 平台档能看这一篇、也能看出它属于哪家，但编辑/删除要落到某一家的账上：
+           没选客户时先摆说明、按钮置灰，别让人点了才被后端拒 -->
+      <!-- 读失败排在第一位：哪种档位下都要先把「没读到」说出来，不能被「只读」那条盖住 -->
+      <a-alert
+        v-if="loadFailure"
+        type="error"
+        show-icon
+        class="article-detail-page__notice"
+        :message="`这一篇没读到：${loadFailure}`"
+        description="读不到不等于「文章已被删除」；恢复后请重新打开本页。"
+      />
+      <!-- 平台档「只读」说明属于前置条件，按 B 类改内联（SPEC-UI-11）：读失败那条仍留在上面。 -->
+      <p v-else-if="isPlatformMode" class="article-detail-page__hint">
+        当前没有选定客户，这一屏只读：可以看这一篇属于哪家客户；要编辑或删除，请先在右上角选那一家客户。
+      </p>
 
       <a-row :gutter="24" style="margin-top: 16px">
         <a-col :span="18">

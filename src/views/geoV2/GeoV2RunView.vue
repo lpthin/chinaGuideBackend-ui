@@ -135,15 +135,17 @@ onBeforeUnmount(stopPoll)
 <template>
   <div class="geo-run-page">
     <header class="run-head">
-      <button class="btn ghost sm" @click="back">← 返回</button>
       <div class="title">
         <h1>{{ run?.brandName || '品牌' }} GEO 报告</h1>
         <span v-if="run" class="badge" :class="run.status.toLowerCase()">{{ statusText(run.status) }}</span>
       </div>
-      <div v-if="terminal" class="actions">
-        <button class="btn ghost sm" @click="shareOpen = true; loadShares()">分享报告</button>
-        <button class="btn ghost sm" :disabled="htmlLoading" @click="downloadHtml">下载报告</button>
-        <button class="btn ghost sm" @click="redo">重新诊断</button>
+      <div class="actions">
+        <button class="btn ghost sm" @click="back">返回</button>
+        <template v-if="terminal">
+          <button class="btn ghost sm" @click="shareOpen = true; loadShares()">分享报告</button>
+          <button class="btn ghost sm" :disabled="htmlLoading" @click="downloadHtml">下载报告</button>
+          <button class="btn ghost sm" @click="redo">重新诊断</button>
+        </template>
       </div>
     </header>
 
@@ -249,7 +251,7 @@ onBeforeUnmount(stopPoll)
 .badge.succeeded { background: #e6f7ee; color: #147a4b; }
 .badge.partial { background: #fff4e0; color: #a86200; }
 .badge.failed, .badge.cancelled { background: #fdecea; color: #b03a2e; }
-.actions { display: flex; gap: 8px; }
+.actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .btn { border: 1px solid #cfd8e6; background: #fff; color: #1b2430; border-radius: 8px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
 .btn:hover:not(:disabled) { border-color: #2f5eea; color: #2f5eea; }
 .btn.primary { background: #2f5eea; border-color: #2f5eea; color: #fff; }
