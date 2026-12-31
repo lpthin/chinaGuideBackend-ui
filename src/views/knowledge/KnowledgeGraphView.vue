@@ -27,122 +27,128 @@
          读失败那条是错误态（C 类），保留原 a-alert。 -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
 
-    <div class="content-wrapper">
-      <a-row :gutter="16">
-        <a-col :xs="24" :md="6" v-show="showFilterPanel">
-          <a-card title="筛选条件" class="filter-card">
-            <a-form layout="vertical">
-              <a-form-item label="实体类型">
-                <a-select v-model:value="selectedTypes" mode="multiple" placeholder="选择实体类型">
-                  <a-select-option v-for="type in entityTypes" :key="type.value" :value="type.value">
-                    <a-tag :color="type.color">{{ type.label }} ({{ type.count }})</a-tag>
-                  </a-select-option>
-                </a-select>
-              </a-form-item>
-              <a-form-item label="关系类型">
-                <a-select v-model:value="selectedRelationTypes" mode="multiple" placeholder="选择关系类型">
-                  <a-select-option v-for="rel in relationTypes" :key="rel.value" :value="rel.value">
-                    {{ rel.label }} ({{ rel.count }})
-                  </a-select-option>
-                </a-select>
-              </a-form-item>
-              <a-form-item label="节点数量">
-                <a-slider v-model:value="nodeLimit" :min="50" :max="500" :step="10" />
-                <div class="slider-value">显示 {{ nodeLimit }} 个节点</div>
-              </a-form-item>
-              <a-form-item label="最小置信度">
-                <a-slider v-model:value="minConfidence" :min="0" :max="100" :step="5" />
-                <div class="slider-value">
-                  {{ minConfidence > 0 ? `只画置信度 ≥ ${minConfidence}% 的实体与关系` : '不过滤（置信度多低都画）' }}
-                </div>
-              </a-form-item>
-              <a-form-item>
-                <a-space>
-                  <a-button type="primary" block @click="applyFilter">应用筛选</a-button>
-                  <a-button block @click="resetFilter">重置</a-button>
-                </a-space>
-              </a-form-item>
-            </a-form>
-          </a-card>
+    <div class="kpi-grid">
+      <div class="kpi-card kpi-card--primary">
+        <a-statistic title="实体总数" :value="statsReady ? stats.totalEntities : '—'">
+          <template #prefix><NodeIndexOutlined class="kpi-icon" /></template>
+        </a-statistic>
+      </div>
+      <div class="kpi-card kpi-card--success">
+        <a-statistic title="关系总数" :value="statsReady ? stats.totalRelations : '—'">
+          <template #prefix><ApartmentOutlined class="kpi-icon" /></template>
+        </a-statistic>
+      </div>
+      <div class="kpi-card kpi-card--ai">
+        <a-statistic title="实体类型" :value="statsReady ? stats.entityTypes.length : '—'">
+          <template #prefix><AppstoreOutlined class="kpi-icon" /></template>
+        </a-statistic>
+      </div>
+    </div>
 
-          <a-card title="统计概览" class="stats-card" style="margin-top: 16px">
-            <a-statistic title="实体总数" :value="statsReady ? stats.totalEntities : '—'" :value-style="{ color: 'var(--admin-primary)' }">
-              <template #prefix><NodeIndexOutlined /></template>
-            </a-statistic>
-            <a-divider />
-            <a-statistic title="关系总数" :value="statsReady ? stats.totalRelations : '—'" :value-style="{ color: 'var(--admin-success-text)' }">
-              <template #prefix><ApartmentOutlined /></template>
-            </a-statistic>
-            <a-divider />
-            <a-statistic title="实体类型" :value="statsReady ? stats.entityTypes.length : '—'" :value-style="{ color: 'var(--admin-ai-text)' }">
-              <template #prefix><AppstoreOutlined /></template>
-            </a-statistic>
-            <div v-if="requestedTenantId === null" class="stats-note">
-              还没有选定客户，所以不摆统计。
-            </div>
-            <!-- 「这一栏的数是谁的」是一句口径：收进感叹号悬浮展开，不再常驻占屏（SPEC-管理台界面优化 §3.2）；
-                 两条「不摆数」的状态分支仍是常驻（C 类状态不许藏） -->
-            <explain-hint
-              v-else-if="statsReady"
-              class="stats-hint"
-              label="口径"
-              :text="`这是这一家全部的实体与关系（不受筛选和画布节点数影响）；画布上现在画了 ${graphData?.nodeCount ?? 0} 个点、${graphData?.linkCount ?? 0} 条线。`"
-            />
-            <div v-else class="stats-note">
-              读不到这一家的统计，所以不摆 0（原因见右侧红条）。
-            </div>
-          </a-card>
-        </a-col>
+    <!-- 「这一栏的数是谁的」是一句口径：收进感叹号悬浮展开，不再常驻占屏（SPEC-管理台界面优化 §3.2）；
+         两条「不摆数」的状态分支仍是常驻（C 类状态不许藏） -->
+    <div v-if="requestedTenantId === null" class="stats-note">
+      还没有选定客户，所以不摆统计。
+    </div>
+    <explain-hint
+      v-else-if="statsReady"
+      class="stats-hint"
+      label="口径"
+      :text="`这是这一家全部的实体与关系（不受筛选和画布节点数影响）；画布上现在画了 ${graphData?.nodeCount ?? 0} 个点、${graphData?.linkCount ?? 0} 条线。`"
+    />
+    <div v-else class="stats-note">
+      读不到这一家的统计，所以不摆 0（原因见右侧红条）。
+    </div>
 
-        <a-col :xs="24" :md="showFilterPanel ? 18 : 24">
-          <a-card class="graph-card">
-            <a-alert
-              v-if="readError"
-              type="error"
-              show-icon
-              :message="readError"
-              style="margin-bottom: 12px"
-            />
-            <a-alert
-              v-else-if="graphData?.truncated"
-              type="warning"
-              show-icon
-              style="margin-bottom: 12px"
-              :message="`画布只画了最新的 ${graphData?.nodeCount} 个实体，按当前筛选一共命中 ${graphData?.matchedEntities} 个；把「节点数量」拉大能多看一些（最多 500 个）。`"
-            />
-            <div class="graph-toolbar">
-              <a-space>
-                <a-button-group>
-                  <a-button @click="zoomIn">
-                    <ZoomInOutlined />
-                  </a-button>
-                  <a-button @click="zoomOut">
-                    <ZoomOutOutlined />
-                  </a-button>
-                  <a-button @click="fitView">
-                    <FullscreenOutlined />
-                  </a-button>
-                </a-button-group>
-                <a-divider type="vertical" />
-                <a-radio-group v-model:value="layoutType" button-style>
-                  <a-radio-button value="force">力导向</a-radio-button>
-                  <a-radio-button value="circular">环形</a-radio-button>
-                  <a-radio-button value="radial">辐射</a-radio-button>
-                </a-radio-group>
-                <a-divider type="vertical" />
-                <a-input-search
-                  v-model:value="searchKeyword"
-                  placeholder="搜索节点..."
-                  style="width: 200px"
-                  @search="searchNode"
-                />
-              </a-space>
-              <a-space v-if="selectedNode">
-                <a-tag color="blue">选中: {{ selectedNode.name }}</a-tag>
-                <a-button type="link" size="small" @click="focusNeighbors">查看关联</a-button>
-                <a-button type="link" size="small" @click="clearSelection">取消选择</a-button>
-              </a-space>
+    <div class="main-layout" :class="{ 'main-layout--single': !showFilterPanel }">
+      <aside v-show="showFilterPanel" class="filter-col">
+        <section class="panel-card filter-card">
+          <div class="panel-head">
+            <h3 class="panel-title"><FilterOutlined class="panel-title__icon" /> 筛选条件</h3>
+            <a-button type="text" size="small" @click="showFilterPanel = false">收起</a-button>
+          </div>
+          <a-form layout="vertical" class="filter-form">
+            <a-form-item label="实体类型">
+              <a-select v-model:value="selectedTypes" mode="multiple" placeholder="选择实体类型">
+                <a-select-option v-for="type in entityTypes" :key="type.value" :value="type.value">
+                  <a-tag :color="type.color">{{ type.label }} ({{ type.count }})</a-tag>
+                </a-select-option>
+              </a-select>
+            </a-form-item>
+            <a-form-item label="关系类型">
+              <a-select v-model:value="selectedRelationTypes" mode="multiple" placeholder="选择关系类型">
+                <a-select-option v-for="rel in relationTypes" :key="rel.value" :value="rel.value">
+                  {{ rel.label }} ({{ rel.count }})
+                </a-select-option>
+              </a-select>
+            </a-form-item>
+            <a-form-item label="节点数量">
+              <a-slider v-model:value="nodeLimit" :min="50" :max="500" :step="10" />
+              <div class="slider-value">显示 {{ nodeLimit }} 个节点</div>
+            </a-form-item>
+            <a-form-item label="最小置信度">
+              <a-slider v-model:value="minConfidence" :min="0" :max="100" :step="5" />
+              <div class="slider-value">
+                {{ minConfidence > 0 ? `只画置信度 ≥ ${minConfidence}% 的实体与关系` : '不过滤（置信度多低都画）' }}
+              </div>
+            </a-form-item>
+            <div class="filter-actions">
+              <a-button type="primary" @click="applyFilter">应用筛选</a-button>
+              <a-button @click="resetFilter">重置</a-button>
             </div>
+          </a-form>
+        </section>
+      </aside>
+
+      <div class="graph-col">
+        <section class="panel-card graph-card">
+          <div class="graph-head">
+            <div class="graph-title">
+              <h3 class="panel-title">图谱画布</h3>
+              <span class="graph-sub">点大小按关联条数，连线标签为关系类型</span>
+            </div>
+            <div class="graph-controls">
+              <a-button-group>
+                <a-button @click="zoomIn" aria-label="放大"><ZoomInOutlined /></a-button>
+                <a-button @click="zoomOut" aria-label="缩小"><ZoomOutOutlined /></a-button>
+                <a-button @click="fitView" aria-label="复位视图"><FullscreenOutlined /></a-button>
+              </a-button-group>
+              <a-radio-group v-model:value="layoutType" button-style>
+                <a-radio-button value="force">力导向</a-radio-button>
+                <a-radio-button value="circular">环形</a-radio-button>
+                <a-radio-button value="radial">辐射</a-radio-button>
+              </a-radio-group>
+              <a-input-search
+                v-model:value="searchKeyword"
+                placeholder="搜索节点..."
+                class="graph-search"
+                @search="searchNode"
+              />
+            </div>
+          </div>
+
+          <div v-if="selectedNode" class="selected-bar">
+            <a-tag color="blue">选中: {{ selectedNode.name }}</a-tag>
+            <a-button type="link" size="small" @click="focusNeighbors">查看关联</a-button>
+            <a-button type="link" size="small" @click="clearSelection">取消选择</a-button>
+          </div>
+
+          <a-alert
+            v-if="readError"
+            type="error"
+            show-icon
+            :message="readError"
+            class="graph-alert"
+          />
+          <a-alert
+            v-else-if="graphData?.truncated"
+            type="warning"
+            show-icon
+            class="graph-alert"
+            :message="`画布只画了最新的 ${graphData?.nodeCount} 个实体，按当前筛选一共命中 ${graphData?.matchedEntities} 个；把「节点数量」拉大能多看一些（最多 500 个）。`"
+          />
+
+          <div class="graph-stage">
             <div ref="graphRef" class="graph-container"></div>
             <div v-if="!loading && !readError && (requestedTenantId === null || isEmptyGraph)" class="graph-empty">
               <a-empty :description="requestedTenantId === null ? notSentLine : (emptyLine || '这一格没有可画的实体。')" />
@@ -150,56 +156,59 @@
             <div v-if="loading" class="graph-loading">
               <a-spin size="large" tip="正在加载知识图谱..." />
             </div>
-          </a-card>
+          </div>
+        </section>
 
-          <a-row :gutter="16" style="margin-top: 16px">
-            <a-col :xs="24" :md="12">
-              <a-card title="最近提取的实体" size="small">
-                <a-list :data-source="recentEntities" :locale="{ emptyText: recentEntityEmptyText }">
-                  <template #renderItem="{ item }">
-                    <a-list-item>
-                      <a-list-item-meta>
-                        <template #avatar>
-                          <a-avatar :style="{ backgroundColor: getEntityColor(item.type) }">{{ item.name.charAt(0) }}</a-avatar>
-                        </template>
-                        <template #title>
-                          <span>{{ item.name }}</span>
-                          <a-tag size="small" :color="getEntityColor(item.type)" style="margin-left: 8px">{{ item.type }}</a-tag>
-                        </template>
-                        <template #description>
-                          关联 {{ item.degree }} 条 · 置信度 {{ formatPercent(item.confidence) }}
-                        </template>
-                      </a-list-item-meta>
-                    </a-list-item>
-                  </template>
-                </a-list>
-              </a-card>
-            </a-col>
-            <a-col :xs="24" :md="12">
-              <a-card title="最近提取的关系" size="small">
-                <a-list :data-source="recentRelations" :locale="{ emptyText: recentRelationEmptyText }">
-                  <template #renderItem="{ item }">
-                    <a-list-item>
-                      <a-list-item-meta>
-                        <template #title>
-                          <span style="color: var(--admin-primary)">{{ item.sourceName || '—' }}</span>
-                          <ArrowRightOutlined style="margin: 0 8px; color: var(--admin-text-muted)" />
-                          <a-tag size="small">{{ item.relationType }}</a-tag>
-                          <ArrowRightOutlined style="margin: 0 8px; color: var(--admin-text-muted)" />
-                          <span style="color: var(--admin-success-text)">{{ item.targetName || '—' }}</span>
-                        </template>
-                        <template #description>
-                          置信度 {{ formatPercent(item.confidence) }}
-                        </template>
-                      </a-list-item-meta>
-                    </a-list-item>
-                  </template>
-                </a-list>
-              </a-card>
-            </a-col>
-          </a-row>
-        </a-col>
-      </a-row>
+        <div class="recent-grid">
+          <section class="panel-card recent-card">
+            <div class="panel-head">
+              <h3 class="panel-title">最近提取的实体</h3>
+            </div>
+            <a-list :data-source="recentEntities" :locale="{ emptyText: recentEntityEmptyText }">
+              <template #renderItem="{ item }">
+                <a-list-item>
+                  <a-list-item-meta>
+                    <template #avatar>
+                      <a-avatar :style="{ backgroundColor: getEntityColor(item.type) }">{{ item.name.charAt(0) }}</a-avatar>
+                    </template>
+                    <template #title>
+                      <span class="entity-name">{{ item.name }}</span>
+                      <a-tag size="small" :color="getEntityColor(item.type)" class="entity-tag">{{ item.type }}</a-tag>
+                    </template>
+                    <template #description>
+                      关联 {{ item.degree }} 条 · 置信度 {{ formatPercent(item.confidence) }}
+                    </template>
+                  </a-list-item-meta>
+                </a-list-item>
+              </template>
+            </a-list>
+          </section>
+
+          <section class="panel-card recent-card">
+            <div class="panel-head">
+              <h3 class="panel-title">最近提取的关系</h3>
+            </div>
+            <a-list :data-source="recentRelations" :locale="{ emptyText: recentRelationEmptyText }">
+              <template #renderItem="{ item }">
+                <a-list-item>
+                  <a-list-item-meta>
+                    <template #title>
+                      <span class="rel-source">{{ item.sourceName || '—' }}</span>
+                      <ArrowRightOutlined class="rel-arrow" />
+                      <a-tag size="small">{{ item.relationType }}</a-tag>
+                      <ArrowRightOutlined class="rel-arrow" />
+                      <span class="rel-target">{{ item.targetName || '—' }}</span>
+                    </template>
+                    <template #description>
+                      置信度 {{ formatPercent(item.confidence) }}
+                    </template>
+                  </a-list-item-meta>
+                </a-list-item>
+              </template>
+            </a-list>
+          </section>
+        </div>
+      </div>
     </div>
 
     <a-modal
@@ -1136,97 +1145,332 @@ onUnmounted(() => {
 <style lang="less" scoped>
 /* 前置条件这一条是状态不是解释文字（SPEC-UI-11 B 类），保留常驻；套上信息底色让它有出处 */
 .scope-hint {
-  margin-bottom: 16px;
+  margin: 0 0 16px;
   padding: 8px 12px;
   background: var(--admin-info-bg);
   border: 1px solid var(--admin-info-line);
-  border-radius: var(--admin-radius-card);
+  border-radius: var(--admin-radius-control);
   color: var(--admin-text-secondary);
+  font-family: var(--admin-font-family);
   font-size: var(--admin-font-size-dense);
   line-height: 20px;
 }
 
-.scope-alert {
-  margin-bottom: 16px;
-}
-
 /* 留白归外壳（.workspace-area 给一次 32px）：admin-page 在这里只负责页底色，不再叠第二层 padding
-   （同 components/PageShell.vue 的做法）；内容留白仍由下面 .content-wrapper 自己给 */
+   （同 components/PageShell.vue 的做法） */
 .knowledge-graph-container.admin-page {
   padding: 0;
+  font-family: var(--admin-font-family);
+  color: var(--admin-text-primary);
 }
 
-.knowledge-graph-container {
-  .content-wrapper {
-    padding: 24px;
+/* ── 三格总览 ── */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.kpi-card {
+  padding: 16px 20px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-card);
+  box-shadow: var(--admin-shadow-soft);
+  min-width: 0;
+  transition: box-shadow 0.18s ease;
+
+  &:hover {
+    box-shadow: var(--admin-shadow-hover);
   }
-}
 
-.filter-card,
-.stats-card {
-  .ant-statistic {
+  :deep(.ant-statistic-title) {
     margin-bottom: 8px;
+    font-family: var(--admin-font-family);
+    font-size: var(--admin-font-size-caption);
+    line-height: 1.4;
+    color: var(--admin-text-secondary);
+  }
+
+  :deep(.ant-statistic-content) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--admin-font-family);
+    font-size: var(--admin-font-size-display);
+    font-weight: 600;
+    line-height: 32px;
+    color: var(--admin-text-primary);
+    font-variant-numeric: var(--admin-font-nums);
   }
 }
 
-.slider-value {
-  font-size: var(--admin-font-size-caption);
+.kpi-card--primary :deep(.ant-statistic-content) {
+  color: var(--admin-primary);
+}
+.kpi-card--success :deep(.ant-statistic-content) {
+  color: var(--admin-success-text);
+}
+.kpi-card--ai :deep(.ant-statistic-content) {
+  color: var(--admin-ai-text);
+}
+
+.kpi-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--admin-radius-control);
+  background: var(--admin-surface-subtle);
+  font-size: 16px;
   color: var(--admin-text-secondary);
-  text-align: right;
 }
 
 .stats-note {
   margin-top: 8px;
   font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
   line-height: 1.6;
+  color: var(--admin-text-muted);
 }
 
 .stats-hint {
   margin-top: 8px;
 }
 
-.graph-card {
-  .graph-toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+/* ── 主区：左筛选 / 右画布 ── */
+.main-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 16px;
+}
+
+.main-layout--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.filter-col,
+.graph-col {
+  min-width: 0;
+}
+
+.panel-card {
+  padding: 16px 20px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-card);
+  box-shadow: var(--admin-shadow-soft);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.panel-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--admin-font-family);
+  font-size: var(--admin-font-size-title);
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--admin-text-primary);
+}
+
+.panel-title__icon {
+  font-size: 14px;
+  color: var(--admin-primary);
+}
+
+.filter-form {
+  :deep(.ant-form-item) {
     margin-bottom: 16px;
-    padding-bottom: 16px;
+  }
+
+  :deep(.ant-form-item:last-child) {
+    margin-bottom: 0;
+  }
+
+  :deep(.ant-form-item-label > label) {
+    font-size: var(--admin-font-size-dense);
+    color: var(--admin-text-secondary);
+  }
+}
+
+.slider-value {
+  margin-top: 4px;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-secondary);
+  text-align: right;
+}
+
+.filter-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+
+  :deep(.ant-btn) {
+    flex: 1;
+  }
+}
+
+/* ── 画布 ── */
+.graph-card {
+  min-width: 0;
+}
+
+.graph-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--admin-border-soft);
+}
+
+.graph-title {
+  min-width: 0;
+}
+
+.graph-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--admin-font-size-caption);
+  color: var(--admin-text-muted);
+}
+
+.graph-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.graph-search {
+  width: 200px;
+  max-width: 100%;
+}
+
+.selected-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: var(--admin-surface-subtle);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-control);
+}
+
+.graph-alert {
+  margin-bottom: 12px;
+}
+
+.graph-stage {
+  position: relative;
+  overflow: hidden;
+  background: var(--admin-surface-subtle);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-control);
+}
+
+.graph-container {
+  width: 100%;
+  height: 600px;
+  position: relative;
+}
+
+.graph-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 48px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.graph-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--admin-surface) 86%, transparent);
+  z-index: 10;
+}
+
+/* ── 最近提取 ── */
+.recent-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.recent-card {
+  min-width: 0;
+
+  .panel-head {
+    padding-bottom: 10px;
+    margin-bottom: 4px;
     border-bottom: 1px solid var(--admin-border-soft);
   }
 
-  .graph-container {
-    height: 600px;
-    width: 100%;
-    position: relative;
+  :deep(.ant-list-item) {
+    padding: 10px 0;
   }
 
-  .graph-empty {
-    position: absolute;
-    top: 72px;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 48px;
-    text-align: center;
+  :deep(.ant-list-item-meta-title) {
+    margin-bottom: 2px;
+    font-size: var(--admin-font-size-body);
+    color: var(--admin-text-primary);
   }
 
-  .graph-loading {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(255, 255, 255, 0.9);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 10;
+  :deep(.ant-list-item-meta-description) {
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
   }
+
+  :deep(.ant-list-empty-text) {
+    padding: 16px 0;
+    font-size: var(--admin-font-size-caption);
+    color: var(--admin-text-muted);
+  }
+}
+
+.entity-name {
+  color: var(--admin-text-primary);
+  font-weight: 500;
+}
+
+.entity-tag {
+  margin-left: 8px;
+}
+
+.rel-source {
+  color: var(--admin-primary);
+}
+
+.rel-target {
+  color: var(--admin-success-text);
+}
+
+.rel-arrow {
+  margin: 0 8px;
+  font-size: 12px;
+  color: var(--admin-text-muted);
 }
 
 .node-detail {
@@ -1248,6 +1492,23 @@ onUnmounted(() => {
       color: var(--admin-text-secondary);
       font-style: italic;
     }
+  }
+}
+
+@media (max-width: 1100px) {
+  .main-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .kpi-grid,
+  .recent-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .graph-container {
+    height: 420px;
   }
 }
 </style>

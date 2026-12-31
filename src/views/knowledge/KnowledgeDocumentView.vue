@@ -1,59 +1,77 @@
 <template>
   <div class="media-panel-page admin-page">
-    <PageTitle />
+    <PageTitle description="创建项目，上传文档和图片，自动解析向量化">
+      <template #extra>
+        <a-button type="primary" :disabled="isPlatformMode" @click="openNewCategoryModal">
+          <template #icon><PlusOutlined /></template>
+          新建项目
+        </a-button>
+      </template>
+    </PageTitle>
+
     <!-- 项目、资料、标签都按客户分开：平台档（超管没选客户）不发请求、写口全灰。
          这是前置条件，按 B 类改内联（SPEC-UI-11）。 -->
     <p v-if="isPlatformMode" class="scope-hint">
       项目、资料与标签都按客户分开：请先在右上角切到「客户」并选一家，再读、再传。平台档这里不发业务请求。
     </p>
-    <!-- 分类列表视图 -->
-    <template v-if="!currentCategoryId && !unclassifiedMode">
-      <div class="panel-header">
-        <div>
-          <!-- 上面那条屏名就是「资料库」，这里再说一遍「资料库项目」是同一屏两个标题；只留这一句怎么做 -->
-          <p class="subtitle">创建项目，上传文档和图片，自动解析向量化</p>
-        </div>
-        <a-button type="primary" :disabled="isPlatformMode" @click="openNewCategoryModal">
-          <template #icon><PlusOutlined /></template>
-          新建项目
-        </a-button>
-      </div>
 
-      <a-spin :spinning="loading" v-if="!isPlatformMode">
-        <a-row :gutter="16">
-          <a-col :span="6" v-for="category in categories" :key="category.id">
-            <a-card class="project-card" hoverable @click="enterCategory(category.id)">
-              <div class="project-cover">
-                <div class="cover-placeholder">
-                  <FolderOpenOutlined />
-                </div>
+    <!-- 平台档没有「这一家」：项目面板、资料与未归类入口都不渲染 -->
+    <div v-if="!isPlatformMode" class="library-layout">
+      <!-- 左侧：资料项目面板 -->
+      <aside class="project-panel panel-card">
+        <div class="panel-head">
+          <div class="panel-head__text">
+            <h3 class="panel-title">资料项目</h3>
+            <p class="panel-sub">按项目归档资料，点击进入</p>
+          </div>
+          <span v-if="categories.length" class="panel-count">{{ categories.length }}</span>
+        </div>
+
+        <a-spin :spinning="loading" class="project-spin">
+          <div v-if="categories.length > 0 || unclassifiedCount !== 0" class="project-list">
+            <a-card
+              v-for="category in categories"
+              :key="category.id"
+              class="project-card"
+              :class="{ 'is-active': currentCategoryId === category.id && !unclassifiedMode }"
+              hoverable
+              :bordered="false"
+              @click="enterCategory(category.id)"
+            >
+              <div class="project-card__body">
+                <span class="project-icon"><FolderOpenOutlined /></span>
+                <a-card-meta :title="category.name">
+                  <template #description>
+                    <span class="project-desc">{{ category.description || '暂无描述' }}</span>
+                  </template>
+                </a-card-meta>
               </div>
-              <a-card-meta :title="category.name">
-                <template #description>
-                  {{ category.description || '暂无描述' }}
-                </template>
-              </a-card-meta>
             </a-card>
-          </a-col>
-          <!-- 没归到任何项目的资料也要有路走：库里 category_id=NULL 的那几行，
-               项目列表按 categoryId 过滤时永远滤不到，界面上等于没有——
-               没有列表就没有「重新向量化」和「挪进项目」的把手（2026-10-13 走查缺口 (x)，doc 8 实测） -->
-          <a-col :span="6" v-if="unclassifiedCount !== 0">
-            <a-card class="project-card" hoverable @click="enterUnclassified">
-              <div class="project-cover">
-                <div class="cover-placeholder">
-                  <InboxOutlined />
-                </div>
+
+            <!-- 没归到任何项目的资料也要有路走：库里 category_id=NULL 的那几行，
+                 项目列表按 categoryId 过滤时永远滤不到，界面上等于没有——
+                 没有列表就没有「重新向量化」和「挪进项目」的把手（2026-10-13 走查缺口 (x)，doc 8 实测） -->
+            <a-card
+              v-if="unclassifiedCount !== 0"
+              class="project-card project-card--unclassified"
+              :class="{ 'is-active': unclassifiedMode }"
+              hoverable
+              :bordered="false"
+              @click="enterUnclassified"
+            >
+              <div class="project-card__body">
+                <span class="project-icon project-icon--inbox"><InboxOutlined /></span>
+                <a-card-meta title="未归类">
+                  <template #description>
+                    <span v-if="unclassifiedCount === null" class="project-desc">没归到任何项目的资料，从这里找回</span>
+                    <span v-else class="project-desc">{{ unclassifiedCount }} 份资料没归到任何项目</span>
+                  </template>
+                </a-card-meta>
               </div>
-              <a-card-meta title="未归类">
-                <template #description>
-                  <span v-if="unclassifiedCount === null">没归到任何项目的资料，从这里找回</span>
-                  <span v-else>{{ unclassifiedCount }} 份资料没归到任何项目</span>
-                </template>
-              </a-card-meta>
             </a-card>
-          </a-col>
-          <a-col :span="24" v-if="categories.length === 0">
+          </div>
+
+          <div v-if="categories.length === 0" class="project-empty">
             <!-- 项目面板那一句只认后端（M-P75）：空会被读成「这一家没建过项目」，
                  而租户认不认得出是后端才知道的事，界面不改写、不硬编码。
                  原来这里写死了一句「暂无项目，点击新建项目创建」，选错一家时也念同一句。 -->
@@ -67,260 +85,277 @@
               create-label="新建项目"
               @create="showNewCategoryModal = true"
             />
-          </a-col>
-        </a-row>
-      </a-spin>
+          </div>
+        </a-spin>
+      </aside>
 
-      <a-modal v-model:open="showNewCategoryModal" title="新建项目" @ok="createCategory">
-        <a-input v-model:value="newCategoryName" placeholder="请输入项目名称" @pressEnter="createCategory" />
-      </a-modal>
-    </template>
+      <!-- 右侧：主内容卡 -->
+      <section class="main-panel panel-card">
+        <!-- 分类详情视图 -->
+        <template v-if="currentCategoryId || unclassifiedMode">
+          <div class="main-head">
+            <div class="main-head__left">
+              <a-button type="text" size="small" class="back-btn" @click="backToCategories">
+                <template #icon><ArrowLeftOutlined /></template>
+                返回
+              </a-button>
+              <div class="main-title-wrap">
+                <h3 class="main-title">{{ unclassifiedMode ? '未归类' : getCategoryName(currentCategoryId) }}</h3>
+                <p class="main-desc">
+                  {{ unclassifiedMode ? '没归到任何项目的资料，在这里重新归类或向量化' : (currentCategory?.description || '暂无描述') }}
+                </p>
+              </div>
+              <a-tag v-if="unclassifiedMode" color="orange">{{ pagination.total }} 份</a-tag>
+            </div>
+            <span class="doc-count">共 {{ pagination.total }} 份资料</span>
+          </div>
 
-    <!-- 分类详情视图 -->
-    <template v-else>
-      <div class="panel-header">
-        <a-space>
-          <a-button @click="backToCategories">
-            <template #icon><ArrowLeftOutlined /></template>
-            返回
-          </a-button>
-          <h3 style="margin: 0">{{ unclassifiedMode ? '未归类' : getCategoryName(currentCategoryId) }}</h3>
-          <a-tag v-if="unclassifiedMode" color="orange">{{ pagination.total }} 份</a-tag>
-        </a-space>
-      </div>
-
-      <a-card :loading="loading">
-        <!-- 视图切换/标签筛选/搜索原先分挂卡外 header 和卡片 #extra 两处，合并成一个 FilterBar -->
-        <filter-bar>
-          <a-select
-            v-model:value="selectedTag"
-            placeholder="按标签筛选"
-            style="width: 160px"
-            allow-clear
-            @change="loadDocuments"
-          >
-            <a-select-option v-for="tag in tags" :key="tag.name" :value="tag.name">
-              <a-tag :color="tag.color" style="margin-right: 0">{{ tag.name }}</a-tag>
-            </a-select-option>
-          </a-select>
-          <a-input-search v-model:value="searchText" placeholder="搜索文件" style="width: 200px" @search="loadDocuments" />
-          <a-radio-group v-model:value="viewMode" size="small">
-            <a-radio-button value="grid">网格</a-radio-button>
-            <a-radio-button value="list">列表</a-radio-button>
-          </a-radio-group>
-          <template #actions>
-            <a-space>
-              <template v-if="selectedIds.length > 0">
-                <a-button size="small" :disabled="isPlatformMode" @click="showBatchCategoryModal">
-                  设置项目
-                </a-button>
-                <a-button size="small" :disabled="isPlatformMode" @click="showBatchTagModal">
-                  设置标签
-                </a-button>
-                <a-button danger size="small" :disabled="isPlatformMode" @click="batchDelete">
-                  删除选中 ({{ selectedIds.length }})
-                </a-button>
-              </template>
-              <!-- 未归类这一档不许上传：新行必须有项目可落，handleBatchUpload 在
-                   currentCategoryId 为空时是直接 return false 的，摆着等于一根按了没反应的手指头 -->
-              <a-select
-                v-if="uploadSites.length"
-                v-model:value="uploadSiteId"
-                placeholder="上传到站点"
-                style="width: 150px"
-                :disabled="isPlatformMode"
-              >
-                <a-select-option v-for="site in uploadSites" :key="site.id" :value="site.id">
-                  {{ site.name }}{{ site.primary ? '（主站）' : '' }}
-                </a-select-option>
-              </a-select>
-              <a-upload
-                v-if="!unclassifiedMode"
-                :showUploadList="false"
-                :multiple="true"
-                :beforeUpload="handleBatchUpload"
-                accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"
-              >
-                <a-button type="primary" :loading="uploading" :disabled="isPlatformMode">
-                  <template #icon><UploadOutlined /></template>
-                  批量上传
-                </a-button>
-              </a-upload>
-            </a-space>
-          </template>
-        </filter-bar>
-
-        <!-- 网格视图 -->
-        <a-row :gutter="16" v-if="viewMode === 'grid'">
-          <a-col :span="6" v-for="file in filteredFiles" :key="file.id">
-            <a-card class="media-card" hoverable>
-              <template #cover>
-                <div class="media-preview" @click="toggleSelect(file.id)">
-                  <a-checkbox :checked="selectedIds.includes(file.id)" class="media-checkbox" />
-                  <img
-                    v-if="isImageFile(file) && !failedImageIds.has(file.id) && getMediaFileUrl(file)"
-                    :src="getMediaFileUrl(file)"
-                    :alt="file.originalName || file.fileName"
-                    @error="onImageError(file.id)"
-                  />
-                  <div v-else-if="isImageFile(file)" class="file-placeholder image-placeholder">
-                    <PictureOutlined />
-                  </div>
-                  <div v-else-if="isVideoFile(file)" class="file-placeholder video-placeholder">
-                    <VideoCameraOutlined />
-                  </div>
-                  <div v-else class="file-placeholder document-placeholder">
-                    <FileTextOutlined />
-                  </div>
-                </div>
-              </template>
-              <a-card-meta>
-                <template #title>
-                  <a-typography-paragraph :ellipsis="{ rows: 1 }" :content="file.originalName || file.fileName" style="margin: 0; font-size: var(--admin-font-size-dense)" />
-                </template>
-                <template #description>
-                  <span style="font-size: var(--admin-font-size-caption)">{{ formatFileSize(file.fileSize) }}</span>
-                  <div v-if="file.tags && file.tags.length" class="doc-tags">
-                    <a-tag
-                      v-for="tag in file.tags.filter((t: string) => t)"
-                      :key="tag"
-                      size="small"
-                      :color="getTagColor(tag)"
-                    >
-                      {{ tag }}
-                    </a-tag>
-                  </div>
-                  <div v-if="file.parseStatus" class="status-tags">
-                    <a-tag :color="getParseStatusColor(file.parseStatus)" size="small">
-                      解析: {{ getParseStatusText(file.parseStatus) }}
-                    </a-tag>
-                    <a-tag v-if="file.vectorStatus" :color="getVectorStatusColor(file.vectorStatus)" size="small">
-                      向量: {{ getVectorStatusText(file.vectorStatus) }}
-                    </a-tag>
-                    <span v-if="vectorCountText(file)" class="vector-count">{{ vectorCountText(file) }}</span>
-                  </div>
-                </template>
-              </a-card-meta>
-              <template #actions>
-                <a @click="previewMediaFile(file)">预览</a>
-                <a @click="downloadMediaFile(file)">下载</a>
-                <a-popconfirm title="确认删除？" @confirm="deleteMediaFile(file.id)">
-                  <span style="color: var(--admin-danger-text)">删除</span>
-                </a-popconfirm>
-              </template>
-            </a-card>
-          </a-col>
-          <a-col :span="24" v-if="filteredFiles.length === 0 && !loading">
-            <!-- 服务端真回了空才让后端念成因；这一页有行、只是被搜索/标签在界面这边筛掉时，
-                 念后端那句就成了谎报（后端那一发是有行的） -->
-            <a-empty
-              v-if="documents.length > 0"
-              :description="`这一页读了 ${documents.length} 份，是被上面的搜索或标签筛掉的，不是「这个项目没资料」`"
-            />
-            <empty-list-hint
-              v-else
-              :loading="loading"
-              :read-failed="readFailed"
-              :retry="loadDocuments"
-              :empty-line="emptyLine"
-              :empty-reason="emptyReason"
-            />
-          </a-col>
-        </a-row>
-
-        <!-- 列表视图 -->
-        <DataTable
-          :scroll="{ x: 'max-content' }"
-          v-else
-          :columns="mediaColumns"
-          :data-source="filteredFiles"
-          :pagination="tablePagination"
-          :loading="loading"
-          row-key="id"
-          :row-selection="{ selectedRowKeys: selectedIds, onChange: (keys: any) => selectedIds = keys }"
-          @change="handleTableChange"
-        >
-          <!-- 这一页没行的那一句只认后端（M-P74）：空会被读成「这个项目没资料」，
-               「读不到」与「真的没有」必须由后端答，界面不改写。
-               这里不摆新建按钮：这一屏的入口是「批量上传」那个文件选择框，未归类那一档本来就不许上传。 -->
-          <template #emptyText>
-            <a-empty
-              v-if="documents.length > 0"
-              :description="`这一页读了 ${documents.length} 份，是被上面的搜索或标签筛掉的，不是「这个项目没资料」`"
-            />
-            <empty-list-hint
-              v-else
-              :loading="loading"
-              :read-failed="readFailed"
-              :retry="loadDocuments"
-              :empty-line="emptyLine"
-              :empty-reason="emptyReason"
-            />
-          </template>
-          <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'name'">
+          <!-- 视图切换/标签筛选/搜索原先分挂卡外 header 和卡片 #extra 两处，合并成一个 FilterBar -->
+          <filter-bar>
+            <a-select
+              v-model:value="selectedTag"
+              placeholder="按标签筛选"
+              style="width: 160px"
+              allow-clear
+              @change="loadDocuments"
+            >
+              <a-select-option v-for="tag in tags" :key="tag.name" :value="tag.name">
+                <a-tag :color="tag.color" style="margin-right: 0">{{ tag.name }}</a-tag>
+              </a-select-option>
+            </a-select>
+            <a-input-search v-model:value="searchText" placeholder="搜索文件" style="width: 200px" @search="loadDocuments" />
+            <a-radio-group v-model:value="viewMode" size="small">
+              <a-radio-button value="grid">网格</a-radio-button>
+              <a-radio-button value="list">列表</a-radio-button>
+            </a-radio-group>
+            <template #actions>
               <a-space>
-                <FileImageOutlined v-if="isImageFile(record)" />
-                <VideoCameraOutlined v-else-if="isVideoFile(record)" />
-                <FileTextOutlined v-else />
-                <span>{{ record.originalName || record.fileName }}</span>
+                <template v-if="selectedIds.length > 0">
+                  <a-button size="small" :disabled="isPlatformMode" @click="showBatchCategoryModal">
+                    设置项目
+                  </a-button>
+                  <a-button size="small" :disabled="isPlatformMode" @click="showBatchTagModal">
+                    设置标签
+                  </a-button>
+                  <a-button danger size="small" :disabled="isPlatformMode" @click="batchDelete">
+                    删除选中 ({{ selectedIds.length }})
+                  </a-button>
+                </template>
+                <!-- 未归类这一档不许上传：新行必须有项目可落，handleBatchUpload 在
+                     currentCategoryId 为空时是直接 return false 的，摆着等于一根按了没反应的手指头 -->
+                <a-select
+                  v-if="uploadSites.length"
+                  v-model:value="uploadSiteId"
+                  placeholder="上传到站点"
+                  style="width: 150px"
+                  :disabled="isPlatformMode"
+                >
+                  <a-select-option v-for="site in uploadSites" :key="site.id" :value="site.id">
+                    {{ site.name }}{{ site.primary ? '（主站）' : '' }}
+                  </a-select-option>
+                </a-select>
+                <a-upload
+                  v-if="!unclassifiedMode"
+                  :showUploadList="false"
+                  :multiple="true"
+                  :beforeUpload="handleBatchUpload"
+                  accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"
+                >
+                  <a-button type="primary" :loading="uploading" :disabled="isPlatformMode">
+                    <template #icon><UploadOutlined /></template>
+                    批量上传
+                  </a-button>
+                </a-upload>
               </a-space>
             </template>
-            <template v-if="column.key === 'tags'">
-              <template v-if="record.tags && record.tags.length">
-                <a-tag
-                  v-for="tag in record.tags.filter((t: string) => t)"
-                  :key="tag"
-                  size="small"
-                  :color="getTagColor(tag)"
-                >
-                  {{ tag }}
-                </a-tag>
+          </filter-bar>
+
+          <!-- 网格视图 -->
+          <div v-if="viewMode === 'grid'" class="media-grid-area">
+            <a-spin :spinning="loading">
+              <div v-if="filteredFiles.length > 0" class="media-grid">
+                <a-card v-for="file in filteredFiles" :key="file.id" class="media-card" hoverable>
+                  <template #cover>
+                    <div class="media-preview" @click="toggleSelect(file.id)">
+                      <a-checkbox :checked="selectedIds.includes(file.id)" class="media-checkbox" />
+                      <img
+                        v-if="isImageFile(file) && !failedImageIds.has(file.id) && getMediaFileUrl(file)"
+                        :src="getMediaFileUrl(file)"
+                        :alt="file.originalName || file.fileName"
+                        @error="onImageError(file.id)"
+                      />
+                      <div v-else-if="isImageFile(file)" class="file-placeholder image-placeholder">
+                        <PictureOutlined />
+                      </div>
+                      <div v-else-if="isVideoFile(file)" class="file-placeholder video-placeholder">
+                        <VideoCameraOutlined />
+                      </div>
+                      <div v-else class="file-placeholder document-placeholder">
+                        <FileTextOutlined />
+                      </div>
+                    </div>
+                  </template>
+                  <a-card-meta>
+                    <template #title>
+                      <a-typography-paragraph :ellipsis="{ rows: 1 }" :content="file.originalName || file.fileName" style="margin: 0; font-size: var(--admin-font-size-dense)" />
+                    </template>
+                    <template #description>
+                      <span class="file-size">{{ formatFileSize(file.fileSize) }}</span>
+                      <div v-if="file.tags && file.tags.length" class="doc-tags">
+                        <a-tag
+                          v-for="tag in file.tags.filter((t: string) => t)"
+                          :key="tag"
+                          size="small"
+                          :color="getTagColor(tag)"
+                        >
+                          {{ tag }}
+                        </a-tag>
+                      </div>
+                      <div v-if="file.parseStatus" class="status-tags">
+                        <a-tag :color="getParseStatusColor(file.parseStatus)" size="small">
+                          解析: {{ getParseStatusText(file.parseStatus) }}
+                        </a-tag>
+                        <a-tag v-if="file.vectorStatus" :color="getVectorStatusColor(file.vectorStatus)" size="small">
+                          向量: {{ getVectorStatusText(file.vectorStatus) }}
+                        </a-tag>
+                        <span v-if="vectorCountText(file)" class="vector-count">{{ vectorCountText(file) }}</span>
+                      </div>
+                    </template>
+                  </a-card-meta>
+                  <template #actions>
+                    <a @click="previewMediaFile(file)">预览</a>
+                    <a @click="downloadMediaFile(file)">下载</a>
+                    <a-popconfirm title="确认删除？" @confirm="deleteMediaFile(file.id)">
+                      <span style="color: var(--admin-danger-text)">删除</span>
+                    </a-popconfirm>
+                  </template>
+                </a-card>
+              </div>
+              <div v-else-if="!loading" class="content-empty">
+                <!-- 服务端真回了空才让后端念成因；这一页有行、只是被搜索/标签在界面这边筛掉时，
+                     念后端那句就成了谎报（后端那一发是有行的） -->
+                <a-empty
+                  v-if="documents.length > 0"
+                  :description="`这一页读了 ${documents.length} 份，是被上面的搜索或标签筛掉的，不是「这个项目没资料」`"
+                />
+                <empty-list-hint
+                  v-else
+                  :loading="loading"
+                  :read-failed="readFailed"
+                  :retry="loadDocuments"
+                  :empty-line="emptyLine"
+                  :empty-reason="emptyReason"
+                />
+              </div>
+            </a-spin>
+          </div>
+
+          <!-- 列表视图 -->
+          <DataTable
+            :scroll="{ x: 'max-content' }"
+            v-else
+            :columns="mediaColumns"
+            :data-source="filteredFiles"
+            :pagination="tablePagination"
+            :loading="loading"
+            row-key="id"
+            :row-selection="{ selectedRowKeys: selectedIds, onChange: (keys: any) => selectedIds = keys }"
+            @change="handleTableChange"
+          >
+            <!-- 这一页没行的那一句只认后端（M-P74）：空会被读成「这个项目没资料」，
+                 「读不到」与「真的没有」必须由后端答，界面不改写。
+                 这里不摆新建按钮：这一屏的入口是「批量上传」那个文件选择框，未归类那一档本来就不许上传。 -->
+            <template #emptyText>
+              <a-empty
+                v-if="documents.length > 0"
+                :description="`这一页读了 ${documents.length} 份，是被上面的搜索或标签筛掉的，不是「这个项目没资料」`"
+              />
+              <empty-list-hint
+                v-else
+                :loading="loading"
+                :read-failed="readFailed"
+                :retry="loadDocuments"
+                :empty-line="emptyLine"
+                :empty-reason="emptyReason"
+              />
+            </template>
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'name'">
+                <a-space>
+                  <FileImageOutlined v-if="isImageFile(record)" />
+                  <VideoCameraOutlined v-else-if="isVideoFile(record)" />
+                  <FileTextOutlined v-else />
+                  <span>{{ record.originalName || record.fileName }}</span>
+                </a-space>
               </template>
-              <span v-else>-</span>
-            </template>
-            <template v-if="column.key === 'size'">
-              {{ formatFileSize(record.fileSize) }}
-            </template>
-            <template v-if="column.key === 'parseStatus'">
-              <a-tag v-if="record.parseStatus" :color="getParseStatusColor(record.parseStatus)">
-                {{ getParseStatusText(record.parseStatus) }}
-              </a-tag>
-              <span v-else>-</span>
-            </template>
-            <template v-if="column.key === 'vectorStatus'">
-              <template v-if="record.vectorStatus">
-                <a-tag :color="getVectorStatusColor(record.vectorStatus)">
-                  {{ getVectorStatusText(record.vectorStatus) }}
-                </a-tag>
-                <div v-if="vectorCountText(record)" class="vector-count">{{ vectorCountText(record) }}</div>
+              <template v-if="column.key === 'tags'">
+                <template v-if="record.tags && record.tags.length">
+                  <a-tag
+                    v-for="tag in record.tags.filter((t: string) => t)"
+                    :key="tag"
+                    size="small"
+                    :color="getTagColor(tag)"
+                  >
+                    {{ tag }}
+                  </a-tag>
+                </template>
+                <span v-else>-</span>
               </template>
-              <span v-else>-</span>
+              <template v-if="column.key === 'size'">
+                {{ formatFileSize(record.fileSize) }}
+              </template>
+              <template v-if="column.key === 'parseStatus'">
+                <a-tag v-if="record.parseStatus" :color="getParseStatusColor(record.parseStatus)">
+                  {{ getParseStatusText(record.parseStatus) }}
+                </a-tag>
+                <span v-else>-</span>
+              </template>
+              <template v-if="column.key === 'vectorStatus'">
+                <template v-if="record.vectorStatus">
+                  <a-tag :color="getVectorStatusColor(record.vectorStatus)">
+                    {{ getVectorStatusText(record.vectorStatus) }}
+                  </a-tag>
+                  <div v-if="vectorCountText(record)" class="vector-count">{{ vectorCountText(record) }}</div>
+                </template>
+                <span v-else>-</span>
+              </template>
+              <template v-if="column.key === 'createdAt'">
+                {{ formatAbsoluteTime(record.createdAt) }}
+              </template>
+              <template v-if="column.key === 'action'">
+                <a-space size="small">
+                  <a-button type="link" size="small" @click="previewMediaFile(record)">预览</a-button>
+                  <a-button type="link" size="small" @click="downloadMediaFile(record)">下载</a-button>
+                  <a-button
+                    v-if="record.vectorStatus === 'FAILED' || record.vectorStatus === 'PARTIAL'"
+                    type="link"
+                    size="small"
+                    @click="reVectorize(record.id)"
+                  >
+                    重新向量化
+                  </a-button>
+                  <a-popconfirm title="确认删除？" @confirm="deleteMediaFile(record.id)">
+                    <a-button type="link" size="small" danger>删除</a-button>
+                  </a-popconfirm>
+                </a-space>
+              </template>
             </template>
-            <template v-if="column.key === 'createdAt'">
-              {{ formatAbsoluteTime(record.createdAt) }}
-            </template>
-            <template v-if="column.key === 'action'">
-              <a-space size="small">
-                <a-button type="link" size="small" @click="previewMediaFile(record)">预览</a-button>
-                <a-button type="link" size="small" @click="downloadMediaFile(record)">下载</a-button>
-                <a-button
-                  v-if="record.vectorStatus === 'FAILED' || record.vectorStatus === 'PARTIAL'"
-                  type="link"
-                  size="small"
-                  @click="reVectorize(record.id)"
-                >
-                  重新向量化
-                </a-button>
-                <a-popconfirm title="确认删除？" @confirm="deleteMediaFile(record.id)">
-                  <a-button type="link" size="small" danger>删除</a-button>
-                </a-popconfirm>
-              </a-space>
-            </template>
-          </template>
-        </DataTable>
-      </a-card>
-    </template>
+          </DataTable>
+        </template>
+
+        <!-- 还没进项目时的引导：空态那一句归左侧项目面板，这里不摆 .empty-line / a-empty -->
+        <div v-else class="main-overview">
+          <span class="overview-icon"><FolderOpenOutlined /></span>
+          <h3 class="overview-title">选择一个资料项目</h3>
+          <p class="overview-desc">从左侧「资料项目」里点一个项目查看资料，或在右上角新建项目后上传文档与图片。</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- 新建项目弹窗 -->
+    <a-modal v-model:open="showNewCategoryModal" title="新建项目" @ok="createCategory">
+      <a-input v-model:value="newCategoryName" placeholder="请输入项目名称" @pressEnter="createCategory" />
+    </a-modal>
 
     <!-- 文档预览弹窗 -->
     <a-modal
@@ -748,6 +783,9 @@ const tablePagination = computed(() => ({
   showQuickJumper: true,
   showTotal: (total: number) => `共 ${total} 份`,
 }))
+
+/** 当前进入的项目（头部展示项目名与说明）；未归类那一档没有对应项目 */
+const currentCategory = computed(() => categories.value.find(c => c.id === currentCategoryId.value) || null)
 
 // 卡片生成相关状态
 const cardGenerating = ref(false)
@@ -1680,72 +1718,321 @@ onBeforeUnmount(() => {
 
   /* 前置条件这一条是状态不是解释文字（SPEC-UI-11 B 类），保留常驻；套上信息底色让它有出处 */
   .scope-hint {
-    margin-bottom: 16px;
-    padding: 8px 12px;
+    margin: 0 0 16px;
+    padding: 10px 14px;
     background: var(--admin-info-bg);
     border: 1px solid var(--admin-info-line);
-    border-radius: var(--admin-radius-card);
+    border-radius: 12px;
     color: var(--admin-text-secondary);
     font-size: var(--admin-font-size-dense);
     line-height: 20px;
   }
+}
 
-  .panel-header {
+.library-layout {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.panel-card {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-soft);
+  border-radius: var(--admin-radius-card);
+  box-shadow: var(--admin-shadow-soft);
+}
+
+/* ── 左侧：资料项目 ── */
+.project-panel {
+  min-width: 0;
+  padding: 16px 12px 12px;
+
+  .panel-head {
     display: flex;
+    align-items: flex-start;
     justify-content: space-between;
-    align-items: center;
-    margin-bottom: 24px;
+    gap: 8px;
+    padding: 0 4px 12px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--admin-border-soft);
+  }
 
-    h2 {
-      margin: 0;
-      font-size: var(--admin-font-size-page);
-      font-weight: 600;
-      color: var(--admin-text-primary);
-    }
+  .panel-title {
+    margin: 0;
+    font-family: var(--admin-font-family);
+    font-size: var(--admin-font-size-title);
+    font-weight: 600;
+    line-height: 22px;
+    color: var(--admin-text-primary);
+  }
 
-    .subtitle {
-      margin: 4px 0 0 0;
-      font-size: var(--admin-font-size-body);
-      color: var(--admin-text-muted);
-    }
+  .panel-sub {
+    margin: 2px 0 0;
+    font-size: var(--admin-font-size-caption);
+    line-height: 18px;
+    color: var(--admin-text-muted);
+  }
+
+  .panel-count {
+    flex: none;
+    min-width: 22px;
+    padding: 0 6px;
+    border: 1px solid var(--admin-border-soft);
+    border-radius: 99px;
+    background: var(--admin-surface-subtle);
+    color: var(--admin-text-secondary);
+    font-size: var(--admin-font-size-caption);
+    line-height: 20px;
+    text-align: center;
+    font-variant-numeric: var(--admin-font-nums);
+  }
+
+  .project-spin {
+    display: block;
+  }
+
+  .project-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .project-empty {
+    padding: 20px 8px 12px;
   }
 }
 
 .project-card {
-  margin-bottom: 16px;
+  margin: 0;
   cursor: pointer;
-}
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  box-shadow: none;
+  transition: background 0.18s ease, border-color 0.18s ease;
 
-.project-cover {
-  height: 160px;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--admin-border-soft);
-
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .cover-placeholder {
-    font-size: 48px;
-    color: var(--admin-border-soft);
-  }
-}
-
-.media-card {
-  margin-bottom: 16px;
-
-  :deep(.ant-card-cover) {
-    height: 160px;
-    overflow: hidden;
+  :deep(.ant-card-body) {
+    padding: 10px;
   }
 
   :deep(.ant-card-meta) {
-    min-height: 88px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  :deep(.ant-card-meta-title) {
+    margin-bottom: 2px;
+    font-family: var(--admin-font-family);
+    font-size: var(--admin-font-size-body);
+    font-weight: 600;
+    line-height: 20px;
+    color: var(--admin-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :deep(.ant-card-meta-description) {
+    min-width: 0;
+  }
+
+  &:hover {
+    background: var(--admin-fill-hover);
+    border-color: var(--admin-border-soft);
+    box-shadow: none;
+  }
+
+  &.is-active {
+    background: var(--admin-primary-soft);
+    border-color: var(--admin-primary-line);
+
+    .project-icon {
+      color: var(--admin-primary);
+    }
+  }
+}
+
+.project-card__body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.project-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 8px;
+  background: var(--admin-surface-subtle);
+  color: var(--admin-text-secondary);
+  font-size: 16px;
+}
+
+.project-icon--inbox {
+  color: var(--admin-burn-text);
+}
+
+.project-desc {
+  display: block;
+  font-size: var(--admin-font-size-caption);
+  line-height: 18px;
+  color: var(--admin-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 右侧：主内容 ── */
+.main-panel {
+  min-width: 0;
+  padding: 16px 20px 20px;
+}
+
+.main-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+
+.main-head__left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.back-btn {
+  flex: none;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-dense);
+}
+
+.main-title-wrap {
+  min-width: 0;
+}
+
+.main-title {
+  margin: 0;
+  font-family: var(--admin-font-family);
+  font-size: var(--admin-font-size-title);
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--admin-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.main-desc {
+  margin: 2px 0 0;
+  font-size: var(--admin-font-size-caption);
+  line-height: 18px;
+  color: var(--admin-text-muted);
+}
+
+.doc-count {
+  flex: none;
+  padding: 2px 10px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 99px;
+  background: var(--admin-surface-subtle);
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-caption);
+  line-height: 20px;
+  font-variant-numeric: var(--admin-font-nums);
+  white-space: nowrap;
+}
+
+.main-overview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 360px;
+  padding: 32px 16px;
+  text-align: center;
+
+  .overview-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    margin-bottom: 16px;
+    border: 1px solid var(--admin-border-soft);
+    border-radius: 16px;
+    background: var(--admin-surface-subtle);
+    color: var(--admin-text-muted);
+    font-size: 24px;
+  }
+
+  .overview-title {
+    margin: 0;
+    font-size: var(--admin-font-size-title);
+    font-weight: 600;
+    color: var(--admin-text-primary);
+  }
+
+  .overview-desc {
+    margin: 6px 0 0;
+    max-width: 360px;
+    font-size: var(--admin-font-size-dense);
+    line-height: 20px;
+    color: var(--admin-text-muted);
+  }
+}
+
+.content-empty {
+  padding: 48px 16px;
+}
+
+/* ── 网格视图 ── */
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.media-card {
+  margin: 0;
+  overflow: hidden;
+  border-radius: 12px;
+
+  :deep(.ant-card-cover) {
+    height: 148px;
+    overflow: hidden;
+  }
+
+  :deep(.ant-card-body) {
+    padding: 12px;
+  }
+
+  :deep(.ant-card-meta) {
+    min-height: 0;
+  }
+
+  :deep(.ant-card-actions) {
+    background: transparent;
+    border-top-color: var(--admin-border-soft);
+  }
+}
+
+.file-size {
+  font-size: var(--admin-font-size-caption);
+}
+
+@media (max-width: 960px) {
+  .library-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
