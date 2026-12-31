@@ -2014,7 +2014,9 @@ async function loadData() {
             ...(siteFilter.value ? { siteId: siteFilter.value } : {}),
           } as any).catch(() => [])
         : Promise.resolve({ records: [] } as any),
-      canReadUsers.value ? adminApi.users.list({ tenantId }).catch(() => []) : Promise.resolve([]),
+      canReadUsers.value
+        ? adminApi.users.list({ tenantId, page: 1, size: 200 }).catch(() => [])
+        : Promise.resolve([]),
       dashboardApi.getStats(tenantId).catch(() => null),
     ])
 
@@ -2042,30 +2044,25 @@ async function loadData() {
     // 译文状态是加注，不挡主读数：不 await，回来之前校样条只说「还没读到」
     void loadLocaleStatuses(articleList.map((a: any) => a.id), tenantId)
     categories.value = categoryList
-    // 作者选项只认这批文章里真实出现过的作者：AI 生成（authorId 为空）+ 实际写过文章的管理员/租户用户；
-    // 不再把这家客户下所有用户（含测试号）一股脑铺进下拉。
-    const userNameById = new Map<number, string>()
+    // 作者选项：AI 生成（authorId 为空）+ 这家客户相关的所有用户，
+    // 不只是当前这批文章里出现过的作者。
+    const authorEntries = new Map<number, string>()
     for (const u of authorList) {
       if (u?.id != null) {
-        userNameById.set(Number(u.id), String(u.nickname || u.username || u.name || `用户 #${u.id}`))
+        authorEntries.set(Number(u.id), String(u.nickname || u.username || u.name || `用户 #${u.id}`))
       }
     }
-    const realAuthors = new Map<number, string>()
-    let hasAiAuthor = false
+    // 用户清单没取到（无权限/接口失败）时退回文章上带的作者，筛选不至于成空壳
     for (const a of articleList) {
-      if (a.authorId == null) {
-        hasAiAuthor = true
-        continue
-      }
+      if (a.authorId == null) continue
       const id = Number(a.authorId)
-      if (!realAuthors.has(id)) {
-        realAuthors.set(id, String(a.authorName || userNameById.get(id) || `用户 #${id}`))
+      if (!authorEntries.has(id)) {
+        authorEntries.set(id, String(a.authorName || `用户 #${id}`))
       }
     }
-    if (!articleList.length) hasAiAuthor = true
     authors.value = [
-      ...(hasAiAuthor ? [{ id: 0, name: 'AI 生成' }] : []),
-      ...[...realAuthors.entries()].map(([id, name]) => ({ id, name })),
+      { id: 0, name: 'AI 生成' },
+      ...[...authorEntries.entries()].map(([id, name]) => ({ id, name })),
     ]
 
     const tagSet = new Set<string>()
