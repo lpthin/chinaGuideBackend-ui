@@ -1145,8 +1145,9 @@ onUnmounted(() => {
 <style lang="less" scoped>
 /* 前置条件这一条是状态不是解释文字（SPEC-UI-11 B 类），保留常驻；套上信息底色让它有出处 */
 .scope-hint {
-  margin: 0 0 16px;
-  padding: 8px 12px;
+  flex: none;
+  margin: 0 0 10px;
+  padding: 7px 12px;
   background: var(--admin-info-bg);
   border: 1px solid var(--admin-info-line);
   border-radius: var(--admin-radius-control);
@@ -1160,19 +1161,28 @@ onUnmounted(() => {
    （同 components/PageShell.vue 的做法） */
 .knowledge-graph-container.admin-page {
   padding: 0;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 124px);
+  min-height: 640px;
   font-family: var(--admin-font-family);
   color: var(--admin-text-primary);
+
+  :deep(.page-title) {
+    flex: none;
+  }
 }
 
 /* ── 三格总览 ── */
 .kpi-grid {
   display: grid;
+  flex: none;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 12px;
 }
 
 .kpi-card {
-  padding: 16px 20px;
+  padding: 10px 16px;
   background: var(--admin-surface);
   border: 1px solid var(--admin-border-soft);
   border-radius: var(--admin-radius-card);
@@ -1185,7 +1195,7 @@ onUnmounted(() => {
   }
 
   :deep(.ant-statistic-title) {
-    margin-bottom: 8px;
+    margin-bottom: 2px;
     font-family: var(--admin-font-family);
     font-size: var(--admin-font-size-caption);
     line-height: 1.4;
@@ -1197,9 +1207,9 @@ onUnmounted(() => {
     align-items: center;
     gap: 8px;
     font-family: var(--admin-font-family);
-    font-size: var(--admin-font-size-display);
+    font-size: 22px;
     font-weight: 600;
-    line-height: 32px;
+    line-height: 26px;
     color: var(--admin-text-primary);
     font-variant-numeric: var(--admin-font-nums);
   }
@@ -1219,32 +1229,36 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: var(--admin-radius-control);
   background: var(--admin-surface-subtle);
-  font-size: 16px;
+  font-size: 13px;
   color: var(--admin-text-secondary);
 }
 
 .stats-note {
-  margin-top: 8px;
+  flex: none;
+  margin-top: 6px;
   font-size: var(--admin-font-size-caption);
-  line-height: 1.6;
+  line-height: 1.5;
   color: var(--admin-text-muted);
 }
 
 .stats-hint {
-  margin-top: 8px;
+  flex: none;
+  margin-top: 6px;
 }
 
-/* ── 主区：左筛选 / 右画布 ── */
+/* ── 主区：左筛选 / 右画布；整块吃满剩余一屏高度 ── */
 .main-layout {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-  margin-top: 16px;
+  flex: 1;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+  min-height: 0;
+  margin-top: 10px;
 }
 
 .main-layout--single {
@@ -1254,10 +1268,22 @@ onUnmounted(() => {
 .filter-col,
 .graph-col {
   min-width: 0;
+  min-height: 0;
+}
+
+.graph-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.filter-card {
+  height: 100%;
+  overflow-y: auto;
 }
 
 .panel-card {
-  padding: 16px 20px;
+  padding: 12px 16px;
   background: var(--admin-surface);
   border: 1px solid var(--admin-border-soft);
   border-radius: var(--admin-radius-card);
@@ -1269,7 +1295,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .panel-title {
@@ -1291,7 +1317,7 @@ onUnmounted(() => {
 
 .filter-form {
   :deep(.ant-form-item) {
-    margin-bottom: 16px;
+    margin-bottom: 10px;
   }
 
   :deep(.ant-form-item:last-child) {
@@ -1323,17 +1349,23 @@ onUnmounted(() => {
 
 /* ── 画布 ── */
 .graph-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .graph-head {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
+  gap: 10px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
   border-bottom: 1px solid var(--admin-border-soft);
 }
 
@@ -1362,22 +1394,26 @@ onUnmounted(() => {
 
 .selected-bar {
   display: flex;
+  flex: none;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding: 8px 12px;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 5px 10px;
   background: var(--admin-surface-subtle);
   border: 1px solid var(--admin-border-soft);
   border-radius: var(--admin-radius-control);
 }
 
 .graph-alert {
-  margin-bottom: 12px;
+  flex: none;
+  margin-bottom: 8px;
 }
 
 .graph-stage {
   position: relative;
+  flex: 1;
+  min-height: 150px;
   overflow: hidden;
   background: var(--admin-surface-subtle);
   border: 1px solid var(--admin-border-soft);
@@ -1386,7 +1422,7 @@ onUnmounted(() => {
 
 .graph-container {
   width: 100%;
-  height: 600px;
+  height: 100%;
   position: relative;
 }
 
@@ -1396,7 +1432,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 48px;
+  padding: 0 32px;
   text-align: center;
   pointer-events: none;
 }
@@ -1414,27 +1450,42 @@ onUnmounted(() => {
 /* ── 最近提取 ── */
 .recent-grid {
   display: grid;
+  flex: 0 0 176px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 16px;
+  gap: 12px;
+  min-height: 0;
+  margin-top: 0;
 }
 
 .recent-card {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  padding: 10px 14px;
+  overflow: hidden;
 
   .panel-head {
-    padding-bottom: 10px;
-    margin-bottom: 4px;
+    flex: none;
+    padding-bottom: 6px;
+    margin-bottom: 2px;
     border-bottom: 1px solid var(--admin-border-soft);
   }
 
+  :deep(.ant-list) {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
   :deep(.ant-list-item) {
-    padding: 10px 0;
+    padding: 6px 0;
   }
 
   :deep(.ant-list-item-meta-title) {
-    margin-bottom: 2px;
-    font-size: var(--admin-font-size-body);
+    margin-bottom: 0;
+    font-size: var(--admin-font-size-dense);
+    line-height: 1.5;
     color: var(--admin-text-primary);
   }
 
@@ -1496,8 +1547,35 @@ onUnmounted(() => {
 }
 
 @media (max-width: 1100px) {
+  .knowledge-graph-container.admin-page {
+    height: auto;
+    min-height: 0;
+  }
+
   .main-layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .filter-card {
+    height: auto;
+    overflow-y: visible;
+  }
+
+  .graph-card {
+    flex: none;
+  }
+
+  .graph-stage {
+    flex: none;
+    height: 400px;
+  }
+
+  .recent-grid {
+    flex: none;
+  }
+
+  .recent-card :deep(.ant-list) {
+    max-height: 200px;
   }
 }
 
@@ -1507,8 +1585,8 @@ onUnmounted(() => {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .graph-container {
-    height: 420px;
+  .graph-stage {
+    height: 340px;
   }
 }
 </style>

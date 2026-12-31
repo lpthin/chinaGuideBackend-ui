@@ -251,9 +251,9 @@
           </div>
 
           <!-- 列表视图 -->
+          <div v-else class="media-list-area">
           <DataTable
             :scroll="{ x: 'max-content' }"
-            v-else
             :columns="mediaColumns"
             :data-source="filteredFiles"
             :pagination="tablePagination"
@@ -341,6 +341,7 @@
               </template>
             </template>
           </DataTable>
+          </div>
         </template>
 
         <!-- 还没进项目时的引导：空态那一句归左侧项目面板，这里不摆 .empty-line / a-empty -->
@@ -1716,6 +1717,15 @@ onBeforeUnmount(() => {
     padding: 0;
   }
 
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 124px);
+  min-height: 620px;
+
+  :deep(.page-title) {
+    flex: none;
+  }
+
   /* 前置条件这一条是状态不是解释文字（SPEC-UI-11 B 类），保留常驻；套上信息底色让它有出处 */
   .scope-hint {
     margin: 0 0 16px;
@@ -1731,9 +1741,11 @@ onBeforeUnmount(() => {
 
 .library-layout {
   display: grid;
+  flex: 1;
   grid-template-columns: 272px minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
+  min-height: 0;
 }
 
 .panel-card {
@@ -1745,8 +1757,12 @@ onBeforeUnmount(() => {
 
 /* ── 左侧：资料项目 ── */
 .project-panel {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
   padding: 16px 12px 12px;
+  overflow: hidden;
 
   .panel-head {
     display: flex;
@@ -1789,17 +1805,36 @@ onBeforeUnmount(() => {
   }
 
   .project-spin {
-    display: block;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+
+    :deep(.ant-spin-container) {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+    }
   }
 
   .project-list {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 4px;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
   }
 
   .project-empty {
-    padding: 20px 8px 12px;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 16px 8px;
   }
 }
 
@@ -1890,8 +1925,12 @@ onBeforeUnmount(() => {
 
 /* ── 右侧：主内容 ── */
 .main-panel {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  padding: 16px 20px 20px;
+  min-height: 0;
+  padding: 16px 20px 16px;
+  overflow: hidden;
 }
 
 .main-head {
@@ -1954,11 +1993,12 @@ onBeforeUnmount(() => {
 
 .main-overview {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 360px;
-  padding: 32px 16px;
+  min-height: 0;
+  padding: 24px 16px;
   text-align: center;
 
   .overview-icon {
@@ -1992,14 +2032,24 @@ onBeforeUnmount(() => {
 }
 
 .content-empty {
-  padding: 48px 16px;
+  padding: 36px 16px;
+}
+
+/* 主卡内部滚动：资料多时在卡片内翻，不把整页撑出屏 */
+.media-grid-area,
+.media-list-area {
+  flex: 1;
+  min-height: 0;
+  margin-top: 12px;
+  padding-right: 2px;
+  overflow-y: auto;
 }
 
 /* ── 网格视图 ── */
 .media-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 16px;
+  gap: 14px;
 }
 
 .media-card {
@@ -2028,6 +2078,26 @@ onBeforeUnmount(() => {
 
 .file-size {
   font-size: var(--admin-font-size-caption);
+}
+
+@media (max-width: 1100px) {
+  .media-panel-page {
+    height: auto;
+    min-height: 0;
+
+    .library-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .project-panel,
+    .main-panel {
+      max-height: 620px;
+    }
+
+    .main-overview {
+      min-height: 300px;
+    }
+  }
 }
 
 @media (max-width: 960px) {

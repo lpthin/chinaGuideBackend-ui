@@ -166,6 +166,35 @@
           </div>
         </section>
 
+        <!-- 中间列：趋势与分类上下叠放，与左右两列同高，避免页中空出一块 -->
+        <div class="middle-stack">
+          <section class="panel-card chart-card">
+            <div class="panel-head">
+              <div class="panel-title-group">
+                <h3 class="panel-title">增长趋势</h3>
+                <p class="panel-sub">
+                  近 7 天（含今天）· 文档：{{ knowledgeScopeText }} · 卡片：客户级
+                </p>
+              </div>
+            </div>
+            <div v-if="trendNotice" class="chart-empty chart-state">{{ trendNotice }}</div>
+            <div v-else-if="trendData.length > 0" ref="trendChartRef" class="chart-container"></div>
+            <a-empty v-else :description="trendEmptyText" class="chart-empty" />
+          </section>
+
+          <section class="panel-card chart-card">
+            <div class="panel-head">
+              <div class="panel-title-group">
+                <h3 class="panel-title">分类分布</h3>
+                <p class="panel-sub">客户级</p>
+              </div>
+            </div>
+            <div v-if="pieNotice" class="chart-empty chart-state">{{ pieNotice }}</div>
+            <div v-else-if="categories.length > 0" ref="categoryChartRef" class="chart-container pie-chart"></div>
+            <a-empty v-else description="这一家还没有分过类的知识内容" class="chart-empty" />
+          </section>
+        </div>
+
         <div class="side-stack">
           <section class="panel-card activity-card">
             <div class="panel-head activity-head">
@@ -234,35 +263,6 @@
             </div>
           </section>
         </div>
-      </div>
-
-      <!-- 趋势 / 分类 -->
-      <div class="charts-grid">
-        <section class="panel-card chart-card">
-          <div class="panel-head">
-            <div class="panel-title-group">
-              <h3 class="panel-title">增长趋势</h3>
-              <p class="panel-sub">
-                近 7 天（含今天）· 文档：{{ knowledgeScopeText }} · 卡片：客户级
-              </p>
-            </div>
-          </div>
-          <div v-if="trendNotice" class="chart-empty chart-state">{{ trendNotice }}</div>
-          <div v-else-if="trendData.length > 0" ref="trendChartRef" class="chart-container"></div>
-          <a-empty v-else :description="trendEmptyText" class="chart-empty" />
-        </section>
-
-        <section class="panel-card chart-card">
-          <div class="panel-head">
-            <div class="panel-title-group">
-              <h3 class="panel-title">分类分布</h3>
-              <p class="panel-sub">客户级</p>
-            </div>
-          </div>
-          <div v-if="pieNotice" class="chart-empty chart-state">{{ pieNotice }}</div>
-          <div v-else-if="categories.length > 0" ref="categoryChartRef" class="chart-container pie-chart"></div>
-          <a-empty v-else description="这一家还没有分过类的知识内容" class="chart-empty" />
-        </section>
       </div>
     </div>
   </div>
@@ -1159,6 +1159,14 @@ onUnmounted(() => {
 <style lang="less" scoped>
 .knowledge-dashboard-container {
   padding: 0;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 124px);
+  min-height: 660px;
+
+  :deep(.page-title) {
+    flex: none;
+  }
 
   /* 顶栏右侧：站点选择 + 刷新，收成一行小工具 */
   .header-tools {
@@ -1205,23 +1213,26 @@ onUnmounted(() => {
 
   .dashboard-content {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 16px;
+    gap: 12px;
     margin: 0;
-    padding: 0 0 16px;
+    padding: 0;
+    min-height: 0;
   }
 
   /* 统计范围：一条轻量工具条，范围在左、归属说明在右 */
   .scope-bar {
     display: flex;
+    flex: none;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 8px 16px;
-    padding: 9px 14px;
+    gap: 4px 16px;
+    padding: 6px 12px;
     background: var(--admin-surface);
     border: 1px solid var(--admin-border-soft);
-    border-radius: 12px;
+    border-radius: 10px;
   }
 
   .scope-bar__main {
@@ -1271,13 +1282,14 @@ onUnmounted(() => {
   /* 核心指标：四张等宽白卡 */
   .kpi-grid {
     display: grid;
+    flex: none;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px;
+    gap: 12px;
   }
 
   .kpi-card {
     min-width: 0;
-    padding: 16px 18px;
+    padding: 10px 14px;
     background: var(--admin-surface);
     border: 1px solid var(--admin-border-soft);
     border-radius: var(--admin-radius-card);
@@ -1293,7 +1305,7 @@ onUnmounted(() => {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-bottom: 12px;
+    margin-bottom: 4px;
   }
 
   .kpi-icon {
@@ -1301,10 +1313,10 @@ onUnmounted(() => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
-    font-size: 14px;
-    border-radius: 8px;
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
+    border-radius: 7px;
   }
 
   .kpi-name {
@@ -1322,10 +1334,10 @@ onUnmounted(() => {
 
   .stat-value {
     font-family: var(--admin-font-family);
-    font-size: var(--admin-font-size-display);
+    font-size: 22px;
     font-weight: 600;
     line-height: 1.15;
-    letter-spacing: -0.3px;
+    letter-spacing: -0.2px;
     color: var(--admin-text-primary);
     font-variant-numeric: var(--admin-font-nums);
   }
@@ -1338,8 +1350,8 @@ onUnmounted(() => {
   }
 
   .kpi-progress {
-    height: 4px;
-    margin-top: 12px;
+    height: 3px;
+    margin-top: 6px;
     border-radius: 999px;
     background: var(--admin-surface-subtle);
     overflow: hidden;
@@ -1355,7 +1367,7 @@ onUnmounted(() => {
   /* 通用白卡 */
   .panel-card {
     min-width: 0;
-    padding: 18px 20px;
+    padding: 13px 16px;
     background: var(--admin-surface);
     border: 1px solid var(--admin-border-soft);
     border-radius: var(--admin-radius-card);
@@ -1364,10 +1376,11 @@ onUnmounted(() => {
 
   .panel-head {
     display: flex;
+    flex: none;
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 14px;
+    margin-bottom: 10px;
   }
 
   .panel-title-group {
@@ -1397,26 +1410,32 @@ onUnmounted(() => {
     color: var(--admin-text-muted);
   }
 
-  /* 主体：问答主区 + 右侧栏 */
+  /* 主体三列：问答 / 趋势+分类 / 活动+状态，三列同高铺满剩余一屏 */
   .workbench-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-    gap: 16px;
-    align-items: start;
+    flex: 1;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 12px;
+    align-items: stretch;
+    min-height: 0;
   }
 
+  .middle-stack,
   .side-stack {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 12px;
     min-width: 0;
+    min-height: 0;
   }
 
   /* 智能问答卡 */
   .qa-card {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 10px;
+    min-height: 0;
+    overflow: hidden;
 
     .panel-head {
       margin-bottom: 0;
@@ -1424,11 +1443,18 @@ onUnmounted(() => {
   }
 
   .qa-intro {
-    padding: 24px 16px;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 12px 16px;
     text-align: center;
     background: var(--admin-surface-subtle);
     border: 1px dashed var(--admin-border-soft);
     border-radius: 12px;
+    overflow: auto;
   }
 
   .qa-title {
@@ -1449,9 +1475,10 @@ onUnmounted(() => {
 
   .qa-history {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 12px;
-    max-height: 360px;
+    gap: 10px;
+    min-height: 0;
     overflow-y: auto;
     padding-right: 4px;
   }
@@ -1549,7 +1576,7 @@ onUnmounted(() => {
     }
 
     :deep(.ant-input-search .ant-input) {
-      height: 42px;
+      height: 38px;
       padding: 0 12px;
       font-size: var(--admin-font-size-body);
       color: var(--admin-text-primary);
@@ -1573,8 +1600,8 @@ onUnmounted(() => {
     }
 
     :deep(.ant-input-search .ant-input-group-addon .ant-btn) {
-      height: 42px;
-      padding: 0 20px;
+      height: 38px;
+      padding: 0 16px;
       font-size: var(--admin-font-size-body);
       font-weight: 500;
     }
@@ -1587,13 +1614,14 @@ onUnmounted(() => {
   /* 示例问题与快捷入口：实线是这一家内容生成的提问，虚线是入口 */
   .qa-chips {
     display: flex;
+    flex: none;
     flex-wrap: wrap;
-    gap: 8px;
-    padding-top: 4px;
+    gap: 6px;
+    padding-top: 0;
   }
 
   .qa-example {
-    padding: 6px 12px;
+    padding: 4px 10px;
     font: inherit;
     font-size: var(--admin-font-size-caption);
     line-height: 1.5;
@@ -1620,7 +1648,7 @@ onUnmounted(() => {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 6px 12px;
+    padding: 4px 10px;
     font: inherit;
     font-size: var(--admin-font-size-caption);
     line-height: 1.5;
@@ -1638,9 +1666,17 @@ onUnmounted(() => {
   }
 
   /* 最近活动：清单位置，不做底部滚动 */
+  .activity-card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
   .activity-head {
     align-items: baseline;
-    margin-bottom: 12px;
+    margin-bottom: 8px;
 
     .panel-sub {
       margin: 0;
@@ -1649,9 +1685,12 @@ onUnmounted(() => {
 
   .activity-list {
     display: flex;
+    flex: 1;
     flex-direction: column;
+    min-height: 0;
     margin: 0;
-    padding: 0;
+    padding: 0 4px 0 0;
+    overflow-y: auto;
     list-style: none;
   }
 
@@ -1659,7 +1698,7 @@ onUnmounted(() => {
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    padding: 10px 0;
+    padding: 7px 0;
     border-bottom: 1px dashed var(--admin-border-soft);
 
     &:first-child {
@@ -1732,7 +1771,13 @@ onUnmounted(() => {
   }
 
   .activity-state {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
     padding: 12px 14px;
+    text-align: center;
     font-size: var(--admin-font-size-dense);
     line-height: 1.6;
     color: var(--admin-text-secondary);
@@ -1750,18 +1795,23 @@ onUnmounted(() => {
   }
 
   /* 处理状态概览 */
+  .status-card {
+    flex: none;
+    padding: 11px 14px;
+  }
+
   .status-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 6px;
   }
 
   .status-item {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
-    padding: 10px 12px;
+    padding: 7px 8px;
     background: var(--admin-surface-subtle);
     border: 1px solid var(--admin-border-soft);
     border-radius: 10px;
@@ -1772,10 +1822,10 @@ onUnmounted(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
-    font-size: 15px;
-    border-radius: 8px;
+    width: 26px;
+    height: 26px;
+    font-size: 13px;
+    border-radius: 7px;
 
     &.parsing {
       color: var(--admin-primary);
@@ -1804,7 +1854,7 @@ onUnmounted(() => {
 
   .status-value {
     font-family: var(--admin-font-family);
-    font-size: var(--admin-font-size-title);
+    font-size: 15px;
     font-weight: 600;
     line-height: 1.2;
     color: var(--admin-text-primary);
@@ -1817,34 +1867,43 @@ onUnmounted(() => {
     color: var(--admin-text-muted);
   }
 
-  /* 趋势与分类 */
-  .charts-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-    gap: 16px;
+  /* 趋势与分类：上下叠在中间列，卡片随视口拉伸 */
+  .chart-card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 12px 14px;
+    overflow: hidden;
+
+    .panel-head {
+      margin-bottom: 6px;
+    }
   }
 
   .chart-container {
+    flex: 1;
     width: 100%;
-    height: 260px;
-
-    &.pie-chart {
-      height: 260px;
-    }
+    min-height: 110px;
   }
 
   .chart-empty {
     display: flex;
+    flex: 1;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 260px;
+    min-height: 0;
     padding: 0;
   }
 
   .chart-state {
-    height: 260px;
-    padding: 16px;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 12px;
     font-size: var(--admin-font-size-dense);
     line-height: 1.6;
     color: var(--admin-text-muted);
@@ -1854,14 +1913,31 @@ onUnmounted(() => {
 
 @media (max-width: 1100px) {
   .knowledge-dashboard-container {
-    .workbench-grid,
-    .charts-grid {
-      grid-template-columns: 1fr;
+    height: auto;
+    min-height: 0;
+
+    .workbench-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .middle-stack {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .chart-container,
+    .chart-empty,
+    .chart-state {
+      min-height: 190px;
     }
 
     .side-stack {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .qa-intro {
+      min-height: 140px;
     }
   }
 }
@@ -1872,6 +1948,7 @@ onUnmounted(() => {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
+    .middle-stack,
     .side-stack {
       grid-template-columns: 1fr;
     }
