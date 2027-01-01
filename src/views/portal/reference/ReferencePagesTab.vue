@@ -295,8 +295,8 @@ function labelOfViewport(viewport: string) {
 <style scoped lang="less">
 .reference-site-page {
   &__muted {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+    font-size: var(--ui-font-caption, 12.5px);
   }
 
   &__shots {

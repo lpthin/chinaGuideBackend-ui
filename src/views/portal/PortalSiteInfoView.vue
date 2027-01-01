@@ -6,10 +6,10 @@
           <a-tooltip :title="SITE_INFO_AI_FIRST_TEXT">
             <span class="ss-readout">
               <i class="ss-readout__dot" />
-              AI 已填 <b>{{ filledCount }} / {{ AI_FILLED_TOTAL }}</b>
+              AI 已填好 <b>{{ filledCount }} / {{ AI_FILLED_TOTAL }}</b> 项，可审可改
             </span>
           </a-tooltip>
-          <a-button :loading="loading" @click="load">
+          <a-button :loading="loading" :disabled="loading" @click="load">
             <template #icon><ReloadOutlined /></template>
             重新读取
           </a-button>
@@ -36,20 +36,21 @@
           </div>
         </div>
         <div class="ss-rail__list">
-          <button
-            v-for="step in steps"
-            :key="step.key"
-            type="button"
-            class="ss-rail__item"
-            :class="{ 'is-active': step.key === activeKey }"
-            :aria-current="step.key === activeKey ? 'step' : undefined"
-            @click="selectStep(step.key)"
-          >
-            <span class="ss-rail__no">{{ step.no }}</span>
-            <span class="ss-rail__name">{{ step.title }}</span>
-            <span v-if="step.stateText" class="ss-rail__state" :class="`is-${step.stateTone}`">{{ step.stateText }}</span>
-            <i v-else class="ss-dot" :class="`is-${step.stateTone}`" />
-          </button>
+          <template v-for="step in steps" :key="step.key">
+            <div v-if="isGroupStart(step)" class="ss-rail__group">{{ SITE_GROUP_LABELS[step.group] }}</div>
+            <button
+              type="button"
+              class="ss-rail__item"
+              :class="{ 'is-active': step.key === activeKey }"
+              :aria-current="step.key === activeKey ? 'step' : undefined"
+              @click="selectStep(step.key)"
+            >
+              <span class="ss-rail__no">{{ step.no }}</span>
+              <span class="ss-rail__name">{{ step.title }}</span>
+              <span v-if="step.stateText" class="ss-rail__state" :class="`is-${step.stateTone}`">{{ step.stateText }}</span>
+              <i v-else class="ss-dot" :class="`is-${step.stateTone}`" />
+            </button>
+          </template>
         </div>
         <div class="ss-rail__foot">
           <div class="ss-rail__row">
@@ -116,31 +117,29 @@
                 <a-button @click="editingKey = ''">取消</a-button>
               </div>
             </div>
+            <div class="ss-preview">
+              <div class="ss-preview__label">搜索摘要预览</div>
+              <Transition name="ss-fade" mode="out-in">
+                <p :key="previewText" class="ss-preview__text">{{ previewText || '（还没有可预览的摘要）' }}</p>
+              </Transition>
+            </div>
           </article>
 
-          <!-- 03：robots 两档——按勾选生成（主形态）/ 手工覆写（高级档） -->
+          <!-- 03：robots 两档——按勾选生成（主形态）/ 手工覆写（高级档，完整编辑收进抽屉） -->
           <article v-else-if="activeStep.render === 'robots'" class="ss-pane">
             <p v-if="robotsMode === ROBOTS_MODE_RAW_OVERRIDE" class="ss-hint">
               当前对外的是手工覆写那一份；勾好爬虫再点「保存爬虫勾选」，会清掉覆写、切回按勾选生成。
             </p>
 
-            <div class="ss-seg" role="group" aria-label="robots 生成方式">
-              <button
-                type="button"
-                class="ss-seg__btn"
-                :class="{ 'is-on': robotsPane === 'structured' }"
-                @click="robotsPane = 'structured'"
-              >
-                按勾选生成
-              </button>
-              <button
-                type="button"
-                class="ss-seg__btn"
-                :class="{ 'is-on': robotsPane === 'override' }"
-                @click="robotsPane = 'override'"
-              >
-                手工覆写
-              </button>
+            <div class="ss-pane__head">
+              <UiSegmented
+                :model-value="robotsPane"
+                :options="robotsPaneOptions"
+                size="md"
+                aria-label="robots 生成方式"
+                @update:model-value="setRobotsPane"
+              />
+              <span class="ss-hint">勾选哪几家 AI 能抓取；需要逐字改原文时在右侧抽屉里完成。</span>
             </div>
 
             <div v-if="robotsPane === 'structured'" class="ss-robots">
@@ -180,59 +179,72 @@
               </div>
             </div>
 
-            <div v-if="robotsPane === 'override'" class="ss-robots ss-robots--single">
-              <!-- 保存闸会拒的那一类：闸只拦新的贴入、不动历史行，所以库里可能躺着一份今天存不回去的原文 -->
-              <!-- 说明句和点名的行必须一起走 #description 槽：a-alert 的 description **prop** 会把槽挤掉
-                   （2026-10-04 现场：错误档只回了那句解释，「按下面点名的那一行」下面什么都没有）。 -->
-              <a-alert
-                v-if="robotsBlocking.length"
-                type="error"
-                show-icon
-                :message="`这份覆写原文里有 ${robotsBlocking.length} 处是保存闸会当场拒的`"
-                style="margin-bottom: 12px"
-              >
-                <template #description>
-                  <p class="robots-block-note">这一份是在闸之前存进来的，闸只拦新的贴入、不改已经躺在库里的行 —— 所以你打开这一页看到的就是逐字对外的那一份，但在这一栏里点「保存覆写原文」会被拒。要么按下面点名的这一处改掉（或写 {sitemap} 让系统换成本站地址），要么勾爬虫改走「保存爬虫勾选」。</p>
-                  <ul class="robots-warnings">
-                    <li v-for="(issue, index) in robotsBlocking" :key="index">{{ issue }}</li>
-                  </ul>
-                </template>
-              </a-alert>
-
-              <!-- 缺口提示：只点名不拦人（客户有权屏蔽某一家），但必须看得见，否则「贴了原文却没人告诉我省了哪段」 -->
-              <a-alert
-                v-if="robotsWarnings.length"
-                type="info"
-                show-icon
-                :message="`这份覆写原文里有 ${robotsWarnings.length} 处要留意的地方（${robotsSaveBlocked ? '这一份现在点保存会先被上面那条拒掉' : '不影响保存'}）`"
-                style="margin-bottom: 12px"
-              >
-                <template #description>
-                  <ul class="robots-warnings">
-                    <li v-for="(warning, index) in robotsWarnings" :key="index">{{ warning }}</li>
-                  </ul>
-                </template>
-              </a-alert>
-
-              <a-textarea
-                v-model:value="overrideDraft"
-                :rows="14"
-                placeholder="逐字对外生效的 robots.txt 原文。Sitemap 那行请写 https:// 开头的完整地址，或写 {sitemap} 由系统换成本站的地址；相对地址（如 /sitemap.xml）搜索引擎收不到，保存会被拒。"
-                class="ss-override"
-              />
-
-              <div class="ss-actions ss-actions--end">
-                <span class="ss-dirty-hint">{{ robotsOverrideDirty ? '原文有改动，还没保存' : '原文与库里那份一致' }}</span>
-                <a-button
-                  type="primary"
-                  :loading="savingKey === ROBOTS_KEY"
-                  :disabled="savingKey === ROBOTS_KEY || !robotsOverrideDirty"
-                  @click="saveRobotsOverride(activeStep.field)"
-                >
-                  保存覆写原文
-                </a-button>
-              </div>
+            <div v-if="robotsPane === 'override'" class="ss-override-closed">
+              <p class="ss-hint">当前是手工覆写那一档：逐字对外的是抽屉里那一份原文。</p>
+              <a-button @click="robotsDrawerOpen = true">打开完整编辑</a-button>
             </div>
+
+            <!-- 完整编辑进 560px 玻璃抽屉：错误档与缺口提示都在抽屉顶部，保存也在抽屉里 -->
+            <UiDrawer
+              v-model:open="robotsDrawerOpen"
+              title="robots.txt 完整编辑"
+              subtitle="逐字对外生效；保存前会先过一遍闸。"
+              :width="560"
+            >
+              <div v-if="robotsPane === 'override'" class="ss-robots ss-robots--single ss-drawer-body">
+                <!-- 保存闸会拒的那一类：闸只拦新的贴入、不动历史行，所以库里可能躺着一份今天存不回去的原文 -->
+                <!-- 说明句和点名的行必须一起走 #description 槽：a-alert 的 description **prop** 会把槽挤掉
+                     （2026-10-04 现场：错误档只回了那句解释，「按下面点名的那一行」下面什么都没有）。 -->
+                <a-alert
+                  v-if="robotsBlocking.length"
+                  type="error"
+                  show-icon
+                  :message="`这份覆写原文里有 ${robotsBlocking.length} 处是保存闸会当场拒的`"
+                  style="margin-bottom: 12px"
+                >
+                  <template #description>
+                    <p class="robots-block-note">这一份是在闸之前存进来的，闸只拦新的贴入、不改已经躺在库里的行 —— 所以你打开这一页看到的就是逐字对外的那一份，但在这一栏里点「保存覆写原文」会被拒。要么按下面点名的这一处改掉（或写 {sitemap} 让系统换成本站地址），要么勾爬虫改走「保存爬虫勾选」。</p>
+                    <ul class="robots-warnings">
+                      <li v-for="(issue, index) in robotsBlocking" :key="index">{{ issue }}</li>
+                    </ul>
+                  </template>
+                </a-alert>
+
+                <!-- 缺口提示：只点名不拦人（客户有权屏蔽某一家），但必须看得见，否则「贴了原文却没人告诉我省了哪段」 -->
+                <a-alert
+                  v-if="robotsWarnings.length"
+                  type="info"
+                  show-icon
+                  :message="`这份覆写原文里有 ${robotsWarnings.length} 处要留意的地方（${robotsSaveBlocked ? '这一份现在点保存会先被上面那条拒掉' : '不影响保存'}）`"
+                  style="margin-bottom: 12px"
+                >
+                  <template #description>
+                    <ul class="robots-warnings">
+                      <li v-for="(warning, index) in robotsWarnings" :key="index">{{ warning }}</li>
+                    </ul>
+                  </template>
+                </a-alert>
+
+                <a-textarea
+                  v-model:value="overrideDraft"
+                  :rows="14"
+                  placeholder="逐字对外生效的 robots.txt 原文。Sitemap 那行请写 https:// 开头的完整地址，或写 {sitemap} 由系统换成本站的地址；相对地址（如 /sitemap.xml）搜索引擎收不到，保存会被拒。"
+                  class="ss-override"
+                />
+
+                <div class="ss-actions ss-actions--end">
+                  <span class="ss-dirty-hint">{{ robotsOverrideDirty ? '原文有改动，还没保存' : '原文与库里那份一致' }}</span>
+                  <a-button
+                    type="primary"
+                    :loading="savingKey === ROBOTS_KEY"
+                    :disabled="savingKey === ROBOTS_KEY || !robotsOverrideDirty"
+                    @click="saveRobotsOverride(activeStep.field)"
+                  >
+                    保存覆写原文
+                  </a-button>
+                </div>
+              </div>
+            </UiDrawer>
           </article>
 
           <!-- 04：隐私告知正文 + 版本号（版本号是同一个字段表里的一格，单独改） -->
@@ -270,11 +282,7 @@
               <template v-if="!versionEditing">
                 <span class="ss-version__value">{{ versionField?.text || '—' }}</span>
                 <!-- 按日期规则推进：vYYYY.MM.DD，同一天已有就加序号；只填进编辑态，仍要用户点保存 -->
-                <a-button
-                  size="small"
-                  :type="(versionField?.text ?? '').trim() ? 'default' : 'primary'"
-                  @click="fillVersionByDate"
-                >
+                <a-button size="small" class="ss-btn-soft" @click="fillVersionByDate">
                   按日期补上
                 </a-button>
                 <a-button size="small" @click="startVersionEdit">改版本号</a-button>
@@ -379,24 +387,7 @@
 
           <!-- 06：逐页 SEO 只读镜像 / 模板原文，两页签都只核对，不改写 -->
           <article v-else class="ss-pane ss-appendix">
-            <div class="ss-seg" role="group" aria-label="索引与模板">
-              <button
-                type="button"
-                class="ss-seg__btn"
-                :class="{ 'is-on': appendixTab === 'seo' }"
-                @click="appendixTab = 'seo'"
-              >
-                逐页 SEO（只读）
-              </button>
-              <button
-                type="button"
-                class="ss-seg__btn"
-                :class="{ 'is-on': appendixTab === 'template' }"
-                @click="appendixTab = 'template'"
-              >
-                {{ templateField?.label || '模板' }}
-              </button>
-            </div>
+            <UiSegmented v-model="appendixTab" :options="appendixTabOptions" size="md" aria-label="索引与模板" />
 
             <template v-if="appendixTab === 'seo'">
               <StateBlock v-if="pagesFailed" state="error" :detail="pagesFailed">
@@ -409,10 +400,12 @@
                   <a-button type="text" size="small" @click="loadPages">重新读取</a-button>
                 </div>
                 <div class="ss-table">
-                  <a-table
+                  <DataTable
                     :data-source="visibleSeoRows"
                     :columns="seoColumns"
                     :pagination="false"
+                    :error="pagesFailed"
+                    :retry="loadPages"
                     row-key="pageId"
                     size="small"
                   >
@@ -440,7 +433,7 @@
                     <template #emptyText>
                       <div class="ss-table__empty">{{ seoEmptyText }}</div>
                     </template>
-                  </a-table>
+                  </DataTable>
                 </div>
               </template>
             </template>
@@ -464,7 +457,7 @@
               </div>
               <a-button
                 size="small"
-                :type="basisReady(aiFillField.key) ? 'primary' : 'default'"
+                class="ss-btn-soft"
                 :loading="basisLoadingKey === aiFillField.key"
                 :disabled="!basisReady(aiFillField.key) || basisLoadingKey === aiFillField.key"
                 @click="openBasis(aiFillField.key)"
@@ -567,8 +560,14 @@
         </div>
 
         <footer class="ss-stage__foot">
-          <span class="scope-hint ss-stage__hint">一次只改一项；保存后立刻对外生效</span>
+          <div class="ss-stage__foot-left">
+            <span class="scope-hint ss-stage__hint">一次只改一项；保存后立刻对外生效</span>
+            <Transition name="ss-fade">
+              <span v-if="savedPulse" class="ss-saved"><CheckOutlined /> 已保存</span>
+            </Transition>
+          </div>
           <div class="ss-pager">
+            <a-button size="small" @click="savedSheetOpen = true">已保存版本</a-button>
             <a-button size="small" :disabled="activeIndex <= 0" @click="goStep(-1)">上一项</a-button>
             <span class="ss-pager__index">{{ activeIndex + 1 }} / {{ steps.length }}</span>
             <a-button size="small" :disabled="activeIndex >= steps.length - 1" @click="goStep(1)">下一项</a-button>
@@ -576,6 +575,19 @@
         </footer>
       </section>
     </div>
+
+    <UiSheet v-model:open="savedSheetOpen" title="已保存版本" :width="600" :show-footer="false">
+      <div class="ss-sheet">
+        <div class="ss-sheet__head">
+          <span class="ss-sheet__title">{{ activeStep?.title }}</span>
+          <a-tag v-if="activeStep?.field" :color="changeSourceColor(activeStep.field.changeSource)">
+            {{ activeStep.field.changeSourceLabel }}
+          </a-tag>
+        </div>
+        <pre class="ss-read__text ss-sheet__text">{{ savedPreviewText || '（库里这一项还没有内容）' }}</pre>
+        <p class="ss-sheet__note">这里展示的是库里当前已保存的那一份，方便修改前对照；保存后会立刻对外生效。</p>
+      </div>
+    </UiSheet>
   </div>
 </template>
 
@@ -589,10 +601,10 @@
  * <p>契约不变：字段名、来源标签、爬虫名、站点状态全部来自后端词表（I-1）；
  * 写入口只有 PUT /portal/site-info 与 /portal/site-info/locales，一格一保存，没有整页提交。</p>
  */
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import message from 'ant-design-vue/es/message'
-import { ReloadOutlined } from '@ant-design/icons-vue'
+import { CheckOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import { describeHttpError } from '../../api/http'
 import { siteStatusText } from '../../api/siteBriefs'
 import {
@@ -607,13 +619,20 @@ import {
   type SiteInfoView,
   type SiteLocaleSettings
 } from '../../api/portalSiteInfo'
+import DataTable from '../../components/DataTable.vue'
 import PageTitle from '../../components/PageTitle.vue'
 import StateBlock from '../../components/StateBlock.vue'
+import { UiDrawer, UiSegmented, UiSheet } from '../../components/ui'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
 const ROBOTS_KEY = 'robots'
 const AI_FILLED_TOTAL = 5
+/** robots 两档：按勾选生成（主形态）/ 手工覆写（完整编辑在抽屉里） */
+const robotsPaneOptions = [
+  { label: '按勾选生成', value: 'structured' },
+  { label: '手工覆写', value: 'override' }
+]
 
 /** 首访那句「只看缺项」与页头问号读的是 copy/robot.ts 里的同一张卡 */
 const robot = useRobotNotices()
@@ -681,6 +700,13 @@ const filledCount = computed(() => FILLED_KEYS.filter(key => isFilled(key)).leng
 /** 勾选袋：id -> checked，初值来自后端 structured.crawlers[].allowed（真相不猜） */
 const crawlerChecked = reactive<Record<string, boolean>>({})
 const robotsPane = ref<'structured' | 'override'>('structured')
+const robotsDrawerOpen = ref(false)
+
+function setRobotsPane(value: string | number) {
+  const next = value === 'override' ? 'override' : 'structured'
+  robotsPane.value = next
+  robotsDrawerOpen.value = next === 'override'
+}
 const robotsBaseline = ref<string[]>([])
 const overrideStart = ref('')
 const overrideDraft = ref('')
@@ -697,6 +723,14 @@ const textDraft = ref('')
 const versionEditing = ref(false)
 const versionDraft = ref('')
 const versionDirty = computed(() => versionDraft.value.trim() !== (versionField.value?.text ?? ''))
+const savedPulse = ref(false)
+const savedSheetOpen = ref(false)
+let savedTimer: ReturnType<typeof setTimeout> | null = null
+function markSaved() {
+  savedPulse.value = true
+  if (savedTimer) clearTimeout(savedTimer)
+  savedTimer = setTimeout(() => { savedPulse.value = false }, 1800)
+}
 
 /* ── 空项 AI 起稿：依据核对 → 草稿预览 → 采用才保存 ──
  * 只对下面三项的空文开放：robots 是结构化配置，版本号按日期规则来，模板由页面搭建生成。
@@ -816,6 +850,7 @@ async function adoptDraft(key: string) {
     discardDraft(key)
     basisOpenKey.value = ''
     message.success('已采用这份草稿并保存；来源按 AI 写的记')
+    markSaved()
   } catch (error) {
     // 草稿被改过 / 后来重新生成过：后端会拒，草稿留在屏上供重新生成或放弃
     message.error(`保存失败：${describeHttpError(error)}`)
@@ -854,6 +889,10 @@ function fillVersionByDate() {
 }
 
 const appendixTab = ref<'seo' | 'template'>('seo')
+const appendixTabOptions = computed(() => [
+  { label: '逐页 SEO（只读）', value: 'seo' },
+  { label: templateField.value?.label || '模板', value: 'template' }
+])
 const onlyMissing = ref(false)
 const seoColumns = [
   { title: '页面', dataIndex: 'title', key: 'page', width: '30%' },
@@ -906,9 +945,20 @@ const localeDirty = computed(() => {
   )
 })
 
+type SiteGroupKey = 'basic' | 'seo' | 'geo' | 'robots' | 'contact'
+
+const SITE_GROUP_LABELS: Record<SiteGroupKey, string> = {
+  basic: '基础信息',
+  seo: '搜索引擎',
+  geo: 'GEO 可见度',
+  robots: '抓取与 robots',
+  contact: '联系与社交'
+}
+
 interface SiteStep {
   key: string
   no: string
+  group: SiteGroupKey
   title: string
   desc: string
   render: 'text' | 'robots' | 'privacy' | 'locales' | 'appendix'
@@ -917,7 +967,7 @@ interface SiteStep {
   stateTone: 'ok' | 'warn'
 }
 
-/** 六项目录：标题只认后端字段名（I-1），序号与一句短说明是本页自己的排版 */
+/** 分组导航与左栏目录：标题只认后端字段名（I-1），分组、序号与一句短说明是本页自己的排版 */
 const steps = computed<SiteStep[]>(() => {
   const appendixState = pagesFailed.value ? '未读到' : loadingPages.value && !pageSeoRows.value.length ? '读取中' : ''
   const seoState = appendixState || (missingSeoCount.value ? `缺 ${missingSeoCount.value}` : '')
@@ -925,6 +975,7 @@ const steps = computed<SiteStep[]>(() => {
     {
       key: 'summary',
       no: '01',
+      group: 'basic',
       title: labelOf('llms_summary', '站点摘要'),
       desc: 'llms.txt 的开头一段，也当首页描述用。',
       render: 'text',
@@ -933,8 +984,29 @@ const steps = computed<SiteStep[]>(() => {
       stateTone: isFilled('llms_summary') ? 'ok' : 'warn'
     },
     {
-      key: 'citation',
+      key: 'locales',
       no: '02',
+      group: 'basic',
+      title: '语言设置',
+      desc: '默认语言决定根路径，其余语言带前缀。',
+      render: 'locales',
+      stateText: localeSettings.value ? `${localeDraftEnabled.value.length} 种` : '未读到',
+      stateTone: localeSettings.value ? 'ok' : 'warn'
+    },
+    {
+      key: 'appendix',
+      no: '03',
+      group: 'seo',
+      title: '索引与模板',
+      desc: '逐页 SEO 与模板归页面搭建；这里只核对缺项。',
+      render: 'appendix',
+      stateText: seoState,
+      stateTone: seoState ? 'warn' : 'ok'
+    },
+    {
+      key: 'citation',
+      no: '04',
+      group: 'geo',
       title: labelOf('geo_citation_summary', '引用摘要'),
       desc: 'AI 回答里可以直接引用的事实。',
       render: 'text',
@@ -944,7 +1016,8 @@ const steps = computed<SiteStep[]>(() => {
     },
     {
       key: 'citation_en',
-      no: '03',
+      no: '05',
+      group: 'geo',
       title: labelOf('geo_citation_summary_en', '引用摘要（英文档）'),
       desc: '英文站 AI 引用时优先使用的事实摘要；未填不拿中文冒充。',
       render: 'text',
@@ -954,7 +1027,8 @@ const steps = computed<SiteStep[]>(() => {
     },
     {
       key: 'robots',
-      no: '04',
+      no: '06',
+      group: 'robots',
       title: labelOf(ROBOTS_KEY, '抓取授权'),
       desc: '决定哪几家 AI 能抓取这一站；没勾的会明确拒绝。',
       render: 'robots',
@@ -964,38 +1038,47 @@ const steps = computed<SiteStep[]>(() => {
     },
     {
       key: 'privacy',
-      no: '05',
+      no: '07',
+      group: 'contact',
       title: labelOf('privacy_notice', '隐私告知'),
       desc: '站点页脚与表单下方展示的正文。',
       render: 'privacy',
       field: privacyField.value,
       stateText: '',
       stateTone: isFilled('privacy_notice') ? 'ok' : 'warn'
-    },
-    {
-      key: 'locales',
-      no: '06',
-      title: '语言设置',
-      desc: '默认语言决定根路径，其余语言带前缀。',
-      render: 'locales',
-      stateText: localeSettings.value ? `${localeDraftEnabled.value.length} 种` : '未读到',
-      stateTone: localeSettings.value ? 'ok' : 'warn'
-    },
-    {
-      key: 'appendix',
-      no: '07',
-      title: '索引与模板',
-      desc: '逐页 SEO 与模板归页面搭建；这里只核对缺项。',
-      render: 'appendix',
-      stateText: seoState,
-      stateTone: seoState ? 'warn' : 'ok'
     }
   ]
 })
 
+function isGroupStart(step: SiteStep): boolean {
+  const index = steps.value.findIndex(item => item.key === step.key)
+  return index <= 0 || steps.value[index - 1].group !== step.group
+}
+
 const activeKey = ref('summary')
 const activeIndex = computed(() => steps.value.findIndex(step => step.key === activeKey.value))
 const activeStep = computed(() => steps.value.find(step => step.key === activeKey.value) ?? null)
+
+/** 搜索摘要预览：跟当前编辑框里的文字实时走，输入时由过渡淡更新 */
+const previewText = computed(() => {
+  const raw = editingKey.value ? textDraft.value : activeStep.value?.field?.text ?? ''
+  const flat = raw.replace(/\s+/g, ' ').trim()
+  return flat.length > 160 ? `${flat.slice(0, 160)}…` : flat
+})
+
+/** 已保存版本 Sheet：库里当前这一份（没有历史接口，就不再编一份历史） */
+const savedPreviewText = computed(() => {
+  const step = activeStep.value
+  if (!step) return ''
+  if (step.key === 'robots') return robotsStructured.value?.overrideText || robotsExportedText.value || ''
+  if (step.key === 'locales') {
+    if (!localeSettings.value) return ''
+    const codes = (localeSettings.value.enabledLocales ?? []).map(item => item.code)
+    return `默认语言：${localeSettings.value.defaultLocale}\n启用语言：${codes.join(' / ') || '—'}`
+  }
+  if (step.key === 'appendix') return templateField.value?.text ?? ''
+  return step.field?.text ?? ''
+})
 
 /** 当前这一屏是不是「空着、可由 AI 起稿」的那一项；不是就整块不出现 */
 const aiFillField = computed(() => {
@@ -1017,6 +1100,7 @@ function seedRobots() {
   robotsCrawlers.value.forEach(c => { crawlerChecked[c.id] = c.allowed === true })
   robotsBaseline.value = robotsCrawlers.value.filter(c => c.allowed).map(c => c.id)
   robotsPane.value = robotsMode.value === ROBOTS_MODE_RAW_OVERRIDE ? 'override' : 'structured'
+  robotsDrawerOpen.value = false
   overrideStart.value = robotsStructured.value?.overrideText ?? robotsExportedText.value
   overrideDraft.value = overrideStart.value
 }
@@ -1074,6 +1158,7 @@ async function saveLocales() {
     })
     applyLocaleSettings(saved)
     message.success('语言设置已保存：前台与生成链会按新语言出内容')
+    markSaved()
   } catch (error) {
     message.error(`保存失败：${describeHttpError(error)}`)
   } finally {
@@ -1147,6 +1232,7 @@ async function saveTextField(field?: SiteInfoFieldView) {
     })
     editingKey.value = ''
     message.success('已保存你的修改')
+    markSaved()
   } catch (error) {
     message.error(`保存失败：${describeHttpError(error)}`)
   } finally {
@@ -1169,6 +1255,7 @@ async function saveVersion() {
     })
     versionEditing.value = false
     message.success('已保存版本号')
+    markSaved()
   } catch (error) {
     message.error(`保存失败：${describeHttpError(error)}`)
   } finally {
@@ -1188,6 +1275,7 @@ async function saveRobotsChecks(field?: SiteInfoFieldView) {
     })
     seedRobots()
     message.success('已保存爬虫勾选')
+    markSaved()
   } catch (error) {
     message.error(`保存失败：${describeHttpError(error)}`)
   } finally {
@@ -1205,6 +1293,7 @@ async function saveRobotsOverride(field?: SiteInfoFieldView) {
     })
     seedRobots()
     message.success('已保存覆写原文')
+    markSaved()
   } catch (error) {
     message.error(`保存失败：${describeHttpError(error)}`)
   } finally {
@@ -1239,6 +1328,10 @@ onMounted(() => {
   load()
   loadPages()
 })
+
+onBeforeUnmount(() => {
+  if (savedTimer) clearTimeout(savedTimer)
+})
 </script>
 
 <style scoped lang="less">
@@ -1248,18 +1341,20 @@ onMounted(() => {
   flex-direction: column;
   height: calc(100vh - 120px);
   min-height: 480px;
+  font-family: var(--ui-font-family);
+  color: var(--ui-label);
 }
 
 .ss-initial {
   display: flex;
   justify-content: center;
-  padding: var(--admin-space-5) 0;
+  padding: 40px 0;
 }
 
 .ss-head-actions {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-1);
+  gap: 8px;
 }
 
 /* 页头读数：五格已填几格；口径全文在悬浮提示里，不铺成一段常驻说明 */
@@ -1268,17 +1363,17 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 999px;
-  background: var(--admin-surface);
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
+  padding: 0 12px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
   cursor: default;
 
   b {
-    color: var(--admin-text-primary);
-    font-variant-numeric: var(--admin-font-nums);
+    color: var(--ui-label);
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -1286,39 +1381,39 @@ onMounted(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--admin-success-text);
+  background: var(--ui-green-text);
 }
 
 .ss-work {
   display: grid;
-  grid-template-columns: 236px minmax(0, 1fr);
-  gap: var(--admin-space-2);
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--ui-gap);
   flex: 1;
   min-height: 0;
 }
 
-/* ── 左栏目录 ── */
+/* ── 左栏 200px 分组导航 ── */
 .ss-rail {
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
 }
 
 .ss-rail__head {
-  padding: var(--admin-space-2);
-  border-bottom: 1px solid var(--admin-border-soft);
+  padding: 14px 14px 12px;
+  border-bottom: 1px solid var(--ui-hairline);
 }
 
 .ss-rail__site {
-  font-size: var(--admin-font-size-dense);
-  font-weight: 600;
-  color: var(--admin-text-primary);
   overflow: hidden;
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  color: var(--ui-label);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1327,106 +1422,144 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--admin-space-1);
+  gap: 8px;
   margin-top: 4px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .ss-rail__count {
-  color: var(--admin-primary);
+  color: var(--ui-accent-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .ss-rail__list {
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: var(--admin-space-1);
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+}
+
+.ss-rail__group {
+  padding: 10px 8px 4px;
+  font-size: var(--ui-font-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ui-label-3);
+}
+
+.ss-rail__group:first-child {
+  padding-top: 2px;
 }
 
 .ss-rail__item {
+  position: relative;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--admin-space-2);
+  gap: 8px;
   width: 100%;
-  min-height: 40px;
-  padding: var(--admin-space-2);
+  min-height: 38px;
+  padding: 8px 10px;
   border: 0;
-  border-radius: var(--admin-radius-control);
+  border-radius: var(--ui-radius-field);
   background: transparent;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease;
+
+  &::before {
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 0;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--ui-accent);
+    opacity: 0;
+    transform: scaleY(0.5);
+    transition:
+      opacity var(--ui-dur-fast) ease,
+      transform var(--ui-dur-fast) var(--ui-ease-spring);
+    content: '';
+  }
 
   &:hover {
-    background: var(--admin-surface-subtle);
-    color: var(--admin-text-primary);
+    background: var(--ui-fill-hover);
+    color: var(--ui-label);
   }
 
   &.is-active {
-    background: var(--admin-primary-soft);
-    color: var(--admin-text-primary);
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent-text);
+
+    &::before {
+      opacity: 1;
+      transform: scaleY(1);
+    }
   }
 }
 
 .ss-rail__no {
-  font-size: var(--admin-font-size-caption);
-  font-variant-numeric: var(--admin-font-nums);
-  color: var(--admin-text-muted);
+  font-size: var(--ui-font-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-label-3);
 }
 
 .ss-rail__item.is-active .ss-rail__no {
-  color: var(--admin-primary);
+  color: var(--ui-accent-text);
 }
 
 .ss-rail__name {
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-body);
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.4;
   word-break: break-word;
 }
 
 .ss-rail__item.is-active .ss-rail__name {
-  color: var(--admin-primary);
+  color: var(--ui-accent-text);
 }
 
 .ss-rail__state {
-  font-size: var(--admin-font-size-caption);
-  font-variant-numeric: var(--admin-font-nums);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-label-2);
 }
 
 .ss-rail__state.is-warn {
-  color: var(--admin-burn-text);
+  color: var(--ui-orange-text);
 }
 
 .ss-rail__state.is-ok {
-  color: var(--admin-success-text);
+  color: var(--ui-green-text);
 }
 
 .ss-rail__foot {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: var(--admin-space-1) var(--admin-space-2);
-  border-top: 1px solid var(--admin-border-soft);
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  padding: 10px 14px;
+  border-top: 1px solid var(--ui-hairline);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .ss-rail__row {
   display: flex;
   justify-content: space-between;
-  gap: var(--admin-space-1);
+  gap: 8px;
 
   b {
-    color: var(--admin-text-primary);
-    font-variant-numeric: var(--admin-font-nums);
+    color: var(--ui-label);
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -1435,53 +1568,58 @@ onMounted(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--admin-text-muted);
+  background: var(--ui-label-3);
 
   &.is-ok {
-    background: var(--admin-success-text);
+    background: var(--ui-green-text);
   }
 
   &.is-warn {
-    background: var(--admin-burn-text);
+    background: var(--ui-orange-text);
   }
 }
 
-/* ── 右侧一项一屏 ── */
+/* ── 右侧一项一屏：单张纯白分组卡 ── */
 .ss-stage {
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
 }
 
 .ss-stage__head {
-  padding: var(--admin-space-2);
-  border-bottom: 1px solid var(--admin-border-soft);
+  padding: 16px 20px 14px;
+  border-bottom: 1px solid var(--ui-hairline);
 }
 
 .ss-stage__kicker {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-1);
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  gap: 8px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .ss-stage__no {
-  color: var(--admin-primary);
-  font-variant-numeric: var(--admin-font-nums);
+  color: var(--ui-accent-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ss-source-tag {
+  margin-left: auto;
 }
 
 .ss-stage__row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--admin-space-2);
-  margin-top: 4px;
+  gap: 14px;
+  margin-top: 6px;
 }
 
 .ss-stage__names {
@@ -1490,24 +1628,27 @@ onMounted(() => {
 
 .ss-stage__row h2 {
   margin: 0;
-  font-size: var(--admin-font-size-title);
+  font-size: var(--ui-font-section-title);
   font-weight: 600;
-  line-height: 1.4;
-  color: var(--admin-text-primary);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--ui-label);
 }
 
 .ss-stage__desc {
-  margin: 2px 0 0;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  margin: 4px 0 0;
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+  color: var(--ui-label-2);
 }
 
 .ss-stage__body {
   flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: var(--admin-space-2);
+  gap: var(--ui-gap);
+  min-height: 0;
+  padding: 18px 20px;
   overflow-y: auto;
 }
 
@@ -1519,82 +1660,105 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--admin-space-2);
-  padding: var(--admin-space-1) var(--admin-space-2);
-  border-top: 1px solid var(--admin-border-soft);
-  background: var(--admin-surface-subtle);
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--ui-hairline);
+}
+
+.ss-stage__foot-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .scope-hint {
   margin: 0;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
   line-height: 20px;
 }
 
 .ss-pager {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-1);
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  gap: 8px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .ss-pager__index {
-  font-variant-numeric: var(--admin-font-nums);
   min-width: 40px;
+  font-variant-numeric: tabular-nums;
   text-align: center;
+}
+
+.ss-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-green-text);
 }
 
 /* ── 一项的通用零件 ── */
 .ss-pane {
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-2);
+  gap: var(--ui-gap);
   min-width: 0;
+  animation: ss-pane-in var(--ui-dur-popover) var(--ui-ease-spring);
+}
+
+.ss-pane__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .ss-read {
-  padding: var(--admin-space-2);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
-  background: var(--admin-surface-subtle);
+  padding: 16px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface);
 }
 
 .ss-read__text {
   margin: 0;
   max-height: 46vh;
   overflow: auto;
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: 1.75;
+  color: var(--ui-label);
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: var(--admin-font-size-body);
-  line-height: 1.9;
-  color: var(--admin-text-primary);
 }
 
 .ss-read__meta {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: var(--admin-space-1);
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  margin-top: 10px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .ss-read__sep {
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
 }
 
 .ss-compose {
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-1);
+  gap: 10px;
 }
 
 .ss-actions {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-1);
+  gap: 8px;
 }
 
 .ss-actions--end {
@@ -1603,26 +1767,74 @@ onMounted(() => {
 
 .ss-dirty-hint {
   margin-right: auto;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-3);
+}
+
+.ss-preview {
+  padding: 12px 14px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
+}
+
+.ss-preview__label {
+  font-size: var(--ui-font-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ui-label-3);
+}
+
+.ss-preview__text {
+  margin: 6px 0 0;
+  font-size: var(--ui-font-body);
+  line-height: 1.6;
+  color: var(--ui-label);
+  word-break: break-word;
+}
+
+.ss-btn-soft:deep(.ant-btn),
+.ss-btn-soft.ant-btn {
+  border-color: var(--ui-accent-soft);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+
+  &:hover,
+  &:focus {
+    border-color: var(--ui-accent);
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent-text);
+  }
+}
+
+@keyframes ss-pane-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* 空项 AI 起稿：依据核对 → 草稿预览 → 采用才保存 */
 .ss-ai {
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-1);
-  padding: 12px var(--admin-space-2);
-  border: 1px dashed var(--admin-primary-line);
-  border-radius: var(--admin-radius-control);
-  background: var(--admin-primary-soft);
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px dashed var(--ui-accent);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-accent-soft);
 }
 
 .ss-ai__head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--admin-space-2);
+  gap: 14px;
 }
 
 .ss-ai__intro {
@@ -1633,57 +1845,57 @@ onMounted(() => {
 }
 
 .ss-ai__title {
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-body);
   font-weight: 600;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
 }
 
 .ss-ai__note {
   margin: 0;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
   line-height: 1.6;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
 }
 
 .ss-ai__blocked {
   margin: 0;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
   line-height: 1.6;
-  color: var(--admin-burn-text);
+  color: var(--ui-orange-text);
 }
 
 .ss-ai__error {
   margin: 0;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
   line-height: 1.6;
-  color: var(--admin-danger-text);
+  color: var(--ui-danger-text);
 }
 
 .ss-ai__panel,
 .ss-ai__draft {
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-1);
+  gap: 8px;
   overflow: hidden;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
-  background: var(--admin-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface);
 }
 
 .ss-ai__basis {
+  max-height: 220px;
   margin: 0;
   padding: 0 12px;
   overflow-y: auto;
-  max-height: 220px;
   list-style: none;
 }
 
 .ss-ai__basis-row {
   display: flex;
   align-items: flex-start;
-  gap: var(--admin-space-1);
+  gap: 8px;
   padding: 4px 0;
-  border-bottom: 1px solid var(--admin-border-soft);
+  border-bottom: 1px solid var(--ui-hairline);
 }
 
 .ss-ai__basis-row:last-child {
@@ -1696,8 +1908,8 @@ onMounted(() => {
 }
 
 .ss-ai__basis-title {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-primary);
+  font-size: var(--ui-font-body);
+  color: var(--ui-label);
   word-break: break-word;
 }
 
@@ -1705,14 +1917,14 @@ onMounted(() => {
   flex: none;
   margin-left: auto;
   padding-top: 1px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .ss-ai__panel-actions {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-1);
+  gap: 8px;
   padding: 0 12px 12px;
 }
 
@@ -1720,10 +1932,10 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--admin-space-1);
-  padding: var(--admin-space-1) 12px;
-  border-bottom: 1px solid var(--admin-border-soft);
-  background: var(--admin-table-header-bg);
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ui-hairline);
+  background: var(--ui-surface-subtle);
 }
 
 .ss-ai__alert {
@@ -1741,56 +1953,29 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   padding: 0 12px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .ss-ai__draft-actions {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-1);
+  gap: 8px;
   padding: 0 12px 12px;
 }
 
 .ss-hint {
   margin: 0;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
   line-height: 1.6;
-}
-
-.ss-seg {
-  display: inline-flex;
-  align-self: flex-start;
-  padding: 2px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 999px;
-  background: var(--admin-surface-subtle);
-}
-
-.ss-seg__btn {
-  padding: 4px var(--admin-space-2);
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
-  font: inherit;
-  cursor: pointer;
-
-  &.is-on {
-    background: var(--admin-surface);
-    color: var(--admin-primary);
-    font-weight: 600;
-    box-shadow: var(--admin-shadow-soft);
-  }
 }
 
 /* ── 03 robots ── */
 .ss-robots {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--admin-space-2);
+  gap: var(--ui-gap);
   align-items: start;
 }
 
@@ -1798,43 +1983,65 @@ onMounted(() => {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.ss-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ss-override-closed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px dashed var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
+}
+
+.ss-override-closed .ss-hint {
+  flex: 1;
+}
+
 .ss-card {
   min-width: 0;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
   overflow: hidden;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface);
 }
 
 .ss-card__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--admin-space-1);
-  padding: var(--admin-space-1) 12px;
-  border-bottom: 1px solid var(--admin-border-soft);
-  background: var(--admin-table-header-bg);
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ui-hairline);
+  background: var(--ui-surface-subtle);
 }
 
 .ss-card__title {
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
   font-weight: 600;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
 }
 
 .ss-card__meta {
-  font-size: var(--admin-font-size-caption);
-  font-variant-numeric: var(--admin-font-nums);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-label-2);
 }
 
 .ss-card__body {
-  padding: var(--admin-space-1) 12px;
+  padding: 12px 14px;
 }
 
 .ss-crawlers {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .ss-crawler {
@@ -1851,7 +2058,7 @@ onMounted(() => {
 
 .ss-crawler__label {
   display: block;
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-body);
   line-height: 1.45;
   word-break: break-word;
 }
@@ -1860,33 +2067,35 @@ onMounted(() => {
   display: block;
   margin-top: 2px;
   overflow: hidden;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
   font-family: 'Courier New', Consolas, monospace;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .ss-code {
-  margin: 0;
-  padding: 12px;
   max-height: 260px;
+  margin: 0;
+  padding: 14px;
   overflow: auto;
+  font-family: 'Courier New', Consolas, monospace;
+  font-size: var(--ui-font-caption);
+  line-height: 1.7;
+  color: var(--ui-label);
   white-space: pre-wrap;
   word-break: break-all;
-  font-family: 'Courier New', Consolas, monospace;
-  font-size: var(--admin-font-size-caption);
-  line-height: 1.7;
-  color: var(--admin-text-primary);
+  background: var(--ui-surface-subtle);
 }
 
 .ss-code--fill {
   flex: 1;
   min-height: 0;
   max-height: none;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
-  background: var(--admin-surface-subtle);
+  overflow: auto;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
 }
 
 .ss-override {
@@ -1910,35 +2119,35 @@ onMounted(() => {
 .ss-version {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-2);
-  padding: 12px var(--admin-space-2);
-  border: 1px dashed var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
-  background: var(--admin-surface-subtle);
+  gap: 14px;
+  padding: 12px 16px;
+  border: 1px dashed var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
 }
 
 .ss-version__meta {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-1);
+  gap: 8px;
   flex: none;
 }
 
 .ss-version__label {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .ss-version__value {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--admin-font-size-display);
+  font-size: var(--ui-font-metric);
   font-weight: 600;
   line-height: 1.2;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ss-version__input {
@@ -1950,14 +2159,14 @@ onMounted(() => {
 .ss-field {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-2);
+  gap: 14px;
 }
 
 .ss-field__label {
   width: 88px;
   flex: none;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-primary);
+  font-size: var(--ui-font-body);
+  color: var(--ui-label);
 }
 
 .ss-field__select {
@@ -1969,7 +2178,7 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--admin-space-1);
+  gap: 8px;
 }
 
 .ss-chip {
@@ -1977,80 +2186,81 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 999px;
-  background: var(--admin-surface-subtle);
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-primary);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-subtle);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label);
 }
 
 .ss-chip.is-default {
-  border-color: var(--admin-primary-line);
-  background: var(--admin-primary-soft);
+  border-color: var(--ui-accent-soft);
+  background: var(--ui-accent-soft);
 }
 
 .ss-chip__code {
   font-family: 'Courier New', Consolas, monospace;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .ss-chip__flag {
   font-weight: 600;
-  color: var(--admin-primary);
+  color: var(--ui-accent-text);
 }
 
 .ss-chip__x {
   padding: 0 2px;
   border: 0;
   background: transparent;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-body);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-body);
   line-height: 1;
   cursor: pointer;
 
   &:hover {
-    color: var(--admin-danger-text);
+    color: var(--ui-danger-text);
   }
 }
 
 .ss-chip--add {
   border-style: dashed;
   background: transparent;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
   cursor: pointer;
 
   &:hover {
-    border-color: var(--admin-primary-line);
-    color: var(--admin-primary);
+    border-color: var(--ui-accent);
+    color: var(--ui-accent-text);
   }
 }
 
 .ss-route {
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
   overflow: hidden;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface);
 }
 
 .ss-route__row {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-2);
-  padding: var(--admin-space-1) 12px;
-  border-top: 1px solid var(--admin-border-soft);
-  font-size: var(--admin-font-size-caption);
+  gap: 14px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--ui-hairline);
+  font-size: var(--ui-font-caption);
 }
 
 .ss-route__row code {
   min-width: 96px;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
   font-family: 'Courier New', Consolas, monospace;
 }
 
 .ss-route__label {
   flex: 1;
   min-width: 0;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
 }
 
 /* ── 06 索引与模板 ── */
@@ -2062,28 +2272,29 @@ onMounted(() => {
 .ss-toolbar {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-2);
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  gap: 14px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .ss-toolbar__count,
 .ss-toolbar__label {
   margin-right: auto;
-  font-variant-numeric: var(--admin-font-nums);
+  font-variant-numeric: tabular-nums;
 }
 
 .ss-toolbar__label {
-  color: var(--admin-text-primary);
   font-weight: 600;
+  color: var(--ui-label);
 }
 
 .ss-table {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface);
 }
 
 .ss-page-cell {
@@ -2095,63 +2306,108 @@ onMounted(() => {
 
 .ss-page-cell b {
   font-weight: 600;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
 }
 
 .ss-page-cell code {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-3);
   word-break: break-all;
 }
 
 .ss-cell {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .ss-table__empty {
-  padding: var(--admin-space-2) 0;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  padding: 16px 0;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .ss-template {
   flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-1);
+  gap: 8px;
+  min-height: 0;
 }
 
 /* 只读标记：不是按钮的色块，只是让人一眼知道这一格不在本页改 */
 .ss-tag {
   display: inline-flex;
   align-items: center;
-  height: 18px;
-  padding: 0 6px;
+  height: 20px;
+  padding: 0 7px;
   border: 1px solid transparent;
-  border-radius: 4px;
-  font-size: var(--admin-font-size-caption);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-font-caption);
   white-space: nowrap;
 }
 
 .ss-tag--ok {
-  color: var(--admin-success-text);
-  background: var(--admin-success-bg);
+  color: var(--ui-green-text);
+  background: var(--ui-surface-subtle);
 }
 
 .ss-tag--danger {
-  color: var(--admin-danger-text);
-  background: var(--admin-fail-bg);
+  color: var(--ui-danger-text);
+  background: var(--ui-surface-subtle);
 }
 
 .ss-tag--muted {
-  color: var(--admin-text-secondary);
-  background: var(--admin-surface-subtle);
-  border-color: var(--admin-border-soft);
+  color: var(--ui-label-2);
+  background: var(--ui-surface-subtle);
+  border-color: var(--ui-hairline);
+}
+
+/* ── 已保存版本 Sheet ── */
+.ss-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ss-sheet__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ss-sheet__title {
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  color: var(--ui-label);
+}
+
+.ss-sheet__text {
+  max-height: 46vh;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
+}
+
+.ss-sheet__note {
+  margin: 0;
+  font-size: var(--ui-font-caption);
+  line-height: 1.6;
+  color: var(--ui-label-2);
+}
+
+/* ── 淡更新 / 抽屉与分组切换的动效 ── */
+.ss-fade-enter-active,
+.ss-fade-leave-active {
+  transition: opacity var(--ui-dur-fast) ease;
+}
+
+.ss-fade-enter-from,
+.ss-fade-leave-to {
+  opacity: 0;
 }
 
 /* 窄屏：不再一屏一项的硬高度，改成整页顺读；左栏目录横排 */
@@ -2171,14 +2427,18 @@ onMounted(() => {
     overflow-y: hidden;
   }
 
+  .ss-rail__group {
+    display: none;
+  }
+
   .ss-rail__item {
-    grid-template-columns: 24px minmax(120px, 1fr) auto;
-    min-width: 200px;
+    grid-template-columns: 22px minmax(120px, 1fr) auto;
+    min-width: 180px;
   }
 
   .ss-rail__foot {
     flex-direction: row;
-    gap: var(--admin-space-2);
+    gap: 14px;
     justify-content: flex-start;
   }
 
@@ -2216,11 +2476,26 @@ onMounted(() => {
   .ss-field {
     align-items: flex-start;
     flex-direction: column;
-    gap: var(--admin-space-1);
+    gap: 8px;
   }
 
   .ss-stage__foot {
     flex-wrap: wrap;
+  }
+
+  .ss-pager {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-pane,
+  .ss-rail__item,
+  .ss-rail__item::before,
+  .ss-fade-enter-active,
+  .ss-fade-leave-active {
+    animation: none;
+    transition: none;
   }
 }
 </style>

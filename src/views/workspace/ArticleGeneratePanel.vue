@@ -1,7 +1,7 @@
 <template>
   <div class="article-generate-page">
-    <!-- 屏名只认路由那一份：这块页头自己写了「AI 文章生成」，菜单念的是「AI生成」 -->
-    <PageTitle :embedded="embedded" description="智能驱动，一键生成高质量内容" />
+    <!-- 屏名只认路由那一份：嵌进「写稿工作台」时屏名由外壳负责，这一块页头整个收掉 -->
+    <PageTitle v-if="!embedded" :embedded="embedded" description="智能驱动，一键生成高质量内容" />
     <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
     <a-spin :spinning="loading">
@@ -19,12 +19,65 @@
         </a-col>
       </a-row>
 
-      <!-- 生成方式 -->
-      <div class="generate-card">
-        <a-tabs v-model:activeKey="activeTab" size="default">
-          <!-- 热词驱动 -->
-          <a-tab-pane key="keyword">
-            <template #tab><FireOutlined /> 热词驱动</template>
+      <!-- 写稿工作台：左 300px 草稿与历史 / 中 1fr 写稿画布 / 右 280px 题目与设置（可收起） -->
+      <div class="ag-workbench" :class="{ 'is-settings-collapsed': settingsCollapsed }">
+
+        <!-- 左：草稿与历史（最近 7 天的生成任务，点有稿子的那一条直接去看稿） -->
+        <aside class="ag-aside ag-aside--history">
+          <UiCard class="history-card" padding="md">
+            <template #header>
+              <div class="panel-head">
+                <h3 class="panel-title">草稿与历史</h3>
+                <span class="panel-meta">最近 7 天 · {{ generationTasks.length }} 条</span>
+              </div>
+            </template>
+            <p v-if="generationTasks.length === 0" class="aside-empty">还没有生成记录，在中间选好题目后点「开始生成」。</p>
+            <ul v-else class="history-list">
+              <li
+                v-for="task in generationTasks"
+                :key="task.taskId"
+                class="history-item"
+                :class="{ 'is-clickable': !!task.articleId }"
+                @click="task.articleId && viewArticle(task)"
+              >
+                <div class="history-item__head">
+                  <span class="history-item__title">{{ task.title || task.topic || '-' }}</span>
+                  <a-tag :color="taskStatusMeta(task.status).color" :title="task.status">
+                    {{ taskStatusMeta(task.status).label }}
+                  </a-tag>
+                </div>
+                <div class="history-item__meta">
+                  <span>{{ driverLabel(task.driver) }}</span>
+                  <span>{{ formatDate(task.createdAt) }}</span>
+                </div>
+              </li>
+            </ul>
+          </UiCard>
+        </aside>
+
+        <!-- 中：写稿画布（生成方式 + 各驱动表单 + 底部生成进度与主操作） -->
+        <main class="ag-canvas">
+          <UiCard class="generate-card" padding="md">
+            <template #header>
+              <div class="panel-head">
+                <div>
+                  <h3 class="panel-title">写稿画布</h3>
+                  <p class="panel-sub">选一种生成方式，填好题目与要求，底部「开始生成」。</p>
+                </div>
+              </div>
+            </template>
+
+            <UiSegmented
+              class="driver-switch"
+              size="md"
+              :model-value="activeTab"
+              :options="driverOptions"
+              aria-label="生成方式"
+              @change="onDriverTabChange"
+            />
+
+            <!-- 热词驱动 -->
+            <div v-if="activeTab === 'keyword'" class="driver-pane">
             <a-form layout="vertical">
               <a-row :gutter="16">
                 <a-col :span="8">
@@ -97,11 +150,10 @@
                 </a-col>
               </a-row>
             </a-form>
-          </a-tab-pane>
+            </div>
 
-          <!-- 案例驱动 -->
-          <a-tab-pane key="case">
-            <template #tab><TrophyOutlined /> 案例驱动</template>
+            <!-- 案例驱动 -->
+            <div v-if="activeTab === 'case'" class="driver-pane">
             <a-form layout="vertical">
               <a-row :gutter="16">
                 <a-col :span="12">
@@ -134,11 +186,10 @@
                 <a-button @click="showCasePreview = true"><EyeOutlined /> 预览案例</a-button>
               </div>
             </a-form>
-          </a-tab-pane>
+            </div>
 
-          <!-- 文档驱动 -->
-          <a-tab-pane key="document">
-            <template #tab><FileTextOutlined /> 文档驱动</template>
+            <!-- 文档驱动 -->
+            <div v-if="activeTab === 'document'" class="driver-pane">
             <a-form layout="vertical">
               <!-- 这一格以前挂的是没有 action/customRequest 的 upload-dragger：拖进去只停在本地列表，
                    既不进资料库，提交时 docContent 又只传文件名。改为直接从资料库选已解析的文档 -->
@@ -176,7 +227,7 @@
                 <a-spin :spinning="documentContentLoading">
                   <a-textarea :value="documentPreviewExcerpt" :rows="4" readonly
                     placeholder="解析后这里会显示文档正文" />
-                  <span style="color: var(--admin-text-secondary, #8c8c8c); font-size: 12px">
+                  <span style="color: var(--ui-label-3); font-size: 12px">
                     {{ documentPreviewContent.length }} 字符
                     <template v-if="documentPreviewContent.length > DOC_CONTENT_LIMIT">，生成时取前 {{ DOC_CONTENT_LIMIT }} 字符</template>
                   </span>
@@ -218,11 +269,10 @@
                 </a-col>
               </a-row>
             </a-form>
-          </a-tab-pane>
+            </div>
 
-          <!-- 自定义主题 -->
-          <a-tab-pane key="custom">
-            <template #tab><EditOutlined /> 自定义主题</template>
+            <!-- 自定义主题 -->
+            <div v-if="activeTab === 'custom'" class="driver-pane">
             <a-form layout="vertical">
               <a-row :gutter="16">
                 <a-col :span="12">
@@ -276,10 +326,10 @@
                 </a-col>
               </a-row>
             </a-form>
-          </a-tab-pane>
-          <!-- 聚类建议驱动 -->
-          <a-tab-pane key="cluster">
-            <template #tab><AppstoreOutlined /> 聚类建议</template>
+            </div>
+
+            <!-- 聚类建议驱动 -->
+            <div v-if="activeTab === 'cluster'" class="driver-pane">
 
             <!-- 聚类选择器 -->
             <a-form layout="vertical">
@@ -317,7 +367,7 @@
 
             <div v-if="clusterInfo && clusterSuggestions.length === 0" class="empty-cluster-suggestions">
               <a-empty description="该聚类暂无内容建议">
-                <a-button type="primary" :disabled="requestedTenantId === null" @click="generateSuggestionsForCluster">重新生成建议</a-button>
+                <a-button :disabled="requestedTenantId === null" @click="generateSuggestionsForCluster">重新生成建议</a-button>
               </a-empty>
             </div>
 
@@ -392,49 +442,94 @@
                 </a-form-item>
               </a-col>
             </a-row>
-          </a-tab-pane>
-        </a-tabs>
+            </div>
 
-        <!-- 操作条 -->
-        <div class="action-bar">
-          <a-space size="middle">
-            <!-- 页面即栏目（2026-11-16）：出稿前先选挂到哪个栏目页，不选则由后端按缺口兜底并留痕 -->
-            <span class="action-label">目标栏目</span>
-            <a-select
-              v-model:value="targetColumnPageId"
-              style="min-width: 220px"
-              placeholder="目标栏目（可留空，按缺口兜底）"
-              allow-clear
-              show-search
-              option-filter-prop="label"
-            >
-              <a-select-option v-for="page in columnPages" :key="page.id" :value="page.id" :label="columnPageLabel(page)">
-                {{ columnPageLabel(page) }}
-              </a-select-option>
-            </a-select>
-            <a-switch v-model:checked="useKnowledge" checked-children="知识库引用" un-checked-children="知识库引用" />
-            <a-button :disabled="requestedTenantId === null" @click="loadTokenStats">Token 统计</a-button>
-            <a-button @click="openAnalysisDrawer">质量分析</a-button>
-          </a-space>
-          <a-button type="primary" size="large" :loading="generating" :disabled="generating || requestedTenantId === null" @click="generateArticle">
-            <template #icon><RocketOutlined /></template>
-            {{ generating ? '生成中...' : '开始生成' }}
-          </a-button>
-        </div>
+            <template #footer>
+              <div class="canvas-foot">
+                <div class="canvas-foot__status">
+                  <!-- 生成进度：到终态整块撤下 -->
+                  <div v-if="generating" class="generating-progress">
+                    <div class="progress-info">
+                      <span class="progress-info__text">{{ progressText }}</span>
+                      <span class="progress-info__pct">{{ Math.floor(generateProgress) }}%</span>
+                      <a-button type="text" danger size="small" @click="cancelGeneration" :loading="isCanceling" :disabled="isCanceling">取消</a-button>
+                    </div>
+                    <a-progress :percent="Math.floor(generateProgress)" status="active" :show-info="false" />
+                  </div>
+                  <p v-else class="canvas-foot__hint">生成会消耗额度；提交后进度与任务会出现在下方记录里。</p>
+                </div>
+                <a-button type="primary" size="large" :loading="generating" :disabled="generating || requestedTenantId === null" @click="generateArticle">
+                  <template #icon><RocketOutlined /></template>
+                  {{ generating ? '生成中...' : '开始生成' }}
+                </a-button>
+              </div>
+            </template>
+          </UiCard>
+        </main>
 
-        <!-- 生成进度 -->
-        <div v-if="generating" class="generating-progress">
-          <div class="progress-info">
-            <span>{{ progressText }}</span>
-            <span>{{ Math.floor(generateProgress) }}%</span>
-            <a-button type="text" danger size="small" @click="cancelGeneration" :loading="isCanceling" :disabled="isCanceling">取消</a-button>
-          </div>
-          <a-progress :percent="Math.floor(generateProgress)" status="active" :show-info="false" />
-        </div>
+        <!-- 右：当前题目与模型设置（可收起） -->
+        <aside class="ag-aside ag-aside--settings">
+          <UiCard class="settings-card" padding="md">
+            <template #header>
+              <div class="panel-head">
+                <h3 v-show="!settingsCollapsed" class="panel-title">题目与设置</h3>
+                <button
+                  type="button"
+                  class="collapse-btn"
+                  :aria-label="settingsCollapsed ? '展开题目与设置' : '收起题目与设置'"
+                  :title="settingsCollapsed ? '展开题目与设置' : '收起题目与设置'"
+                  :aria-expanded="!settingsCollapsed"
+                  @click="settingsCollapsed = !settingsCollapsed"
+                >
+                  <RightOutlined v-if="settingsCollapsed" />
+                  <LeftOutlined v-else />
+                </button>
+              </div>
+            </template>
+            <div v-show="!settingsCollapsed" class="settings-body">
+              <div class="setting-group">
+                <span class="setting-label">当前题目</span>
+                <p class="setting-topic">{{ currentTopicText }}</p>
+              </div>
+              <div class="setting-group">
+                <!-- 页面即栏目（2026-11-16）：出稿前先选挂到哪个栏目页，不选则由后端按缺口兜底并留痕 -->
+                <label class="action-label setting-label" for="ag-target-column">目标栏目</label>
+                <a-select
+                  id="ag-target-column"
+                  v-model:value="targetColumnPageId"
+                  style="width: 100%"
+                  placeholder="目标栏目（可留空，按缺口兜底）"
+                  allow-clear
+                  show-search
+                  option-filter-prop="label"
+                >
+                  <a-select-option v-for="page in columnPages" :key="page.id" :value="page.id" :label="columnPageLabel(page)">
+                    {{ columnPageLabel(page) }}
+                  </a-select-option>
+                </a-select>
+                <p class="setting-note">不选则由后端按栏目缺口兜底。</p>
+              </div>
+              <div class="setting-group">
+                <span class="setting-label">知识引用</span>
+                <a-switch v-model:checked="useKnowledge" checked-children="知识库引用" un-checked-children="知识库引用" />
+              </div>
+              <div class="setting-actions">
+                <a-button :disabled="requestedTenantId === null" @click="loadTokenStats">Token 统计</a-button>
+                <a-button @click="openAnalysisDrawer">质量分析</a-button>
+              </div>
+            </div>
+          </UiCard>
+        </aside>
       </div>
 
       <!-- 生成任务：本会话提交的那几趟 + 最近 7 天的回填 -->
-      <div class="list-card">
+      <UiCard class="list-card" padding="md">
+        <template #header>
+          <div class="panel-head">
+            <h3 class="panel-title">最近生成任务</h3>
+            <span class="panel-meta">本页只负责生成，审核与发布在各自入口处理</span>
+          </div>
+        </template>
         <div class="toolbar">
           <a-space wrap size="middle" class="toolbar-fill">
             <span class="list-hint">
@@ -447,7 +542,7 @@
             </span>
             <a-space>
               <span v-if="selectedRowKeys.length > 0" class="selected-count">已选 {{ selectedRowKeys.length }} 项</span>
-              <a-button v-if="selectedRowKeys.length > 0" size="small" type="primary" @click="batchSubmitReview">
+              <a-button v-if="selectedRowKeys.length > 0" size="small" @click="batchSubmitReview">
                 <template #icon><SendOutlined /></template>
                 批量送审
               </a-button>
@@ -522,7 +617,7 @@
             </template>
           </template>
         </DataTable>
-      </div>
+      </UiCard>
 
       <!-- 质量分析抽屉 -->
       <a-drawer title="生成记录与质量分析" v-model:open="showAnalysisDrawer" width="90%"
@@ -599,9 +694,9 @@
         <div v-if="tokenStats" class="token-stats-content">
           <a-row :gutter="[16, 16]" style="margin-bottom: 16px">
             <a-col :span="6"><a-card size="small"><a-statistic title="总任务" :value="tokenStats.totalTasks" /></a-card></a-col>
-            <a-col :span="6"><a-card size="small"><a-statistic title="成功" :value="tokenStats.completedTasks" :value-style="{ color: 'var(--admin-success-text)' }" /></a-card></a-col>
-            <a-col :span="6"><a-card size="small"><a-statistic title="失败" :value="tokenStats.failedTasks" :value-style="{ color: 'var(--admin-danger-text)' }" /></a-card></a-col>
-            <a-col :span="6"><a-card size="small"><a-statistic title="总Token" :value="tokenStats.totalTokens" :value-style="{ color: 'var(--admin-primary)' }" /></a-card></a-col>
+            <a-col :span="6"><a-card size="small"><a-statistic title="成功" :value="tokenStats.completedTasks" :value-style="{ color: 'var(--ui-green-text)' }" /></a-card></a-col>
+            <a-col :span="6"><a-card size="small"><a-statistic title="失败" :value="tokenStats.failedTasks" :value-style="{ color: 'var(--ui-danger-text)' }" /></a-card></a-col>
+            <a-col :span="6"><a-card size="small"><a-statistic title="总Token" :value="tokenStats.totalTokens" :value-style="{ color: 'var(--ui-accent-text)' }" /></a-card></a-col>
           </a-row>
           <a-row :gutter="[16, 16]" style="margin-bottom: 16px">
             <a-col :span="12"><a-card size="small"><a-statistic title="输入Token" :value="tokenStats.totalPromptTokens" /></a-card></a-col>
@@ -624,8 +719,8 @@ import type { ECharts, EChartsOption } from 'echarts'
 import { loadECharts } from '../../utils/echartsLoader'
 import {
   FileTextOutlined, EditOutlined, SendOutlined, ClockCircleOutlined,
-  RocketOutlined, StarOutlined, FireOutlined, TrophyOutlined,
-  EyeOutlined, AppstoreOutlined, CheckOutlined,
+  RocketOutlined, StarOutlined, EyeOutlined, CheckOutlined,
+  LeftOutlined, RightOutlined,
 } from '@ant-design/icons-vue'
 import { useRouter, useRoute } from 'vue-router'
 import { articleApi, dashboardApi, keywordApi, clusterApi } from '../../api'
@@ -645,6 +740,7 @@ import type { AuthEventSource } from '../../utils/authEventSource'
 import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
+import { UiCard, UiSegmented } from '../../components/ui'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import { ROBOT_SIGNAL_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
@@ -688,6 +784,18 @@ const generating = ref(false)
 /** 生成会真花钱（SPEC-UI-9 H2）：同一拍连点只发一次，第二拍由守卫直接拒 */
 const generateGuard = createSubmitGuard()
 const activeTab = ref('keyword')
+/** 右侧「题目与设置」栏可收起：收起来把宽度让给写稿画布 */
+const settingsCollapsed = ref(false)
+const driverOptions = [
+  { label: '热词驱动', value: 'keyword' },
+  { label: '案例驱动', value: 'case' },
+  { label: '文档驱动', value: 'document' },
+  { label: '自定义主题', value: 'custom' },
+  { label: '聚类建议', value: 'cluster' },
+]
+function onDriverTabChange(value: string | number) {
+  activeTab.value = String(value)
+}
 
 // 聚类驱动模式
 const clusterMode = ref(false)
@@ -919,6 +1027,19 @@ function getAudienceName(audience: string) {
   }
   return map[audience] || '-'
 }
+
+/** 右侧「当前题目」：只念当前这一种生成方式里已经选定/填写的那一份，没选就说没选 */
+const currentTopicText = computed(() => {
+  if (activeTab.value === 'keyword') return selectedKeyword.value || '尚未选择关键词'
+  if (activeTab.value === 'case') return selectedCaseData.value?.title || '尚未选择案例'
+  if (activeTab.value === 'document') return selectedDocument.value?.fileName || '尚未选择资料库文档'
+  if (activeTab.value === 'custom') return customTopic.value.trim() || '尚未填写文章主题'
+  if (activeTab.value === 'cluster') {
+    const chosen = clusterSuggestions.value.find(s => s.id === selectedSuggestionId.value)
+    return chosen?.title || clusterInfo.value?.name || '尚未选择内容建议'
+  }
+  return '-'
+})
 
 async function loadKbDocuments() {
   if (requestedTenantId.value === null) {
@@ -1862,158 +1983,472 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="less">
-@blue-500: var(--admin-primary);
-@slate-50: var(--admin-surface-subtle);
-@slate-100: #f1f5f9;
-@slate-200: var(--admin-border-soft);
-@slate-300: var(--admin-border-soft);
-@slate-400: var(--admin-text-muted);
-@slate-500: var(--admin-text-secondary);
-@slate-600: var(--admin-text-secondary);
-@slate-700: #334155;
-@slate-800: var(--admin-text-primary);
-
-.scope-hint {
-  margin-bottom: 16px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
-}
-
+/* 全站 UI 升级 Spec v1.1：只读 --ui-* 令牌；内容卡片一律纯白（--ui-surface），不透明不模糊 */
 .article-generate-page {
   width: 100%;
+  min-width: 0;
 }
 
-/* 统计卡片 */
+.scope-hint {
+  margin: 0 0 var(--ui-gap);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+/* 统计卡片：四张纯白小卡（radius 14） */
 .stat-row {
-  margin-bottom: 16px;
+  margin-bottom: var(--ui-gap);
 }
 
 .stat-card {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 16px 20px;
-  border-radius: 10px;
-  border: 1px solid @slate-200;
-  background: var(--admin-surface);
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--ui-radius-tile);
+  border: 1px solid var(--ui-hairline);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
   cursor: pointer;
-  transition: all 0.2s;
+  transition:
+    transform var(--ui-dur-popover) var(--ui-ease-spring),
+    box-shadow var(--ui-dur-fast) ease;
 
   &:hover {
-    border-color: @blue-500;
-    box-shadow: 0 2px 8px rgba(24, 144, 255, 0.12);
+    transform: translateY(-2px);
+    box-shadow: var(--ui-shadow-card-hover);
   }
 
-  &--blue { border-left: 4px solid var(--admin-primary); }
-  &--purple { border-left: 4px solid var(--admin-ai-text); }
-  &--green { border-left: 4px solid var(--admin-success-text); }
-  &--orange { border-left: 4px solid var(--admin-burn-text); }
-
   &__icon {
-    width: 40px;
-    height: 40px;
-    border-radius: 8px;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 20px;
-    color: #fff;
+    font-size: 18px;
     flex-shrink: 0;
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
   }
 
-  &--blue &__icon { background: var(--admin-primary); }
-  &--purple &__icon { background: var(--admin-ai-text); }
-  &--green &__icon { background: var(--admin-success-text); }
-  &--orange &__icon { background: var(--admin-burn-text); }
+  &--green &__icon {
+    color: var(--ui-green-text);
+    background: var(--ui-fill);
+  }
+
+  &--orange &__icon {
+    color: var(--ui-orange-text);
+    background: var(--ui-fill);
+  }
+
+  &__body {
+    min-width: 0;
+  }
 
   &__value {
-    font-size: var(--admin-font-size-display);
-    font-weight: 700;
-    color: @slate-800;
-    line-height: 1.2;
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    letter-spacing: -0.02em;
+    color: var(--ui-label);
+    font-variant-numeric: tabular-nums;
   }
 
   &__unit {
-    font-size: var(--admin-font-size-dense);
-    color: @slate-400;
+    font-size: var(--ui-font-caption);
+    font-weight: 400;
+    color: var(--ui-label-3);
     margin-left: 2px;
   }
 
   &__label {
-    font-size: var(--admin-font-size-dense);
-    color: @slate-500;
+    margin-top: 2px;
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-2);
   }
 }
 
-/* 生成区 */
-.generate-card {
-  background: var(--admin-surface);
-  border: 1px solid @slate-200;
-  border-radius: 12px;
-  padding: 20px 24px;
-  margin-bottom: 16px;
+/* 三栏工作台：左 300px 草稿与历史 / 中 1fr 写稿画布 / 右 280px 题目与设置（可收起） */
+.ag-workbench {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 280px;
+  align-items: start;
+  gap: var(--ui-gap);
+  margin-bottom: var(--ui-gap);
+
+  &.is-settings-collapsed {
+    grid-template-columns: 300px minmax(0, 1fr) auto;
+  }
 }
 
-.ant-upload-text {
-  font-size: var(--admin-font-size-body);
-  color: @slate-600;
+.ag-aside,
+.ag-canvas {
+  min-width: 0;
 }
 
-.ant-upload-hint {
-  font-size: var(--admin-font-size-caption);
-  color: @slate-400;
-}
-
-/* 操作条 */
-.action-bar {
+.panel-head {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding-top: 16px;
-  border-top: 1px solid @slate-100;
-  margin-top: 8px;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+}
+
+.panel-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.panel-sub {
+  margin: 3px 0 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.panel-meta {
+  flex: none;
+  font-size: var(--ui-font-micro);
+  color: var(--ui-label-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 左栏：草稿与历史 */
+.history-card {
+  :deep(.ui-card__body) {
+    max-height: 620px;
+    overflow: auto;
+  }
+}
+
+.aside-empty {
+  margin: 0;
+  padding: 18px 4px;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-3);
+}
+
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.history-item {
+  padding: 9px 10px;
+  border-radius: var(--ui-radius-field);
+  border: 1px solid var(--ui-hairline);
+  background: var(--ui-surface);
+  transition:
+    background var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease;
+
+  &.is-clickable {
+    cursor: pointer;
+
+    &:hover {
+      background: var(--ui-surface-subtle);
+      border-color: var(--ui-accent);
+    }
+  }
+
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  &__title {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--ui-font-body);
+    font-weight: 500;
+    line-height: var(--ui-font-body-line);
+    color: var(--ui-label);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    word-break: break-word;
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 6px;
+    font-size: var(--ui-font-micro);
+    color: var(--ui-label-3);
+  }
+}
+
+/* 中栏：写稿画布 */
+.driver-switch {
+  display: flex;
+  width: 100%;
+  margin-bottom: var(--ui-gap);
+
+  :deep(.ui-segmented__item) {
+    flex: 1;
+  }
+}
+
+.driver-pane {
+  min-width: 0;
+  animation: ag-pane-in var(--ui-dur-popover) var(--ui-ease-spring) both;
+}
+
+@keyframes ag-pane-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.canvas-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-gap);
+  flex-wrap: wrap;
+}
+
+.canvas-foot__status {
+  flex: 1;
+  min-width: 220px;
+}
+
+.canvas-foot__hint {
+  margin: 0;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-3);
+}
+
+/* 右栏：题目与设置（可收起） */
+.collapse-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--ui-label-2);
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover {
+    color: var(--ui-label);
+    background: var(--ui-control-bg-hover);
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+}
+
+.setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.setting-label {
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-3);
+}
+
+.setting-topic {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--ui-radius-field);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+  color: var(--ui-label);
+  word-break: break-word;
+}
+
+.setting-note {
+  margin: 0;
+  font-size: var(--ui-font-micro);
+  line-height: 1.45;
+  color: var(--ui-label-3);
+}
+
+.setting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  :deep(.ant-btn) {
+    flex: 1;
+    min-width: 96px;
+  }
+}
+
+/* 生成区：字段密度按桌面 13px，标签走次级文字色，不抢题目 */
+.generate-card {
+  :deep(.ant-form-item) {
+    margin-bottom: 14px;
+  }
+
+  :deep(.ant-form-item-label > label) {
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-2);
+  }
+
+  :deep(.ant-select-selector),
+  :deep(.ant-input),
+  :deep(.ant-input-affix-wrapper),
+  :deep(.ant-input-number),
+  :deep(.ant-picker) {
+    border-radius: var(--ui-radius-field) !important;
+    border-color: var(--ui-control-border) !important;
+    background: var(--ui-control-bg) !important;
+  }
+
+  :deep(.ant-select-focused .ant-select-selector),
+  :deep(.ant-input:focus) {
+    border-color: var(--ui-accent) !important;
+    box-shadow: var(--ui-shadow-focus) !important;
+  }
+
+  :deep(.ant-radio-button-wrapper) {
+    border-color: var(--ui-control-border);
+    color: var(--ui-label-2);
+
+    &:first-child {
+      border-start-start-radius: var(--ui-radius-btn);
+      border-end-start-radius: var(--ui-radius-btn);
+    }
+
+    &:last-child {
+      border-start-end-radius: var(--ui-radius-btn);
+      border-end-end-radius: var(--ui-radius-btn);
+    }
+  }
+
+  :deep(.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled)) {
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
+    border-color: var(--ui-accent);
+  }
+
+  :deep(.ant-slider-track) {
+    background: var(--ui-accent);
+  }
 }
 
 /* 「目标栏目」这几个字必须可见：只有一个没有标签的下拉，人不知道它在选什么。
    窄屏下不许被压成竖排（曾经在 599px 视口里变成一列字） */
 .action-label {
-  color: @slate-600;
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
   flex: none;
   white-space: nowrap;
 }
 
-/* 生成进度 */
+/* 生成进度：只在 generating 期间出现，到终态整块撤下 */
 .generating-progress {
-  margin-top: 16px;
-  padding: 12px 16px;
-  background: @slate-50;
-  border-radius: 8px;
+  padding: 10px 12px;
+  border-radius: var(--ui-radius-field);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
 
   .progress-info {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 8px;
-    font-size: var(--admin-font-size-dense);
-    color: @slate-600;
+    gap: 10px;
+    margin-bottom: 6px;
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-2);
+  }
+
+  .progress-info__text {
+    flex: 1;
+    min-width: 0;
+    color: var(--ui-label);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .progress-info__pct {
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-label-2);
   }
 }
 
-/* 文章列表 */
+/* 文章列表 / 最近生成任务 */
 .list-card {
-  background: var(--admin-surface);
-  border: 1px solid @slate-200;
-  border-radius: 12px;
-  padding: 20px 24px;
+  :deep(.ant-table) {
+    font-size: var(--ui-font-body);
+  }
+
+  :deep(.ant-table-thead > tr > th) {
+    background: var(--ui-surface-subtle);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    border-bottom: 1px solid var(--ui-hairline);
+    color: var(--ui-label);
+  }
+
+  :deep(.ant-table-tbody > tr:hover > td) {
+    background: var(--ui-fill-hover);
+  }
 }
 
 .toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   flex-wrap: wrap;
   gap: 8px;
 
@@ -2022,40 +2457,43 @@ onUnmounted(() => {
   }
 
   .list-hint {
-    font-size: var(--admin-font-size-caption);
-    color: @slate-400;
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    color: var(--ui-label-2);
   }
 
   .selected-count {
-    font-size: var(--admin-font-size-dense);
-    color: @blue-500;
+    font-size: var(--ui-font-caption);
+    color: var(--ui-accent-text);
     font-weight: 500;
   }
 }
 
 .task-error {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-danger-text);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-danger-text);
   margin-top: 2px;
 }
 
+/* 质检降级放行的缺口：这一格必须是警示色 */
 .task-note {
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
   color: #d48806;
   margin-top: 2px;
 }
 
-/* 图表 */
+/* 图表（质量分析抽屉） */
 .chart-card {
-  background: var(--admin-surface);
-  border: 1px solid @slate-200;
-  border-radius: 8px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
   padding: 16px;
 
   h3 {
-    font-size: var(--admin-font-size-body);
+    font-size: var(--ui-font-body);
     font-weight: 600;
-    color: @slate-700;
+    color: var(--ui-label);
     margin: 0 0 12px 0;
   }
 }
@@ -2070,15 +2508,15 @@ onUnmounted(() => {
   padding: 16px;
 
   .preview-title {
-    font-size: var(--admin-font-size-title);
-    font-weight: 600;
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
     margin-bottom: 12px;
-    color: @slate-800;
+    color: var(--ui-label);
   }
 
   .preview-paragraph {
-    font-size: var(--admin-font-size-dense);
-    color: @slate-600;
+    font-size: var(--ui-font-body);
+    color: var(--ui-label-2);
     line-height: 1.8;
     margin-bottom: 8px;
   }
@@ -2091,7 +2529,7 @@ onUnmounted(() => {
   .highlights-title {
     font-weight: 600;
     margin-bottom: 8px;
-    color: @slate-700;
+    color: var(--ui-label);
   }
 
   .highlight-item {
@@ -2099,116 +2537,179 @@ onUnmounted(() => {
     align-items: center;
     gap: 8px;
     padding: 6px 0;
-    font-size: var(--admin-font-size-dense);
-    color: @slate-600;
+    font-size: var(--ui-font-body);
+    color: var(--ui-label-2);
 
     .highlight-icon {
-      color: var(--admin-burn-text);
+      color: var(--ui-orange-text);
     }
   }
 }
 
-/* 聚类建议选择卡片 */
+/* 聚类信息条与建议选择卡片 */
 .cluster-info-bar {
-  background: var(--admin-primary-soft);
-  border: 1px solid var(--admin-primary-line);
-  border-radius: 8px;
+  background: var(--ui-accent-soft);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
   padding: 12px 16px;
-  margin-bottom: 16px;
-}
-.cluster-info-bar__name {
-  font-size: var(--admin-font-size-title);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-  margin-bottom: 8px;
-}
-.cluster-info-bar__meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.cluster-info-bar__dir {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-secondary);
+  margin-bottom: var(--ui-gap);
+
+  &__name {
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    color: var(--ui-label);
+    margin-bottom: 8px;
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  &__dir {
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-2);
+  }
 }
 
 .empty-cluster-suggestions {
-  padding: 48px 0;
+  padding: 32px 0;
   text-align: center;
 }
 
 .suggestion-pick-card {
-  border: 2px solid var(--admin-border-soft);
-  border-radius: 10px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
   padding: 14px 16px;
   cursor: pointer;
-  transition: all 0.2s;
-  background: var(--admin-surface);
+  background: var(--ui-surface);
   height: 100%;
+  transition:
+    border-color var(--ui-dur-fast) ease,
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring);
+
+  &:hover {
+    border-color: var(--ui-accent);
+    box-shadow: var(--ui-shadow-card-hover);
+    transform: translateY(-1px);
+  }
+
+  &--active {
+    border-color: var(--ui-accent);
+    background: var(--ui-accent-soft);
+    box-shadow: var(--ui-shadow-card);
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  &__index {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--ui-accent-fill);
+    color: #ffffff;
+    font-size: var(--ui-font-micro);
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  &__title {
+    font-weight: 600;
+    font-size: var(--ui-font-body);
+    color: var(--ui-label);
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__check {
+    color: var(--ui-accent-text);
+    font-size: var(--ui-font-section-title);
+  }
+
+  &__prompt {
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-2);
+    line-height: 1.6;
+    margin-bottom: 8px;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: var(--ui-font-caption);
+  }
+
+  &__score {
+    color: var(--ui-orange-text);
+    font-weight: 600;
+  }
+
+  &__status {
+    color: var(--ui-label-3);
+  }
 }
-.suggestion-pick-card:hover {
-  border-color: #93c5fd;
-  box-shadow: 0 2px 12px rgba(22, 119, 255, 0.15);
+
+/* 窄屏：三栏收成一栏，画布在前，设置与历史在后 */
+@media (max-width: 1280px) {
+  .ag-workbench {
+    grid-template-columns: 260px minmax(0, 1fr) 240px;
+
+    &.is-settings-collapsed {
+      grid-template-columns: 260px minmax(0, 1fr) auto;
+    }
+  }
 }
-.suggestion-pick-card--active {
-  border-color: var(--admin-primary);
-  background: var(--admin-primary-soft);
-  box-shadow: 0 2px 12px rgba(22, 119, 255, 0.25);
+
+@media (max-width: 1080px) {
+  .ag-workbench,
+  .ag-workbench.is-settings-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ag-canvas {
+    order: 0;
+  }
+
+  .ag-aside--settings {
+    order: 1;
+  }
+
+  .ag-aside--history {
+    order: 2;
+  }
 }
-.suggestion-pick-card__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.suggestion-pick-card__index {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--admin-primary);
-  color: #fff;
-  font-size: var(--admin-font-size-caption);
-  font-weight: 600;
-  flex-shrink: 0;
-}
-.suggestion-pick-card__title {
-  font-weight: 600;
-  font-size: var(--admin-font-size-body);
-  color: var(--admin-text-primary);
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.suggestion-pick-card__check {
-  color: var(--admin-primary);
-  font-size: var(--admin-font-size-title);
-}
-.suggestion-pick-card__prompt {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
-  line-height: 1.6;
-  margin-bottom: 8px;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.suggestion-pick-card__footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: var(--admin-font-size-caption);
-}
-.suggestion-pick-card__score {
-  color: #f59e0b;
-  font-weight: 600;
-}
-.suggestion-pick-card__status {
-  color: var(--admin-text-muted);
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-card,
+  .suggestion-pick-card,
+  .collapse-btn {
+    transition: none;
+
+    &:hover {
+      transform: none;
+    }
+  }
+
+  .driver-pane {
+    animation: none;
+  }
 }
 </style>

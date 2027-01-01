@@ -10,6 +10,7 @@
 import { onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import RouteErrorBoundary from './components/RouteErrorBoundary.vue'
+import UiToastHost from './components/ui/UiToastHost.vue'
 import { isOnline, networkRecovered, setupConnectivity } from './utils/connectivity'
 import { chunkLoadNoticeVisible, reloadPageForChunkFailure } from './utils/chunkLoad'
 import { routeLoading } from './utils/perfMetrics'
@@ -56,6 +57,9 @@ function reloadForNetwork(): void {
       <router-view />
     </RouteErrorBoundary>
 
+    <!-- 全站轻提示（toast(...) 的唯一宿主） -->
+    <UiToastHost />
+
     <!-- 分包加载失败（发版后老标签页）：只提示一次，动作只有刷新 -->
     <div
       v-if="chunkLoadNoticeVisible"
@@ -94,7 +98,7 @@ function reloadForNetwork(): void {
     display: block;
     height: 100%;
     width: 40%;
-    background: linear-gradient(90deg, transparent, var(--admin-primary, #1677ff), transparent);
+    background: linear-gradient(90deg, transparent, var(--ui-accent, #0071ec), transparent);
     animation: app-route-progress-slide 1s ease-in-out infinite;
   }
 }
@@ -124,12 +128,12 @@ function reloadForNetwork(): void {
 
   &--offline {
     color: #fff;
-    background: var(--admin-error, var(--admin-danger-text));
+    background: var(--ui-danger-text, #d70015);
   }
 
   &--online {
     color: #fff;
-    background: var(--admin-success, var(--admin-success-text));
+    background: var(--ui-green-text, #1f7a36);
   }
 }
 
@@ -140,13 +144,13 @@ function reloadForNetwork(): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--admin-text-muted);
+  background: var(--ui-backdrop, rgba(20, 30, 50, 0.2));
 
   &__panel {
     width: min(420px, calc(100vw - 32px));
-    padding: var(--admin-space-4, 32px);
-    border-radius: var(--admin-radius-lg, 8px);
-    background: var(--admin-bg-container, #fff);
+    padding: 32px;
+    border-radius: var(--ui-radius-card, 16px);
+    background: var(--ui-surface, #ffffff);
     text-align: center;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   }
@@ -154,13 +158,13 @@ function reloadForNetwork(): void {
   &__title {
     font-size: 16px;
     font-weight: 600;
-    color: var(--admin-text-primary, rgba(0, 0, 0, 0.88));
+    color: var(--ui-label, #1d1d1f);
   }
 
   &__body {
-    margin: var(--admin-space-2, 16px) 0 var(--admin-space-3, 24px);
+    margin: 16px 0 24px;
     font-size: 13px;
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 }
 </style>

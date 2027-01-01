@@ -4,89 +4,111 @@
     <PageTitle :embedded="embedded" description="智能聚类，一键生成优质内容建议" />
     <a-spin :spinning="loading">
 
-      <!-- Stats Row -->
-      <a-row :gutter="[12, 12]" class="stats-row">
-        <a-col :xs="12" :sm="6" v-for="item in statItems" :key="item.key">
-          <div class="stat-card" :class="`stat-card--${item.color}`">
-            <div class="stat-card__icon"><component :is="item.icon" /></div>
-            <div class="stat-card__body">
-              <div class="stat-card__value">{{ item.value }}</div>
-              <div class="stat-card__label">{{ item.label }}</div>
+      <div class="topic-layout">
+        <!-- 左 320px：种子词/筛选 + 统计/分布（可滚动） -->
+        <aside class="topic-side">
+          <UiCard class="side-card" padding="none">
+            <div class="side-scroll">
+              <section class="side-section">
+                <div class="side-section__head">
+                  <h3 class="side-title">找选题</h3>
+                  <span class="side-sub">搜索聚类与关键词，按优先级筛选</span>
+                </div>
+                <div class="side-filters">
+                  <a-input-search
+                    v-model:value="searchText"
+                    placeholder="搜索聚类 / 关键词"
+                    allow-clear
+                    class="side-field"
+                    @search="filterClusters"
+                  />
+                  <a-select v-model:value="priorityFilter" class="side-field" placeholder="优先级" allowClear>
+                    <a-select-option value="all">全部优先级</a-select-option>
+                    <a-select-option value="high">高 (≥80)</a-select-option>
+                    <a-select-option value="medium">中 (60-79)</a-select-option>
+                    <a-select-option value="low">低 (&lt;60)</a-select-option>
+                  </a-select>
+                </div>
+              </section>
+
+              <section class="side-section">
+                <div class="side-section__head">
+                  <h3 class="side-title">聚类概览</h3>
+                </div>
+                <div class="stat-list">
+                  <div
+                    v-for="item in statItems"
+                    :key="item.key"
+                    class="stat-card"
+                    :class="`stat-card--${item.color}`"
+                  >
+                    <span class="stat-card__icon"><component :is="item.icon" /></span>
+                    <span class="stat-card__label">{{ item.label }}</span>
+                    <span class="stat-card__value">{{ item.value }}</span>
+                  </div>
+                </div>
+              </section>
+
+              <section class="side-section">
+                <div class="side-section__head">
+                  <h3 class="side-title">质量与优先级分布</h3>
+                </div>
+                <div class="chart-block">
+                  <div class="chart-title">
+                    <RadarChartOutlined class="chart-title__icon chart-title__icon--accent" />
+                    <span>聚类质量雷达图</span>
+                  </div>
+                  <div ref="radarChartRef" class="chart-container"></div>
+                </div>
+                <div class="chart-block">
+                  <div class="chart-title">
+                    <BarChartOutlined class="chart-title__icon chart-title__icon--green" />
+                    <span>聚类优先级排行</span>
+                  </div>
+                  <div ref="priorityRankChartRef" class="chart-container"></div>
+                </div>
+              </section>
             </div>
-          </div>
-        </a-col>
-      </a-row>
+          </UiCard>
+        </aside>
 
-      <!-- Charts on TOP -->
-      <a-row :gutter="[16, 16]" class="charts-row">
-        <a-col :xs="24" :lg="12">
-          <div class="section-card chart-card">
-            <div class="section-card__title">
-              <RadarChartOutlined class="title-icon" />
-              <span>聚类质量雷达图</span>
-            </div>
-            <div ref="radarChartRef" class="chart-container"></div>
-          </div>
-        </a-col>
-        <a-col :xs="24" :lg="12">
-          <div class="section-card chart-card">
-            <div class="section-card__title">
-              <BarChartOutlined class="title-icon" />
-              <span>聚类优先级排行</span>
-            </div>
-            <div ref="priorityRankChartRef" class="chart-container"></div>
-          </div>
-        </a-col>
-      </a-row>
-
-      <!-- Distill Toolbar + Cluster Table -->
-      <div class="section-card cluster-table-card">
-        <!-- 工具条原本把动作组排在筛选之前（筛选被挤到右边）；按全站约定改成筛选靠左、动作靠右 -->
-        <div class="toolbar">
-          <div class="toolbar__filters">
-            <a-input-search
-              v-model:value="searchText"
-              placeholder="搜索聚类 / 关键词"
-              style="width: 220px"
-              allow-clear
-              @search="filterClusters"
-            />
-            <a-select v-model:value="priorityFilter" style="width: 140px" placeholder="优先级" allowClear>
-              <a-select-option value="all">全部优先级</a-select-option>
-              <a-select-option value="high">高 (≥80)</a-select-option>
-              <a-select-option value="medium">中 (60-79)</a-select-option>
-              <a-select-option value="low">低 (&lt;60)</a-select-option>
-            </a-select>
-          </div>
-
-          <div v-if="canManageKeywords" class="toolbar__actions">
-            <a-button
-              danger
-              size="large"
-              :loading="clearing"
-              :disabled="selectedClusterKeys.length === 0"
-              @click="batchDeleteClusters"
-            >
-              <template #icon><DeleteOutlined /></template>
-              批量删除{{ selectedClusterKeys.length > 0 ? ` (${selectedClusterKeys.length})` : '' }}
-            </a-button>
-            <a-button size="large" :loading="generating" :disabled="generating" @click="generateAllSuggestions">
-              <template #icon><RocketOutlined /></template>
-              批量生成建议
-            </a-button>
-            <a-button
-              type="primary"
-              size="large"
-              :loading="distilling" :disabled="distilling"
-              class="btn-primary"
-              @click="distillAll"
-            >
-              <template #icon><ExperimentOutlined /></template>
-              {{ distilling ? '蒸馏中...' : '一键智能蒸馏' }}
-            </a-button>
-          </div>
-        </div>
-
+        <!-- 右：聚类选题列表 -->
+        <section class="topic-main">
+          <UiCard class="list-card" padding="none">
+            <template #header>
+              <div class="list-head">
+                <div class="list-head__titles">
+                  <h3 class="list-title">聚类列表</h3>
+                  <p class="list-sub">优先级高的排在前面；勾选后可批量生成建议或删除</p>
+                </div>
+                <div v-if="canManageKeywords" class="toolbar__actions">
+                  <a-button
+                    danger
+                    :loading="clearing"
+                    :disabled="selectedClusterKeys.length === 0"
+                    @click="batchDeleteClusters"
+                  >
+                    <template #icon><DeleteOutlined /></template>
+                    批量删除{{ selectedClusterKeys.length > 0 ? ` (${selectedClusterKeys.length})` : '' }}
+                  </a-button>
+                  <a-button :loading="generating" :disabled="generating" @click="generateAllSuggestions">
+                    <template #icon><RocketOutlined /></template>
+                    批量生成建议
+                  </a-button>
+                  <a-button
+                    type="primary"
+                    class="primary-action"
+                    :loading="distilling"
+                    :disabled="distilling"
+                    @click="distillAll"
+                  >
+                    <template #icon><ExperimentOutlined /></template>
+                    {{ distilling ? '蒸馏中...' : '一键智能蒸馏' }}
+                  </a-button>
+                </div>
+              </div>
+            </template>
+            <div class="list-body">
         <!-- Cluster Table -->
         <DataTable
           :scroll="{ x: 1000 }"
@@ -210,7 +232,10 @@
               </a-space>
             </template>
           </template>
-        </DataTable>
+              </DataTable>
+            </div>
+          </UiCard>
+        </section>
       </div>
 
       <!-- Modals -->
@@ -649,6 +674,7 @@ import { asEmptyReason, type EmptyReason } from '../../utils/emptyPage'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import DataTable from '../../components/DataTable.vue'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard } from '../../components/ui'
 
 // 嵌进「写稿工作台 → 找选题 → 聚类选题」时由外壳负责屏名（2026-11-25）
 defineProps<{ embedded?: boolean }>()
@@ -890,9 +916,9 @@ function getPriorityTagColor(priority?: number) {
 
 function getPriorityColor(priority?: number) {
   const p = priority || 0
-  if (p >= 80) return '#ff4d4f'
-  if (p >= 60) return '#fa8c16'
-  return '#52c41a'
+  if (p >= 80) return '#d70015'
+  if (p >= 60) return '#b76300'
+  return '#1f7a36'
 }
 
 function getScoreTagColor(score?: number) {
@@ -1290,24 +1316,25 @@ const initRadarChart = async () => {
 
   const d = radarData.value
   const option: EChartsOption = {
-    tooltip: { trigger: 'item', backgroundColor: 'rgba(255,255,255,0.95)', borderColor: '#f0f0f0', textStyle: { color: '#333' } },
+    tooltip: { trigger: 'item', backgroundColor: 'rgba(255,255,255,0.96)', borderColor: '#ececf0', textStyle: { color: '#1d1d1f' } },
     radar: {
       indicator: d.indicators,
       shape: 'polygon',
+      radius: '62%',
       splitNumber: 5,
-      axisName: { color: '#666', fontSize: 12 },
-      splitLine: { lineStyle: { color: 'rgba(114,46,209,0.12)' } },
-      splitArea: { show: true, areaStyle: { color: ['rgba(114,46,209,0.02)', 'rgba(114,46,209,0.05)'] } },
-      axisLine: { lineStyle: { color: 'rgba(114,46,209,0.15)' } }
+      axisName: { color: '#6e6e73', fontSize: 11 },
+      splitLine: { lineStyle: { color: 'rgba(0,113,236,0.12)' } },
+      splitArea: { show: true, areaStyle: { color: ['rgba(0,113,236,0.02)', 'rgba(0,113,236,0.05)'] } },
+      axisLine: { lineStyle: { color: 'rgba(0,113,236,0.15)' } }
     },
     series: [{
       type: 'radar',
       data: [{
         value: d.values,
         name: '质量评分',
-        areaStyle: { color: 'rgba(114,46,209,0.2)' },
-        lineStyle: { color: '#722ed1', width: 2 },
-        itemStyle: { color: '#722ed1' }
+        areaStyle: { color: 'rgba(0,113,236,0.18)' },
+        lineStyle: { color: '#0071ec', width: 2 },
+        itemStyle: { color: '#0071ec' }
       }]
     }]
   }
@@ -1329,9 +1356,9 @@ const initPriorityRankChart = async () => {
 
   // 按优先级着色：≥80 红、60-79 橙、<60 蓝
   const barColors = d.values.map((v: number) => {
-    if (v >= 80) return '#ef4444'
-    if (v >= 60) return '#f59e0b'
-    return '#3b82f6'
+    if (v >= 80) return '#d70015'
+    if (v >= 60) return '#ff9f0a'
+    return '#0071ec'
   })
 
   const option: EChartsOption = {
@@ -1347,22 +1374,22 @@ const initPriorityRankChart = async () => {
         const sugg = d.suggestionCounts[idx]
         return `<b>${name}</b><br/>优先级：<b>${val}</b><br/>分类：${cat}<br/>关键词数：${kw}<br/>内容建议：${sugg} 条`
       },
-      backgroundColor: 'rgba(255,255,255,0.98)',
-      borderColor: '#e2e8f0',
+      backgroundColor: 'rgba(255,255,255,0.96)',
+      borderColor: '#ececf0',
       borderWidth: 1,
-      textStyle: { color: '#1e293b' }
+      textStyle: { color: '#1d1d1f' }
     },
     grid: { left: '2%', right: '8%', top: '4%', bottom: '4%', containLabel: true },
     xAxis: {
       type: 'value',
       max: 100,
-      axisLabel: { fontSize: 12, color: '#64748b' },
-      splitLine: { lineStyle: { color: '#f1f5f9' } },
+      axisLabel: { fontSize: 11, color: '#8e8e93' },
+      splitLine: { lineStyle: { color: '#ececf0' } },
     },
     yAxis: {
       type: 'category',
       data: d.names,
-      axisLabel: { fontSize: 12, color: '#475569' },
+      axisLabel: { fontSize: 11, color: '#6e6e73' },
       axisTick: { show: false },
       axisLine: { show: false },
     },
@@ -1377,8 +1404,8 @@ const initPriorityRankChart = async () => {
         show: true,
         position: 'right',
         formatter: (p: any) => `P${p.value}`,
-        fontSize: 12,
-        color: '#475569',
+        fontSize: 11,
+        color: '#6e6e73',
       },
       emphasis: { itemStyle: { shadowBlur: 8, shadowColor: 'rgba(0,0,0,0.15)' } },
     }]
@@ -1402,9 +1429,9 @@ watch([radarData, priorityRankData], () => {
         data: [{
           value: d.values,
           name: '质量评分',
-          areaStyle: { color: 'rgba(114,46,209,0.2)' },
-          lineStyle: { color: '#722ed1', width: 2 },
-          itemStyle: { color: '#722ed1' }
+          areaStyle: { color: 'rgba(0,113,236,0.18)' },
+          lineStyle: { color: '#0071ec', width: 2 },
+          itemStyle: { color: '#0071ec' }
         }]
       }]
     }, true)
@@ -1432,172 +1459,265 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="less">
-// Design tokens
-@purple-500: var(--admin-ai-text);
-@purple-600: var(--admin-ai-text);
-@purple-light: var(--admin-ai-bg);
-
-@blue-500: var(--admin-primary);
-@green-500: var(--admin-success-text);
-@orange-500: var(--admin-burn-text);
-@red-500: var(--admin-danger-text);
-
-@gray-100: var(--admin-surface-subtle);
-@gray-200: var(--admin-border-soft);
-@gray-300: var(--admin-border-soft);
-@gray-400: var(--admin-text-muted);
-@gray-500: var(--admin-text-muted);
-@gray-600: var(--admin-text-secondary);
-@gray-700: var(--admin-text-primary);
-@gray-900: var(--admin-text-primary);
-
-@radius-md: 10px;
-@radius-lg: 12px;
-@shadow-hover: 0 4px 16px rgba(0, 0, 0, 0.1);
-
 .cluster-panel-page {
   width: 100%;
-  padding: 0 0 24px 0;
-  box-sizing: border-box;
+  padding: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
 }
 
-// Stats
-.stats-row {
-  margin-bottom: 16px;
+.topic-layout {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: var(--ui-gap);
+  align-items: start;
+}
+
+.topic-side,
+.topic-main {
+  min-width: 0;
+}
+
+.side-card,
+.list-card {
+  overflow: hidden;
+}
+
+.side-scroll {
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-fill-strong) transparent;
+}
+
+.side-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--ui-gap);
+}
+
+.side-section + .side-section {
+  border-top: 1px solid var(--ui-hairline);
+}
+
+.side-section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.side-title {
+  margin: 0;
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ui-label);
+}
+
+.side-sub {
+  font-size: var(--ui-font-micro);
+  color: var(--ui-label-3);
+}
+
+.side-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.side-field {
+  width: 100%;
+}
+
+.stat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .stat-card {
   display: flex;
   align-items: center;
-  gap: 12px;
-  background: var(--admin-surface);
-  border: 1px solid @gray-200;
-  border-radius: @radius-md;
-  padding: 14px 16px;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring);
 
   &:hover {
-    border-color: @purple-500;
-    box-shadow: @shadow-hover;
+    box-shadow: var(--ui-shadow-card);
+    transform: translateY(-1px);
   }
-
-  &__icon {
-    width: 38px; height: 38px;
-    border-radius: @radius-md;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 18px;
-    flex-shrink: 0;
-  }
-
-  &__body { display: flex; flex-direction: column; min-width: 0; }
-
-  &__value {
-    font-size: var(--admin-font-size-display); font-weight: 700;
-    line-height: 1.1; color: @gray-900;
-  }
-
-  &__label {
-    font-size: var(--admin-font-size-caption); color: @gray-500; margin-top: 2px;
-  }
-
-  &--blue &__icon { background: var(--admin-primary-soft); color: @blue-500; }
-  &--red &__icon { background: var(--admin-fail-bg); color: @red-500; }
-  &--green &__icon { background: var(--admin-success-bg); color: @green-500; }
-  &--orange &__icon { background: var(--admin-wait-bg); color: @orange-500; }
 }
 
-// Section Card
-.section-card {
-  background: var(--admin-surface);
-  border: 1px solid @gray-200;
-  border-radius: @radius-lg;
-  overflow: hidden;
+.stat-card__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ui-radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  font-size: 15px;
+  background: var(--ui-fill);
+  color: var(--ui-label-2);
 }
 
-.section-card__title {
+.stat-card__label {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  color: var(--ui-label);
+}
+
+.stat-card__value {
+  flex: none;
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
+  line-height: var(--ui-font-metric-line);
+  letter-spacing: -0.02em;
+  color: var(--ui-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-card--blue .stat-card__icon {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+}
+
+.stat-card--red .stat-card__icon {
+  color: var(--ui-danger-text);
+}
+
+.stat-card--green .stat-card__icon {
+  color: var(--ui-green-text);
+}
+
+.stat-card--orange .stat-card__icon {
+  color: var(--ui-orange-text);
+}
+
+.chart-block {
+  padding: 8px 6px 4px;
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+
+  + .chart-block {
+    margin-top: 8px;
+  }
+}
+
+.chart-title {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: var(--admin-font-size-body);
+  gap: 6px;
+  padding: 2px 6px 2px;
+  font-size: var(--ui-font-caption);
   font-weight: 600;
-  color: @gray-700;
-  padding: 14px 18px 0 18px;
+  color: var(--ui-label-2);
 }
 
-.title-icon {
-  color: @purple-500;
-  font-size: 15px;
+.chart-title__icon {
+  font-size: 13px;
 }
 
-// Charts on top
-.charts-row {
-  margin-bottom: 16px;
+.chart-title__icon--accent {
+  color: var(--ui-accent-text);
+}
+
+.chart-title__icon--green {
+  color: var(--ui-green-text);
 }
 
 .chart-container {
-  height: 280px;
   width: 100%;
-  padding: 12px 8px 8px 8px;
+  height: 220px;
+  padding: 4px;
   box-sizing: border-box;
 }
 
-// ===== Cluster Table Card =====
-.cluster-table-card {
-  margin-bottom: 0;
-}
-
-.toolbar {
+.list-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
-  padding: 14px 18px;
-  border-bottom: 1px solid @gray-200;
-  background: @gray-100;
-
-  &__actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-
-  &__filters {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    align-items: center;
-  }
+  width: 100%;
+  padding: 12px 16px 10px;
 }
 
-.btn-primary {
-  height: 40px;
-  font-weight: 600;
-  background: @purple-500 !important;
-  border: none !important;
-  box-shadow: 0 2px 8px rgba(114, 46, 209, 0.25);
-
-  &:hover {
-    background: @purple-600 !important;
-    box-shadow: 0 4px 12px rgba(114, 46, 209, 0.35);
-  }
+.list-head__titles {
+  min-width: 0;
+  flex: 1 1 200px;
 }
 
-// Distill progress inline
-.distill-progress {
-  padding: 10px 18px;
-  background: @purple-light;
+.list-title {
+  margin: 0;
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  letter-spacing: -0.01em;
+  color: var(--ui-label);
+}
+
+.list-sub {
+  margin: 2px 0 0;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
+}
+
+.toolbar__actions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 
-  :deep(.ant-progress) { flex: 1; max-width: 520px; }
+/* 全屏唯一蓝色实心主按钮：一键智能蒸馏 */
+.primary-action.ant-btn-primary {
+  background: var(--ui-accent);
+  border-color: transparent;
+  box-shadow: var(--ui-shadow-control);
 
-  .progress-text {
-    font-size: var(--admin-font-size-caption);
-    color: @gray-600;
-    white-space: nowrap;
+  &:hover,
+  &:focus {
+    background: var(--ui-accent-hover);
+    border-color: transparent;
+  }
+
+  &:active {
+    background: var(--ui-accent-pressed);
+  }
+}
+
+.list-body {
+  padding: 4px 10px 10px;
+
+  :deep(.ant-table) {
+    background: transparent;
+  }
+
+  :deep(.ant-table-thead > tr > th) {
+    background: var(--ui-surface-subtle);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    border-bottom: 1px solid var(--ui-hairline);
   }
 }
 
@@ -1627,8 +1747,8 @@ onUnmounted(() => {
 
 .more-kw-tag {
   margin: 0;
-  background: @gray-100;
-  color: @gray-500;
+  background: var(--ui-fill);
+  color: var(--ui-label-2);
   border: none;
 }
 
@@ -1637,34 +1757,33 @@ onUnmounted(() => {
 }
 
 .expand-link {
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
   margin-left: 6px;
-  color: @purple-500;
+  color: var(--ui-accent-text);
   cursor: pointer;
 
-  &:hover { color: @purple-600; text-decoration: underline; }
+  &:hover {
+    color: var(--ui-accent);
+    text-decoration: underline;
+  }
 }
 
 .gray-hint {
-  color: @gray-400;
+  color: var(--ui-label-3);
 }
 
 .empty-hint {
-  font-size: var(--admin-font-size-caption);
-  color: @gray-400;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-3);
 }
 
 // Expanded suggestion
-.suggestion-expanded {
-  padding: 8px 24px 16px 48px;
-  background: #fcfcff;
-}
-
 .suggestion-item {
   padding: 12px 14px;
-  background: @purple-light;
-  border-radius: @radius-md;
-  border-left: 3px solid @purple-500;
+  background: var(--ui-surface-subtle);
+  border-radius: var(--ui-radius-tile);
+  border: 1px solid var(--ui-hairline);
+  border-left: 2px solid var(--ui-accent);
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -1679,9 +1798,9 @@ onUnmounted(() => {
 }
 
 .suggestion-title {
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-body);
   font-weight: 600;
-  color: @gray-900;
+  color: var(--ui-label);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1690,8 +1809,8 @@ onUnmounted(() => {
 }
 
 .suggestion-desc {
-  font-size: var(--admin-font-size-caption);
-  color: @gray-500;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
   margin: 0 0 10px 0;
   line-height: 1.55;
   display: -webkit-box;
@@ -1707,18 +1826,15 @@ onUnmounted(() => {
   text-align: center;
 }
 
-.suggestion-card-list {
-  max-height: none;
-}
-
 .suggestion-card {
-  border: 1px solid @gray-200;
-  border-radius: 10px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface);
   overflow: hidden;
-  transition: box-shadow 0.2s;
+  transition: box-shadow var(--ui-dur-fast) ease;
 
   &:hover {
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--ui-shadow-card);
   }
 
   &__head {
@@ -1726,21 +1842,21 @@ onUnmounted(() => {
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
-    background: @gray-100;
-    border-bottom: 1px solid @gray-200;
+    background: var(--ui-surface-subtle);
+    border-bottom: 1px solid var(--ui-hairline);
   }
 
   &__index {
     font-weight: 600;
-    color: var(--admin-primary);
-    font-size: var(--admin-font-size-body);
+    color: var(--ui-accent-text);
+    font-size: var(--ui-font-body);
     flex-shrink: 0;
   }
 
   &__title {
     flex: 1;
     font-weight: 500;
-    font-size: var(--admin-font-size-body);
+    font-size: var(--ui-font-body);
 
     :deep(.ant-input) {
       padding: 0 4px;
@@ -1757,14 +1873,14 @@ onUnmounted(() => {
 
   &__textarea {
     :deep(.ant-input) {
-      font-size: var(--admin-font-size-dense);
+      font-size: var(--ui-font-body);
     }
   }
 
   &__reason {
     :deep(.ant-input) {
-      font-size: var(--admin-font-size-caption);
-      color: @gray-500;
+      font-size: var(--ui-font-caption);
+      color: var(--ui-label-2);
     }
   }
 }
@@ -1780,7 +1896,7 @@ onUnmounted(() => {
   justify-content: flex-end;
   gap: 8px;
   padding-top: 12px;
-  border-top: 1px solid @gray-200;
+  border-top: 1px solid var(--ui-hairline);
   margin-top: 4px;
 }
 
@@ -1790,7 +1906,7 @@ onUnmounted(() => {
     display: flex;
     margin-bottom: 14px;
     padding-bottom: 14px;
-    border-bottom: 1px solid @gray-200;
+    border-bottom: 1px solid var(--ui-hairline);
 
     &:last-of-type:not(.detail-actions) {
       border-bottom: none;
@@ -1801,16 +1917,16 @@ onUnmounted(() => {
 
   .detail-label {
     width: 100px;
-    font-size: var(--admin-font-size-dense);
+    font-size: var(--ui-font-body);
     font-weight: 600;
-    color: @gray-500;
+    color: var(--ui-label-2);
     flex-shrink: 0;
   }
 
   .detail-value {
     flex: 1;
-    font-size: var(--admin-font-size-dense);
-    color: @gray-900;
+    font-size: var(--ui-font-body);
+    color: var(--ui-label);
   }
 
   .kw-cloud {
@@ -1822,27 +1938,14 @@ onUnmounted(() => {
   .detail-actions {
     display: flex;
     gap: 10px;
-    border-top: 1px solid @gray-200;
+    border-top: 1px solid var(--ui-hairline);
     padding-top: 16px;
     margin-top: 4px;
   }
 }
 
-// Table tweak: hide default expand icon for rows without suggestions — we already show placeholder
 :deep(.ant-table-row-expand-icon) {
   cursor: pointer;
-}
-
-// Responsive
-@media (max-width: 992px) {
-  .toolbar {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
-@media (max-width: 768px) {
-  .chart-container { height: 220px; }
 }
 
 /* ============ 蒸馏抽屉样式 ============ */
@@ -1853,60 +1956,186 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  color: var(--admin-text-secondary);
-  &__title { font-size: var(--admin-font-size-title); font-weight: 600; color: var(--admin-text-primary); margin-top: 8px; }
-  &__desc  { margin: 0; color: var(--admin-text-secondary); }
-  &__steps { color: var(--admin-text-muted); font-size: var(--admin-font-size-caption); }
+  color: var(--ui-label-2);
+
+  &__title {
+    margin-top: 8px;
+    font-size: var(--ui-font-section-title);
+    font-weight: 600;
+    color: var(--ui-label);
+  }
+
+  &__desc {
+    margin: 0;
+    color: var(--ui-label-2);
+  }
+
+  &__steps {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+  }
 }
+
 .drawer-empty {
   min-height: 50vh;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  color: var(--admin-text-secondary);
-  .empty-icon { font-size: 48px; color: var(--admin-text-muted); }
-  .empty-title { font-size: var(--admin-font-size-title); font-weight: 600; color: var(--admin-text-primary); }
-  .empty-desc { max-width: 540px; text-align: center; margin: 0; }
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: var(--ui-label-2);
+
+  .empty-icon {
+    font-size: 48px;
+    color: var(--ui-label-3);
+  }
+
+  .empty-title {
+    font-size: var(--ui-font-section-title);
+    font-weight: 600;
+    color: var(--ui-label);
+  }
+
+  .empty-desc {
+    max-width: 540px;
+    text-align: center;
+    margin: 0;
+  }
 }
+
 .drawer-summary {
   .mini-stat {
-    background: var(--admin-surface-subtle);
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 10px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
     padding: 12px 14px;
-    display: flex; flex-direction: column; gap: 4px;
-    &__value { font-size: var(--admin-font-size-display); font-weight: 700; }
-    &__label { font-size: var(--admin-font-size-caption); color: var(--admin-text-secondary); }
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    &__value {
+      font-size: var(--ui-font-metric);
+      font-weight: var(--ui-font-metric-weight);
+      line-height: var(--ui-font-metric-line);
+      color: var(--ui-label);
+    }
+
+    &__label {
+      font-size: var(--ui-font-caption);
+      color: var(--ui-label-2);
+    }
   }
-  .mini-stat--total    &__value { color: var(--admin-primary); }
-  .mini-stat--selected &__value { color: var(--admin-success-text); }
-  .mini-stat--high     &__value { color: #dc2626; }
-  .mini-stat--sugg     &__value { color: var(--admin-ai-text); }
-  .drawer-alert { margin-top: 12px; }
+
+  .mini-stat--total .mini-stat__value {
+    color: var(--ui-accent-text);
+  }
+
+  .mini-stat--selected .mini-stat__value {
+    color: var(--ui-green-text);
+  }
+
+  .mini-stat--high .mini-stat__value {
+    color: var(--ui-danger-text);
+  }
+
+  .mini-stat--sugg .mini-stat__value {
+    color: var(--ui-orange-text);
+  }
+
+  .drawer-alert {
+    margin-top: 12px;
+  }
 }
+
 .drawer-toolbar {
-  display: flex; justify-content: space-between; align-items: center;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-top: 12px;
-  &__left, &__right { display: flex; align-items: center; }
+
+  &__left,
+  &__right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
 }
+
 .drawer-footer {
-  display: flex; justify-content: flex-end; align-items: center; gap: 10px;
-  .footer-sub { font-size: var(--admin-font-size-caption); opacity: 0.92; margin-left: 2px; }
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+
+  .footer-sub {
+    font-size: var(--ui-font-caption);
+    opacity: 0.92;
+    margin-left: 2px;
+  }
 }
+
 .preview-expand {
   padding: 4px 8px 8px;
+
   .expand-block {
-    background: var(--admin-surface-subtle);
-    border: 1px solid #eef2f7;
-    border-radius: 8px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
     padding: 10px 12px;
     margin-top: 8px;
-    &__title { font-size: var(--admin-font-size-dense); font-weight: 600; color: #334155; margin-bottom: 6px; }
-    &__text  { margin: 0; color: var(--admin-text-secondary); line-height: 1.65; }
+
+    &__title {
+      font-size: var(--ui-font-body);
+      font-weight: 600;
+      color: var(--ui-label);
+      margin-bottom: 6px;
+    }
+
+    &__text {
+      margin: 0;
+      color: var(--ui-label-2);
+      line-height: 1.65;
+    }
   }
 }
+
 .suggestion-reason {
   margin-top: 6px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
-  display: flex; align-items: center; gap: 4px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (max-width: 1024px) {
+  .topic-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .side-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 768px) {
+  .chart-container {
+    height: 200px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-card,
+  .suggestion-card {
+    transition: none;
+  }
+
+  .stat-card:hover {
+    transform: none;
+  }
 }
 </style>

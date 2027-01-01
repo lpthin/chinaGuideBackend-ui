@@ -19,9 +19,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import notification from 'ant-design-vue/es/notification'
+import { CheckOutlined } from '@ant-design/icons-vue'
 import StateBlock from '../../components/StateBlock.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import TrendNote from '../../components/TrendNote.vue'
+import { UiSheet } from '../../components/ui'
 import GeoJudgmentDrawer from './GeoJudgmentDrawer.vue'
 import GeoOpportunityPanel from './GeoOpportunityPanel.vue'
 import GeoReportLinkPanel from './GeoReportLinkPanel.vue'
@@ -92,7 +94,12 @@ const recalculating = ref(false)
 const judging = ref(false)
 const confirmChecked = ref(false)
 const drawerOpen = ref(false)
+const shareOpen = ref(false)
+const copied = ref(false)
+const tocActive = ref('#geo-summary')
 let pollTimer: ReturnType<typeof setInterval> | null = null
+let copiedTimer: ReturnType<typeof setTimeout> | null = null
+let tocScrollHandler: (() => void) | null = null
 
 const run = computed(() => report.value?.run ?? null)
 const mentionRows = computed(() => report.value?.mentionRate ?? [])
@@ -219,7 +226,7 @@ const integrityItems = computed(() => {
       text: '语义判定正在进行中，完成后推荐率、情感三档与机会清单会自动刷新。',
     })
   } else if (data.run.judgeState !== 'DONE') {
-    const prefix = data.run.judgeState === 'FAILED' ? '上一轮语义判定失败' : '还没做语义判定'
+    const prefix = data.run.judgeState === 'FAILED' ? '上一轮语义判定没跑成' : '还没做语义判定'
     items.push({
       key: 'judge-pending',
       tone: 'warn',
@@ -291,6 +298,176 @@ const kpiTiles = computed(() => {
     },
   ]
 })
+
+/**
+ * 顶部三张摘要卡：全部从本轮已有字段派生，不新增接口、不造跨平台总分。
+ * 1）本轮概览代替「总分」——本报告的口径里刻意没有跨平台合并分；
+ * 2）内容命中率＝推荐问题覆盖率那一行的分子 / 分母；
+ * 3）主要问题＝缺口、未判定与未覆盖题数的汇总，按当前报告真实字段派生。
+ */
+const briefCards = computed(() => {
+  const data = report.value
+  if (!data) return []
+  const platformCount = data.platforms.length
+  const overviewHint = data.failedCallCount > 0
+    ? `取到 ${data.callCount} 次回答 · 未取到 ${data.failedCallCount} 次`
+    : `取到 ${data.callCount} 次回答`
+  const cov = data.promptCoverage
+  const hitValue = cov && typeof cov.value === 'number' ? formatRate(cov.value) : PH_DASH
+  const hitHint = cov
+    ? (typeof cov.value === 'number'
+      ? `命中 ${cov.numerator} / ${cov.denominator} 道推荐问题`
+      : `分子 / 分母 ${fractionText(cov.numerator, cov.denominator)}`)
+    : '这一轮没有可判的题'
+  const issues: string[] = []
+  if (data.failedCallCount > 0) issues.push(`${data.failedCallCount} 次回答未取到`)
+  if (data.notMeasuredJudgments > 0) issues.push(`${data.notMeasuredJudgments} 条判定没过四道校验`)
+  const unmeasuredCount = data.unmeasuredSubjects.length + data.unmeasuredQuestions.length
+  if (unmeasuredCount > 0) issues.push(`${unmeasuredCount} 项对象或问题没测到`)
+  if (data.run.judgeState !== 'DONE') {
+    issues.push(data.run.judgeState === 'JUDGING' ? '语义判定正在进行中' : '语义判定还没完成')
+  }
+  const uncovered = cov && typeof cov.denominator === 'number' && typeof cov.numerator === 'number'
+    ? Math.max(cov.denominator - cov.numerator, 0)
+    : 0
+  if (uncovered > 0) issues.push(`${uncovered} 道推荐问题还没被内容覆盖`)
+  if (!data.sovShare.length) issues.push('这一轮没有 SOV 行')
+  if (!data.mentionRate.length) issues.push('这一轮没有提及率行')
+  if (data.run.judgeState === 'DONE' && !data.recommendRate.length) issues.push('这一轮没有推荐率行')
+  return [
+    {
+      key: 'overview',
+      label: '本轮概览',
+      value: platformCount ? `${platformCount} 个平台` : PH_DASH,
+      hint: overviewHint,
+    },
+    {
+      key: 'coverage',
+      label: '内容命中率',
+      value: hitValue,
+      hint: hitHint,
+    },
+    {
+      key: 'issues',
+      label: '主要问题',
+      value: issues.length ? `${issues.length} 项` : '暂无缺口',
+      hint: issues.length ? issues.slice(0, 2).join('；') : '这一轮的数据完整，没有需要先看的问题',
+    },
+  ]
+})
+
+/** 只读阅读版的左侧目录：后台工作台里不占左栏，只在公开只读场景启用 */
+const tocItems = computed(() => [
+  { href: '#geo-summary', label: '摘要' },
+  { href: '#geo-mention', label: 'AI 有没有提到你' },
+  { href: '#geo-recommend', label: 'AI 会不会推荐你' },
+  { href: '#geo-sentiment', label: 'AI 怎么评价你' },
+  { href: '#geo-coverage', label: '内容够不够回答' },
+  { href: '#geo-sov', label: '竞品 SOV' },
+  { href: '#geo-action', label: isPublic.value ? '这一屏之外的那些动作' : '接下来做什么' },
+  { href: '#geo-appendix', label: '运行与数据说明' },
+  { href: '#geo-glossary', label: '口径说明' },
+])
+
+function updateTocActive() {
+  if (typeof document === 'undefined') return
+  const sections = tocItems.value
+    .map((item) => document.getElementById(item.href.slice(1)))
+    .filter((el): el is HTMLElement => !!el)
+  if (!sections.length) return
+  let current = sections[0].id
+  for (const section of sections) {
+    if (section.getBoundingClientRect().top <= 140) current = section.id
+  }
+  tocActive.value = `#${current}`
+}
+
+function bindTocScroll() {
+  if (typeof window === 'undefined' || tocScrollHandler) return
+  tocScrollHandler = () => updateTocActive()
+  window.addEventListener('scroll', tocScrollHandler, { passive: true })
+  updateTocActive()
+}
+
+function unbindTocScroll() {
+  if (typeof window !== 'undefined' && tocScrollHandler) {
+    window.removeEventListener('scroll', tocScrollHandler)
+    tocScrollHandler = null
+  }
+}
+
+const shareUrl = computed(() => (typeof window !== 'undefined' ? window.location.href : ''))
+
+/** 复制成功后在按钮上短暂亮一个绿色对勾（短暂、可打断：连续点只重置那一下计时） */
+function flashCopied() {
+  copied.value = true
+  if (copiedTimer) clearTimeout(copiedTimer)
+  copiedTimer = setTimeout(() => {
+    copied.value = false
+    copiedTimer = null
+  }, 1800)
+}
+
+async function copyShareLink() {
+  const value = shareUrl.value
+  if (!value) return
+  try {
+    await navigator.clipboard.writeText(value)
+    notification.success({ message: '报告地址已复制' })
+    flashCopied()
+  } catch (e) {
+    notification.warning({
+      message: '这个浏览器不让页面写剪贴板',
+      description: '地址就在上面的输入框里，选中它手动复制即可。',
+    })
+    logError('geocampaign/复制报告地址', e)
+  }
+}
+
+function reportDownloadText(): string {
+  const data = report.value
+  if (!data) return ''
+  const lines: string[] = []
+  lines.push(`GEO 诊断报告 · 轮次 ${data.run.id}`)
+  lines.push('')
+  lines.push(`本期结论：${summarySentence.value}`)
+  lines.push('')
+  lines.push('核心指标：')
+  for (const tile of kpiTiles.value) lines.push(`- ${tile.label}：${tile.value}（${tile.hint}）`)
+  lines.push('')
+  lines.push('诊断详情：')
+  lines.push(`- AI 品牌提及（分平台）：${mentionRows.value.map((row) => `${row.modelLabel || PH_DASH} ${formatRate(row.value)}（${fractionText(row.numerator, row.denominator)}）`).join('；') || '这一轮没有提及率行'}`)
+  lines.push(`- AI 推荐率：${recommendRows.value.map((row) => `${row.modelLabel || PH_DASH} ${metricObjectText(row)} ${formatRate(row.value)}（${fractionText(row.numerator, row.denominator)}）`).join('；') || '这一轮没有推荐率行'}`)
+  lines.push(`- 推荐问题覆盖率：${coverage.value ? `${formatRate(coverage.value.value)}（${fractionText(coverage.value.numerator, coverage.value.denominator)}）` : '这一轮没有可判的题'}`)
+  lines.push(`- 竞品 SOV：${sovRows.value.map((row) => `${row.modelLabel || PH_DASH} ${metricObjectText(row)} ${formatRate(row.value)}（${fractionText(row.numerator, row.denominator)}）`).join('；') || '这一轮没有 SOV 行'}`)
+  lines.push('')
+  lines.push('口径说明：')
+  lines.push(MENTION_VS_RECOMMEND_NOTE)
+  lines.push('这里刻意没有一个「总分」格：每个率按平台分别展示，并给出分子、分母与 95% 区间。')
+  if (data.generatedAt) lines.push(`本轮数字落库于 ${formatDateTimeWithZone(data.generatedAt, true)}。`)
+  return lines.join('\n')
+}
+
+function downloadReport() {
+  const data = report.value
+  if (!data || typeof document === 'undefined') return
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    notification.warning({
+      message: '当前浏览器不支持直接下载',
+      description: '可以改用浏览器自带的打印功能保存这一页。',
+    })
+    return
+  }
+  const blob = new Blob([reportDownloadText()], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `GEO诊断报告-轮次${data.run.id}.txt`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
 
 const gate = computed(() => judgeGate({
   run: run.value,
@@ -411,9 +588,17 @@ onMounted(() => {
     { key: 'page.geo-campaign-report.intro', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
     { ready: true }
   )
+  bindTocScroll()
   void load()
 })
-onBeforeUnmount(stopPolling)
+onBeforeUnmount(() => {
+  stopPolling()
+  unbindTocScroll()
+  if (copiedTimer) {
+    clearTimeout(copiedTimer)
+    copiedTimer = null
+  }
+})
 // 包一层再换轮次：`watch(id, load)` 会把新的 runId 当成 `quiet` 传进去，
 // 结果是切到另一轮时既不显 loading 也不清上一次的错误——读不到的账会被说成旧那一轮的错。
 // 令牌也一起看：外链页从一条链接换到另一条（同一轮的两条链接也算）就该重读，别留着上一位的账
@@ -421,7 +606,7 @@ watch(() => [id.value, props.token], () => void load())
 </script>
 
 <template>
-  <div class="geo-report">
+  <div class="geo-report" :class="{ 'geo-report--reading': isPublic }">
     <!--
       屏名只从路由那一份来（`meta.title`）。挂在只读外链里时不摆：那一屏顶上的名牌已经写着
       「GEO 诊断报告 · 只读」，再挂一行就是同一屏两个标题。
@@ -434,6 +619,22 @@ watch(() => [id.value, props.token], () => void load())
     <StateBlock v-else-if="error" state="error" :detail="error" />
 
     <template v-else-if="report">
+      <div class="geo-report__layout" :class="{ 'geo-report__layout--reading': isPublic }">
+        <!-- 桌面阅读目录（工作台与只读外链共用同一副骨架）：正文保持单栏 ≤860px；窄屏在样式里隐藏 -->
+        <nav class="geo-report__toc" aria-label="报告目录">
+          <div class="geo-report__toc-title">目录</div>
+          <a
+            v-for="item in tocItems"
+            :key="item.href"
+            class="geo-report__toc-link"
+            :class="{ 'is-active': tocActive === item.href }"
+            :href="item.href"
+            :aria-current="tocActive === item.href ? 'location' : undefined"
+          >
+            {{ item.label }}
+          </a>
+        </nav>
+        <div class="geo-report__main">
       <section class="geo-report__head">
         <div class="geo-report__head-top">
           <div class="geo-report__head-main">
@@ -454,9 +655,17 @@ watch(() => [id.value, props.token], () => void load())
             </span>
           </div>
           <div class="geo-report__head-actions">
-            <a-button size="small" @click="drawerOpen = true">判定明细与原文</a-button>
+            <!-- 工作台顶部操作：复制分享链接为唯一蓝色实心主按钮；导出、分享、判定明细与原文都是默认按钮 -->
+            <a-button v-if="!isPublic" class="geo-report__copy-btn" :class="{ 'is-copied': copied }"
+              :type="copied ? 'default' : 'primary'" @click="copyShareLink">
+              <CheckOutlined v-if="copied" />
+              {{ copied ? '已复制' : '复制分享链接' }}
+            </a-button>
+            <a-button @click="drawerOpen = true">判定明细与原文</a-button>
             <a class="geo-report__text-link" href="#geo-appendix">运行与数据说明</a>
             <a class="geo-report__text-link" href="#geo-glossary">口径说明</a>
+            <a-button @click="shareOpen = true">分享</a-button>
+            <a-button @click="downloadReport">下载</a-button>
           </div>
         </div>
 
@@ -510,7 +719,13 @@ watch(() => [id.value, props.token], () => void load())
         </div>
       </section>
 
-      <TrendNote :text="report.accessChannelNote" />
+      <section id="geo-summary" class="geo-report__brief" aria-label="报告摘要">
+        <div v-for="card in briefCards" :key="card.key" class="geo-report__brief-card" :data-brief="card.key">
+          <span class="geo-report__brief-label">{{ card.label }}</span>
+          <strong class="geo-report__brief-value">{{ card.value }}</strong>
+          <span class="geo-report__brief-hint">{{ card.hint }}</span>
+        </div>
+      </section>
 
       <section class="geo-report__kpi-section" aria-label="核心指标">
         <div class="geo-report__section-title">核心指标</div>
@@ -859,7 +1074,7 @@ watch(() => [id.value, props.token], () => void load())
         </div>
         <GeoOpportunityPanel :run-id="id" :vocabulary="vocabulary" />
       </section>
-      <section v-else class="geo-report__card" data-card="share-note">
+      <section v-else id="geo-action" class="geo-report__card" data-card="share-note">
         <h3 class="geo-report__card-title">这一屏之外的那些动作</h3>
         <p class="geo-report__card-note">
           机会清单与「一键成内容」不在这一页：那四个动作都会往内容库里写东西（草稿、问答、文章任务、案例），
@@ -875,6 +1090,8 @@ watch(() => [id.value, props.token], () => void load())
       <details id="geo-appendix" class="geo-report__card geo-report__appendix">
         <summary class="geo-report__appendix-title">本轮运行与数据说明</summary>
         <div class="geo-report__appendix-body">
+          <!-- 评分口径与免责声明收进底部折叠（Spec v1.1）：这一段原样念接口回的那一句，整页只出现一次 -->
+          <TrendNote class="geo-report__trend-note" :text="report.accessChannelNote" />
           <div class="geo-report__facts">
             <div class="geo-report__fact">
               <div class="geo-report__fact-label">提问</div>
@@ -968,6 +1185,30 @@ watch(() => [id.value, props.token], () => void load())
       </details>
 
       <GeoJudgmentDrawer v-model:open="drawerOpen" :run-id="id" :token="token ?? null" :vocabulary="vocabulary" />
+
+      <!-- 分享弹层：默认按钮打开，展示当前报告地址；只读外链的签发与撤销仍在下方那一块 -->
+      <UiSheet
+        v-model:open="shareOpen"
+        title="分享这份报告"
+        :width="520"
+        confirm-text="关闭"
+        :show-cancel="false"
+        @confirm="shareOpen = false"
+      >
+        <div class="geo-report__share">
+          <p class="geo-report__share-note">
+            把这一页的地址发给需要的人：对方打开就是同一份报告的数字与每一条原文。
+            <template v-if="!isPublic">只读外链的签发与撤销，在页面下方「给客户看的只读链接」那一块管。</template>
+            <template v-else>这一页本身就是只读链接，判定与重算都不在访客这一侧。</template>
+          </p>
+          <div class="geo-report__share-row">
+            <a-input :value="shareUrl" readonly />
+            <a-button @click="copyShareLink">复制地址</a-button>
+          </div>
+        </div>
+      </UiSheet>
+        </div>
+      </div>
     </template>
   </div>
 </template>
@@ -977,17 +1218,99 @@ watch(() => [id.value, props.token], () => void load())
   max-width: none;
   margin: 0;
   padding-bottom: 24px;
-  color: var(--admin-text-primary);
-  font-family: var(--admin-font-family);
-  line-height: 1.6;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+
+  :deep(.ant-btn) {
+    border-radius: var(--ui-radius-btn);
+    transition:
+      transform var(--ui-dur-press) var(--ui-ease-press),
+      background var(--ui-dur-fast) ease,
+      border-color var(--ui-dur-fast) ease;
+
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+  }
+
+  /* ── 阅读骨架：左侧粘性目录（桌面）+ 正文 ≤860px；工作台与只读外链共用 ── */
+  &__layout {
+    display: grid;
+    grid-template-columns: 188px minmax(0, 1fr);
+    align-items: start;
+    justify-content: center;
+    gap: 24px;
+  }
+
+  &__toc {
+    position: sticky;
+    top: 76px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 12px 10px 10px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+    box-shadow: var(--ui-shadow-card);
+  }
+
+  &__toc-title {
+    padding: 0 8px 4px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+  }
+
+  &__toc-link {
+    padding: 5px 8px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    text-decoration: none;
+    border-radius: var(--ui-radius-sm);
+    transition:
+      background var(--ui-dur-fast) ease,
+      color var(--ui-dur-fast) ease;
+
+    &:hover {
+      color: var(--ui-label);
+      background: var(--ui-fill-hover);
+    }
+
+    &.is-active {
+      color: var(--ui-accent-text);
+      background: var(--ui-accent-soft);
+      font-weight: 600;
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--ui-shadow-focus);
+    }
+  }
+
+  &__main {
+    min-width: 0;
+    max-width: 860px;
+  }
+
+  /* 章节锚点：给粘性顶栏留出空间，点目录不被遮住 */
+  [id^='geo-'] {
+    scroll-margin-top: 84px;
+  }
 
   &__head {
     margin-bottom: 16px;
     padding: 24px;
-    background: var(--admin-surface);
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card, 14px);
-    box-shadow: var(--admin-shadow-soft);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
   }
 
   &__head-top {
@@ -1013,24 +1336,24 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__eyebrow {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
     letter-spacing: 0.04em;
   }
 
   &__readonly-pill {
     padding: 0 8px;
-    color: var(--admin-primary);
-    background: var(--admin-primary-soft, var(--admin-surface-subtle));
+    color: var(--ui-accent);
+    background: var(--ui-accent-soft);
     border-radius: 999px;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
     font-weight: 600;
     line-height: 20px;
   }
 
   &__head-title {
     margin: 0;
-    font-size: var(--admin-font-size-page);
+    font-size: var(--ui-font-page-title);
     font-weight: 700;
     letter-spacing: -0.01em;
     line-height: 1.3;
@@ -1044,13 +1367,13 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__head-sep {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__head-meta {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__head-time {
@@ -1066,12 +1389,20 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__text-link {
-    color: var(--admin-primary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-accent);
+    font-size: var(--ui-font-caption);
     text-decoration: none;
 
     &:hover {
       text-decoration: underline;
+    }
+  }
+
+  /* 复制分享链接：成功那一下短暂变绿色对勾，1.8 秒后自己退回 */
+  &__copy-btn {
+    &.is-copied {
+      color: var(--ui-green-text) !important;
+      border-color: var(--ui-green-text) !important;
     }
   }
 
@@ -1081,26 +1412,26 @@ watch(() => [id.value, props.token], () => void load())
     align-items: flex-start;
     margin-top: 18px;
     padding: 14px 16px;
-    background: var(--admin-surface-subtle);
-    border-left: 3px solid var(--admin-primary);
+    background: var(--ui-surface-subtle);
+    border-left: 3px solid var(--ui-accent);
     border-radius: 0 10px 10px 0;
   }
 
   &__summary-label {
     flex: none;
     padding: 0 8px;
-    color: var(--admin-primary);
-    background: var(--admin-primary-soft, var(--admin-surface));
+    color: var(--ui-accent);
+    background: var(--ui-accent-soft);
     border-radius: 999px;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
     font-weight: 600;
     line-height: 22px;
   }
 
   &__summary-text {
     margin: 0;
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-body);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 500;
     line-height: 1.7;
   }
@@ -1108,48 +1439,48 @@ watch(() => [id.value, props.token], () => void load())
   &__progress {
     margin-top: 14px;
     padding: 12px 14px;
-    background: var(--admin-surface-subtle);
+    background: var(--ui-surface-subtle);
     border-radius: 10px;
   }
 
   &__head-note {
     margin: 4px 0 0;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__head-stalled {
     margin: 10px 0 0;
     padding: 8px 12px;
-    color: var(--admin-burn-text);
-    background: var(--admin-wait-bg, var(--admin-surface-subtle));
-    border-left: 3px solid var(--admin-burn-text);
+    color: var(--ui-orange-text);
+    background: var(--ui-surface-subtle);
+    border-left: 3px solid var(--ui-orange-text);
     border-radius: 0 8px 8px 0;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
   }
 
   &__head-unmeasured {
     margin: 10px 0 0;
     padding: 8px 12px;
-    color: var(--admin-text-secondary);
-    background: var(--admin-surface-subtle);
-    border-left: 3px solid var(--admin-border-soft);
+    color: var(--ui-label-2);
+    background: var(--ui-surface-subtle);
+    border-left: 3px solid var(--ui-hairline);
     border-radius: 0 8px 8px 0;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
   }
 
   &__integrity {
     margin-top: 14px;
     padding: 12px 14px;
-    background: var(--admin-wait-bg, var(--admin-surface-subtle));
-    border: 1px solid var(--admin-border-soft);
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
     border-radius: 10px;
   }
 
   &__integrity-title {
     margin-bottom: 6px;
-    color: var(--admin-warning-text);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-orange-text);
+    font-size: var(--ui-font-caption);
     font-weight: 600;
   }
 
@@ -1165,8 +1496,8 @@ watch(() => [id.value, props.token], () => void load())
   &__integrity-item {
     position: relative;
     padding-left: 14px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
     line-height: 1.7;
 
     &::before {
@@ -1177,19 +1508,19 @@ watch(() => [id.value, props.token], () => void load())
       width: 5px;
       height: 5px;
       border-radius: 50%;
-      background: var(--admin-warning-text);
+      background: var(--ui-orange-text);
     }
 
     &--info::before {
-      background: var(--admin-text-muted);
+      background: var(--ui-label-3);
     }
   }
 
   &__judge {
     margin-top: 14px;
     padding: 14px 16px;
-    background: var(--admin-surface-subtle);
-    border: 1px solid var(--admin-border-soft);
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
     border-radius: 10px;
   }
 
@@ -1206,26 +1537,68 @@ watch(() => [id.value, props.token], () => void load())
 
   &__judge-hint {
     margin: 8px 0 0;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
     line-height: 1.7;
   }
 
   &__readonly {
     margin-top: 14px;
     padding: 10px 14px;
-    background: var(--admin-surface-subtle);
+    background: var(--ui-surface-subtle);
     border-radius: 10px;
   }
 
   &__judge-error {
     margin: 10px 0 0;
     padding: 10px 14px;
-    color: var(--admin-danger-text);
-    background: var(--admin-fail-bg, transparent);
-    border-left: 3px solid var(--admin-danger-text);
+    color: var(--ui-danger-text);
+    background: var(--ui-surface-subtle);
+    border-left: 3px solid var(--ui-danger-text);
     border-radius: 0 8px 8px 0;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
+  }
+
+  /* ── 顶部三张纯白摘要卡：本轮概览 / 内容命中率 / 主要问题 ── */
+  &__brief {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin: 14px 0 20px;
+  }
+
+  &__brief-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding: 14px 16px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
+  }
+
+  &__brief-label {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+  }
+
+  &__brief-value {
+    color: var(--ui-label);
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    font-variant-numeric: tabular-nums;
+    word-break: break-word;
+  }
+
+  &__brief-hint {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    line-height: 1.5;
+    word-break: break-word;
   }
 
   &__kpi-section {
@@ -1234,8 +1607,8 @@ watch(() => [id.value, props.token], () => void load())
 
   &__section-title {
     margin: 0 0 10px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
     font-weight: 600;
     letter-spacing: 0.04em;
   }
@@ -1251,54 +1624,57 @@ watch(() => [id.value, props.token], () => void load())
     flex-direction: column;
     gap: 4px;
     padding: 16px;
-    background: var(--admin-surface);
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card, 14px);
-    box-shadow: var(--admin-shadow-soft);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
     text-decoration: none;
-    transition: border-color 0.2s ease, transform 0.2s ease;
+    transition:
+      border-color var(--ui-dur-fast) ease,
+      box-shadow var(--ui-dur-fast) ease,
+      transform var(--ui-dur-popover) var(--ui-ease-spring);
 
     &:hover {
-      border-color: var(--admin-primary-line, var(--admin-primary));
+      border-color: var(--ui-accent);
+      box-shadow: var(--ui-shadow-card-hover);
       transform: translateY(-1px);
     }
 
     &--missing {
-      background: var(--admin-surface-subtle);
-      box-shadow: none;
+      color: var(--ui-label-3);
     }
   }
 
   &__kpi-label {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__kpi-value {
-    color: var(--admin-text-primary);
+    color: var(--ui-label);
     font-size: 24px;
     font-weight: 700;
     line-height: 1.25;
-    font-variant-numeric: var(--admin-font-nums);
+    font-variant-numeric: tabular-nums;
   }
 
   &__kpi--missing &__kpi-value {
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3);
   }
 
   &__kpi-hint {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
     line-height: 1.5;
   }
 
   &__card {
     margin-bottom: 16px;
     padding: 20px 24px;
-    background: var(--admin-surface);
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card, 14px);
-    box-shadow: var(--admin-shadow-soft);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
   }
 
   &__step-head {
@@ -1315,12 +1691,12 @@ watch(() => [id.value, props.token], () => void load())
     flex: none;
     width: 34px;
     height: 34px;
-    color: var(--admin-primary);
-    background: var(--admin-primary-soft, var(--admin-surface-subtle));
+    color: var(--ui-accent);
+    background: var(--ui-accent-soft);
     border-radius: 10px;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
     font-weight: 700;
-    font-variant-numeric: var(--admin-font-nums);
+    font-variant-numeric: tabular-nums;
   }
 
   &__step-title-wrap {
@@ -1330,26 +1706,26 @@ watch(() => [id.value, props.token], () => void load())
 
   &__step-title {
     margin: 0;
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-title);
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
     font-weight: 600;
     line-height: 1.4;
   }
 
   &__step-sub {
     margin: 2px 0 0;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__step-source {
     flex: none;
     padding: 1px 8px;
-    color: var(--admin-text-secondary);
-    background: var(--admin-surface-subtle);
-    border: 1px solid var(--admin-border-soft);
+    color: var(--ui-label-2);
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
     border-radius: 999px;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
     line-height: 20px;
   }
 
@@ -1358,7 +1734,7 @@ watch(() => [id.value, props.token], () => void load())
     align-items: center;
     gap: 8px;
     margin: 0 0 14px;
-    font-size: var(--admin-font-size-title);
+    font-size: var(--ui-font-section-title);
     font-weight: 600;
     line-height: 1.4;
 
@@ -1368,7 +1744,7 @@ watch(() => [id.value, props.token], () => void load())
       width: 3px;
       height: 14px;
       border-radius: 2px;
-      background: var(--admin-primary);
+      background: var(--ui-accent);
     }
   }
 
@@ -1380,13 +1756,13 @@ watch(() => [id.value, props.token], () => void load())
 
   &__metric-row {
     padding: 12px 14px;
-    background: var(--admin-surface-subtle);
-    border: 1px solid var(--admin-border-soft);
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
     border-radius: 10px;
 
     &--brand {
-      border-color: var(--admin-primary-line, var(--admin-primary));
-      background: var(--admin-primary-soft, var(--admin-surface-subtle));
+      border-color: var(--ui-accent);
+      background: var(--ui-accent-soft);
     }
   }
 
@@ -1399,30 +1775,30 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__metric-name {
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
   }
 
   &__object {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
     font-weight: 500;
   }
 
   &__metric-value {
     margin-left: auto;
-    color: var(--admin-text-primary);
+    color: var(--ui-label);
     font-size: 16px;
     font-weight: 700;
-    font-variant-numeric: var(--admin-font-nums);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
   &__rate-track {
     overflow: hidden;
     height: 8px;
-    background: var(--admin-surface);
+    background: var(--ui-surface);
     border-radius: 999px;
 
     &--lg {
@@ -1433,11 +1809,11 @@ watch(() => [id.value, props.token], () => void load())
   &__rate-fill {
     display: block;
     height: 100%;
-    background: var(--admin-text-muted);
+    background: var(--ui-fill-strong);
     border-radius: inherit;
 
     &--brand {
-      background: var(--admin-primary);
+      background: var(--ui-accent);
     }
   }
 
@@ -1447,9 +1823,9 @@ watch(() => [id.value, props.token], () => void load())
     gap: 4px 14px;
     flex-wrap: wrap;
     margin-top: 6px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
-    font-variant-numeric: var(--admin-font-nums);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    font-variant-numeric: tabular-nums;
   }
 
   &__coverage {
@@ -1457,8 +1833,8 @@ watch(() => [id.value, props.token], () => void load())
     align-items: center;
     gap: 20px;
     padding: 16px;
-    background: var(--admin-surface-subtle);
-    border: 1px solid var(--admin-border-soft);
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
     border-radius: 10px;
   }
 
@@ -1468,17 +1844,17 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__coverage-value {
-    color: var(--admin-text-primary);
+    color: var(--ui-label);
     font-size: 28px;
     font-weight: 700;
     line-height: 1.2;
-    font-variant-numeric: var(--admin-font-nums);
+    font-variant-numeric: tabular-nums;
   }
 
   &__coverage-label {
     margin-top: 2px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__coverage-detail {
@@ -1492,20 +1868,20 @@ watch(() => [id.value, props.token], () => void load())
     gap: 6px 16px;
     flex-wrap: wrap;
     margin-top: 8px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
 
     b {
-      color: var(--admin-text-primary);
-      font-variant-numeric: var(--admin-font-nums);
+      color: var(--ui-label);
+      font-variant-numeric: tabular-nums;
     }
   }
 
   &__bar-block {
     margin-bottom: 12px;
     padding: 14px 16px;
-    background: var(--admin-surface-subtle);
-    border: 1px solid var(--admin-border-soft);
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
     border-radius: 10px;
 
     &:last-of-type {
@@ -1514,7 +1890,7 @@ watch(() => [id.value, props.token], () => void load())
 
     .geo-report__metric-row {
       padding: 10px 12px;
-      background: var(--admin-surface);
+      background: var(--ui-surface);
     }
   }
 
@@ -1528,14 +1904,14 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__bar-name {
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-body);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
   }
 
   &__bar-meta {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
     font-weight: 400;
   }
 
@@ -1545,7 +1921,7 @@ watch(() => [id.value, props.token], () => void load())
     height: 24px;
     margin: 0 0 8px;
     border-radius: 8px;
-    background: var(--admin-surface);
+    background: var(--ui-surface);
   }
 
   &__seg {
@@ -1555,31 +1931,32 @@ watch(() => [id.value, props.token], () => void load())
     min-width: 0;
     padding: 0 4px;
     color: #fff;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
     white-space: nowrap;
     overflow: hidden;
   }
 
   &__seg--pos {
-    background: var(--admin-success-text);
+    background: var(--ui-green-text);
   }
 
   &__seg--neu {
-    background: var(--admin-text-muted);
-    color: var(--admin-text-primary);
+    background: var(--ui-fill-strong);
+    color: var(--ui-label);
   }
 
   &__seg--neg {
-    background: var(--admin-danger-text);
+    background: var(--ui-danger-text);
   }
 
   &__seg--unmeasured {
-    background: repeating-linear-gradient(45deg, var(--admin-border-soft), var(--admin-border-soft) 4px, var(--admin-border-soft) 4px, var(--admin-border-soft) 8px);
-    color: var(--admin-text-secondary);
+    background: repeating-linear-gradient(45deg, var(--ui-fill), var(--ui-fill) 4px, var(--ui-fill-strong) 4px, var(--ui-fill-strong) 8px);
+    color: var(--ui-label-2);
   }
 
   &__seg--other {
-    background: var(--admin-text-muted);
+    background: var(--ui-fill);
+    color: var(--ui-label-2);
   }
 
   &__sentiment-legend {
@@ -1588,12 +1965,12 @@ watch(() => [id.value, props.token], () => void load())
     gap: 6px 14px;
     flex-wrap: wrap;
     margin: 0 0 8px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
 
     b {
-      color: var(--admin-text-primary);
-      font-variant-numeric: var(--admin-font-nums);
+      color: var(--ui-label);
+      font-variant-numeric: tabular-nums;
     }
   }
 
@@ -1604,43 +1981,43 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__sentiment-fraction {
-    color: var(--admin-text-muted);
-    font-variant-numeric: var(--admin-font-nums);
+    color: var(--ui-label-3);
+    font-variant-numeric: tabular-nums;
   }
 
   &__bar-note {
     margin: 0 0 10px;
-    color: var(--admin-burn-text);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-orange-text);
+    font-size: var(--ui-font-caption);
     line-height: 1.7;
   }
 
   &__card-note {
     margin: 12px 0 0;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
     line-height: 1.7;
   }
 
   &__callout {
     padding: 8px 12px;
-    color: var(--admin-text-secondary);
-    background: var(--admin-surface-subtle);
-    border-left: 3px solid var(--admin-primary-line, var(--admin-border-soft));
+    color: var(--ui-label-2);
+    background: var(--ui-surface-subtle);
+    border-left: 3px solid var(--ui-hairline);
     border-radius: 0 8px 8px 0;
   }
 
   &__notes {
     margin-top: 14px;
     padding-top: 12px;
-    border-top: 1px dashed var(--admin-border-soft);
+    border-top: 1px dashed var(--ui-hairline);
 
     summary {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      color: var(--admin-text-muted);
-      font-size: var(--admin-font-size-caption);
+      color: var(--ui-label-3);
+      font-size: var(--ui-font-caption);
       cursor: pointer;
       list-style: none;
       user-select: none;
@@ -1656,21 +2033,21 @@ watch(() => [id.value, props.token], () => void load())
         justify-content: center;
         width: 14px;
         height: 14px;
-        border: 1px solid var(--admin-text-muted);
+        border: 1px solid var(--ui-label-3);
         border-radius: 50%;
         font-size: 11px;
         line-height: 1;
       }
 
       &:hover {
-        color: var(--admin-text-secondary);
+        color: var(--ui-label-2);
       }
     }
   }
 
   &__notes[open] summary {
     margin-bottom: 6px;
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-2);
 
     &::before {
       content: '−';
@@ -1687,15 +2064,15 @@ watch(() => [id.value, props.token], () => void load())
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: var(--admin-font-size-dense);
-    font-variant-numeric: var(--admin-font-nums);
+    font-size: var(--ui-font-body);
+    font-variant-numeric: tabular-nums;
 
     th {
       padding: 8px 10px;
-      color: var(--admin-text-muted);
-      background: var(--admin-surface-subtle);
-      border-bottom: 1px solid var(--admin-border-soft);
-      font-size: var(--admin-font-size-caption);
+      color: var(--ui-label-3);
+      background: var(--ui-surface-subtle);
+      border-bottom: 1px solid var(--ui-hairline);
+      font-size: var(--ui-font-caption);
       font-weight: 500;
       text-align: left;
       white-space: nowrap;
@@ -1713,13 +2090,13 @@ watch(() => [id.value, props.token], () => void load())
 
     td {
       padding: 10px;
-      color: var(--admin-text-secondary);
-      border-bottom: 1px solid var(--admin-border-soft);
+      color: var(--ui-label-2);
+      border-bottom: 1px solid var(--ui-hairline);
       vertical-align: middle;
 
       &:first-child {
         padding-left: 12px;
-        color: var(--admin-text-primary);
+        color: var(--ui-label);
         font-weight: 500;
       }
 
@@ -1733,15 +2110,15 @@ watch(() => [id.value, props.token], () => void load())
     }
 
     tbody tr:hover td {
-      background: var(--admin-fill-hover, var(--admin-surface-subtle));
+      background: var(--ui-fill-hover);
     }
   }
 
   &__value {
-    color: var(--admin-text-primary) !important;
+    color: var(--ui-label) !important;
     font-size: 15px;
     font-weight: 700;
-    font-variant-numeric: var(--admin-font-nums);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
@@ -1759,8 +2136,8 @@ watch(() => [id.value, props.token], () => void load())
 
   &__definition {
     max-width: 340px;
-    color: var(--admin-text-muted) !important;
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3) !important;
+    font-size: var(--ui-font-caption);
     font-weight: 400 !important;
     line-height: 1.6;
   }
@@ -1774,8 +2151,8 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__sov-hint {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__chapter {
@@ -1787,15 +2164,15 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__chapter-eyebrow {
-    color: var(--admin-primary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-accent);
+    font-size: var(--ui-font-caption);
     font-weight: 600;
     letter-spacing: 0.04em;
   }
 
   &__chapter-title {
     margin: 4px 0 0;
-    color: var(--admin-text-primary);
+    color: var(--ui-label);
     font-size: 20px;
     font-weight: 700;
     line-height: 1.35;
@@ -1803,14 +2180,13 @@ watch(() => [id.value, props.token], () => void load())
 
   &__chapter-desc {
     margin: 6px 0 0;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-body);
   }
 
   &__appendix,
   &__glossary {
     padding: 0;
-    box-shadow: none;
   }
 
   &__appendix-title,
@@ -1820,8 +2196,8 @@ watch(() => [id.value, props.token], () => void load())
     justify-content: space-between;
     gap: 12px;
     padding: 16px 24px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-body);
     font-weight: 600;
     cursor: pointer;
     list-style: none;
@@ -1833,15 +2209,15 @@ watch(() => [id.value, props.token], () => void load())
 
     &::after {
       content: '展开';
-      color: var(--admin-text-muted);
-      font-size: var(--admin-font-size-caption);
+      color: var(--ui-label-3);
+      font-size: var(--ui-font-caption);
       font-weight: 400;
     }
   }
 
   &__appendix[open] &__appendix-title,
   &__glossary[open] &__glossary-title {
-    border-bottom: 1px solid var(--admin-border-soft);
+    border-bottom: 1px solid var(--ui-hairline);
 
     &::after {
       content: '收起';
@@ -1855,8 +2231,8 @@ watch(() => [id.value, props.token], () => void load())
 
   &__appendix-subtitle {
     margin: 16px 0 8px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-body);
     font-weight: 600;
   }
 
@@ -1870,8 +2246,8 @@ watch(() => [id.value, props.token], () => void load())
     display: flex;
     gap: 12px;
     padding: 12px 14px;
-    background: var(--admin-surface-subtle);
-    border: 1px solid var(--admin-border-soft);
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
     border-radius: 10px;
   }
 
@@ -1879,10 +2255,10 @@ watch(() => [id.value, props.token], () => void load())
     flex: none;
     align-self: flex-start;
     padding: 0 8px;
-    color: var(--admin-primary);
-    background: var(--admin-primary-soft, var(--admin-surface));
+    color: var(--ui-accent);
+    background: var(--ui-accent-soft);
     border-radius: 999px;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
     font-weight: 600;
     line-height: 20px;
   }
@@ -1902,31 +2278,31 @@ watch(() => [id.value, props.token], () => void load())
   }
 
   &__platform-prefix {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__platform-chip {
     padding: 0 8px;
-    color: var(--admin-text-secondary);
-    background: var(--admin-surface);
-    border: 1px solid var(--admin-border-soft);
+    color: var(--ui-label-2);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
     border-radius: 999px;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
     line-height: 20px;
   }
 
   &__fact-line {
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
-    font-variant-numeric: var(--admin-font-nums);
+    font-variant-numeric: tabular-nums;
   }
 
   &__fact-sub {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
-    font-variant-numeric: var(--admin-font-nums);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    font-variant-numeric: tabular-nums;
   }
 
   &__gaps {
@@ -1940,34 +2316,34 @@ watch(() => [id.value, props.token], () => void load())
     flex-direction: column;
     gap: 4px;
     padding: 12px 14px;
-    background: var(--admin-surface-subtle);
-    border-left: 3px solid var(--admin-warning-text);
+    background: var(--ui-surface-subtle);
+    border-left: 3px solid var(--ui-orange-text);
     border-radius: 0 10px 10px 0;
   }
 
   &__gap-title {
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
   }
 
   &__gap-text {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
     line-height: 1.7;
   }
 
   &__computed {
     margin: 16px 0 0;
     padding-top: 12px;
-    color: var(--admin-text-muted);
-    border-top: 1px solid var(--admin-border-soft);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    border-top: 1px solid var(--ui-hairline);
+    font-size: var(--ui-font-caption);
     line-height: 1.7;
 
     code {
       padding: 1px 5px;
-      background: var(--admin-surface-subtle);
+      background: var(--ui-surface-subtle);
       border-radius: 4px;
       font-size: 11px;
     }
@@ -1982,11 +2358,58 @@ watch(() => [id.value, props.token], () => void load())
   &__error {
     margin: 14px 0 0;
     padding: 10px 14px;
-    color: var(--admin-danger-text);
-    background: var(--admin-fail-bg, transparent);
-    border-left: 3px solid var(--admin-danger-text);
+    color: var(--ui-danger-text);
+    background: var(--ui-surface-subtle);
+    border-left: 3px solid var(--ui-danger-text);
     border-radius: 0 8px 8px 0;
-    font-size: var(--admin-font-size-dense);
+    font-size: var(--ui-font-body);
+  }
+
+  /* 口径横幅现在收在底部折叠里：与上下段落对齐，不再占首屏阅读动线 */
+  &__trend-note {
+    margin-bottom: 12px;
+  }
+
+  /* ── 分享 Sheet 内容（玻璃材质由 UiSheet 自带） ── */
+  &__share {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  &__share-note {
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.7;
+  }
+
+  &__share-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    :deep(.ant-input) {
+      flex: 1;
+      min-width: 0;
+      border-radius: var(--ui-radius-field);
+    }
+  }
+}
+
+/* 窄屏收成单栏：目录不占首屏，正文仍 ≤860px */
+@media (max-width: 1080px) {
+  .geo-report__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .geo-report__toc {
+    display: none;
+  }
+
+  .geo-report__main {
+    max-width: 860px;
+    margin: 0 auto;
   }
 }
 
@@ -2033,6 +2456,10 @@ watch(() => [id.value, props.token], () => void load())
       max-width: none;
     }
 
+    &__brief {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
     &__appendix-title,
     &__glossary-title,
     &__appendix-body,
@@ -2040,6 +2467,25 @@ watch(() => [id.value, props.token], () => void load())
       padding-left: 16px;
       padding-right: 16px;
     }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .geo-report__toc-link,
+  .geo-report__kpi {
+    transition: none;
+  }
+
+  .geo-report__kpi:hover {
+    transform: none;
+  }
+
+  .geo-report :deep(.ant-btn) {
+    transition: none;
+  }
+
+  .geo-report :deep(.ant-btn):active:not(:disabled) {
+    transform: none;
   }
 }
 </style>

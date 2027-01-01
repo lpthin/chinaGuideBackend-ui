@@ -15,21 +15,22 @@
   -->
   <component :is="portalChrome ? PortalPageShell : 'div'">
     <div class="not-found-page" :class="{ 'not-found-page--framed': portalChrome }">
-      <div class="not-found-container">
-        <div class="error-code">404</div>
-        <h1 class="error-title">页面未找到</h1>
+      <!-- 居中纯白卡片：一句实话「这页不在了」+ 说明 + 唯一的蓝色主按钮「回到工作台」 -->
+      <section class="not-found-container" aria-labelledby="not-found-title">
+        <p class="error-code">404 · 页面未找到</p>
+        <h1 id="not-found-title" class="error-title">这页不在了</h1>
         <p class="error-desc">抱歉，您访问的页面不存在或已被移除。</p>
         <div class="error-actions">
           <a-button type="primary" size="large" @click="goHome">
             <template #icon><HomeOutlined /></template>
-            返回首页
+            回到工作台
           </a-button>
           <a-button size="large" @click="goBack">
             <template #icon><ArrowLeftOutlined /></template>
             返回上一页
           </a-button>
         </div>
-      </div>
+      </section>
     </div>
   </component>
 </template>
@@ -72,54 +73,95 @@ const goBack = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--admin-primary-soft);
-  padding: 20px;
+  padding: 24px;
+  background: var(--ui-page-bg, #f1f4fa);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body, 13px);
+  line-height: var(--ui-font-body-line, 1.45);
+  color: var(--ui-label, #1d1d1f);
 
   /**
-   * 站进壳里的那一版只把 100vh 收掉：撑满视口是壳（.portal-shell）在做的事，
-   * 卡片再占一个 100vh 就是「页头 + 一屏 + 页脚」，访客刚落地就得先滚一段没意义的高。
-   * 渐变底与那块内容都不动——404 该说的还是同一句话，只是头上多了导航。
+   * 站进壳里的那一版只把 100vh 收掉，底色也交还给壳（.portal-shell 自带整页底）：
+   * 撑满视口是壳在做的事，卡片再占一个 100vh 就是「页头 + 一屏 + 页脚」，
+   * 访客刚落地就得先滚一段没意义的高；壳内再铺一层页面底就是两块底色叠着。
+   * 那块卡片都不动——404 该说的还是同一句话，只是头上多了导航。
    */
   &--framed {
     min-height: 0;
     padding: 48px 20px;
+    background: transparent;
   }
 }
 
+/* 纯白卡片：不透明、不做毛玻璃，一次淡入上移 8px（Spec v1.1 外围 · 空态） */
 .not-found-container {
+  width: 100%;
+  max-width: 460px;
+  padding: 36px 32px 32px;
   text-align: center;
-  max-width: 500px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--ui-radius-card, 16px);
+  box-shadow: var(--ui-shadow-card);
+  animation: not-found-card-in var(--ui-dur-popover, 0.24s) var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1)) both;
+
+  :deep(.ant-btn) {
+    border-radius: var(--ui-radius-btn, 7px);
+  }
 }
 
 .error-code {
-  font-size: 120px;
-  font-weight: 800;
-  line-height: 1;
-  margin-bottom: 20px;
-  background: linear-gradient(135deg, var(--admin-primary) 0%, var(--admin-ai-text) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 14px;
+  padding: 3px 10px;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-micro, 11.5px);
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  background: var(--ui-fill-hover, rgba(120, 120, 128, 0.08));
+  border-radius: var(--ui-radius-pill, 999px);
 }
 
 .error-title {
-  font-size: var(--admin-font-size-display-lg);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-  margin-bottom: 12px;
+  margin: 0 0 8px;
+  color: var(--ui-label, #1d1d1f);
+  font-size: var(--ui-font-page-title, 24px);
+  font-weight: var(--ui-font-page-title-weight, 700);
+  line-height: var(--ui-font-page-title-line, 28px);
+  letter-spacing: -0.02em;
 }
 
 .error-desc {
-  font-size: var(--admin-font-size-title);
-  color: var(--admin-text-secondary);
-  margin-bottom: 32px;
-  line-height: 1.6;
+  margin: 0 0 24px;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-body, 13px);
+  line-height: var(--ui-font-body-line, 1.45);
 }
 
 .error-actions {
   display: flex;
-  gap: 16px;
+  gap: 10px;
   justify-content: center;
   flex-wrap: wrap;
+}
+
+@keyframes not-found-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .not-found-container {
+    animation: none;
+  }
 }
 </style>

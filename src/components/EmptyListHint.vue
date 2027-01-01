@@ -80,7 +80,6 @@
          摆出来等于让人去补一份根本不缺的东西（M1 空态与失败态分离）。 -->
     <a-button
       v-if="!notSent && !readFailed && canCreate && offersCreateOnEmpty(emptyReason)"
-      type="primary"
       class="create-on-empty"
       @click="emit('create')"
     >
@@ -179,7 +178,7 @@ const showRaw = ref(false)
 <style scoped lang="less">
 .empty-line {
   margin: 0;
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
   text-align: center;
 
   /* 批 2 UI 收敛：空态的图标与引导句，跟那句话一起居中 */
@@ -187,27 +186,27 @@ const showRaw = ref(false)
     display: block;
     width: 36px;
     height: 36px;
-    margin: 0 auto var(--admin-space-1, 8px);
-    color: var(--admin-text-secondary, var(--admin-text-muted));
+    margin: 0 auto 8px;
+    color: var(--ui-label-2, var(--ui-label-3));
     opacity: 0.6;
   }
 
   &__guide {
     display: block;
     margin-top: 4px;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption, 12.5px);
   }
 
   /* 错误态里的按钮都在原生 focus 顺序里，补一圈可见焦点环，键盘用户才看得见走到哪了 */
   button:focus-visible {
-    outline: 2px solid var(--admin-primary);
+    outline: 2px solid var(--ui-accent, #0071ec);
     outline-offset: 2px;
   }
 
   &__advice {
     display: block;
     margin-top: 4px;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption, 12.5px);
   }
 }
 
@@ -222,7 +221,7 @@ const showRaw = ref(false)
   margin: 6px 0 0;
   padding: 6px 8px;
   background: rgba(0, 0, 0, 0.03);
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption, 12.5px);
   text-align: left;
   white-space: pre-wrap;
   word-break: break-all;

@@ -200,14 +200,14 @@ async function promote(group: UnmatchedGroup) {
 /* 口径说明：两行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  font-size: var(--ui-font-body, 13px);
   line-height: 20px;
 }
 
 /* 已沉淀的回指做成真链接：颜色沿用成功色，鼠标与键盘都能到组件库那一页 */
 .reference-site-page__promoted-link {
-  color: var(--admin-success-text);
+  color: var(--ui-green-text, #1f7a36);
   cursor: pointer;
 
   &:hover,

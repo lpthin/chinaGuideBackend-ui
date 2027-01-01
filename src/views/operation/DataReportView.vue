@@ -1,271 +1,282 @@
 <template>
   <div class="data-report-page">
-    <PageTitle />
+    <PageTitle :summary="pageSummary" />
     <a-spin :spinning="loading">
-      <!-- 报表按客户分开记：没选客户时前置条件只占一行灰字（SPEC-UI-11 B 类） -->
-      <p v-if="requestedTenantId === null" class="scope-hint">
-        当前没有选定客户：这一屏的报表按客户分开记，请在右上角选一家客户再回来看，现在不会去读任何一家的数。
-      </p>
-      <a-row :gutter="16" style="margin-bottom: 16px">
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
+      <div class="report-content">
+        <!-- 报表按客户分开记：没选客户时前置条件只占一行灰字（SPEC-UI-11 B 类） -->
+        <p v-if="requestedTenantId === null" class="scope-hint">
+          当前没有选定客户：这一屏的报表按客户分开记，请在右上角选一家客户再回来看，现在不会去读任何一家的数。
+        </p>
+
+        <!-- 顶部工具条：时间范围 / 站点档位 / 统计范围 + 导出。玻璃只用于工具栏控件 -->
+        <div class="report-toolbar">
+          <div class="toolbar-main">
+            <span class="toolbar-label">时间范围</span>
+            <a-range-picker
+              v-model:value="queryParams.dateRange"
+              value-format="YYYY-MM-DD"
+              class="range-control"
+              style="width: 264px"
+              :placeholder="['开始日期', '结束日期']"
+              @change="loadData"
+            />
+            <!-- 多站客户才有站点档位；单站客户由后端 defaultScope 落到该站，不出现选择器（V260 §5.4） -->
+            <a-select
+              v-if="reportScopes.multiSite"
+              v-model:value="siteFilter"
+              :options="reportSiteOptions"
+              class="report-site-select"
+              style="width: 190px"
+              aria-label="统计站点"
+              @change="handleSiteChange"
+            />
+            <span v-if="requestedTenantId !== null" class="report-scope">统计范围：{{ reportScopeText }}</span>
+          </div>
+          <div class="toolbar-actions">
+            <!-- 这一格只决定「导出哪一份」，点它不该重新拉一遍页面上的图表 -->
+            <a-select
+              v-model:value="queryParams.reportType"
+              class="export-type-select"
+              style="width: 150px"
+              aria-label="导出内容"
+            >
+              <a-select-option value="article">导出：文章数据</a-select-option>
+              <a-select-option value="knowledge">导出：知识库文档</a-select-option>
+              <a-select-option value="user">导出：用户数据</a-select-option>
+              <a-select-option value="traffic">导出：流量数据</a-select-option>
+            </a-select>
+            <a-button
+              class="export-btn"
+              :loading="exporting"
+              :disabled="requestedTenantId === null"
+              @click="exportReport"
+            >
+              <template #icon><DownloadOutlined /></template>
+              导出报表
+            </a-button>
+          </div>
+        </div>
+
+        <!-- 指标条：四张纯白指标卡，读不到就摆「—」 -->
+        <div class="kpi-grid">
+          <UiCard radius="tile" padding="sm" class="stat-card stat-card--blue">
             <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
-                <FileTextOutlined />
-              </div>
+              <span class="stat-icon"><FileTextOutlined /></span>
               <div class="stat-info">
                 <div class="stat-value">{{ requestedTenantId === null ? '—' : fmtCount(stats.totalArticles) }}</div>
                 <div class="stat-title">文章总数</div>
               </div>
             </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
+          </UiCard>
+          <UiCard radius="tile" padding="sm" class="stat-card stat-card--green">
             <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
-                <EyeOutlined />
-              </div>
+              <span class="stat-icon"><EyeOutlined /></span>
               <div class="stat-info">
                 <div class="stat-value">{{ requestedTenantId === null ? '—' : fmtCount(stats.totalViews) }}</div>
                 <div class="stat-title">总浏览量</div>
               </div>
             </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
+          </UiCard>
+          <UiCard radius="tile" padding="sm" class="stat-card stat-card--indigo">
             <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
-                <UserOutlined />
-              </div>
+              <span class="stat-icon"><UserOutlined /></span>
               <div class="stat-info">
                 <div class="stat-value">{{ requestedTenantId === null ? '—' : fmtCount(stats.totalUsers) }}</div>
                 <div class="stat-title">活跃用户</div>
               </div>
             </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
+          </UiCard>
+          <UiCard radius="tile" padding="sm" class="stat-card stat-card--orange">
             <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
-                <LikeOutlined />
-              </div>
+              <span class="stat-icon"><LikeOutlined /></span>
               <div class="stat-info">
                 <div class="stat-value">{{ requestedTenantId === null ? '—' : fmtCount(stats.totalLikes) }}</div>
                 <div class="stat-title">总互动量</div>
               </div>
             </div>
-          </a-card>
-        </a-col>
-      </a-row>
+          </UiCard>
+        </div>
 
-      <a-card :bordered="false">
-        <!-- 筛选原塞在卡片 #title 槽（overflow:hidden 窄容器会裁切堆行），改用 FilterBar：筛选靠左、动作靠右 -->
-        <filter-bar>
-          <a-range-picker
-            v-model:value="queryParams.dateRange"
-            value-format="YYYY-MM-DD"
-            style="width: 280px"
-            :placeholder="['开始日期', '结束日期']"
-            @change="loadData"
-          />
-          <!-- 多站客户才有站点档位；单站客户由后端 defaultScope 落到该站，不出现选择器（V260 §5.4） -->
-          <a-select
-            v-if="reportScopes.multiSite"
-            v-model:value="siteFilter"
-            :options="reportSiteOptions"
-            class="report-site-select"
-            style="width: 200px"
-            aria-label="统计站点"
-            @change="handleSiteChange"
-          />
-          <span v-if="requestedTenantId !== null" class="report-scope">统计范围：{{ reportScopeText }}</span>
-          <template #actions>
-            <a-space>
-              <!-- 这一格只决定「导出哪一份」，点它不该重新拉一遍页面上的图表 -->
-              <a-select
-                v-model:value="queryParams.reportType"
-                style="width: 150px"
-                aria-label="导出内容"
-              >
-                <a-select-option value="article">导出：文章数据</a-select-option>
-                <a-select-option value="knowledge">导出：知识库文档</a-select-option>
-                <a-select-option value="user">导出：用户数据</a-select-option>
-                <a-select-option value="traffic">导出：流量数据</a-select-option>
-              </a-select>
-              <a-button
-                type="primary"
-                :loading="exporting"
-                :disabled="requestedTenantId === null"
-                @click="exportReport"
-              >
-                <template #icon><DownloadOutlined /></template>
-                导出报表
-              </a-button>
-            </a-space>
+        <!-- 主区：左侧 2/3 流量趋势，右侧 1/3 栏目占比排行 -->
+        <div class="report-main">
+          <UiCard class="trend-card" padding="md">
+            <template #header>
+              <div class="panel-title-group">
+                <h3 class="panel-title">流量趋势</h3>
+                <p class="panel-sub">按所选时间范围统计浏览量</p>
+              </div>
+            </template>
+            <div class="chart-container">
+              <template v-if="chartData.length > 0">
+                <div class="chart-bar-group">
+                  <div
+                    v-for="(item, index) in chartData"
+                    :key="index"
+                    class="chart-bar-item"
+                  >
+                    <div class="bar-value">{{ item.value }}</div>
+                    <div
+                      class="bar"
+                      :style="{ height: `${(item.value / maxValue) * 200}px` }"
+                    ></div>
+                    <div class="bar-label">{{ item.date }}</div>
+                  </div>
+                </div>
+              </template>
+              <a-empty v-else :description="emptyText('trend')" />
+            </div>
+          </UiCard>
+
+          <UiCard class="category-card" padding="md">
+            <template #header>
+              <div class="panel-title-group">
+                <h3 class="panel-title">栏目占比</h3>
+                <p class="panel-sub">各栏目文章数与占比排行</p>
+              </div>
+            </template>
+            <div class="pie-chart-container">
+              <template v-if="categoryData.length > 0">
+                <div class="pie-legend">
+                  <div
+                    v-for="(item, index) in categoryData"
+                    :key="index"
+                    class="legend-item"
+                  >
+                    <span
+                      class="legend-color"
+                      :style="{ background: item.color }"
+                    ></span>
+                    <span class="legend-name">{{ item.name }}</span>
+                    <span class="legend-value">{{ item.value }}篇</span>
+                    <span class="legend-percent">{{ item.percent }}%</span>
+                  </div>
+                </div>
+              </template>
+              <a-empty v-else :description="emptyText('category')" />
+            </div>
+          </UiCard>
+        </div>
+
+        <!-- 下方明细卡：用户分析 / 来源分析 -->
+        <UiCard class="detail-card" padding="md">
+          <template #header>
+            <div class="panel-title-group">
+              <h3 class="panel-title">明细分析</h3>
+              <p class="panel-sub">用户增长、活跃度与来源、设备分布</p>
+            </div>
+            <UiSegmented v-model="detailView" :options="detailOptions" aria-label="明细分析视图" />
           </template>
-        </filter-bar>
 
-        <a-tabs v-model:activeKey="activeTab">
-          <a-tab-pane key="overview" tab="数据概览">
-            <a-row :gutter="16" style="margin-top: 16px">
-              <a-col :span="16">
-                <a-card title="流量趋势" size="small">
-                  <div class="chart-container">
-                    <template v-if="chartData.length > 0">
-                      <div class="chart-bar-group">
-                        <div
-                          v-for="(item, index) in chartData"
-                          :key="index"
-                          class="chart-bar-item"
-                        >
-                          <div class="bar-value">{{ item.value }}</div>
-                          <div
-                            class="bar"
-                            :style="{ height: `${(item.value / maxValue) * 200}px` }"
-                          ></div>
-                          <div class="bar-label">{{ item.date }}</div>
-                        </div>
-                      </div>
-                    </template>
-                    <a-empty v-else :description="emptyText('trend')" />
-                  </div>
-                </a-card>
-              </a-col>
-              <a-col :span="8">
-                <a-card title="栏目占比" size="small">
-                  <div class="pie-chart-container">
-                    <template v-if="categoryData.length > 0">
-                      <div class="pie-legend">
-                        <div
-                          v-for="(item, index) in categoryData"
-                          :key="index"
-                          class="legend-item"
-                        >
-                          <span
-                            class="legend-color"
-                            :style="{ background: item.color }"
-                          ></span>
-                          <span class="legend-name">{{ item.name }}</span>
-                          <span class="legend-value">{{ item.value }}篇</span>
-                          <span class="legend-percent">{{ item.percent }}%</span>
-                        </div>
-                      </div>
-                    </template>
-                    <a-empty v-else :description="emptyText('category')" />
-                  </div>
-                </a-card>
-              </a-col>
-            </a-row>
-          </a-tab-pane>
-
-          <a-tab-pane key="user" tab="用户分析">
-            <a-row :gutter="16" style="margin-top: 16px">
-              <a-col :span="12">
-                <a-card title="用户增长趋势" size="small">
-                  <div class="chart-container">
-                    <template v-if="userGrowthData.length > 0">
-                      <div class="chart-line">
-                        <div
-                          v-for="(item, index) in userGrowthData"
-                          :key="index"
-                          class="line-point"
-                          :style="{ left: `${(index / (userGrowthData.length - 1)) * 100}%`, bottom: `${(item.value / 500) * 100}%` }"
-                        >
-                          <div class="point-tooltip">{{ item.value }}人</div>
-                        </div>
-                      </div>
-                    </template>
-                    <a-empty v-else :description="emptyText('growth')" />
-                  </div>
-                </a-card>
-              </a-col>
-              <a-col :span="12">
-                <a-card title="用户活跃度" size="small">
-                  <template v-if="userActivityData.length > 0">
-                    <a-list size="small" :data-source="userActivityData">
-                      <template #renderItem="{ item }">
-                        <a-list-item>
-                          <span>{{ item.name }}</span>
-                          <a-progress
-                            :percent="item.value"
-                            :stroke-color="item.color"
-                            size="small"
-                            style="width: 200px"
-                          />
-                          <span>{{ item.value }}%</span>
-                        </a-list-item>
-                      </template>
-                    </a-list>
-                  </template>
-                  <a-empty v-else :description="emptyText('activity')" />
-                </a-card>
-              </a-col>
-            </a-row>
-          </a-tab-pane>
-
-          <a-tab-pane key="source" tab="来源分析">
-            <a-row :gutter="16" style="margin-top: 16px">
-              <a-col :span="12">
-                <a-card title="流量来源" size="small">
-                  <div class="source-list">
-                    <template v-if="sourceData.length > 0">
+          <div v-show="detailView === 'user'" class="detail-pane">
+            <div class="detail-grid">
+              <div class="detail-block">
+                <div class="detail-block__head">
+                  <h4 class="detail-block__title">用户增长趋势</h4>
+                  <span class="detail-block__sub">近 6 个月新增用户</span>
+                </div>
+                <div class="chart-container chart-container--compact">
+                  <template v-if="userGrowthData.length > 0">
+                    <div class="chart-line">
                       <div
-                        v-for="(item, index) in sourceData"
+                        v-for="(item, index) in userGrowthData"
                         :key="index"
-                        class="source-item"
+                        class="line-point"
+                        :style="{ left: `${(index / (userGrowthData.length - 1)) * 100}%`, bottom: `${(item.value / 500) * 100}%` }"
                       >
-                        <div class="source-header">
-                          <span class="source-name">{{ item.name }}</span>
-                          <span class="source-percent">{{ item.percent }}%</span>
-                        </div>
+                        <div class="point-tooltip">{{ item.value }}人</div>
+                      </div>
+                    </div>
+                  </template>
+                  <a-empty v-else :description="emptyText('growth')" />
+                </div>
+              </div>
+              <div class="detail-block">
+                <div class="detail-block__head">
+                  <h4 class="detail-block__title">用户活跃度</h4>
+                </div>
+                <template v-if="userActivityData.length > 0">
+                  <a-list size="small" :data-source="userActivityData">
+                    <template #renderItem="{ item }">
+                      <a-list-item class="activity-item">
+                        <span class="activity-name">{{ item.name }}</span>
                         <a-progress
-                          :percent="item.percent"
+                          :percent="item.value"
                           :stroke-color="item.color"
                           size="small"
-                          :show-info="false"
+                          class="activity-progress"
                         />
-                        <div class="source-detail">
-                          <span>访问量：{{ item.visits.toLocaleString() }}</span>
+                        <span class="activity-percent">{{ item.value }}%</span>
+                      </a-list-item>
+                    </template>
+                  </a-list>
+                </template>
+                <a-empty v-else :description="emptyText('activity')" />
+              </div>
+            </div>
+          </div>
+
+          <div v-show="detailView === 'source'" class="detail-pane">
+            <div class="detail-grid">
+              <div class="detail-block">
+                <div class="detail-block__head">
+                  <h4 class="detail-block__title">流量来源</h4>
+                </div>
+                <div class="source-list">
+                  <template v-if="sourceData.length > 0">
+                    <div
+                      v-for="(item, index) in sourceData"
+                      :key="index"
+                      class="source-item"
+                    >
+                      <div class="source-header">
+                        <span class="source-name">{{ item.name }}</span>
+                        <span class="source-percent">{{ item.percent }}%</span>
+                      </div>
+                      <a-progress
+                        :percent="item.percent"
+                        :stroke-color="item.color"
+                        size="small"
+                        :show-info="false"
+                      />
+                      <div class="source-detail">
+                        <span>访问量：{{ item.visits.toLocaleString() }}</span>
+                        <span>占比：{{ item.percent }}%</span>
+                      </div>
+                    </div>
+                  </template>
+                  <a-empty v-else :description="emptyText('source')" />
+                </div>
+              </div>
+              <div class="detail-block">
+                <div class="detail-block__head">
+                  <h4 class="detail-block__title">设备分布</h4>
+                </div>
+                <div class="device-list">
+                  <template v-if="deviceData.length > 0">
+                    <div
+                      v-for="(item, index) in deviceData"
+                      :key="index"
+                      class="device-item"
+                    >
+                      <div class="device-icon" :style="{ background: item.color }">
+                        <component :is="item.icon" />
+                      </div>
+                      <div class="device-info">
+                        <div class="device-name">{{ item.name }}</div>
+                        <div class="device-stats">
+                          <span>访问：{{ item.visits.toLocaleString() }}</span>
                           <span>占比：{{ item.percent }}%</span>
                         </div>
                       </div>
-                    </template>
-                    <a-empty v-else :description="emptyText('source')" />
-                  </div>
-                </a-card>
-              </a-col>
-              <a-col :span="12">
-                <a-card title="设备分布" size="small">
-                  <div class="device-list">
-                    <template v-if="deviceData.length > 0">
-                      <div
-                        v-for="(item, index) in deviceData"
-                        :key="index"
-                        class="device-item"
-                      >
-                        <div class="device-icon" :style="{ background: item.color }">
-                          <component :is="item.icon" />
-                        </div>
-                        <div class="device-info">
-                          <div class="device-name">{{ item.name }}</div>
-                          <div class="device-stats">
-                            <span>访问：{{ item.visits.toLocaleString() }}</span>
-                            <span>占比：{{ item.percent }}%</span>
-                          </div>
-                        </div>
-                      </div>
-                    </template>
-                    <a-empty v-else :description="emptyText('device')" />
-                  </div>
-                </a-card>
-              </a-col>
-            </a-row>
-          </a-tab-pane>
-        </a-tabs>
-      </a-card>
+                    </div>
+                  </template>
+                  <a-empty v-else :description="emptyText('device')" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </UiCard>
+      </div>
     </a-spin>
   </div>
 </template>
@@ -287,7 +298,6 @@ import { operationApi } from '../../api/operation'
 import { analyticsApi, type AnalyticsScopes, type AnalyticsSiteScope } from '../../api/analytics'
 import { useAuthStore } from '../../stores/auth'
 import { logError } from '../../utils/errorLog'
-import FilterBar from '../../components/FilterBar.vue'
 import type {
   TrafficTrendItem,
   CategoryDistributionItem,
@@ -297,10 +307,15 @@ import type {
   DeviceDistributionItem
 } from '../../types/operation'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiSegmented } from '../../components/ui'
 
 const authStore = useAuthStore()
 const loading = ref(false)
-const activeTab = ref('overview')
+const detailView = ref<string | number>('user')
+const detailOptions = [
+  { label: '用户分析', value: 'user' },
+  { label: '来源分析', value: 'source' },
+]
 
 /** 读不到就是 null、界面摆「—」：这四格以前恒 0，读失败和「真的是 0」长得一模一样 */
 const stats = reactive<{
@@ -393,6 +408,15 @@ const scopeFileSuffix = computed(() => {
   if (requestedTenantId.value === null) return ''
   if (siteFilter.value > 0) return `_site-${siteFilter.value}`
   return reportScopes.value.multiSite ? '_all-sites' : ''
+})
+
+/** 页头一句摘要：当前看的是谁、哪段时间 */
+const pageSummary = computed(() => {
+  if (requestedTenantId.value === null) return '尚未选定客户 · 暂不读取任何数据'
+  const range = hasDateRange.value
+    ? `${queryParams.dateRange![0]} 至 ${queryParams.dateRange![1]}`
+    : '默认时间范围'
+  return `统计范围：${reportScopeText.value} · ${range}`
 })
 
 function emptyText(key: SectionKey): string {
@@ -805,73 +829,250 @@ onMounted(() => {
 </script>
 
 <style scoped lang="less">
-/* 前置条件说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
-.scope-hint {
-  margin-bottom: 16px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
-}
-
-/* 统计范围回显：和上面的前置条件说明同一档灰字，不抢筛选的注意力 */
-.report-scope {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  white-space: nowrap;
-}
-
 .data-report-page {
   width: 100%;
 }
 
-.stat-card {
-  cursor: pointer;
-  transition: all 0.3s;
+.report-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  min-width: 0;
+}
 
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+/* 前置条件说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
+.scope-hint {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+}
+
+/* 顶部工具条：细玻璃条只承载控件，内容卡片仍是纯白 */
+.report-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 10px 12px;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+
+  :deep(.ant-picker) {
+    height: var(--ui-control-height-md);
+    padding: 0 10px;
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: var(--ui-radius-btn);
+    box-shadow: var(--ui-shadow-control);
+  }
+
+  :deep(.ant-picker-input > input) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+
+    &::placeholder {
+      color: var(--ui-placeholder);
+    }
+  }
+
+  :deep(.ant-picker-suffix),
+  :deep(.ant-picker-separator) {
+    color: var(--ui-label-3);
+  }
+
+  :deep(.ant-select) {
+    font-size: var(--ui-font-caption);
+  }
+
+  :deep(.ant-select:not(.ant-select-customize-input) .ant-select-selector) {
+    height: var(--ui-control-height-md);
+    padding: 0 10px;
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: var(--ui-radius-btn);
+    box-shadow: var(--ui-shadow-control);
+  }
+
+  :deep(.ant-select-selection-item) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    line-height: calc(var(--ui-control-height-md) - 2px);
+  }
+
+  :deep(.ant-select-arrow) {
+    color: var(--ui-label-3);
+  }
+
+  :deep(.ant-btn) {
+    height: var(--ui-control-height-md);
+    padding: 0 14px;
+    font-size: var(--ui-font-caption);
+    border-radius: var(--ui-radius-btn);
+  }
+}
+
+.toolbar-main,
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.toolbar-label {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  white-space: nowrap;
+}
+
+/* 统计范围回显：同一档灰字，不抢筛选的注意力 */
+.report-scope {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  white-space: nowrap;
+}
+
+.export-btn.ant-btn {
+  color: var(--ui-label);
+  background: var(--ui-control-bg);
+  border-color: var(--ui-control-border);
+  box-shadow: var(--ui-shadow-control);
+
+  &:hover:not(:disabled) {
+    color: var(--ui-label);
+    background: var(--ui-control-bg-hover);
+    border-color: var(--ui-control-border);
+  }
+}
+
+/* 四张纯白指标卡 */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-gap);
+}
+
+.stat-card {
+  :deep(.ui-card__body) {
+    display: flex;
+    align-items: center;
   }
 }
 
 .stat-content {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
 }
 
 .stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
+  flex: none;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
-  color: #fff;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.stat-card--blue .stat-icon {
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-soft);
+}
+
+.stat-card--green .stat-icon {
+  color: var(--ui-green-text);
+  background: rgba(48, 161, 78, 0.12);
+}
+
+.stat-card--indigo .stat-icon {
+  color: #5856d6;
+  background: rgba(94, 92, 230, 0.14);
+}
+
+.stat-card--orange .stat-icon {
+  color: var(--ui-orange-text);
+  background: rgba(255, 159, 10, 0.14);
 }
 
 .stat-info {
-  flex: 1;
+  min-width: 0;
 }
 
 .stat-value {
-  font-size: var(--admin-font-size-display);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-  line-height: 1.2;
+  color: var(--ui-label);
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
+  line-height: var(--ui-font-metric-line);
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .stat-title {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-muted);
-  margin-top: 4px;
+  margin-top: 2px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  line-height: 1.35;
+}
+
+/* 主区：左 2/3 趋势，右 1/3 排行 */
+.report-main {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: var(--ui-gap);
+  align-items: stretch;
+}
+
+.panel-title-group {
+  min-width: 0;
+}
+
+.panel-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.panel-sub {
+  margin: 3px 0 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+}
+
+.trend-card,
+.category-card {
+  :deep(.ui-card__body) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
 }
 
 .chart-container {
-  height: 280px;
-  padding: 20px 0;
   position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 300px;
+  padding: 8px 0;
 }
 
 .chart-bar-group {
@@ -879,8 +1080,10 @@ onMounted(() => {
   justify-content: space-around;
   align-items: flex-end;
   height: 100%;
-  padding-bottom: 40px;
+  width: 100%;
+  padding: 0 4px 36px;
   position: relative;
+  box-sizing: border-box;
 }
 
 .chart-bar-item {
@@ -888,86 +1091,149 @@ onMounted(() => {
   flex-direction: column;
   align-items: center;
   flex: 1;
+  min-width: 0;
   position: relative;
 }
 
 .bar-value {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-primary);
+  margin-bottom: 6px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
   font-weight: 500;
-  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
 }
 
 .bar {
-  width: 40px;
-  background: linear-gradient(180deg, var(--admin-primary) 0%, var(--admin-primary-2) 100%);
-  border-radius: 4px 4px 0 0;
+  width: 36px;
+  max-width: 70%;
   min-height: 4px;
-  transition: height 0.3s;
+  background: linear-gradient(180deg, var(--ui-accent) 0%, rgba(0, 113, 236, 0.32) 100%);
+  border-radius: 5px 5px 0 0;
+  transition: height 0.3s var(--ui-ease-spring);
 }
 
 .bar-label {
   position: absolute;
   bottom: -24px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  white-space: nowrap;
 }
 
 .pie-chart-container {
-  padding: 16px 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+  padding: 4px 0;
 }
 
 .pie-legend {
-  .legend-item {
-    display: flex;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.legend-color {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.legend-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+}
+
+.legend-value {
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend-percent {
+  min-width: 40px;
+  text-align: right;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 明细卡 */
+.detail-card {
+  :deep(.ui-card__header) {
     align-items: center;
-    margin-bottom: 16px;
-
-    &:last-child {
-      margin-bottom: 0;
-    }
-
-    .legend-color {
-      width: 12px;
-      height: 12px;
-      border-radius: 2px;
-      margin-right: 8px;
-    }
-
-    .legend-name {
-      flex: 1;
-      font-size: var(--admin-font-size-dense);
-      color: var(--admin-text-secondary);
-    }
-
-    .legend-value {
-      font-size: var(--admin-font-size-dense);
-      font-weight: 500;
-      color: var(--admin-text-primary);
-      margin-right: 16px;
-    }
-
-    .legend-percent {
-      font-size: var(--admin-font-size-dense);
-      color: var(--admin-text-muted);
-    }
   }
 }
 
-.growth-up {
-  color: var(--admin-success-text);
+.detail-pane {
+  display: block;
 }
 
-.growth-down {
-  color: var(--admin-danger-text);
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-gap);
+}
+
+.detail-block {
+  min-width: 0;
+  padding: 14px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.detail-block__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.detail-block__title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.detail-block__sub {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+}
+
+.chart-container--compact {
+  height: auto;
+  min-height: 220px;
+  padding: 0;
 }
 
 .chart-line {
   position: relative;
-  height: 200px;
-  border-bottom: 1px solid var(--admin-border-soft);
-  border-left: 1px solid var(--admin-border-soft);
-  margin: 20px;
+  width: 100%;
+  height: 180px;
+  margin: 20px 14px 16px;
+  border-bottom: 1px solid var(--ui-hairline);
+  border-left: 1px solid var(--ui-hairline);
 
   &::before {
     content: '';
@@ -976,7 +1242,7 @@ onMounted(() => {
     left: 0;
     right: 0;
     height: 1px;
-    background: var(--admin-border-soft);
+    background: var(--ui-hairline);
   }
 
   &::after {
@@ -986,7 +1252,7 @@ onMounted(() => {
     left: 0;
     right: 0;
     height: 1px;
-    background: var(--admin-border-soft);
+    background: var(--ui-hairline);
   }
 }
 
@@ -995,9 +1261,9 @@ onMounted(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--admin-primary);
-  border: 2px solid #fff;
-  box-shadow: 0 2px 4px rgba(24, 144, 255, 0.4);
+  background: var(--ui-accent);
+  border: 2px solid var(--ui-surface);
+  box-shadow: 0 2px 6px rgba(0, 113, 236, 0.32);
   transform: translateX(-50%);
 
   &:hover .point-tooltip {
@@ -1011,15 +1277,15 @@ onMounted(() => {
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--admin-text-primary);
-  color: #fff;
   padding: 4px 8px;
-  border-radius: 4px;
-  font-size: var(--admin-font-size-caption);
+  background: var(--ui-label);
+  color: var(--ui-surface);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-font-micro);
   white-space: nowrap;
   opacity: 0;
   visibility: hidden;
-  transition: all 0.3s;
+  transition: all 0.2s ease;
 
   &::after {
     content: '';
@@ -1029,85 +1295,159 @@ onMounted(() => {
     transform: translateX(-50%);
     border-width: 4px 4px 0;
     border-style: solid;
-    border-color: var(--admin-text-primary) transparent transparent;
+    border-color: var(--ui-label) transparent transparent;
   }
+}
+
+.activity-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0 !important;
+  border-block-end: 1px solid var(--ui-hairline) !important;
+
+  &:last-child {
+    border-block-end: 0 !important;
+  }
+}
+
+.activity-name {
+  flex: none;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+}
+
+.activity-progress {
+  flex: 1;
+  min-width: 80px;
+}
+
+.activity-percent {
+  flex: none;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  font-variant-numeric: tabular-nums;
 }
 
 .source-list {
-  padding: 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 
-  .source-item {
-    margin-bottom: 24px;
+.source-item {
+  min-width: 0;
+}
 
-    &:last-child {
-      margin-bottom: 0;
-    }
+.source-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
 
-    .source-header {
-      display: flex;
-      justify-content: space-between;
-      margin-bottom: 8px;
+.source-name {
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+}
 
-      .source-name {
-        font-weight: 500;
-        color: var(--admin-text-primary);
-      }
+.source-percent {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  font-variant-numeric: tabular-nums;
+}
 
-      .source-percent {
-        color: var(--admin-text-muted);
-      }
-    }
-
-    .source-detail {
-      display: flex;
-      justify-content: space-between;
-      margin-top: 8px;
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-muted);
-    }
-  }
+.source-detail {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  font-variant-numeric: tabular-nums;
 }
 
 .device-list {
-  padding: 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
 
-  .device-item {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 20px;
+.device-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
 
-    &:last-child {
-      margin-bottom: 0;
-    }
+.device-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: #ffffff;
+  font-size: 15px;
+}
 
-    .device-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 8px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #fff;
-      font-size: 18px;
-    }
+.device-info {
+  flex: 1;
+  min-width: 0;
+}
 
-    .device-info {
-      flex: 1;
+.device-name {
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  line-height: 1.4;
+}
 
-      .device-name {
-        font-weight: 500;
-        color: var(--admin-text-primary);
-        margin-bottom: 4px;
-      }
+.device-stats {
+  display: flex;
+  gap: 14px;
+  margin-top: 2px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  font-variant-numeric: tabular-nums;
+}
 
-      .device-stats {
-        display: flex;
-        gap: 16px;
-        font-size: var(--admin-font-size-caption);
-        color: var(--admin-text-muted);
-      }
-    }
+:deep(.ant-empty) {
+  margin: 0;
+}
+
+@media (max-width: 1100px) {
+  .report-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .point-tooltip {
+    transition: none;
   }
 }
 </style>

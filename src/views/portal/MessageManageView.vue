@@ -11,10 +11,12 @@
     <div class="content-wrapper">
         <!-- 平台档专属：读数那一行在这里天然是空的（它按「你在这家租户里的信」算），
              而「我发的公告被读了多少」是跨租户的问题，只有不选租户时才有意义，所以摆在这下面。 -->
-        <a-card v-if="isPlatformMode" :bordered="false" class="broadcast-summary-card">
-          <template #title>
-            我发出的公告 · 各家的阅读情况
-            <a-tag color="blue" class="broadcast-summary-card__scope">当前：全部客户合计</a-tag>
+        <UiCard v-if="isPlatformMode" class="broadcast-summary-card" radius="card" padding="md">
+          <template #header>
+            <div class="broadcast-summary-card__head">
+              <span class="broadcast-summary-card__title">我发出的公告 · 各家的阅读情况</span>
+              <a-tag color="blue" class="broadcast-summary-card__scope">当前：全部客户合计</a-tag>
+            </div>
           </template>
           <a-spin :spinning="broadcastLoading">
             <DataTable
@@ -54,35 +56,28 @@
               系统告警不是从这里发的（发送人是平台），所以不混进这几行。
             </div>
           </a-spin>
-        </a-card>
+        </UiCard>
 
-        <!-- 这一块的壳（筛选靠左动作靠右、读数、三态、表格滚层）走 Spec-Q 的 RecordListPage；
-             页头由上面那份 PageTitle 摆，所以这里用 `section` 形——这一屏不止一张卡。 -->
-        <MessageGroupBar
-          v-if="showGroupBar"
-          :groups="groupItems"
-          :active-key="activeGroup"
-          :all-total="stats.inbox"
-          :all-unread="stats.unread"
-          :loading-key="readingGroup"
-          @select="selectGroup"
-          @read="handleGroupRead"
-        />
-        <record-list-page
-          section
-          :loading="loading"
-          :rows="messageList"
-          :columns="columns"
-          :read-failed="readFailed"
-          :retry="loadMessageList"
-          :empty-line="emptyLine"
-          :empty-reason="emptyReason"
-          :not-sent="platformNotSent"
-          :count-line="countLine"
-        >
-          <template #filters>
-            <template v-if="!isPlatformMode">
-              <a-radio-group v-model:value="queryParams.type" button-style="solid" @change="handleTypeChange">
+        <!-- 收件箱壳：左 300px 筛选/列表栏 + 右侧纯白消息列表卡（Spec 第 10 节 I 收件箱）。
+             列表与读数仍走 RecordListPage 的 section 形：本屏不止一张卡，页头由上面那份 PageTitle 摆，
+             三态、读数、翻页与 #bodyCell 钩子保持原样。 -->
+        <UiCard class="inbox-card" radius="card" padding="none">
+          <div class="inbox-shell" :class="{ 'inbox-shell--solo': isPlatformMode }">
+            <aside v-if="!isPlatformMode" class="inbox-rail" aria-label="消息列表筛选">
+              <!-- 历史搜索进列表顶部 -->
+              <a-input-search
+                v-model:value="queryParams.keyword"
+                placeholder="搜索标题/内容"
+                enter-button
+                class="inbox-rail__search"
+                @search="handleSearch"
+              />
+              <a-radio-group
+                v-model:value="queryParams.type"
+                button-style="solid"
+                class="inbox-rail__switch"
+                @change="handleTypeChange"
+              >
                 <a-radio-button value="inbox">收件箱</a-radio-button>
                 <a-radio-button value="outbox">发件箱</a-radio-button>
               </a-radio-group>
@@ -90,7 +85,7 @@
               <a-select
                 v-if="queryParams.type === 'inbox'"
                 v-model:value="queryParams.status"
-                style="width: 120px"
+                class="inbox-rail__status"
                 placeholder="状态"
                 allowClear
                 @change="handleSearch"
@@ -98,96 +93,126 @@
                 <a-select-option value="unread">未读</a-select-option>
                 <a-select-option value="read">已读</a-select-option>
               </a-select>
-              <a-input-search
-                v-model:value="queryParams.keyword"
-                placeholder="搜索标题/内容"
-                style="width: 250px"
-                enter-button
-                @search="handleSearch"
+              <MessageGroupBar
+                v-if="showGroupBar"
+                class="inbox-rail__groups"
+                :groups="groupItems"
+                :active-key="activeGroup"
+                :all-total="stats.inbox"
+                :all-unread="stats.unread"
+                :loading-key="readingGroup"
+                @select="selectGroup"
+                @read="handleGroupRead"
               />
-            </template>
-          </template>
-          <template #actions>
-              <a-space>
-                <!-- 跨租户群发是平台职能：后端 /api/admin/tenants 每个方法第一行 checkSuperAdmin()，
-                     租户档点开弹窗只会看到一个空的下拉框。入口不摆出来，比摆出来让人撞墙诚实。 -->
-                <a-button v-if="auth.isSuperAdmin" type="primary" @click="showSendModal = true">
-                  <template #icon><SendOutlined /></template>
-                  发送消息
-                </a-button>
-              </a-space>
-          </template>
+              <p v-if="!statsNote" class="inbox-rail__hint">
+                {{ queryParams.type === 'inbox' ? '只看发给你的消息' : '只看你发出的消息' }}
+              </p>
+            </aside>
 
-          <!-- 平台档里这张表一行都不该摆：后端那句查询要先有「这一家」（resolveTenantId），
-               没租户直接回 TENANT_REQUIRED —— 现场实测。摆一张空表等于说「你没信」，
-               所以这一形走模板的 `notSent`：说的是去哪儿切，而不是留一张假空表。 -->
-          <template #bodyCell="{ column, record, text }">
-              <template v-if="column.key === 'title'">
-                <div class="message-title" :class="{ unread: isUnread(record) }">
-                  <MailOutlined v-if="isUnread(record)" class="unread-icon" />
-                  <a @click="viewDetail(record)">{{ record.title }}</a>
-                </div>
-                <div class="message-summary">{{ record.content }}</div>
-              </template>
-              <template v-if="column.key === 'type'">
-                <a-tag :color="getTypeColor(record.type)">
-                  {{ getTypeName(record.type) }}
-                </a-tag>
-              </template>
-              <!-- 库里历史行的 receiver_name 是 NULL（现场 id 1、2 就是），留白看着像坏了，补一个横杠 -->
-              <template v-if="column.key === 'counterpart'">
-                <span class="counterpart-cell">{{ text || '-' }}</span>
-              </template>
-              <template v-if="column.key === 'status'">
-                <a-tag :color="isUnread(record) ? 'orange' : 'default'">
-                  {{ isUnread(record) ? '未读' : '已读' }}
-                </a-tag>
-              </template>
-              <template v-if="column.key === 'createTime'">
-                {{ formatDateTime(record.createTime) }}
-              </template>
-              <template v-if="column.key === 'actions'">
-                <a-space>
-                  <a-button type="link" size="small" @click="viewDetail(record)">查看</a-button>
-                  <!-- 拍板 1a + 1a 复核：收件人删自己收件箱里那一格不需要管理员角色，其余的行要这一家的管理员，
-                       后端 deleteMessage 判的就是这一条，界面按同一条摆。
-                       确认文案按实测语义写（上一版「这家租户所有人都看不到」是错的）：一行只装一个收件人
-                       （群发在发送时就摊成 N 行），删掉的是这一对当事人看到的这一条。 -->
-                  <a-popconfirm
-                    v-if="canDeleteRow(record)"
-                    :title="deleteConfirmTitle(record)"
-                    @confirm="handleDelete(record.id)"
-                  >
-                    <a-button type="link" size="small" danger>删除</a-button>
-                  </a-popconfirm>
-                </a-space>
-              </template>
-          </template>
+            <section class="inbox-main">
+              <record-list-page
+                section
+                :loading="loading"
+                :rows="messageList"
+                :columns="columns"
+                :read-failed="readFailed"
+                :retry="loadMessageList"
+                :empty-line="emptyLine"
+                :empty-reason="emptyReason"
+                :not-sent="platformNotSent"
+                :count-line="countLine"
+              >
+                <template #filters>
+                  <span v-if="!isPlatformMode" class="inbox-main__title">
+                    {{ queryParams.type === 'inbox' ? '收件箱' : '发件箱' }}
+                  </span>
+                </template>
+                <template #actions>
+                    <a-space>
+                      <!-- 跨租户群发是平台职能：后端 /api/admin/tenants 每个方法第一行 checkSuperAdmin()，
+                           租户档点开弹窗只会看到一个空的下拉框。入口不摆出来，比摆出来让人撞墙诚实。 -->
+                      <a-button v-if="auth.isSuperAdmin" type="primary" @click="showSendModal = true">
+                        <template #icon><SendOutlined /></template>
+                        发送消息
+                      </a-button>
+                    </a-space>
+                </template>
 
-          <template #footer>
-            <!-- 没读到 / 平台档这两种形状里都不摆翻页条：那条「共 0 条」会把「没查过」说成「查过了」 -->
-            <a-pagination
-              v-if="showPager"
-              v-model:current="paginationConfig.current"
-              v-model:page-size="paginationConfig.pageSize"
-              :total="paginationConfig.total"
-              :show-size-changer="true"
-              :show-quick-jumper="true"
-              :page-size-options="['10', '20', '50']"
-              @change="handlePageChange"
-              :show-total="(total: number) => `共 ${total} 条`"
-            />
-          </template>
-        </record-list-page>
+                <!-- 平台档里这张表一行都不该摆：后端那句查询要先有「这一家」（resolveTenantId），
+                     没租户直接回 TENANT_REQUIRED —— 现场实测。摆一张空表等于说「你没信」，
+                     所以这一形走模板的 `notSent`：说的是去哪儿切，而不是留一张假空表。 -->
+                <template #bodyCell="{ column, record, text }">
+                    <template v-if="column.key === 'title'">
+                      <div class="message-title" :class="{ unread: isUnread(record) }">
+                        <MailOutlined v-if="isUnread(record)" class="unread-icon" />
+                        <a @click="viewDetail(record)">{{ record.title }}</a>
+                      </div>
+                      <div class="message-summary">{{ record.content }}</div>
+                    </template>
+                    <template v-if="column.key === 'type'">
+                      <a-tag :color="getTypeColor(record.type)">
+                        {{ getTypeName(record.type) }}
+                      </a-tag>
+                    </template>
+                    <!-- 库里历史行的 receiver_name 是 NULL（现场 id 1、2 就是），留白看着像坏了，补一个横杠 -->
+                    <template v-if="column.key === 'counterpart'">
+                      <span class="counterpart-cell">{{ text || '-' }}</span>
+                    </template>
+                    <template v-if="column.key === 'status'">
+                      <a-tag :color="isUnread(record) ? 'orange' : 'default'">
+                        {{ isUnread(record) ? '未读' : '已读' }}
+                      </a-tag>
+                    </template>
+                    <template v-if="column.key === 'createTime'">
+                      {{ formatDateTime(record.createTime) }}
+                    </template>
+                    <template v-if="column.key === 'actions'">
+                      <a-space>
+                        <a-button type="link" size="small" @click="viewDetail(record)">查看</a-button>
+                        <!-- 拍板 1a + 1a 复核：收件人删自己收件箱里那一格不需要管理员角色，其余的行要这一家的管理员，
+                             后端 deleteMessage 判的就是这一条，界面按同一条摆。
+                             确认文案按实测语义写（上一版「这家租户所有人都看不到」是错的）：一行只装一个收件人
+                             （群发在发送时就摊成 N 行），删掉的是这一对当事人看到的这一条。 -->
+                        <a-popconfirm
+                          v-if="canDeleteRow(record)"
+                          :title="deleteConfirmTitle(record)"
+                          @confirm="handleDelete(record.id)"
+                        >
+                          <a-button type="link" size="small" danger>删除</a-button>
+                        </a-popconfirm>
+                      </a-space>
+                    </template>
+                </template>
+
+                <template #footer>
+                  <!-- 没读到 / 平台档这两种形状里都不摆翻页条：那条「共 0 条」会把「没查过」说成「查过了」 -->
+                  <a-pagination
+                    v-if="showPager"
+                    v-model:current="paginationConfig.current"
+                    v-model:page-size="paginationConfig.pageSize"
+                    :total="paginationConfig.total"
+                    :show-size-changer="true"
+                    :show-quick-jumper="true"
+                    :page-size-options="['10', '20', '50']"
+                    @change="handlePageChange"
+                    :show-total="(total: number) => `共 ${total} 条`"
+                  />
+                </template>
+              </record-list-page>
+            </section>
+          </div>
+        </UiCard>
       </div>
 
-    <a-modal
+    <!-- 发起会话 / 群发：收纳进居中玻璃 Sheet（浮层才用玻璃），表单字段与校验文案原样保留 -->
+    <UiSheet
       v-model:open="showSendModal"
       title="发送消息"
-      :confirm-loading="sending"
-      @ok="handleSendMessage"
-      ok-text="发送"
+      :width="520"
+      confirm-text="发送"
       cancel-text="取消"
+      :loading="sending"
+      @confirm="handleSendMessage"
     >
       <a-form :model="sendForm" layout="vertical">
         <a-form-item label="接收范围" required>
@@ -213,23 +238,26 @@
           </a-select>
         </a-form-item>
       </a-form>
-    </a-modal>
+    </UiSheet>
 
-    <a-modal v-model:open="detailVisible" title="消息详情" :footer="null" width="640px">
-      <a-descriptions bordered :column="1" size="small">
-        <a-descriptions-item label="标题">{{ currentMessage?.title }}</a-descriptions-item>
-        <a-descriptions-item label="类型">
-          <a-tag :color="getTypeColor(currentMessage?.type)">{{ getTypeName(currentMessage?.type) }}</a-tag>
-        </a-descriptions-item>
-        <!-- 发件人显示名字不显示 id：后端每行都带 senderName，之前这格抄的是 senderId，
-             于是详情里写着「发件人 13」。姓名缺时退回 id，不至于空白 -->
-        <a-descriptions-item label="发件人">{{ currentMessage?.senderName || currentMessage?.senderId || '-' }}</a-descriptions-item>
-        <a-descriptions-item label="发送时间">{{ formatDateTime(currentMessage?.createTime) }}</a-descriptions-item>
-        <a-descriptions-item label="内容">
-          <div style="white-space: pre-wrap">{{ currentMessage?.content || '-' }}</div>
-        </a-descriptions-item>
-      </a-descriptions>
-    </a-modal>
+    <!-- 会话详情 / 参与者信息进右抽屉（列表行详情统一入口） -->
+    <UiDrawer v-model:open="detailVisible" title="消息详情" :width="460">
+      <div class="message-detail">
+        <a-descriptions bordered :column="1" size="small">
+          <a-descriptions-item label="标题">{{ currentMessage?.title }}</a-descriptions-item>
+          <a-descriptions-item label="类型">
+            <a-tag :color="getTypeColor(currentMessage?.type)">{{ getTypeName(currentMessage?.type) }}</a-tag>
+          </a-descriptions-item>
+          <!-- 发件人显示名字不显示 id：后端每行都带 senderName，之前这格抄的是 senderId，
+               于是详情里写着「发件人 13」。姓名缺时退回 id，不至于空白 -->
+          <a-descriptions-item label="发件人">{{ currentMessage?.senderName || currentMessage?.senderId || '-' }}</a-descriptions-item>
+          <a-descriptions-item label="发送时间">{{ formatDateTime(currentMessage?.createTime) }}</a-descriptions-item>
+          <a-descriptions-item label="内容">
+            <div class="message-detail__bubble">{{ currentMessage?.content || '-' }}</div>
+          </a-descriptions-item>
+        </a-descriptions>
+      </div>
+    </UiDrawer>
   </div>
 </template>
 
@@ -256,6 +284,7 @@ import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import PageTitle from '../../components/PageTitle.vue'
 import MessageGroupBar from '../../components/MessageGroupBar.vue'
+import { UiCard, UiDrawer, UiSheet } from '../../components/ui'
 
 const auth = useAuthStore()
 const loading = ref(false)
@@ -722,41 +751,202 @@ watch(actingTenantId, () => {
 <style scoped lang="less">
 .message-manage-page {
   width: 100%;
+  font-family: var(--ui-font-family);
+  color: var(--ui-label);
 
   &__notice {
-    margin-bottom: var(--admin-space-2);
-  }
-}
-
-.broadcast-summary-card {
-  margin-bottom: var(--admin-space-2);
-
-  &__scope {
-    margin-left: var(--admin-space-1);
-    font-weight: 400;
-  }
-
-  /* 这半透明黑跟 --admin-text-secondary（var(--admin-text-muted)）是同一档次要文字，抄成两支就会同屏两种灰 */
-  &__note {
-    margin-top: var(--admin-space-1);
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
-    line-height: 1.6;
+    margin-bottom: var(--ui-gap);
+    border-radius: var(--ui-radius-tile);
   }
 }
 
 .content-wrapper {
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-2);
+  gap: var(--ui-gap);
+}
+
+.broadcast-summary-card {
+  &__head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  &__title {
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    color: var(--ui-label);
+  }
+
+  &__scope {
+    margin-left: 2px;
+    border-radius: var(--ui-radius-pill);
+    font-weight: 400;
+  }
+
+  &__note {
+    margin-top: 10px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+  }
+}
+
+/* 收件箱外壳：纯白内容卡（不透明、不模糊），左 300px 列表栏 + 右侧消息列表 */
+.inbox-card {
+  overflow: hidden;
+  border-radius: var(--ui-radius-card);
+}
+
+.inbox-shell {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-height: 560px;
+  background: var(--ui-surface);
+
+  &--solo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.inbox-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border-right: 1px solid var(--ui-hairline);
+  background: var(--ui-surface);
+
+  &__search {
+    width: 100%;
+  }
+
+  &__switch {
+    display: flex;
+    width: 100%;
+  }
+
+  &__status {
+    width: 100%;
+  }
+
+  &__groups {
+    margin: 0;
+  }
+
+  &__hint {
+    margin: 0;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    line-height: 1.5;
+  }
+
+  :deep(.ant-radio-group) {
+    display: flex;
+    width: 100%;
+  }
+
+  :deep(.ant-radio-button-wrapper) {
+    flex: 1;
+    text-align: center;
+  }
+
+  :deep(.ant-input-search),
+  :deep(.ant-select) {
+    width: 100%;
+  }
+
+  :deep(.message-group-bar) {
+    margin-bottom: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    gap: 6px;
+  }
+
+  :deep(.message-group-pill) {
+    border-color: var(--ui-hairline);
+    border-radius: var(--ui-radius-pill);
+    background: var(--ui-surface-subtle);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+
+  :deep(.message-group-pill--active) {
+    border-color: var(--ui-accent);
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent-text);
+  }
+
+  :deep(.message-group-pill--active .message-group-pill__total) {
+    color: var(--ui-accent-text);
+  }
+
+  :deep(.message-group-pill__unread) {
+    background: var(--ui-danger-text);
+    color: var(--ui-surface);
+  }
+}
+
+.inbox-main {
+  min-width: 0;
+  padding: 14px 16px 16px;
+  background: var(--ui-surface);
+  animation: inbox-rise var(--ui-dur-popover) var(--ui-ease-spring) both;
+
+  &__title {
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    line-height: var(--ui-font-body-line);
+    letter-spacing: -0.01em;
+    color: var(--ui-label);
+  }
+
+  /* 外层 UiCard 已经是那张纯白卡，里面的 RecordListPage 不再叠第二张卡 */
+  :deep(.record-list-page .ant-card) {
+    background: var(--ui-surface);
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  :deep(.record-list-page .ant-card-body) {
+    padding: 0;
+  }
+
+  :deep(.admin-filter-bar) {
+    margin-bottom: 10px;
+  }
+
+  :deep(.record-list-page__count) {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+  }
 }
 
 .message-title {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-1);
-  font-size: var(--admin-font-size-body);
-  color: var(--admin-text-primary);
+  gap: 6px;
+  font-size: var(--ui-font-body);
+  color: var(--ui-label);
+
+  a {
+    color: var(--ui-label);
+    transition: color var(--ui-dur-fast) ease;
+
+    &:hover {
+      color: var(--ui-accent-text);
+    }
+  }
 
   &.unread {
     font-weight: 600;
@@ -764,17 +954,83 @@ watch(actingTenantId, () => {
 }
 
 .unread-icon {
-  color: var(--admin-primary);
+  color: var(--ui-accent);
   font-size: 12px;
 }
 
 .message-summary {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  max-width: 280px;
   margin-top: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 280px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
+}
+
+/* 消息详情进抽屉后，正文读起来像一条气泡：浅底、细描边、可换行 */
+.message-detail {
+  &__bubble {
+    padding: 10px 12px;
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+    background: var(--ui-surface-subtle);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    line-height: var(--ui-font-body-line);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  :deep(.ant-descriptions-item-label) {
+    color: var(--ui-label-2);
+  }
+}
+
+@keyframes inbox-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 1024px) {
+  .inbox-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inbox-rail {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    border-right: none;
+    border-bottom: 1px solid var(--ui-hairline);
+
+    &__search,
+    &__status {
+      flex: 1 1 180px;
+      width: auto;
+    }
+
+    &__switch {
+      flex: 0 0 auto;
+      width: auto;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inbox-main {
+    animation: none;
+  }
+
+  .message-title a {
+    transition: none;
+  }
 }
 </style>

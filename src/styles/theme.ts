@@ -29,17 +29,24 @@
  * TS 这份是给 antd 的，less 那份是给页面自己写的裸元素用的，改一处要同时改另一处）。
  */
 export const ADMIN_FONT_FAMILY =
-  "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Source Han Sans SC', 'Noto Sans CJK SC', sans-serif"
+  "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', 'Microsoft YaHei', system-ui, sans-serif"
 
 export const ADMIN_THEME_TOKEN = {
-  colorPrimary: '#245bff',
-  colorInfo: '#245bff',
-  colorSuccess: '#52c41a',
-  colorWarning: '#faad14',
-  colorError: '#ff4d4f',
-  colorTextPlaceholder: '#bfbfbf',
-  borderRadius: 8,
-  fontSize: 14,
+  colorPrimary: '#0071ec',
+  colorInfo: '#0071ec',
+  colorLink: '#0062ce',
+  colorSuccess: '#1f7a36',
+  colorWarning: '#b76300',
+  colorError: '#d70015',
+  colorText: '#1d1d1f',
+  colorTextSecondary: 'rgba(60, 60, 67, 0.73)',
+  colorTextPlaceholder: 'rgba(60, 60, 67, 0.62)',
+  colorBorder: 'rgba(60, 60, 67, 0.18)',
+  colorBorderSecondary: 'rgba(60, 60, 67, 0.12)',
+  colorBgContainer: '#ffffff',
+  colorBgLayout: '#f1f4fa',
+  borderRadius: 7,
+  fontSize: 13,
   controlHeight: 32,
   fontFamily: ADMIN_FONT_FAMILY,
 } as const

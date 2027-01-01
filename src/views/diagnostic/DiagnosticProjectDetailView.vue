@@ -1655,7 +1655,7 @@ onUnmounted(stopPoll)
             <template v-else-if="column.key === 'generatedAt'">{{ fmtTime(record.generatedAt) }}</template>
             <template v-else-if="column.key === 'actions'">
               <a-space size="small">
-                <a-button size="small" type="link" style="padding: 0" :loading="reportLoading" @click="openReport(record.id)">
+                <a-button size="small" type="link" style="padding: 0" :loading="reportLoading" :disabled="reportLoading" @click="openReport(record.id)">
                   {{ record.status === 'published' ? '查看/管理' : '编辑预览' }}
                 </a-button>
                 <a-button
@@ -1685,9 +1685,9 @@ onUnmounted(stopPoll)
         <template #extra>
           <a-space wrap>
             <a-button size="small" @click="openDigest">微信/邮件摘要</a-button>
-            <a-button size="small" :loading="exporting" @click="exportPdf">导出 PDF</a-button>
-            <a-button size="small" :loading="savingReport" @click="saveReport(false)">保存编辑</a-button>
-            <a-button size="small" type="primary" :loading="savingReport" @click="saveReport(true)">
+            <a-button size="small" :loading="exporting" :disabled="exporting" @click="exportPdf">导出 PDF</a-button>
+            <a-button size="small" :loading="savingReport" :disabled="savingReport" @click="saveReport(false)">保存编辑</a-button>
+            <a-button size="small" type="primary" :loading="savingReport" :disabled="savingReport" @click="saveReport(true)">
               {{ isPublished() ? '保存并更新已发布版本' : '保存并发布' }}
             </a-button>
             <a-button size="small" type="primary" ghost @click="openShareModal">分享给客户</a-button>
@@ -1961,7 +1961,7 @@ onUnmounted(stopPoll)
           <div style="text-align: right; margin-top: 12px">
             <a-space>
               <a-button @click="qTemplateOpen = false">取消</a-button>
-              <a-button type="primary" :loading="qTemplateApplying" @click="applyQuestionTemplate">套用并保存</a-button>
+              <a-button type="primary" :loading="qTemplateApplying" :disabled="qTemplateApplying" @click="applyQuestionTemplate">套用并保存</a-button>
             </a-space>
           </div>
         </template>
@@ -2074,7 +2074,7 @@ onUnmounted(stopPoll)
                 placeholder="可选：补充润色要求（例如更简洁、突出行动建议），然后点击重新生成"
                 :maxlength="200"
               />
-              <a-button :loading="polishing" @click="runPolish">重新生成</a-button>
+              <a-button :loading="polishing" :disabled="polishing" @click="runPolish">重新生成</a-button>
             </div>
             <p class="ws-hint">
               AI 建议不会直接覆盖报告；点击「采纳」后写入编辑区并标注 AI 来源，再点击保存报告才会生效。
@@ -2147,7 +2147,7 @@ onUnmounted(stopPoll)
             style="width: 280px"
             @change="loadCompare"
           />
-          <a-button size="small" :loading="compareLoading" @click="loadCompare">重新对比</a-button>
+          <a-button size="small" :loading="compareLoading" :disabled="compareLoading" @click="loadCompare">重新对比</a-button>
         </div>
         <a-alert v-if="compareError" type="error" show-icon :message="compareError" style="margin-top: 10px" />
         <a-spin :spinning="compareLoading">
@@ -2328,7 +2328,7 @@ onUnmounted(stopPoll)
           </a-form>
           <div class="modal-foot">
             <a-button @click="shareOpen = false">取消</a-button>
-            <a-button type="primary" :loading="shareCreating" @click="submitShare">创建分享链接</a-button>
+            <a-button type="primary" :loading="shareCreating" :disabled="shareCreating" @click="submitShare">创建分享链接</a-button>
           </div>
         </template>
         <template v-else>
@@ -2370,8 +2370,8 @@ onUnmounted(stopPoll)
 .ws-error {
   max-width: 520px;
   margin: 60px auto;
-  background: #fff;
-  border: 1px solid #e5e7eb;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 12px;
   padding: 32px 28px;
   text-align: center;
@@ -2379,11 +2379,11 @@ onUnmounted(stopPoll)
   h2 {
     font-size: 18px;
     margin-bottom: 8px;
-    color: #0f172a;
+    color: var(--ui-label, #1d1d1f);
   }
 
   p {
-    color: #64748b;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
     font-size: 13px;
     line-height: 1.8;
     margin-bottom: 16px;
@@ -2410,25 +2410,25 @@ onUnmounted(stopPoll)
   gap: 8px;
 
   h1 {
-    font-family: var(--admin-font-family);
-    font-size: var(--admin-font-size-page);
-    font-weight: 600;
-    line-height: 28px;
+    font-family: var(--ui-font-family);
+    font-size: var(--ui-font-page-title);
+    font-weight: var(--ui-font-page-title-weight);
+    line-height: var(--ui-font-page-title-line);
     letter-spacing: 0;
-    color: var(--admin-text-primary);
+    color: var(--ui-label);
     margin: 0;
   }
 }
 
 .ws-sub {
   margin: 4px 0 0;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-secondary);
-  line-height: 20px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
+  line-height: var(--ui-font-caption-line);
 }
 
 .ws-link-text {
-  color: #334155;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   word-break: break-all;
 }
 
@@ -2441,7 +2441,7 @@ onUnmounted(stopPoll)
 
 .ws-lead-label {
   font-size: 12.5px;
-  color: #64748b;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .ws-alert {
@@ -2450,7 +2450,10 @@ onUnmounted(stopPoll)
 
 .ws-card {
   margin-bottom: 16px;
-  border-radius: 10px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
 }
 
 .ws-card-title {
@@ -2463,27 +2466,27 @@ onUnmounted(stopPoll)
 
 .ws-running-hint {
   font-size: 12px;
-  color: #1d4ed8;
+  color: var(--ui-accent-text, #0062ce);
   font-weight: 400;
 }
 
 .ws-desc {
   font-size: 13px;
-  color: #475569;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   line-height: 1.8;
   margin: 0 0 12px;
 }
 
 .ws-empty {
   font-size: 12.5px;
-  color: #94a3b8;
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
   margin: 4px 0 8px;
   line-height: 1.7;
 }
 
 .ws-hint {
   font-size: 12px;
-  color: #64748b;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   margin: 4px 0 0;
   line-height: 1.7;
 }
@@ -2495,10 +2498,10 @@ onUnmounted(stopPoll)
 }
 
 .task-item {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 8px;
   padding: 10px 12px;
-  background: #fafafa;
+  background: var(--ui-surface-subtle, #f7f8fb);
 }
 
 .task-head {
@@ -2510,19 +2513,19 @@ onUnmounted(stopPoll)
 
 .task-label {
   font-weight: 600;
-  color: #0f172a;
+  color: var(--ui-label, #1d1d1f);
   font-size: 13px;
 }
 
 .task-time {
   font-size: 11.5px;
-  color: #94a3b8;
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
   margin-left: auto;
 }
 
 .task-digest {
   font-size: 12.5px;
-  color: #475569;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   margin: 6px 0 0;
   line-height: 1.7;
   word-break: break-word;
@@ -2530,13 +2533,13 @@ onUnmounted(stopPoll)
 
 .task-error {
   font-size: 12px;
-  color: #b91c1c;
+  color: var(--ui-danger-text, #d70015);
   margin: 4px 0 0;
   line-height: 1.6;
 }
 
 .geo-block {
-  border-top: 1px dashed #e5e7eb;
+  border-top: 1px dashed var(--ui-hairline, rgba(60, 60, 67, 0.14));
   padding-top: 12px;
   margin-top: 12px;
 
@@ -2556,7 +2559,7 @@ onUnmounted(stopPoll)
 
   strong {
     font-size: 13px;
-    color: #0f172a;
+    color: var(--ui-label, #1d1d1f);
   }
 }
 
@@ -2572,8 +2575,8 @@ onUnmounted(stopPoll)
   height: 22px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+  color: var(--ui-accent-text, #0062ce);
   font-size: 12px;
   line-height: 22px;
   text-align: center;
@@ -2588,8 +2591,8 @@ onUnmounted(stopPoll)
 
 .estimate-box {
   margin-top: 14px;
-  border: 1px solid #bfdbfe;
-  background: #f8fbff;
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
   border-radius: 8px;
   padding: 12px 14px;
 }
@@ -2608,23 +2611,23 @@ onUnmounted(stopPoll)
 
   span {
     font-size: 12px;
-    color: #64748b;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 
   strong {
     font-size: 14px;
-    color: #0f172a;
+    color: var(--ui-label, #1d1d1f);
   }
 
   em {
     font-style: normal;
     font-size: 12px;
-    color: #1d4ed8;
+    color: var(--ui-accent-text, #0062ce);
   }
 }
 
 .estimate-blockers {
-  color: #b91c1c;
+  color: var(--ui-danger-text, #d70015);
   font-size: 12.5px;
   margin: 6px 0 0;
   line-height: 1.7;
@@ -2640,7 +2643,7 @@ onUnmounted(stopPoll)
 
 .estimate-note {
   font-size: 12px;
-  color: #b45309;
+  color: var(--ui-orange-text, #b76300);
 }
 
 .report-gen-bar {
@@ -2679,7 +2682,7 @@ onUnmounted(stopPoll)
 }
 
 .followup-timeline {
-  border-left: 1px dashed #e5e7eb;
+  border-left: 1px dashed var(--ui-hairline, rgba(60, 60, 67, 0.14));
   padding-left: 16px;
   max-height: 260px;
   overflow: auto;
@@ -2687,13 +2690,13 @@ onUnmounted(stopPoll)
   h4 {
     font-size: 13px;
     font-weight: 600;
-    color: #0f172a;
+    color: var(--ui-label, #1d1d1f);
     margin: 0 0 8px;
   }
 }
 
 .followup-item {
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   padding: 6px 0 8px;
 
   &:last-child {
@@ -2711,12 +2714,12 @@ onUnmounted(stopPoll)
 .followup-time,
 .followup-user {
   font-size: 11.5px;
-  color: #64748b;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .followup-note {
   font-size: 12.5px;
-  color: #334155;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   margin: 4px 0 0;
   line-height: 1.7;
   white-space: pre-wrap;
@@ -2725,7 +2728,7 @@ onUnmounted(stopPoll)
 
 .followup-next {
   font-size: 11.5px;
-  color: #b45309;
+  color: var(--ui-orange-text, #b76300);
   margin: 3px 0 0;
 }
 
@@ -2743,11 +2746,11 @@ onUnmounted(stopPoll)
   gap: 8px;
   margin-top: 12px;
   font-size: 12.5px;
-  color: #334155;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .compare-arrow {
-  color: #94a3b8;
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
 }
 
 .compare-cards {
@@ -2758,16 +2761,16 @@ onUnmounted(stopPoll)
 }
 
 .compare-card {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 8px;
   padding: 10px 12px;
-  background: #fafafa;
+  background: var(--ui-surface-subtle, #f7f8fb);
 }
 
 .compare-card-title {
   font-size: 13px;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--ui-label, #1d1d1f);
   margin-bottom: 6px;
 }
 
@@ -2780,13 +2783,13 @@ onUnmounted(stopPoll)
 .compare-base {
   font-size: 20px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .compare-target {
   font-size: 22px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--ui-label, #1d1d1f);
 }
 
 .compare-delta {
@@ -2796,7 +2799,7 @@ onUnmounted(stopPoll)
 
 .compare-sub {
   font-size: 12px;
-  color: #64748b;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   margin-top: 4px;
   line-height: 1.6;
 }
@@ -2804,20 +2807,20 @@ onUnmounted(stopPoll)
 .compare-h {
   font-size: 13px;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--ui-label, #1d1d1f);
   margin: 16px 0 8px;
 }
 
 .delta-up {
-  color: #15803d;
+  color: var(--ui-green-text, #1f7a36);
 }
 
 .delta-down {
-  color: #b91c1c;
+  color: var(--ui-danger-text, #d70015);
 }
 
 .delta-flat {
-  color: #64748b;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .issue-diff-grid {
@@ -2827,25 +2830,25 @@ onUnmounted(stopPoll)
 }
 
 .issue-col {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 8px;
   padding: 8px 10px;
-  background: #fff;
+  background: var(--ui-surface, #ffffff);
 }
 
 .issue-col-title {
   font-size: 12.5px;
   font-weight: 600;
-  color: #334155;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   margin-bottom: 6px;
 }
 
 .issue-added {
-  color: #b91c1c;
+  color: var(--ui-danger-text, #d70015);
 }
 
 .issue-resolved {
-  color: #15803d;
+  color: var(--ui-green-text, #1f7a36);
 }
 
 .issue-line {
@@ -2854,13 +2857,13 @@ onUnmounted(stopPoll)
   gap: 6px;
   flex-wrap: wrap;
   font-size: 12.5px;
-  color: #334155;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   line-height: 1.7;
   margin-bottom: 4px;
 }
 
 .summary-diff {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 8px;
   overflow: hidden;
 }
@@ -2868,7 +2871,7 @@ onUnmounted(stopPoll)
 .summary-diff-row {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr);
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
 
   &:last-child {
     border-bottom: none;
@@ -2876,11 +2879,11 @@ onUnmounted(stopPoll)
 }
 
 .summary-label {
-  background: #f8fafc;
+  background: var(--ui-surface-subtle, #f7f8fb);
   padding: 8px 10px;
   font-size: 12.5px;
   font-weight: 600;
-  color: #334155;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .summary-old,
@@ -2888,23 +2891,23 @@ onUnmounted(stopPoll)
   padding: 8px 10px;
   font-size: 12.5px;
   line-height: 1.7;
-  border-left: 1px solid #f1f5f9;
+  border-left: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
 }
 
 .summary-old {
-  color: #64748b;
-  background: #fcfcfd;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  background: var(--ui-surface-subtle, #f7f8fb);
 }
 
 .summary-new {
-  color: #0f172a;
-  background: #f8fffa;
+  color: var(--ui-label, #1d1d1f);
+  background: var(--ui-surface-subtle, #f7f8fb);
 }
 
 .summary-line + .summary-line {
   margin-top: 4px;
   padding-top: 4px;
-  border-top: 1px dashed #e5e7eb;
+  border-top: 1px dashed var(--ui-hairline, rgba(60, 60, 67, 0.14));
 }
 
 .wb-grid {
@@ -2921,15 +2924,15 @@ onUnmounted(stopPoll)
 }
 
 .wb-block {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 8px;
   padding: 12px;
-  background: #fafafa;
+  background: var(--ui-surface-subtle, #f7f8fb);
 
   h4 {
     font-size: 13px;
     font-weight: 600;
-    color: #0f172a;
+    color: var(--ui-label, #1d1d1f);
     margin: 0 0 8px;
   }
 }
@@ -2953,7 +2956,7 @@ onUnmounted(stopPoll)
 
 .section-toggle {
   font-size: 12.5px;
-  color: #334155;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .annotation-row {
@@ -2968,11 +2971,11 @@ onUnmounted(stopPoll)
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 8px;
   padding: 8px 10px;
   margin-bottom: 8px;
-  background: #fff;
+  background: var(--ui-surface, #ffffff);
 }
 
 .share-main {
@@ -2989,15 +2992,15 @@ onUnmounted(stopPoll)
 
 .share-meta {
   font-size: 11.5px;
-  color: #64748b;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   margin-top: 2px;
   line-height: 1.6;
 }
 
 .wb-preview {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 8px;
-  background: #f1f5f9;
+  background: var(--ui-surface-subtle, #f7f8fb);
   overflow: hidden;
 }
 
@@ -3007,10 +3010,10 @@ onUnmounted(stopPoll)
   justify-content: space-between;
   gap: 10px;
   padding: 8px 12px;
-  background: #fff;
-  border-bottom: 1px solid #e5e7eb;
+  background: var(--ui-surface, #ffffff);
+  border-bottom: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   font-size: 12.5px;
-  color: #475569;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .wb-preview-scroll {
@@ -3048,15 +3051,15 @@ onUnmounted(stopPoll)
   img {
     width: 180px;
     height: 180px;
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
     border-radius: 8px;
     padding: 6px;
-    background: #fff;
+    background: var(--ui-surface, #ffffff);
   }
 
   span {
     font-size: 12px;
-    color: #64748b;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 }
 
@@ -3076,7 +3079,7 @@ onUnmounted(stopPoll)
   .followup-timeline {
     border-left: none;
     padding-left: 0;
-    border-top: 1px dashed #e5e7eb;
+    border-top: 1px dashed var(--ui-hairline, rgba(60, 60, 67, 0.14));
     padding-top: 10px;
     max-height: none;
   }
@@ -3118,10 +3121,10 @@ onUnmounted(stopPoll)
 .tpl-preview {
   max-height: 260px;
   overflow: auto;
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 8px;
   padding: 10px 12px;
-  background: #fafafa;
+  background: var(--ui-surface-subtle, #f7f8fb);
 }
 
 .tpl-preview-row {
@@ -3145,7 +3148,7 @@ onUnmounted(stopPoll)
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 8px;
   cursor: pointer;
 }
@@ -3163,11 +3166,11 @@ onUnmounted(stopPoll)
   margin-top: 6px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #fafafa;
-  border: 1px solid #f0f0f0;
+  background: var(--ui-surface-subtle, #f7f8fb);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   white-space: pre-wrap;
   line-height: 1.7;
-  color: #555;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .polish-requery {

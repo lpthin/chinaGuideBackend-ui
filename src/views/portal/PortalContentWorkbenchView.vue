@@ -1,9 +1,32 @@
-<template>
+﻿<template>
   <div class="portal-workbench">
     <!-- 「这里只维护内容」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
     <PageTitle>
       <template #extra>
-        <a-space :size="8">
+        <div class="wb-head-tools">
+          <UiPopover v-model:open="scopeOpen" placement="bottom-end" :width="288" aria-label="站点范围与完成度明细">
+            <template #trigger>
+              <button type="button" class="wb-glass-control" :aria-expanded="scopeOpen">
+                <GlobalOutlined />
+                <span>{{ siteScopeLabel }}</span>
+                <DownOutlined class="wb-glass-control__chev" />
+              </button>
+            </template>
+            <div class="wb-scope-panel">
+              <p class="wb-scope-panel__label">站点范围</p>
+              <p class="wb-scope-panel__value">{{ siteScopeLabel }}</p>
+              <p class="wb-scope-panel__note">站点范围跟随当前客户与「站点清单」里启用的站，切换客户后这一页会按新站点重新读取。</p>
+              <div class="wb-scope-panel__divider"></div>
+              <p class="wb-scope-panel__label">内容完成度</p>
+              <p class="wb-scope-panel__value">{{ readyText }}</p>
+              <p class="wb-scope-panel__note">{{ readyNote || '栏目读取后在这一格显示完成度' }}</p>
+              <button type="button" class="wb-link-btn" @click="detailSheetOpen = true">查看完成度明细</button>
+            </div>
+          </UiPopover>
+          <button type="button" class="wb-glass-control" @click="detailSheetOpen = true">
+            <InfoCircleOutlined />
+            <span>检查说明</span>
+          </button>
           <a-tooltip placement="left">
             <template #title>
               <p>缺图那一格：几条内容没配图，门户上摆图的位置就是空的。</p>
@@ -13,7 +36,7 @@
             <a-button class="portal-workbench__why"><InfoCircleOutlined /><span>口径说明</span></a-button>
           </a-tooltip>
           <a-button @click="router.push({ name: 'workspace-portal-support' })">联系平台</a-button>
-        </a-space>
+        </div>
       </template>
     </PageTitle>
 
@@ -24,44 +47,43 @@
     -->
     <a-alert v-if="loadError" type="error" show-icon class="portal-workbench__error" :message="loadError" />
 
-    <!--
-      上线完成度带（Spec-Q §4.4 / Q7）：租户原来要进「门户上线」才能看到「还差什么才能上线」，
-      而那一屏对租户只剩读、且后端那几个口是超管专用（进去只拿到一串 403）。
-      这一条带用的判定与门户上线那一屏是同一份（useLaunchReadings + launchChecklist），
-      两处不许各写一套「读不到算什么」。
-    -->
-    <div class="portal-workbench__launch" data-launch-band>
-      <p class="portal-workbench__launch-head">
-        <span class="portal-workbench__launch-label">上线自检</span>
-        <b class="portal-workbench__launch-num" data-launch-progress>{{ launchProgressText }}</b>
-        <span v-if="launchPendingText" class="portal-workbench__launch-gap" data-launch-pending>{{ launchPendingText }}</span>
-        <span v-if="launchUnknownText" class="portal-workbench__launch-unknown" data-launch-unknown>{{ launchUnknownText }}</span>
-        <a-button
-          class="portal-workbench__launch-refresh"
-          size="small"
-          :loading="launchLoading" :disabled="launchLoading"
-          data-launch-refresh
-          @click="refreshLaunch"
-        >重新读取</a-button>
-      </p>
-      <ul class="portal-workbench__launch-steps">
-        <li
-          v-for="(step, index) in launchSteps"
-          :key="step.key"
-          class="portal-workbench__launch-step"
-          :data-launch-step="step.key"
-        >
-          <span class="portal-workbench__launch-index">{{ index + 1 }}</span>
-          <span class="portal-workbench__launch-title">{{ step.title }}</span>
-          <a-tag :color="launchLevelColor(step.level)" class="portal-workbench__launch-state">{{ step.stateText }}</a-tag>
-          <template v-for="link in step.links" :key="link.label">
-            <router-link v-if="link.to" :to="link.to" class="portal-workbench__launch-link">{{ link.label }}</router-link>
-            <a v-else-if="link.href" :href="link.href" target="_blank" rel="noopener" class="portal-workbench__launch-link">{{ link.label }}</a>
-            <span v-else class="portal-workbench__launch-link-plain">{{ link.label }}</span>
-          </template>
-        </li>
-      </ul>
+    <!-- 顶部纯白摘要条：门户状态 / 完成度（环形填一次）/ 最近更新 -->
+    <div class="wb-summary">
+      <div class="wb-summary__item">
+        <span class="wb-summary__label">门户状态</span>
+        <b class="wb-summary__value" :class="`is-${portalStatusTone}`">{{ portalStatusText }}</b>
+        <span class="wb-summary__note">{{ siteScopeLabel }}</span>
+      </div>
+      <div class="wb-summary__item wb-summary__item--ring">
+        <span class="wb-ring" aria-hidden="true">
+          <svg viewBox="0 0 44 44">
+            <circle class="wb-ring__track" cx="22" cy="22" r="18" />
+            <circle
+              class="wb-ring__fill"
+              cx="22"
+              cy="22"
+              r="18"
+              pathLength="100"
+              :style="{ '--wb-ring-offset': 100 - readyPercent }"
+            />
+          </svg>
+          <span class="wb-ring__text">{{ readyPercentText }}</span>
+        </span>
+        <div class="wb-summary__stack">
+          <span class="wb-summary__label">内容完成度</span>
+          <b class="wb-summary__value">{{ readyText }}</b>
+          <span class="wb-summary__note">{{ readyNote || '读取栏目后显示这一站纳入了几个栏目' }}</span>
+        </div>
+      </div>
+      <div class="wb-summary__item">
+        <span class="wb-summary__label">最近更新</span>
+        <b class="wb-summary__value">{{ lastUpdatedText }}</b>
+        <span class="wb-summary__note">{{ loading ? '正在重新读取这一站的内容与上线自检' : '按当前站点读取栏目、横幅与上线自检' }}</span>
+      </div>
     </div>
+
+    <div class="wb-main">
+      <div class="wb-left">
 
     <!-- 首次加载摆三行骨架占位，而不是让整页空白转圈：行数跟访客导航走（可能二十几行），跳一下比转圈更难看 -->
     <div v-if="loading && rows.length === 0" class="portal-workbench__skeletons">
@@ -81,7 +103,7 @@
       <a-space :size="8" align="center">
         <a-button v-if="authStore.isSuperAdmin" type="primary" @click="router.push({ name: 'workspace-sites' })">去站点清单启用</a-button>
         <span v-else class="portal-workbench__no-site-note">站点由平台开通与启用，点页头的「联系平台」即可。</span>
-        <a-button :loading="loading" @click="load">重新读取栏目</a-button>
+        <a-button :loading="loading" :disabled="loading" @click="load">重新读取栏目</a-button>
       </a-space>
     </section>
 
@@ -137,19 +159,69 @@
         栏目页与站点资料跳各自的页，动作词与列表里的「去维护」同一口径。
       -->
       <div class="portal-workbench__places" data-content-places>
-        <div v-if="canManageColumns" class="portal-workbench__place">
-          <div class="portal-workbench__place-head">
-            <span class="portal-workbench__place-name">栏目页</span>
-            <span class="portal-workbench__place-note">访客点进来的栏目页：标题与上下线</span>
-          </div>
-          <a-button size="small" @click="router.push({ name: 'workspace-portal-columns' })">管理栏目页</a-button>
-        </div>
         <div class="portal-workbench__place">
           <div class="portal-workbench__place-head">
-            <span class="portal-workbench__place-name">站点资料</span>
-            <span class="portal-workbench__place-note">展示内容、门店、企业信息与法务文本</span>
+            <span class="portal-workbench__place-icon"><PictureOutlined /></span>
+            <div class="portal-workbench__place-titles">
+              <span class="portal-workbench__place-name">首页横幅</span>
+              <span class="portal-workbench__place-note">门户首页第一屏的轮播图</span>
+            </div>
+            <span class="portal-workbench__place-state" :class="`is-${bannerRowClass}`">
+              {{ bannerStatusKnown ? (bannerEnabledCount && bannerEnabledCount > 0 ? '展示中' : '未启用') : '读取中' }}
+            </span>
           </div>
-          <a-button size="small" @click="router.push({ name: 'workspace-portal-materials' })">管理站点资料</a-button>
+          <div class="portal-workbench__place-foot">
+            <span class="portal-workbench__place-meta">{{ bannerStatusKnown ? `正在展示 ${bannerEnabledCount} 条` : '横幅状态未读到' }}</span>
+            <a class="portal-workbench__maintain" @click="openBannerManage">去维护</a>
+          </div>
+        </div>
+
+        <div v-if="canManageColumns" class="portal-workbench__place">
+          <div class="portal-workbench__place-head">
+            <span class="portal-workbench__place-icon"><AppstoreOutlined /></span>
+            <div class="portal-workbench__place-titles">
+              <span class="portal-workbench__place-name">栏目页</span>
+              <span class="portal-workbench__place-note">访客点进来的栏目页：标题与上下线</span>
+            </div>
+            <span class="portal-workbench__place-state">页面</span>
+          </div>
+          <div class="portal-workbench__place-foot">
+            <span class="portal-workbench__place-meta">标题、顺序与发布状态</span>
+            <a-button size="small" @click="router.push({ name: 'workspace-portal-columns' })">管理栏目页</a-button>
+          </div>
+        </div>
+
+        <div class="portal-workbench__place">
+          <div class="portal-workbench__place-head">
+            <span class="portal-workbench__place-icon"><AppstoreOutlined /></span>
+            <div class="portal-workbench__place-titles">
+              <span class="portal-workbench__place-name">展示内容</span>
+              <span class="portal-workbench__place-note">首页与服务页上的卖点卡片</span>
+            </div>
+            <span class="portal-workbench__place-state">资料</span>
+          </div>
+          <div class="portal-workbench__place-foot">
+            <span class="portal-workbench__place-meta">展示条目、图标与排序</span>
+            <a class="portal-workbench__maintain" @click="goMaterials('showcase')">去维护</a>
+          </div>
+        </div>
+
+        <div class="portal-workbench__place">
+          <div class="portal-workbench__place-head">
+            <span class="portal-workbench__place-icon"><TeamOutlined /></span>
+            <div class="portal-workbench__place-titles">
+              <span class="portal-workbench__place-name">门店与企业信息</span>
+              <span class="portal-workbench__place-note">门店地址、联系方式与法务文本</span>
+            </div>
+            <span class="portal-workbench__place-state">资料</span>
+          </div>
+          <div class="portal-workbench__place-foot">
+            <span class="portal-workbench__place-meta portal-workbench__place-links">
+              <a class="wb-place-link" @click="goMaterials('stores')">门店</a>
+              <a class="wb-place-link" @click="goMaterials('company')">企业信息</a>
+              <a class="wb-place-link" @click="goMaterials('legal')">法务文本</a>
+            </span>
+          </div>
         </div>
       </div>
 
@@ -247,8 +319,123 @@
         栏目、完整度与上线自检都按客户和站点分开。先确认右上角已选定客户，站点也已在「站点清单」里启用，
         再点下面的按钮重读一次。
       </p>
-      <a-button :loading="loading" @click="load">重新读取栏目</a-button>
+      <a-button :loading="loading" :disabled="loading" @click="load">重新读取栏目</a-button>
     </section>
+      </div>
+
+      <aside class="wb-right">
+        <!--
+          上线完成度带（Spec-Q §4.4 / Q7）：租户原来要进「门户上线」才能看到「还差什么才能上线」，
+          而那一屏对租户只剩读、且后端那几个口是超管专用（进去只拿到一串 403）。
+          这一条带用的判定与门户上线那一屏是同一份（useLaunchReadings + launchChecklist），
+          两处不许各写一套「读不到算什么」。
+        -->
+        <UiCard class="portal-workbench__launch wb-readiness-card" data-launch-band padding="md">
+          <template #header>
+            <div class="wb-card-head">
+              <div>
+                <h3 class="wb-card-title">上线准备度</h3>
+                <p class="wb-card-sub">按门户上线同一份判定，逐项说清还差什么</p>
+              </div>
+              <a-button
+                class="portal-workbench__launch-refresh"
+                size="small"
+                :loading="launchLoading" :disabled="launchLoading"
+                data-launch-refresh
+                @click="refreshLaunch"
+              >重新读取</a-button>
+            </div>
+          </template>
+
+          <p class="portal-workbench__launch-head">
+            <b class="portal-workbench__launch-num" data-launch-progress>{{ launchProgressText }}</b>
+            <span v-if="launchPendingText" class="portal-workbench__launch-gap" data-launch-pending>{{ launchPendingText }}</span>
+            <span v-if="launchUnknownText" class="portal-workbench__launch-unknown" data-launch-unknown>{{ launchUnknownText }}</span>
+          </p>
+          <div class="wb-readiness-bar" aria-hidden="true">
+            <i :style="{ width: `${launchReadyPercent}%` }"></i>
+          </div>
+          <ul class="portal-workbench__launch-steps">
+            <li
+              v-for="(step, index) in launchSteps"
+              :key="step.key"
+              class="portal-workbench__launch-step"
+              :data-launch-step="step.key"
+            >
+              <span class="portal-workbench__launch-index">{{ index + 1 }}</span>
+              <span class="portal-workbench__launch-title">{{ step.title }}</span>
+              <a-tag :color="launchLevelColor(step.level)" class="portal-workbench__launch-state">{{ step.stateText }}</a-tag>
+              <template v-for="link in step.links" :key="link.label">
+                <router-link v-if="link.to" :to="link.to" class="portal-workbench__launch-link">{{ link.label }}</router-link>
+                <a v-else-if="link.href" :href="link.href" target="_blank" rel="noopener" class="portal-workbench__launch-link">{{ link.label }}</a>
+                <span v-else class="portal-workbench__launch-link-plain">{{ link.label }}</span>
+              </template>
+            </li>
+          </ul>
+
+          <template #footer>
+            <div class="wb-readiness-foot">
+              <span class="wb-readiness-foot__note">这一屏只读；站点级阻塞由平台侧处理</span>
+              <a-button v-if="authStore.isSuperAdmin" size="small" @click="goReadiness">去体检</a-button>
+            </div>
+          </template>
+        </UiCard>
+
+        <UiCard class="wb-recent-card" radius="tile" padding="md">
+          <template #header>
+            <h3 class="wb-card-title">最近更新</h3>
+          </template>
+          <ul class="wb-recent-list">
+            <li><span>上次读取</span><b>{{ lastUpdatedText }}</b></li>
+            <li><span>当前站点</span><b>{{ siteScopeLabel }}</b></li>
+            <li><span>内容栏目</span><b>{{ rows.length }} 行</b></li>
+            <li>
+              <span>首页横幅</span>
+              <b>{{ bannerStatusKnown ? `${bannerEnabledCount} 条展示中` : '未读到' }}</b>
+            </li>
+          </ul>
+        </UiCard>
+      </aside>
+    </div>
+
+    <!-- 完成度明细与内容检查口径收进居中玻璃 Sheet，首屏只留一条摘要 -->
+    <UiSheet v-model:open="detailSheetOpen" title="完成度明细与检查说明" :width="520">
+      <section class="wb-sheet-section">
+        <h4 class="wb-sheet-label">内容完成度</h4>
+        <div class="wb-sheet-grid">
+          <div class="wb-sheet-cell">
+            <small>内容齐了的栏目</small>
+            <b>{{ readyText }}</b>
+            <span>{{ readyNote || '栏目读取后显示这一站纳入了几个栏目' }}</span>
+          </div>
+          <div class="wb-sheet-cell">
+            <small>还差配图的条数</small>
+            <b>{{ imageGapText }}</b>
+            <span>{{ imageGapNote }}</span>
+          </div>
+          <div class="wb-sheet-cell">
+            <small>最该先补</small>
+            <b>{{ urgentName }}</b>
+            <span>{{ urgentNote || '这一站没有按条数统计的栏目' }}</span>
+          </div>
+        </div>
+      </section>
+      <section class="wb-sheet-section">
+        <h4 class="wb-sheet-label">内容检查说明</h4>
+        <p class="wb-sheet-text">
+          这一页的栏目行与访客导航逐项对齐：访客看得到什么栏目，这里就有什么行，顺序也一样。
+          完整度与缺图说明照后端原话显示，不按条数统计的栏目报「—」，不演成 0。
+        </p>
+        <p class="wb-sheet-text">
+          缺图那一格：几条内容没配图，门户上摆图的位置就是空的。
+          栏目本身开不开、叫什么名字、排在第几位，由平台侧决定，这里改不了，要改走「联系平台」。
+        </p>
+      </section>
+      <section class="wb-sheet-section">
+        <h4 class="wb-sheet-label">站点范围</h4>
+        <p class="wb-sheet-text">{{ siteScopeLabel }}：站点范围跟随当前客户与站点清单里启用的站，切换客户后这一页会按新站点重新读取。</p>
+      </section>
+    </UiSheet>
   </div>
 </template>
 
@@ -258,7 +445,9 @@ import { useRouter } from 'vue-router'
 import {
   ApartmentOutlined,
   AppstoreOutlined,
+  DownOutlined,
   FileTextOutlined,
+  GlobalOutlined,
   IdcardOutlined,
   InfoCircleOutlined,
   PictureOutlined,
@@ -269,6 +458,7 @@ import { bannerApi } from '../../api/portal'
 import { useAuthStore } from '../../stores/auth'
 import { collectMenuLeaves, findLeaf } from '../../navigation/workspaceMenu'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiPopover, UiSheet } from '../../components/ui'
 import { langCode, langName, stampLevel, stampTip, type StampLevel } from '../../utils/localeStamps'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
@@ -306,6 +496,11 @@ const loading = ref(false)
 const loadError = ref('')
 /** 流程未就绪（还没有租户可见的站点）：是「缺一步」，不是「读挂了」，单独给一档空态 */
 const siteNotReady = ref(false)
+/** 页头站点范围 / Popover 与完成度明细 Sheet 的开合 */
+const scopeOpen = ref(false)
+const detailSheetOpen = ref(false)
+/** 上一次把栏目与上线自检都读完的时间，摘要条与最近更新都念这一份 */
+const lastRefreshedAt = ref<Date | null>(null)
 
 /**
  * 上线自检那一条带（Spec-Q §4.4 / Q7）。
@@ -390,6 +585,16 @@ function openBannerManage() {
 async function refreshLaunch() {
   await reloadLaunch()
   await Promise.all([load(), loadBannerStatus()])
+  lastRefreshedAt.value = new Date()
+}
+
+function goMaterials(tab: 'showcase' | 'stores' | 'company' | 'legal') {
+  router.push({ name: 'workspace-portal-materials', query: { tab } })
+}
+
+function goReadiness() {
+  if (!authStore.isSuperAdmin) return
+  router.push({ name: 'workspace-portal-readiness' })
 }
 
 const launchProgress = computed(() => checklistProgress(launchSteps.value))
@@ -672,6 +877,35 @@ function previewHref(row: SectionNavRow): string {
   return url.startsWith('http') ? url : `${window.location.origin}${url}`
 }
 
+/** 页头站点范围 Popover 与摘要条读的当前站点：来自上线自检读到的站点，不另取一份 */
+const siteScopeLabel = computed(() => {
+  const site = launchSite.value
+  if (!site) return '当前站点未读到'
+  return site.id ? `${site.name}（#${site.id}）` : site.name
+})
+
+/** 门户状态直接念站点那一步的后端状态词，不另造「已上线 / 未上线」 */
+const portalStatusStep = computed(() => launchSteps.value.find(step => step.key === 'site') ?? null)
+const portalStatusText = computed(() => portalStatusStep.value?.stateText || '未取到')
+const portalStatusTone = computed(() => portalStatusStep.value?.level || 'unknown')
+
+/** 完成度环形：只按有完整度的行算，没纳入统计的栏目不进分母 */
+const readyPercent = computed(() => {
+  if (!scoredRows.value.length) return 0
+  return Math.round((readyCount.value / scoredRows.value.length) * 100)
+})
+const readyPercentText = computed(() => (scoredRows.value.length ? `${readyPercent.value}%` : '—'))
+const launchReadyPercent = computed(() => {
+  const total = launchProgress.value.total
+  return total ? Math.round((launchProgress.value.ready / total) * 100) : 0
+})
+
+const lastUpdatedText = computed(() => {
+  const at = lastRefreshedAt.value
+  if (!at) return '尚未读取'
+  return at.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
+})
+
 onMounted(() => {
   // 这一页做什么与这一屏的数据无关，挂载说一句；同会话只说一次
   const card = ROBOT_PAGE_CARDS['page.portal-content.intro']
@@ -687,451 +921,1041 @@ onMounted(() => {
 
 <style scoped lang="less">
 .portal-workbench {
-  --wb-radius: var(--admin-radius-card);
+  --wb-radius-card: var(--ui-radius-card, 16px);
+  --wb-radius-tile: var(--ui-radius-tile, 14px);
+  --wb-gap: var(--ui-gap, 14px);
+  width: 100%;
 
   &__why {
-    color: var(--admin-text-muted);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 
   &__error {
-    margin-bottom: var(--admin-space-2, 16px);
+    margin-bottom: var(--wb-gap);
+  }
+}
+
+/* ── 页头工具：玻璃只用于工具控件与浮层触发 ── */
+.wb-head-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.wb-glass-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--ui-control-height-md, 32px);
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: var(--ui-font-caption, 12.5px);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--ui-label, #1d1d1f);
+  background: var(--ui-glass-popover-bg, rgba(255, 255, 255, 0.78));
+  border: 1px solid var(--ui-glass-border, rgba(255, 255, 255, 0.82));
+  border-radius: var(--ui-radius-pill, 999px);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
+  backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast, 0.16s) ease,
+    transform var(--ui-dur-press, 0.12s) var(--ui-ease-press, cubic-bezier(0.2, 0.8, 0.2, 1));
+
+  &:hover {
+    background: var(--ui-control-bg-hover, #f7f8fb);
   }
 
-  /**
-   * 流程未就绪的空态：跟「读取失败」的红条分开。
-   * 这一档要回答的是「缺哪一步、谁能做」，所以标题 + 一句说明 + 动作，不再只留一片白。
-   */
-  &__no-site {
-    background: var(--admin-surface);
-    border: 1px dashed var(--admin-border-soft);
-    border-radius: var(--wb-radius);
-    padding: 48px 24px;
-    text-align: center;
-    box-shadow: var(--admin-shadow-soft);
+  &:active {
+    transform: scale(0.97);
   }
 
-  &__error-state {
-    background: var(--admin-surface);
-    border: 1px dashed var(--admin-border-soft);
-    border-radius: var(--wb-radius);
-    padding: 40px 24px;
-    text-align: center;
-    box-shadow: var(--admin-shadow-soft);
+  &__chev {
+    font-size: 10px;
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  }
+}
+
+.wb-link-btn {
+  padding: 0;
+  font-family: inherit;
+  font-size: var(--ui-font-caption, 12.5px);
+  font-weight: 500;
+  color: var(--ui-accent-text, #0062ce);
+  background: none;
+  border: 0;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.wb-scope-panel {
+  padding: 10px 12px 12px;
+
+  &__label {
+    margin: 0;
+    font-size: var(--ui-font-micro, 11.5px);
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
   }
 
-  &__no-site-title {
-    margin: 0 0 8px;
-    font-size: var(--admin-font-size-title);
+  &__value {
+    margin: 3px 0 0;
+    font-size: var(--ui-font-body, 13px);
     font-weight: 600;
-    color: var(--admin-text-primary);
+    color: var(--ui-label, #1d1d1f);
   }
 
-  &__no-site-desc {
-    max-width: 560px;
-    margin: 0 auto 16px;
-    font-size: var(--admin-font-size-dense);
-    line-height: 1.7;
-    color: var(--admin-text-secondary);
+  &__note {
+    margin: 4px 0 0;
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: 1.5;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 
-  &__no-site-note {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
+  &__divider {
+    height: 1px;
+    margin: 10px 0;
+    background: var(--ui-hairline, rgba(60, 60, 67, 0.14));
   }
 
-  /**
-   * 上线自检那一条带：一条读数 + 每步一小段（步骤名 · 后端那句话 · 去哪儿补）。
-   * 这里不复用门户上线那一屏的 ChecklistPage——那一屏是一步一张卡的整页形状，
-   * 这一页只需要一行读数带；两份共用的是 checklistPageModel 那几个算读数的函数与同一份步骤清单。
-   */
-  &__launch {
-    background: var(--admin-surface);
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--wb-radius);
-    padding: var(--admin-space-2, 16px) 20px;
-    margin-bottom: var(--admin-space-2, 16px);
-    box-shadow: var(--admin-shadow-soft);
+  .wb-link-btn {
+    margin-top: 8px;
+  }
+}
+
+/* ── 顶部纯白摘要条 ── */
+.wb-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--wb-gap);
+  margin-bottom: var(--wb-gap);
+}
+
+.wb-summary__item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--wb-radius-card);
+  box-shadow: var(--ui-shadow-card);
+  animation: wbFade 0.32s ease both;
+
+  &--ring {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+}
+
+.wb-summary__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.wb-summary__label {
+  font-size: var(--ui-font-micro, 11.5px);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.wb-summary__value {
+  font-size: var(--ui-font-section-title, 16px);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ui-label, #1d1d1f);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &.is-ready {
+    color: var(--ui-green-text, #1f7a36);
   }
 
-  &__launch-head {
+  &.is-todo {
+    color: var(--ui-orange-text, #b76300);
+  }
+
+  &.is-blocked {
+    color: var(--ui-danger-text, #d70015);
+  }
+
+  &.is-unknown {
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  }
+}
+
+.wb-summary__note {
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+
+  svg {
+    width: 44px;
+    height: 44px;
+    transform: rotate(-90deg);
+  }
+
+  &__track {
+    fill: none;
+    stroke: var(--ui-fill, rgba(120, 120, 128, 0.12));
+    stroke-width: 4;
+  }
+
+  &__fill {
+    fill: none;
+    stroke: var(--ui-accent, #0071ec);
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-dasharray: 100;
+    stroke-dashoffset: var(--wb-ring-offset, 100);
+    animation: wbRingFill 0.9s var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1)) both;
+  }
+
+  &__text {
+    position: absolute;
+    font-size: var(--ui-font-micro, 11.5px);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-label, #1d1d1f);
+  }
+}
+
+@keyframes wbRingFill {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: var(--wb-ring-offset, 100);
+  }
+}
+
+/* ── 主区：左内容位 / 右上线准备度 ── */
+.wb-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: var(--wb-gap);
+}
+
+.wb-left {
+  min-width: 0;
+}
+
+.wb-right {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wb-gap);
+  min-width: 0;
+}
+
+.wb-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.wb-card-title {
+  margin: 0;
+  font-size: var(--ui-font-body, 13px);
+  font-weight: 600;
+  color: var(--ui-label, #1d1d1f);
+}
+
+.wb-card-sub {
+  margin: 3px 0 0;
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+}
+
+.wb-readiness-bar {
+  height: 5px;
+  margin: 4px 0 12px;
+  overflow: hidden;
+  background: var(--ui-fill, rgba(120, 120, 128, 0.12));
+  border-radius: var(--ui-radius-pill, 999px);
+
+  i {
+    display: block;
+    height: 100%;
+    background: var(--ui-accent, #0071ec);
+    border-radius: inherit;
+    transition: width 0.45s var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1));
+    animation: wbFade 0.5s ease both;
+  }
+}
+
+.wb-readiness-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+
+  &__note {
+    font-size: var(--ui-font-micro, 11.5px);
+    line-height: 1.45;
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  }
+}
+
+.wb-recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: var(--ui-font-caption, 12.5px);
+  }
+
+  span {
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  }
+
+  b {
+    font-weight: 600;
+    color: var(--ui-label, #1d1d1f);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* ── 流程未就绪 / 读失败 空态 ── */
+.portal-workbench__no-site,
+.portal-workbench__error-state {
+  background: var(--ui-surface, #ffffff);
+  border: 1px dashed var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--wb-radius-card);
+  padding: 40px 24px;
+  text-align: center;
+  box-shadow: var(--ui-shadow-card);
+}
+
+.portal-workbench__no-site-title {
+  margin: 0 0 8px;
+  font-size: var(--ui-font-section-title, 16px);
+  font-weight: 600;
+  color: var(--ui-label, #1d1d1f);
+}
+
+.portal-workbench__no-site-desc {
+  max-width: 560px;
+  margin: 0 auto 16px;
+  font-size: var(--ui-font-body, 13px);
+  line-height: 1.65;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+}
+
+.portal-workbench__no-site-note {
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+}
+
+/* ── 语言校样条 ── */
+.portal-workbench__proof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 0 var(--wb-gap);
+  padding: 10px 14px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--wb-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.portal-workbench__proof-kicker {
+  font-size: var(--ui-font-caption, 12.5px);
+  font-weight: 600;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+}
+
+.portal-workbench__proof-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ui-font-micro, 11.5px);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.portal-workbench__proof-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: default;
+}
+
+.portal-workbench__proof-count {
+  font-size: var(--ui-font-micro, 11.5px);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-variant-numeric: tabular-nums;
+
+  i {
+    font-style: normal;
+    margin: 0 2px;
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  }
+}
+
+.portal-workbench__proof-note {
+  font-size: var(--ui-font-micro, 11.5px);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.portal-workbench__proof-toggle {
+  margin-left: auto;
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-accent-text, #0062ce);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover,
+  &--on {
+    text-decoration: underline;
+  }
+}
+
+/* ── 三格完成度读数 ── */
+.portal-workbench__band {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--wb-gap);
+  margin-bottom: var(--wb-gap);
+}
+
+.portal-workbench__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 13px 15px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--wb-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.portal-workbench__cell-label {
+  font-size: var(--ui-font-micro, 11.5px);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.portal-workbench__cell-num {
+  font-size: var(--ui-font-metric, 22px);
+  font-weight: var(--ui-font-metric-weight, 650);
+  line-height: var(--ui-font-metric-line, 1.12);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-label, #1d1d1f);
+
+  &--warn {
+    color: var(--ui-orange-text, #b76300);
+  }
+}
+
+.portal-workbench__cell-name {
+  font-size: var(--ui-font-body, 13px);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ui-label, #1d1d1f);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portal-workbench__cell-note {
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.45;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+}
+
+/* ── 内容位：四张纯白卡片，hover 抬起 ── */
+.portal-workbench__places {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--wb-gap);
+  margin-bottom: var(--wb-gap);
+}
+
+.portal-workbench__place {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--wb-radius-card);
+  box-shadow: var(--ui-shadow-card);
+  transition:
+    transform var(--ui-dur-popover, 0.24s) var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1)),
+    box-shadow var(--ui-dur-fast, 0.16s) ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--ui-shadow-card-hover);
+  }
+
+  &:active {
+    transform: translateY(0) scale(0.995);
+  }
+}
+
+.portal-workbench__place-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.portal-workbench__place-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  font-size: 14px;
+  color: var(--ui-accent-text, #0062ce);
+  background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+  border-radius: var(--ui-radius-field, 9px);
+}
+
+.portal-workbench__place-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.portal-workbench__place-name {
+  font-size: var(--ui-font-body, 13px);
+  font-weight: 600;
+  color: var(--ui-label, #1d1d1f);
+}
+
+.portal-workbench__place-note {
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.45;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+}
+
+.portal-workbench__place-state {
+  flex: none;
+  padding: 2px 8px;
+  font-size: var(--ui-font-micro, 11.5px);
+  font-weight: 500;
+  line-height: 1.6;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  background: var(--ui-fill-hover, rgba(120, 120, 128, 0.08));
+  border-radius: var(--ui-radius-pill, 999px);
+
+  &.is-complete {
+    color: var(--ui-green-text, #1f7a36);
+    background: rgba(31, 122, 54, 0.1);
+  }
+
+  &.is-not-list {
+    color: var(--ui-orange-text, #b76300);
+    background: rgba(183, 99, 0, 0.1);
+  }
+}
+
+.portal-workbench__place-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.portal-workbench__place-meta {
+  min-width: 0;
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portal-workbench__place-links {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.wb-place-link {
+  font-size: var(--ui-font-caption, 12.5px);
+  font-weight: 500;
+  color: var(--ui-accent-text, #0062ce);
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+/* ── 内容概览列表：第一行首页横幅，其后栏目行 ── */
+.portal-workbench__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.portal-workbench__row,
+.portal-workbench__banner-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 18px 14px 22px;
+  overflow: hidden;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--wb-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+  animation: wbIn 0.4s var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1)) both;
+  transition:
+    transform var(--ui-dur-popover, 0.24s) var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1)),
+    box-shadow var(--ui-dur-fast, 0.16s) ease;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--wb-tone, var(--ui-hairline, rgba(60, 60, 67, 0.14)));
+    transition: width var(--ui-dur-fast, 0.16s) ease;
+  }
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--ui-shadow-card-hover);
+
+    &::before {
+      width: 6px;
+    }
+  }
+}
+
+.portal-workbench__banner-row {
+  --wb-tone: var(--ui-accent, #0071ec);
+}
+
+.portal-workbench__row--empty {
+  --wb-tone: var(--ui-danger-text, #d70015);
+}
+
+.portal-workbench__row--missing-image {
+  --wb-tone: var(--ui-orange-text, #b76300);
+}
+
+.portal-workbench__row--no-cover {
+  --wb-tone: var(--ui-accent, #0071ec);
+}
+
+.portal-workbench__row--complete {
+  --wb-tone: var(--ui-green-text, #1f7a36);
+}
+
+.portal-workbench__row--not-list {
+  --wb-tone: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.portal-workbench__row--unknown {
+  --wb-tone: var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  background: var(--ui-surface-subtle, #f7f8fb);
+}
+
+.portal-workbench__main {
+  min-width: 0;
+}
+
+.portal-workbench__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.portal-workbench__ordinal {
+  flex: none;
+  min-width: 24px;
+  padding-right: 8px;
+  font-size: var(--ui-font-micro, 11.5px);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  border-right: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+
+  &--banner {
+    color: var(--ui-accent-text, #0062ce);
+    border-right-color: transparent;
+  }
+}
+
+.portal-workbench__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  background: var(--ui-surface-subtle, #f7f8fb);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--ui-radius-field, 9px);
+}
+
+.portal-workbench__name {
+  font-size: var(--ui-font-body, 13px);
+  font-weight: 600;
+  color: var(--ui-label, #1d1d1f);
+}
+
+.portal-workbench__head :deep(.ant-tag) {
+  margin-inline-end: 0;
+  padding: 0 7px;
+  font-size: var(--ui-font-micro, 11.5px);
+  line-height: 19px;
+  border-radius: var(--ui-radius-pill, 999px);
+}
+
+.portal-workbench__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.portal-workbench__dot {
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.portal-workbench__hint {
+  margin: 4px 0 0;
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.5;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+}
+
+.portal-workbench__count {
+  width: 88px;
+  flex: none;
+  text-align: right;
+
+  b {
+    font-size: var(--ui-font-metric, 22px);
+    font-weight: var(--ui-font-metric-weight, 650);
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-label, #1d1d1f);
+  }
+
+  i {
+    margin-left: 2px;
+    font-style: normal;
+    font-size: var(--ui-font-micro, 11.5px);
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  }
+}
+
+.portal-workbench__acts {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex: none;
+}
+
+.portal-workbench__maintain {
+  display: inline-flex;
+  align-items: center;
+  height: var(--ui-control-height-sm, 28px);
+  padding: 0 12px;
+  font-size: var(--ui-font-caption, 12.5px);
+  font-weight: 500;
+  color: var(--ui-accent-text, #0062ce);
+  background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+  border: 0;
+  border-radius: var(--ui-radius-btn, 7px);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast, 0.16s) ease,
+    transform var(--ui-dur-press, 0.12s) var(--ui-ease-press, cubic-bezier(0.2, 0.8, 0.2, 1));
+
+  &:hover {
+    background: var(--ui-accent, #0071ec);
+    color: #ffffff;
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+.portal-workbench__go {
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  white-space: nowrap;
+}
+
+.portal-workbench__open {
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+
+  &:hover {
+    color: var(--ui-accent-text, #0062ce);
+    text-decoration: underline;
+  }
+}
+
+.portal-workbench__stamps {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding-left: 8px;
+}
+
+.portal-workbench__stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 4px;
+  font-size: var(--ui-font-micro, 11.5px);
+  line-height: 1;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-label, #1d1d1f);
+  background: transparent;
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--ui-radius-sm, 6px);
+
+  &--src {
+    color: #ffffff;
+    background: var(--ui-label, #1d1d1f);
+    border-color: var(--ui-label, #1d1d1f);
+  }
+
+  &--ok {
+    background: rgba(31, 122, 54, 0.1);
+    border-color: var(--ui-green-text, #1f7a36);
+  }
+
+  &--stale {
+    background: rgba(183, 99, 0, 0.1);
+    border-color: var(--ui-orange-text, #b76300);
+  }
+
+  &--miss {
+    background: rgba(215, 0, 21, 0.08);
+    border-color: var(--ui-danger-text, #d70015);
+  }
+}
+
+.portal-workbench__filter-empty {
+  margin: 10px 0 0;
+  padding: 16px;
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--wb-radius-tile);
+}
+
+/* ── 骨架 ── */
+.portal-workbench__skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.portal-workbench__skeleton {
+  height: 84px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--wb-radius-tile);
+  animation: wbPulse 1.4s ease-in-out infinite;
+}
+
+/* ── 上线准备度卡（原上线自检带，判定数据原样保留） ── */
+.portal-workbench__launch {
+  &-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--admin-space-1, 8px);
-    margin: 0;
+    gap: 6px 8px;
+    margin: 0 0 6px;
   }
 
-  &__launch-label {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
+  &-num {
+    font-size: var(--ui-font-metric, 22px);
+    font-weight: var(--ui-font-metric-weight, 650);
+    line-height: 1.12;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-label, #1d1d1f);
   }
 
-  &__launch-num {
-    font-size: var(--admin-font-size-title);
-    font-weight: 600;
-    font-variant-numeric: var(--admin-font-nums);
-    color: var(--admin-text-primary);
+  &-gap {
+    font-size: var(--ui-font-caption, 12.5px);
+    color: var(--ui-orange-text, #b76300);
   }
 
-  &__launch-gap {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-primary);
+  &-unknown {
+    font-size: var(--ui-font-caption, 12.5px);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 
-  &__launch-unknown {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-warning-text);
-  }
-
-  &__launch-refresh {
-    margin-left: auto;
-  }
-
-  &__launch-steps {
+  &-steps {
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px var(--admin-space-2, 16px);
-    margin: var(--admin-space-1, 8px) 0 0;
+    flex-direction: column;
+    gap: 9px;
+    margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  &__launch-step {
-    display: inline-flex;
+  &-step {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-primary);
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: 1.45;
+    color: var(--ui-label, #1d1d1f);
   }
 
-  &__launch-index {
+  &-index {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 18px;
     height: 18px;
+    flex: none;
+    font-size: var(--ui-font-micro, 11.5px);
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    background: var(--ui-fill-hover, rgba(120, 120, 128, 0.08));
     border-radius: 50%;
-    background: var(--admin-fill-hover);
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
-    font-variant-numeric: var(--admin-font-nums);
   }
 
-  &__launch-title {
-    white-space: nowrap;
+  &-title {
+    font-weight: 500;
   }
 
-  &__launch-state {
+  &-state {
     margin-inline-end: 0;
+    padding: 0 6px;
+    font-size: var(--ui-font-micro, 11.5px);
+    line-height: 18px;
+    border-radius: var(--ui-radius-pill, 999px);
   }
 
-  &__launch-link {
-    font-size: var(--admin-font-size-caption);
+  &-link {
+    font-size: var(--ui-font-caption, 12.5px);
+    color: var(--ui-accent-text, #0062ce);
   }
 
-  &__launch-link-plain {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
+  &-link-plain {
+    font-size: var(--ui-font-micro, 11.5px);
+    line-height: 1.45;
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  }
+}
+
+/* ── 完成度明细 Sheet ── */
+.wb-sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wb-sheet-label {
+  margin: 0;
+  font-size: var(--ui-font-micro, 11.5px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.wb-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.wb-sheet-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--ui-radius-tile, 14px);
+
+  small {
+    font-size: var(--ui-font-micro, 11.5px);
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
   }
 
-  &__band {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--admin-space-2, 16px);
-    margin-bottom: var(--admin-space-2, 16px);
-  }
-
-  &__cell {
-    background: var(--admin-surface);
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--wb-radius);
-    padding: var(--admin-space-2, 16px) 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    box-shadow: var(--admin-shadow-soft);
-  }
-
-  &__cell-label {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-  }
-
-  &__cell-num {
-    font-size: var(--admin-font-size-display);
-    font-weight: 700;
-    line-height: 1.2;
-    font-variant-numeric: var(--admin-font-nums);
-    color: var(--admin-text-primary);
-
-    &--warn {
-      color: var(--admin-warning-text);
-    }
-  }
-
-  &__cell-name {
-    font-size: var(--admin-font-size-body);
+  b {
+    font-size: var(--ui-font-body, 13px);
     font-weight: 600;
-    line-height: 1.4;
-    color: var(--admin-text-primary);
+    color: var(--ui-label, #1d1d1f);
   }
 
-  &__cell-note {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
+  span {
+    font-size: var(--ui-font-micro, 11.5px);
+    line-height: 1.45;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
+}
 
-  /**
-   * 入口卡只剩栏目页与站点资料两张。横幅已经变成下面列表的第一行，
-   * 不再摆一张点开自己页内另一段的卡。每张只留一句「这里管什么」和一颗动作按钮。
-   */
-  &__places {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: var(--admin-space-2, 16px);
-    margin-bottom: var(--admin-space-2, 16px);
-  }
-
-  &__place {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    background: var(--admin-surface);
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--wb-radius);
-    padding: var(--admin-space-2, 16px) 20px;
-    box-shadow: var(--admin-shadow-soft);
-  }
-
-  &__place-head {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  &__place-name {
-    font-size: var(--admin-font-size-body);
-    font-weight: 600;
-    color: var(--admin-text-primary);
-  }
-
-  &__place-note {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-  }
-
-  &__rows {
-    display: flex;
-    flex-direction: column;
-    gap: var(--admin-space-1, 8px);
-  }
-
-  /**
-   * 首页横幅行：与服务/案例同一张列表，但它是首屏版位不是内容类型，
-   * 所以给一条淡靛蓝底衬 + 首屏色条，读数和动作排布与栏目行一致。
-   */
-  &__banner-row {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: 20px;
-    background: var(--admin-surface);
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--wb-radius);
-    padding: 14px 20px 14px 24px;
-    overflow: hidden;
-    box-shadow: var(--admin-shadow-soft);
-    animation: wbIn .45s ease both;
-    transition: box-shadow .2s ease, transform .2s ease, border-color .2s ease;
-
-    &::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 0;
-      bottom: 0;
-      width: 4px;
-      background: var(--row-color, var(--admin-primary));
-      transition: width .2s ease;
-    }
-
-    &:hover {
-      transform: translateY(-2px);
-      border-color: var(--row-color, var(--admin-border-soft));
-      box-shadow: var(--admin-shadow-hover);
-
-      &::before {
-        width: 6px;
-      }
-    }
-  }
-
-  &__row {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: 20px;
-    background: var(--admin-surface);
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--wb-radius);
-    padding: 14px 20px 14px 24px;
-    overflow: hidden;
-    box-shadow: var(--admin-shadow-soft);
-    animation: wbIn .45s ease both;
-    transition: box-shadow .2s ease, transform .2s ease, border-color .2s ease;
-
-    // 档位色条：整行唯一的强调，hover 时加粗
-    &::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 0;
-      bottom: 0;
-      width: 4px;
-      background: var(--row-color, var(--admin-border-soft));
-      transition: width .2s ease;
-    }
-
-    &:hover {
-      transform: translateY(-2px);
-      border-color: var(--row-color, var(--admin-border-soft));
-      box-shadow: var(--admin-shadow-hover);
-
-      &::before {
-        width: 6px;
-      }
-    }
-
-    &--unknown {
-      background: var(--admin-surface-subtle);
-    }
-  }
-
-  &__main {
-    min-width: 0;
-  }
-
-  &__head {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 0;
-  }
-
-  &__badge {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-dense);
-    background: var(--admin-surface-subtle);
-    border: 1px solid var(--admin-border-soft);
-  }
-
-  &__name {
-    font-size: var(--admin-font-size-title);
-    font-weight: 600;
-    color: var(--admin-text-primary);
-  }
-
-  &__meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    margin: 6px 0 0;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-  }
-
-  &__dot {
-    color: var(--admin-text-muted);
-  }
-
-  &__hint {
-    margin: 4px 0 0;
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
-  }
-
-  &__count {
-    text-align: right;
-    width: 88px;
-    flex: none;
-
-    b {
-      font-size: var(--admin-font-size-display);
-      font-weight: 700;
-      font-variant-numeric: var(--admin-font-nums);
-      color: var(--admin-text-primary);
-    }
-
-    i {
-      font-style: normal;
-      font-size: var(--admin-font-size-caption);
-      font-weight: 400;
-      color: var(--admin-text-muted);
-      margin-left: 2px;
-    }
-  }
-
-  &__acts {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 10px;
-    flex: none;
-  }
-
-  &__maintain {
-    height: 32px;
-    padding: 0 14px;
-    border-radius: var(--admin-radius-control);
-    background: var(--admin-primary);
-    color: var(--admin-surface);
-    font-size: var(--admin-font-size-body);
-    display: inline-flex;
-    align-items: center;
-
-    &:hover {
-      background: var(--admin-primary-2);
-      color: var(--admin-surface);
-    }
-  }
-
-  &__go {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-    white-space: nowrap;
-  }
-
-  &__open {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-primary);
-
-    &:hover {
-      text-decoration: underline;
-    }
-  }
-
-  &__skeletons {
-    display: flex;
-    flex-direction: column;
-    gap: var(--admin-space-1, 8px);
-  }
-
-  &__skeleton {
-    height: 84px;
-    border-radius: var(--wb-radius);
-    background: var(--admin-surface-subtle);
-    animation: wbPulse 1.4s ease-in-out infinite;
-  }
+.wb-sheet-text {
+  margin: 0;
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.65;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 @keyframes wbIn {
@@ -1142,17 +1966,6 @@ onMounted(() => {
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-/* 编辑台这一版不再扫光（扫光靠渐变），骨架只留一口气的明暗呼吸 */
-@keyframes wbPulse {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 1;
   }
 }
 
@@ -1167,7 +1980,38 @@ onMounted(() => {
   }
 }
 
+@keyframes wbPulse {
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 @media (max-width: 1200px) {
+  .wb-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wb-right {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 900px) {
+  .wb-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portal-workbench__band,
+  .portal-workbench__places {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .portal-workbench__row,
   .portal-workbench__banner-row {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1181,15 +2025,14 @@ onMounted(() => {
   .portal-workbench__count {
     grid-column: 1;
     grid-row: 2;
-    text-align: left;
     width: auto;
+    text-align: left;
   }
 }
 
 @media (max-width: 768px) {
-  .portal-workbench__band,
-  .portal-workbench__places {
-    grid-template-columns: minmax(0, 1fr);
+  .wb-right {
+    display: flex;
   }
 
   .portal-workbench__row,
@@ -1205,481 +2048,29 @@ onMounted(() => {
     justify-content: flex-start;
     text-align: left;
   }
-}
-
-/**
- * ===== 方案 A · 编辑台视觉层（2026-12）=====
- *
- * 这一版要的是「一张校样纸」而不是四张浮起的卡：层级交给字号与细线，
- * 不靠阴影、圆角、渐变。暖纸底不在这里写死——换肤到宣纸（html[data-admin-skin='xuan']）时，
- * page-bg / surface / border 三档令牌自己就是暖色；其余肤质下这一页也照样成立。
- * 本层排在上面结构层之后，只覆盖形状与字面，不动栅格与断点。
- */
-.portal-workbench {
-  /**
-   * 上线自检：从一张白卡改成页眉下方的一条批注——
-   * 上下各一条细线，标签回到衬线小字，步骤序号改成空心圈。
-   */
-  &__launch {
-    background: transparent;
-    border: 0;
-    border-top: 1px solid var(--admin-border-soft);
-    border-bottom: 1px solid var(--admin-border-soft);
-    border-radius: 0;
-    box-shadow: none;
-    padding: 12px 0 14px;
-    margin-bottom: var(--admin-space-2, 16px);
-  }
-
-  &__launch-label {
-    font-family: var(--admin-font-serif);
-    letter-spacing: 0.12em;
-    color: var(--admin-text-secondary);
-  }
-
-  &__launch-num {
-    font-family: var(--admin-font-serif);
-    font-weight: 600;
-  }
-
-  &__launch-index {
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 50%;
-    background: transparent;
-    color: var(--admin-text-muted);
-  }
-
-  &__launch-state {
-    margin-inline-end: 0;
-    padding: 0 6px;
-    font-size: var(--admin-font-size-caption);
-    line-height: 18px;
-    border-radius: 2px;
-  }
-
-  /**
-   * 语言校样条：源语言一枚实章，每种已启用语言一枚状态章 + 三档计数。
-   * 计数来自 navRows 的 localeStatuses（全量行）；没读到就只留一句说明，不摆空章。
-   */
-  &__proof {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 14px;
-    margin: var(--admin-space-1, 8px) 0 var(--admin-space-2, 16px);
-    padding: 10px 0 12px;
-    border-top: 1px solid var(--admin-border-soft);
-    border-bottom: 1px solid var(--admin-border-soft);
-  }
-
-  &__proof-kicker {
-    font-family: var(--admin-font-serif);
-    font-size: var(--admin-font-size-dense);
-    letter-spacing: 0.12em;
-    color: var(--admin-text-secondary);
-  }
-
-  &__proof-source {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-  }
-
-  &__proof-lang {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    cursor: default;
-  }
-
-  &__proof-count {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-    font-variant-numeric: var(--admin-font-nums);
-
-    i {
-      font-style: normal;
-      margin: 0 2px;
-      color: var(--admin-text-muted);
-    }
-  }
-
-  &__proof-note {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-  }
-
-  /**
-   * 「只看缺译 / 过期」不做成开关（测试与这一页的口径都不允许 checkbox/switch），
-   * 就是一条带下划线的批注链接；打开时下划线换成主色，字数换成「看全部栏目」。
-   */
-  &__proof-toggle {
-    margin-left: auto;
-    padding-bottom: 1px;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
-    border-bottom: 1px solid var(--admin-border-soft);
-    white-space: nowrap;
-    cursor: pointer;
-
-    &:hover {
-      color: var(--admin-primary);
-      border-bottom-color: var(--admin-primary);
-    }
-
-    &--on {
-      color: var(--admin-primary);
-      border-bottom-color: var(--admin-primary);
-    }
-  }
-
-  /**
-   * 三格读数：三张白卡并成一条账簿横栏——只留竖细线分栏，首格顶到左边线。
-   */
-  &__band {
-    gap: 0;
-    margin-bottom: var(--admin-space-2, 16px);
-    border-top: 1px solid var(--admin-text-primary);
-    border-bottom: 1px solid var(--admin-border-soft);
-  }
-
-  &__cell {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    padding: 14px 20px;
-    border-right: 1px solid var(--admin-border-soft);
-
-    &:first-child {
-      padding-left: 0;
-    }
-
-    &:last-child {
-      border-right: 0;
-    }
-  }
-
-  &__cell-label {
-    font-size: var(--admin-font-size-caption);
-    letter-spacing: 0.08em;
-    color: var(--admin-text-muted);
-  }
-
-  &__cell-num {
-    font-family: var(--admin-font-serif);
-    font-weight: 600;
-    font-size: var(--admin-font-size-display-lg);
-    line-height: 1.15;
-  }
-
-  &__cell-name {
-    font-family: var(--admin-font-serif);
-    font-weight: 600;
-  }
-
-  /**
-   * 两个入口从两张卡改成一行索引：左名右注，动作按钮压成细框，整行只留一条底线。
-   */
-  &__places {
-    gap: 0;
-    margin-bottom: var(--admin-space-2, 16px);
-    border-bottom: 1px solid var(--admin-border-soft);
-  }
-
-  &__place {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    padding: 10px 0;
-
-    &:not(:last-child) {
-      padding-right: 20px;
-      border-right: 1px solid var(--admin-border-soft);
-    }
-  }
-
-  &__place-head {
-    gap: 2px;
-  }
-
-  &__place-name {
-    font-family: var(--admin-font-serif);
-    font-weight: 600;
-  }
-
-  /**
-   * 行集：卡片改成账簿行。每行一条底线，档位只由左侧 2px 色条说明；
-   * hover 不再浮起，只把纸面压深一格——在纸上是「手指按下」，不是「卡片飞起」。
-   */
-  &__rows {
-    gap: 0;
-    border-top: 1px solid var(--admin-border-soft);
-  }
-
-  &__row,
-  &__banner-row {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    padding: 16px 8px 16px 18px;
-    border-bottom: 1px solid var(--admin-border-soft);
-    animation: wbFade 0.3s ease both;
-    transition: background-color 0.18s ease;
-
-    &::before {
-      width: 2px;
-      background: var(--wb-tone, var(--admin-border-soft));
-    }
-
-    &:hover {
-      transform: none;
-      border-color: var(--admin-border-soft);
-      box-shadow: none;
-      background: var(--admin-fill-hover);
-
-      &::before {
-        width: 3px;
-      }
-    }
-  }
-
-  /* 横幅行是列表第一行，但它是首屏版位：底色比栏目行深一格，色条固定主色 */
-  &__banner-row {
-    --wb-tone: var(--admin-primary);
-    background: var(--admin-surface-subtle);
-
-    &:hover {
-      background: var(--admin-fill-hover);
-    }
-  }
-
-  /* 档位 → 左侧色条。都走语义槽，不新增色值；色条只负责「先看哪一行」，不是状态灯 */
-  &__row--empty {
-    --wb-tone: var(--admin-danger-text);
-  }
-
-  &__row--missing-image {
-    --wb-tone: var(--admin-warning-text);
-  }
-
-  &__row--no-cover {
-    --wb-tone: var(--admin-burn-text);
-  }
-
-  &__row--complete {
-    --wb-tone: var(--admin-success-text);
-  }
-
-  &__row--not-list {
-    --wb-tone: var(--admin-text-muted);
-  }
-
-  &__row--unknown {
-    --wb-tone: var(--admin-border-soft);
-    background: var(--admin-surface-subtle);
-  }
-
-  /* 行首序号与横幅的「首屏」章：数字用等宽，右侧一条短竖线把序号与正文分开 */
-  &__ordinal {
-    flex: none;
-    min-width: 24px;
-    padding-right: 8px;
-    font-family: var(--admin-font-nums);
-    font-size: var(--admin-font-size-caption);
-    letter-spacing: 0.06em;
-    color: var(--admin-text-muted);
-    border-right: 1px solid var(--admin-border-soft);
-
-    &--banner {
-      font-family: var(--admin-font-serif);
-      color: var(--admin-text-secondary);
-      border-right-color: transparent;
-    }
-  }
-
-  &__badge {
-    width: 26px;
-    height: 26px;
-    border-radius: 2px;
-    background: transparent;
-    border: 1px solid var(--admin-border-soft);
-    color: var(--admin-text-secondary);
-  }
-
-  &__name {
-    font-family: var(--admin-font-serif);
-    font-size: var(--admin-font-size-title);
-    font-weight: 600;
-    letter-spacing: 0.01em;
-  }
-
-  /* 行里的状态标签压成小方章：形状同印章，颜色仍由 a-tag 的语义色负责 */
-  &__head :deep(.ant-tag) {
-    margin-inline-end: 0;
-    padding: 0 6px;
-    font-size: var(--admin-font-size-caption);
-    line-height: 18px;
-    border-radius: 2px;
-  }
-
-  /**
-   * 语言印章：一枚 22×20 的小方章，字母是语言码，边框与底色说明状态。
-   * 不把文字也染成琥珀/绿——12px 的彩字在浅底上读不清，状态交给边框与浅底承担。
-   */
-  &__stamps {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-left: auto;
-    padding-left: 8px;
-  }
-
-  &__stamp {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 22px;
-    height: 20px;
-    padding: 0 4px;
-    font-size: var(--admin-font-size-caption);
-    line-height: 1;
-    letter-spacing: 0.08em;
-    font-variant-numeric: var(--admin-font-nums);
-    color: var(--admin-text-primary);
-    background: transparent;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 2px;
-
-    &--src {
-      color: var(--admin-surface);
-      background: var(--admin-text-primary);
-      border-color: var(--admin-text-primary);
-    }
-
-    &--ok {
-      background: var(--admin-success-bg);
-      border-color: var(--admin-success-text);
-    }
-
-    &--stale {
-      background: var(--admin-wait-bg);
-      border-color: var(--admin-warning-text);
-    }
-
-    &--miss {
-      background: var(--admin-fail-bg);
-      border-color: var(--admin-danger-text);
-    }
-  }
-
-  &__count {
-    width: 92px;
-
-    b {
-      font-family: var(--admin-font-serif);
-      font-weight: 600;
-      font-size: var(--admin-font-size-display-lg);
-    }
-  }
-
-  /**
-   * 动作：主动作从实心蓝按钮降为细框（在账本行里，它是唯一还带框的东西），
-   * 「打开访客页」退回一条会变色的下划批注。
-   */
-  &__maintain {
-    height: 28px;
-    padding: 0 10px;
-    border-radius: 2px;
-    background: transparent;
-    border: 1px solid var(--admin-primary-line);
-    color: var(--admin-primary);
-    font-size: var(--admin-font-size-dense);
-    cursor: pointer;
-
-    &:hover {
-      background: var(--admin-primary-soft);
-      color: var(--admin-primary);
-    }
-  }
-
-  &__open {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
-    border-bottom: 1px solid transparent;
-
-    &:hover {
-      color: var(--admin-primary);
-      border-bottom-color: var(--admin-primary);
-      text-decoration: none;
-    }
-  }
-
-  /* 过滤后一行不剩：这里不是空白，是一句「都齐了」的回话 */
-  &__filter-empty {
-    margin: 0;
-    padding: 18px 0;
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
-    border-bottom: 1px solid var(--admin-border-soft);
-  }
-
-  &__no-site,
-  &__error-state {
-    border-radius: 2px;
-    box-shadow: none;
-  }
-
-  &__skeleton {
-    border-radius: 2px;
-  }
-}
-
-@media (max-width: 768px) {
-  /* 三格读数在窄屏改成三行，竖线换成横线；入口索引同样叠成一列 */
-  .portal-workbench__cell,
-  .portal-workbench__place {
-    padding: 12px 0;
-    border-right: 0;
-    border-bottom: 1px solid var(--admin-border-soft);
-
-    &:last-child {
-      border-bottom: 0;
-    }
-  }
-
-  .portal-workbench__place:not(:last-child) {
-    padding-right: 0;
-    border-right: 0;
-  }
 
   .portal-workbench__proof-toggle {
     margin-left: 0;
   }
 
-  .portal-workbench__row,
-  .portal-workbench__banner-row {
-    padding: 14px 4px 14px 14px;
+  .wb-sheet-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .portal-workbench__row,
   .portal-workbench__banner-row,
-  .portal-workbench__skeleton {
+  .portal-workbench__skeleton,
+  .wb-summary__item,
+  .wb-ring__fill,
+  .wb-readiness-bar i {
     animation: none;
   }
 
   .portal-workbench__row,
-  .portal-workbench__banner-row {
+  .portal-workbench__banner-row,
+  .portal-workbench__place {
     transition: none;
 
     &:hover {
@@ -1688,3 +2079,4 @@ onMounted(() => {
   }
 }
 </style>
+

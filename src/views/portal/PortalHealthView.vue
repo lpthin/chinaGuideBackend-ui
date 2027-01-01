@@ -1,6 +1,35 @@
 <template>
   <div class="portal-health-page">
-    <PageTitle />
+    <PageTitle :summary="pageSummary">
+      <template #extra>
+        <div class="portal-health-tools">
+          <UiPopover v-model:open="scopeOpen" placement="bottom-end" :width="272" aria-label="巡检范围">
+            <template #trigger>
+              <button type="button" class="glass-control" :aria-expanded="scopeOpen">
+                <span class="glass-control__label">{{ scopeSummary }}</span>
+                <DownOutlined class="glass-control__chev" />
+              </button>
+            </template>
+            <div class="ph-scope">
+              <p class="ph-scope__title">当前巡检范围</p>
+              <div class="ph-scope__row"><span>站点</span><b>{{ scopeSiteText }}</b></div>
+              <div class="ph-scope__row"><span>状态</span><b>{{ scopeStatusText }}</b></div>
+              <div class="ph-scope__row"><span>类型</span><b>{{ scopeTypeText }}</b></div>
+              <p class="ph-scope__note">站点 / 状态 / 类型在下方状态卡的筛选栏里切换，切换后自动重读。</p>
+              <button type="button" class="ph-scope__reset" :disabled="!hasActiveFilter" @click="resetScope">
+                清除筛选范围
+              </button>
+            </div>
+          </UiPopover>
+          <button type="button" class="glass-control" @click="sheetOpen = true">检查口径</button>
+          <button type="button" class="glass-control" @click="drawerOpen = true">
+            巡检历史
+            <span v-if="scanHistory.length > 0" class="glass-control__count">{{ scanHistory.length }}</span>
+          </button>
+        </div>
+      </template>
+    </PageTitle>
+
     <!-- PLAT-01/Q8：定时巡检三项开关默认关闭；未全开时把「哪几项关着 + 开启方式」写在明处，
          手动扫描与逐条 AI 出手照常可用，不许让人以为这一屏整体坏了 -->
     <a-alert
@@ -10,38 +39,61 @@
       show-icon
       :message="options.capability.enableHint"
     />
-    <filter-bar>
-      <span class="portal-health-page__filter-label">状态</span>
-      <a-select
-        v-model:value="filters.status"
-        style="width: 130px"
-        allow-clear
-        :options="statusOptions"
-        placeholder="待处理"
-        @change="load"
-      />
-      <span class="portal-health-page__filter-label">类型</span>
-      <a-select
-        v-model:value="filters.type"
-        style="width: 160px"
-        allow-clear
-        :options="typeOptions"
-        placeholder="全部类型"
-        @change="load"
-      />
-      <template v-if="siteOptions.length > 1">
-        <span class="portal-health-page__filter-label">站点</span>
-        <a-select v-model:value="filters.siteId" style="width: 180px" allow-clear :options="siteOptions" @change="load" />
+
+    <!-- 顶部纯白状态卡：整体健康 + 真实计数 + 筛选范围 + 唯一主操作「重新巡检」 -->
+    <UiCard class="ph-status" padding="md">
+      <template #header>
+        <div class="ph-status__head">
+          <div class="ph-status__summary">
+            <h3 class="ph-status__headline" :class="`is-${healthTone}`">{{ healthHeadline }}</h3>
+            <p class="ph-status__desc">{{ healthDesc }}</p>
+          </div>
+          <div class="ph-status__actions">
+            <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
+            <a-popconfirm title="扫描只读页面与内容表，不会改动任何内容，确认开始？" @confirm="runScan">
+              <a-button type="primary" :loading="scanning">重新巡检</a-button>
+            </a-popconfirm>
+          </div>
+        </div>
       </template>
-      <template #actions>
-        <a-space>
-          <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
-          <a-popconfirm title="扫描只读页面与内容表，不会改动任何内容，确认开始？" @confirm="runScan">
-            <a-button type="primary" :loading="scanning">立即巡检</a-button>
-          </a-popconfirm>
-        </a-space>
-      </template>
-    </filter-bar>
+
+      <div class="ph-stat-grid">
+        <UiStatTile
+          label="整体健康"
+          :value="healthValue"
+          :hint="healthHint"
+          :tone="healthTone === 'danger' ? 'orange' : 'green'"
+        />
+        <UiStatTile label="异常" :value="findingTotalText" hint="当前筛选下的巡检结果条数" tone="orange" />
+        <UiStatTile label="待处理" :value="openCountText" hint="这批结果里仍为待处理的条数" tone="blue" />
+        <UiStatTile label="上次巡检" :value="lastScanText" :hint="lastScanHint" tone="indigo" />
+      </div>
+
+      <div class="ph-filters">
+        <span class="portal-health-page__filter-label">状态</span>
+        <a-select
+          v-model:value="filters.status"
+          style="width: 130px"
+          allow-clear
+          :options="statusOptions"
+          placeholder="待处理"
+          @change="load"
+        />
+        <span class="portal-health-page__filter-label">类型</span>
+        <a-select
+          v-model:value="filters.type"
+          style="width: 160px"
+          allow-clear
+          :options="typeOptions"
+          placeholder="全部类型"
+          @change="load"
+        />
+        <template v-if="siteOptions.length > 1">
+          <span class="portal-health-page__filter-label">站点</span>
+          <a-select v-model:value="filters.siteId" style="width: 180px" allow-clear :options="siteOptions" @change="load" />
+        </template>
+      </div>
+    </UiCard>
 
     <!-- 页面口径已搬进机器人（SPEC-UI-11 R-9）：首访说一句，页头问号可复看全文 -->
 
@@ -51,15 +103,32 @@
 
     <site-validation-strip :site-id="filters.siteId" @scanned="onValidated" />
 
-    <p v-if="groupByPage.length > 0" class="portal-health-page__grouping">
-      <b>按页面看这一套：</b>
-      <span v-for="group in groupByPage" :key="group.key" class="portal-health-page__group-item">
-        {{ group.label }} {{ group.count }} 条
-      </span>
-      <span class="portal-health-page__muted">（同一页里几条是不同的毛病，各占一格，不按页合并计数）</span>
-    </p>
+    <UiCard v-if="groupByPage.length > 0" class="ph-grouping" padding="sm" radius="tile">
+      <p class="portal-health-page__grouping">
+        <b>按页面看这一套：</b>
+        <span v-for="group in groupByPage" :key="group.key" class="portal-health-page__group-item">
+          {{ group.label }} {{ group.count }} 条
+        </span>
+        <span class="portal-health-page__muted">（同一页里几条是不同的毛病，各占一格，不按页合并计数）</span>
+      </p>
+    </UiCard>
 
-    <data-table
+    <UiCard class="ph-list" padding="md">
+      <template #header>
+        <div class="ph-list__head">
+          <div class="ph-list__titles">
+            <h3 class="ph-list__title">巡检发现</h3>
+            <p class="ph-list__sub">
+              逐条念后端返回的结果；点「查看建议 / 草稿」展开这一行看 AI 产出，点「去修改页面 / 去站点设置」直接跳到修复入口。
+            </p>
+          </div>
+          <span class="ph-list__count">共 {{ findingTotalText }} 条</span>
+        </div>
+      </template>
+
+      <data-table
+      :key="listVersion"
+      class="ph-list__table"
       :data-source="findings"
       :columns="columns"
       :loading="loading"
@@ -85,7 +154,7 @@
         />
         <p v-if="!loading && !listReadFailed && listEmptyReason !== 'NOT_VISIBLE'"
            class="portal-health-page__empty-howto">
-          这里没行也可能是选中的这一站还没扫过——点右上角「立即巡检」先扫一遍，扫出来的问题才会列在这里。
+          这里没行也可能是选中的这一站还没扫过——点右上角「重新巡检」先扫一遍，扫出来的问题才会列在这里。
         </p>
       </template>
       <template #bodyCell="{ column, record }">
@@ -233,7 +302,7 @@
                     cancel-text="先不"
                     @confirm="applySuggestion(record)"
                   >
-                    <a-button size="small" type="primary" :loading="applying === record.id">应用到页面</a-button>
+                    <a-button size="small" :loading="applying === record.id">应用到页面</a-button>
                   </a-popconfirm>
                   <span class="portal-health-page__muted">
                     这一步不烧 Token，也确实会改到已发布页面对外那份 meta；写入前的值会留着，可撤销。
@@ -248,7 +317,22 @@
         </div>
       </template>
 
-    </data-table>
+      </data-table>
+
+      <!-- 通过项（已消失）默认折叠：异常与通过不再同等权重 -->
+      <details v-if="passedFindings.length > 0" class="ph-pass">
+        <summary class="ph-pass__summary">通过项（已消失 {{ passedFindings.length }} 条）</summary>
+        <ul class="ph-pass__list">
+          <li v-for="finding in passedFindings" :key="finding.id">
+            <span class="ph-pass__dot" aria-hidden="true"></span>
+            <b>{{ typeLabel(finding.findingType) }}</b>
+            <span class="ph-pass__page">{{ finding.pageId ? pageTitle(finding.pageId) : '站点级（不针对单个页面）' }}</span>
+            <span class="ph-pass__msg">{{ finding.message }}</span>
+            <span class="portal-health-page__muted">消失于 {{ formatDateTime(finding.resolvedAt) }}</span>
+          </li>
+        </ul>
+      </details>
+    </UiCard>
 
     <a-modal v-model:open="dismissOpen" title="忽略这条巡检结果" :confirm-loading="saving" @ok="submitDismiss">
       <a-form layout="vertical">
@@ -290,6 +374,84 @@
         </a-form>
       </a-spin>
     </a-modal>
+
+    <!-- 巡检历史与详情：右侧玻璃抽屉 -->
+    <UiDrawer v-model:open="drawerOpen" title="巡检历史与详情" :width="460">
+      <section class="ph-drawer">
+        <div class="ph-drawer__block">
+          <h4 class="ph-drawer__label">当前巡检范围</h4>
+          <p class="ph-drawer__text">{{ scopeSummary }}</p>
+        </div>
+        <div class="ph-drawer__block">
+          <h4 class="ph-drawer__label">最近一次巡检回执（本次会话）</h4>
+          <dl v-if="latestScan" class="ph-drawer__facts">
+            <div><dt>站点</dt><dd>{{ latestScan.siteName || '全部站点' }}</dd></div>
+            <div><dt>巡检时间</dt><dd>{{ formatDateTime(latestScan.scannedAt) }}</dd></div>
+            <div><dt>扫了页面</dt><dd>{{ latestScan.pagesScanned }} 个</dd></div>
+            <div><dt>新增</dt><dd>{{ latestScan.opened }} 条</dd></div>
+            <div><dt>复现</dt><dd>{{ latestScan.reconfirmed }} 条</dd></div>
+            <div><dt>消失</dt><dd>{{ latestScan.resolved }} 条</dd></div>
+            <div><dt>忽略中</dt><dd>{{ latestScan.dismissed }} 条</dd></div>
+          </dl>
+          <p v-else class="ph-drawer__text ph-drawer__text--muted">
+            本次会话还没有手动巡检记录：点右上角「重新巡检」跑一轮，回执会记在这里。
+          </p>
+        </div>
+        <div v-if="scanHistory.length > 0" class="ph-drawer__block">
+          <h4 class="ph-drawer__label">本次会话巡检记录</h4>
+          <ul class="ph-drawer__history">
+            <li v-for="(item, index) in scanHistory" :key="index">
+              <b>{{ formatDateTime(item.scannedAt) }}</b>
+              <span>
+                {{ item.siteName || '全部站点' }} · 扫了 {{ item.pagesScanned }} 个页面，新增 {{ item.opened }}、复现
+                {{ item.reconfirmed }}、消失 {{ item.resolved }}
+              </span>
+            </li>
+          </ul>
+        </div>
+        <div class="ph-drawer__block">
+          <h4 class="ph-drawer__label">这批结果详情</h4>
+          <dl class="ph-drawer__facts">
+            <div><dt>结果条数</dt><dd>{{ findingTotalText }}</dd></div>
+            <div><dt>待处理</dt><dd>{{ openCountText }}</dd></div>
+            <div><dt>已消失（通过项）</dt><dd>{{ passedFindings.length }} 条</dd></div>
+            <div><dt>已忽略</dt><dd>{{ dismissedCount }} 条</dd></div>
+          </dl>
+        </div>
+        <p class="ph-drawer__note">巡检只读页面与内容表，不会改动任何内容；所有计数都来自后端回执，界面不自己拼「已修复」。</p>
+      </section>
+    </UiDrawer>
+
+    <!-- 检查口径：居中玻璃 Sheet -->
+    <UiSheet
+      v-model:open="sheetOpen"
+      title="检查口径"
+      :width="520"
+      confirm-text="知道了"
+      :show-cancel="false"
+      @confirm="sheetOpen = false"
+    >
+      <section class="ph-sheet">
+        <h4 class="ph-drawer__label">这一屏查什么</h4>
+        <p class="ph-drawer__text">
+          巡检扫的是当前筛选范围内站点的公开页面与内容表，只读不改：只新增或复现待处理项，不会替人改页面。
+          「按页面看这一套」只是把当前结果按页面归堆念条数，明细仍在下面逐条摆着。
+        </p>
+        <h4 class="ph-drawer__label">各类问题与处理口径</h4>
+        <dl v-if="typeHintRows.length" class="ph-sheet__types">
+          <div v-for="row in typeHintRows" :key="row.key">
+            <dt>{{ row.label }}</dt>
+            <dd>{{ row.hint }}</dd>
+          </div>
+        </dl>
+        <p v-else class="ph-drawer__text ph-drawer__text--muted">巡检词表还没读到，读不到就不摆口径。</p>
+        <h4 class="ph-drawer__label">状态与 AI 出手</h4>
+        <p class="ph-drawer__text">
+          状态名与「哪类能交给 AI 出手」都来自后端 /portal/health/options：aiFixMode 为 none 的类型只给人工处理入口；
+          让 AI 出手前先估算 Token，勾选确认后才会真正调用，且不会自动改动页面。
+        </p>
+      </section>
+    </UiSheet>
   </div>
 </template>
 
@@ -305,7 +467,8 @@ import {
   suggestionAppliedOf,
   type HealthEstimate,
   type HealthFinding,
-  type HealthOptions
+  type HealthOptions,
+  type HealthScanResult
 } from '../../api/portalHealth'
 import { portalPagesApi } from '../../api/portalPages'
 import { portalTicketsApi, type RevisionDraft } from '../../api/portalTickets'
@@ -316,7 +479,8 @@ import { formatDateTime } from '../../utils/format'
 import { PH_DASH } from '../../utils/display'
 import { describeHttpError } from '../../api/http'
 import { asEmptyReason, type EmptyReason } from '../../utils/emptyPage'
-import FilterBar from '../../components/FilterBar.vue'
+import { DownOutlined } from '@ant-design/icons-vue'
+import { UiCard, UiStatTile, UiPopover, UiDrawer, UiSheet } from '../../components/ui'
 import DataTable from '../../components/DataTable.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import StatusTag from '../../components/StatusTag.vue'
@@ -363,6 +527,18 @@ const scanning = ref(false)
 const saving = ref(false)
 const aiFixEnabled = ref(true)
 const expandedKeys = ref<number[]>([])
+/** 每次读回新结果就换 key，让列表重放入场淡入（新结果覆盖时给一次反馈） */
+const listVersion = ref(0)
+/** 弹层与抽屉开关：范围 Popover / 巡检历史抽屉 / 检查口径 Sheet */
+const scopeOpen = ref(false)
+const drawerOpen = ref(false)
+const sheetOpen = ref(false)
+/**
+ * 本次会话里手动巡检的回执。后端这一屏没有单独的「巡检历史」读口，
+ * 所以这里只记本次会话真实拿到的 scan 回执，不编造跨会话历史。
+ */
+const scanHistory = ref<HealthScanResult[]>([])
+const latestScan = computed(() => scanHistory.value[0] ?? null)
 
 /**
  * 草稿正文按展开惰性取（GET /portal/drafts/{id}），因为巡检接口本身只带 draftId。
@@ -484,6 +660,113 @@ const groupByPage = computed(() => {
   return [...buckets.values()].sort((a, b) => b.count - a.count)
 })
 
+// ---------------- 顶部状态卡 / 范围 Popover / 抽屉与 Sheet 的派生读数 ----------------
+
+const findingTotal = computed(() => findings.value.length)
+const findingTotalText = computed(() => (listReadFailed.value ? PH_DASH : String(findingTotal.value)))
+const openCount = computed(() => findings.value.filter(item => item.status === 'open').length)
+const openCountText = computed(() => (listReadFailed.value ? PH_DASH : String(openCount.value)))
+const dismissedCount = computed(() => findings.value.filter(item => item.status === 'dismissed').length)
+/** 通过项 = 后端回执里已经消失（resolved）的那些；默认折叠，不和异常同等权重 */
+const passedFindings = computed(() => findings.value.filter(item => item.status === 'resolved'))
+
+const healthTone = computed(() => {
+  if (listReadFailed.value) return 'danger'
+  if (loading.value && findingTotal.value === 0) return 'muted'
+  if (listEmptyReason.value === 'NOT_VISIBLE') return 'muted'
+  if (openCount.value > 0) return 'danger'
+  if (findingTotal.value > 0 || listEmptyReason.value === 'NONE') return 'ready'
+  return 'muted'
+})
+
+const healthHeadline = computed(() => {
+  if (listReadFailed.value) return '这一发读失败'
+  if (loading.value && findingTotal.value === 0) return '正在读取巡检结果…'
+  if (listEmptyReason.value === 'NOT_VISIBLE') return '这一档读不到'
+  if (openCount.value > 0) return `异常 ${openCount.value} 项`
+  if (findingTotal.value > 0) return `共 ${findingTotal.value} 项，没有待处理项`
+  if (listEmptyReason.value === 'NONE') return '这一档没有巡检结果'
+  return '这一格没有结果（后端没回是哪一种空）'
+})
+
+const healthValue = computed(() => {
+  if (listReadFailed.value) return '读失败'
+  if (loading.value && findingTotal.value === 0) return '读取中'
+  if (listEmptyReason.value === 'NOT_VISIBLE') return '读不到'
+  if (openCount.value > 0) return '异常'
+  if (findingTotal.value > 0 || listEmptyReason.value === 'NONE') return '无待处理'
+  return '待确认'
+})
+
+const healthHint = computed(() => {
+  if (listReadFailed.value) return '列表这一发没读上来'
+  if (listEmptyReason.value === 'NOT_VISIBLE') return '当前身份读不到这一档'
+  if (loading.value && findingTotal.value === 0) return '正在读当前筛选下的巡检结果'
+  if (openCount.value > 0) return `待处理 ${openCount.value} 项，共 ${findingTotal.value} 项`
+  if (listEmptyReason.value === 'NONE') return '后端答这一档查过了'
+  if (findingTotal.value > 0) return '这批结果里没有待处理项'
+  return '后端未回是哪一种空'
+})
+
+const healthDesc = computed(() => {
+  if (listReadFailed.value) return '下面不摆成「这个站是健康的」，请点「刷新」重试。'
+  if (loading.value && findingTotal.value === 0) return '正在读当前筛选范围内的巡检结果。'
+  if (listEmptyReason.value === 'NOT_VISIBLE') return '这一档读不到，界面不替它猜成「没有」。'
+  if (openCount.value > 0) {
+    return `当前筛选下共 ${findingTotal.value} 项，其中 ${openCount.value} 项待处理；逐条处理后重新巡检。`
+  }
+  if (findingTotal.value > 0) return `当前筛选下共 ${findingTotal.value} 项，没有待处理项。`
+  if (listEmptyReason.value === 'NONE') return '后端答这一档查过了，一条都没有。'
+  return '后端没回是哪一种空，界面不替它猜。'
+})
+
+const pageSummary = computed(() => {
+  if (listReadFailed.value) return `巡检结果读失败：${listReadFailed.value}`
+  if (loading.value && findingTotal.value === 0) return '正在读取巡检结果…'
+  if (openCount.value > 0) {
+    const scanPart = latestScan.value ? ` · 上次巡检 ${formatDateTime(latestScan.value.scannedAt)}` : ''
+    return `共 ${findingTotal.value} 项巡检结果，${openCount.value} 项待处理${scanPart}`
+  }
+  if (findingTotal.value > 0) return `共 ${findingTotal.value} 项巡检结果，暂无待处理项`
+  return '当前筛选下暂无待处理巡检项'
+})
+
+const scopeSiteText = computed(() => {
+  if (filters.siteId === null) return '全部可见站点'
+  const matched = siteOptions.value.find(option => option.value === filters.siteId)
+  return matched?.label || `站点 #${filters.siteId}`
+})
+const scopeStatusText = computed(() => (filters.status ? statusLabel(filters.status) : '待处理（默认）'))
+const scopeTypeText = computed(() => (filters.type ? typeLabel(filters.type) : '全部类型'))
+const scopeSummary = computed(() => `${scopeSiteText.value} · ${scopeStatusText.value}`)
+const hasActiveFilter = computed(() => !!filters.status || !!filters.type || filters.siteId !== null)
+
+function resetScope() {
+  filters.status = undefined
+  filters.type = undefined
+  filters.siteId = null
+  scopeOpen.value = false
+  void load()
+}
+
+const lastScanText = computed(() =>
+  latestScan.value ? formatDateTime(latestScan.value.scannedAt).slice(5) : PH_DASH
+)
+const lastScanHint = computed(() =>
+  latestScan.value
+    ? `${latestScan.value.siteName || '全部站点'} · 扫了 ${latestScan.value.pagesScanned} 个页面`
+    : '本次会话还没点过重新巡检'
+)
+
+/** 检查口径 Sheet 里逐类念后端给的修法说明，不在前端抄第二份 */
+const typeHintRows = computed(() =>
+  Object.entries(options.value?.types || {}).map(([key, info]) => ({
+    key,
+    label: info.label || key,
+    hint: info.hint || '后端未给出这一类的处理说明'
+  }))
+)
+
 function suggestionOf(finding: HealthFinding) {
   return seoSuggestionOf(finding)
 }
@@ -538,6 +821,7 @@ async function load() {
     listReadFailed.value = describeHttpError(error)
   } finally {
     loading.value = false
+    listVersion.value += 1
   }
 }
 
@@ -545,6 +829,7 @@ async function runScan() {
   scanning.value = true
   try {
     const result = await portalHealthApi.scan(filters.siteId)
+    scanHistory.value = [result, ...scanHistory.value].slice(0, 20)
     // 结论只有这四个数，都是从后端响应里抄的：扫描不改内容，所以这里没有任何「已修复」的说法
     message.success(
       `巡检完成：扫了 ${result.pagesScanned} 个页面，新增 ${result.opened} 条、复现 ${result.reconfirmed} 条、` +
@@ -762,40 +1047,343 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-/* 筛选栏的排版交给 components/FilterBar.vue（原来这里是页面自写的 .portal-health-page__filter + 一个 a-form）；
-   这里只留标签那几个字的小字样式 */
-.portal-health-page__filter-label {
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+.portal-health-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap, 14px);
+  width: 100%;
+  min-width: 0;
 }
 
+.portal-health-page :deep(.page-title) {
+  margin-bottom: 0;
+}
+
+/* ── 顶部工具栏（玻璃只用于这里的浮层触发器与按钮） ── */
+.portal-health-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.glass-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  color: var(--ui-label, #1d1d1f);
+  font-family: var(--ui-font-family, inherit);
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-glass-nav-bg, rgba(246, 246, 248, 0.72));
+  border: 1px solid var(--ui-glass-border, rgba(255, 255, 255, 0.82));
+  border-radius: var(--ui-radius-btn, 7px);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur, 22px)) saturate(var(--ui-glass-nav-saturate, 160%));
+  backdrop-filter: blur(var(--ui-glass-nav-blur, 22px)) saturate(var(--ui-glass-nav-saturate, 160%));
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast, 0.16s) ease,
+    transform var(--ui-dur-press, 0.12s) var(--ui-ease-press, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.glass-control:hover {
+  background: var(--ui-control-bg, #ffffff);
+}
+
+.glass-control:active {
+  transform: scale(0.97);
+}
+
+.glass-control:focus-visible {
+  outline: 3px solid var(--ui-accent, #0071ec);
+  outline-offset: 2px;
+}
+
+.glass-control__label {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.glass-control__chev {
+  flex: none;
+  font-size: 10px;
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.glass-control__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ui-accent-text, #0062ce);
+  background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+  border-radius: var(--ui-radius-pill, 999px);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 范围 Popover 面板 ── */
+.ph-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px 10px;
+}
+
+.ph-scope__title {
+  margin: 0 0 4px;
+  font-size: var(--ui-font-micro, 11.5px);
+  font-weight: 600;
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.ph-scope__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--ui-font-caption, 12.5px);
+}
+
+.ph-scope__row span {
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.ph-scope__row b {
+  font-weight: 600;
+  color: var(--ui-label, #1d1d1f);
+  text-align: right;
+}
+
+.ph-scope__note {
+  margin: 6px 0 0;
+  padding-top: 6px;
+  font-size: var(--ui-font-micro, 11.5px);
+  line-height: 1.5;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  border-top: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+}
+
+.ph-scope__reset {
+  align-self: flex-start;
+  margin-top: 6px;
+  height: 26px;
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-accent-text, #0062ce);
+  background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+  border: 0;
+  border-radius: var(--ui-radius-btn, 7px);
+  cursor: pointer;
+  transition: background var(--ui-dur-fast, 0.16s) ease;
+}
+
+.ph-scope__reset:hover:not(:disabled) {
+  background: var(--ui-fill, rgba(120, 120, 128, 0.12));
+}
+
+.ph-scope__reset:disabled {
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.ph-scope__reset:focus-visible {
+  outline: 3px solid var(--ui-accent, #0071ec);
+  outline-offset: 2px;
+}
+
+/* ── 顶部纯白状态卡 ── */
+.ph-status__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+}
+
+.ph-status__summary {
+  min-width: 0;
+}
+
+.ph-status__headline {
+  margin: 0;
+  font-size: var(--ui-font-metric, 22px);
+  font-weight: var(--ui-font-metric-weight, 650);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--ui-label, #1d1d1f);
+}
+
+.ph-status__headline.is-danger {
+  color: var(--ui-danger-text, #d70015);
+}
+
+.ph-status__headline.is-ready {
+  color: var(--ui-green-text, #1f7a36);
+}
+
+.ph-status__headline.is-muted {
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+}
+
+.ph-status__desc {
+  margin: 4px 0 0;
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.5;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+}
+
+.ph-status__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: none;
+}
+
+.ph-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ph-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+}
+
+.portal-health-page__filter-label {
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  font-size: var(--ui-font-caption, 12.5px);
+}
+
+.portal-health-page__capability,
 .portal-health-page__notice {
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 
 .portal-health-page__muted {
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.portal-health-page__grouping {
+  margin: 0;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.6;
+}
+
+.portal-health-page__grouping b {
+  color: var(--ui-label, #1d1d1f);
+  font-weight: 600;
+}
+
+.portal-health-page__group-item {
+  margin-right: 10px;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+}
+
+/* ── 列表卡 ── */
+.ph-list__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.ph-list__titles {
+  min-width: 0;
+}
+
+.ph-list__title {
+  margin: 0;
+  font-size: var(--ui-font-section-title, 16px);
+  font-weight: var(--ui-font-section-title-weight, 600);
+  letter-spacing: -0.015em;
+  color: var(--ui-label, #1d1d1f);
+}
+
+.ph-list__sub {
+  margin: 3px 0 0;
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.5;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+}
+
+.ph-list__count {
+  flex: none;
+  padding: 2px 9px;
+  font-size: var(--ui-font-micro, 11.5px);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  background: var(--ui-fill-hover, rgba(120, 120, 128, 0.08));
+  border-radius: var(--ui-radius-pill, 999px);
+  font-variant-numeric: tabular-nums;
+}
+
+.ph-list__table {
+  animation: phListFade 0.32s ease both;
+}
+
+@keyframes phListFade {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ph-list :deep(.ant-table) {
+  background: transparent;
+  font-size: var(--ui-font-body, 13px);
+}
+
+.ph-list :deep(.ant-table-thead > tr > th) {
+  background: var(--ui-surface-subtle, #f7f8fb) !important;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73)) !important;
+  font-size: var(--ui-font-caption, 12.5px);
+  font-weight: 600;
+  border-bottom: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+}
+
+.ph-list :deep(.ant-table-tbody > tr > td) {
+  border-bottom: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  color: var(--ui-label, #1d1d1f);
+}
+
+.ph-list :deep(.ant-table-tbody > tr:hover > td) {
+  background: var(--ui-fill-hover, rgba(120, 120, 128, 0.08)) !important;
 }
 
 /* 后端那句成因下面的这一行：怎么让这里有行，是这一屏自己的下一步 */
 .portal-health-page__empty-howto {
   margin: 6px 0 0;
   text-align: center;
-  font-size: var(--admin-font-size-caption);
-}
-
-.portal-health-page__grouping {
-  margin: 0 0 12px;
-  padding: 8px 12px;
-  border: 1px dashed var(--admin-border-soft);
-  border-radius: 6px;
-  background: var(--admin-surface);
-  font-size: var(--admin-font-size-caption);
-}
-
-.portal-health-page__group-item {
-  margin-right: 12px;
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
 }
 
 .portal-health-page__message {
@@ -806,6 +1394,7 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  font-size: var(--ui-font-caption, 12.5px);
 }
 
 .portal-health-page__suggestion {
@@ -829,5 +1418,231 @@ onMounted(async () => {
 .portal-health-page__warning,
 .portal-health-page__confirm {
   margin-top: 8px;
+}
+
+/* ── 通过项（默认折叠） ── */
+.ph-pass {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+}
+
+.ph-pass__summary {
+  font-size: var(--ui-font-caption, 12.5px);
+  font-weight: 600;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  cursor: pointer;
+  list-style: none;
+}
+
+.ph-pass__summary::-webkit-details-marker {
+  display: none;
+}
+
+.ph-pass__summary::before {
+  content: '▸';
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  transition: transform var(--ui-dur-fast, 0.16s) ease;
+}
+
+.ph-pass[open] .ph-pass__summary::before {
+  transform: rotate(90deg);
+}
+
+.ph-pass__summary:focus-visible {
+  outline: 3px solid var(--ui-accent, #0071ec);
+  outline-offset: 2px;
+  border-radius: var(--ui-radius-sm, 6px);
+}
+
+.ph-pass__list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ph-pass__list li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 8px 10px;
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  background: var(--ui-surface-subtle, #f7f8fb);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--ui-radius-sm, 6px);
+}
+
+.ph-pass__list b {
+  font-weight: 600;
+  color: var(--ui-label, #1d1d1f);
+}
+
+.ph-pass__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-green-text, #1f7a36);
+}
+
+.ph-pass__page {
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.ph-pass__msg {
+  color: var(--ui-label, #1d1d1f);
+}
+
+/* ── 抽屉与 Sheet 内容 ── */
+.ph-drawer,
+.ph-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ph-drawer__block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ph-drawer__label {
+  margin: 0;
+  font-size: var(--ui-font-micro, 11.5px);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.ph-drawer__text {
+  margin: 0;
+  font-size: var(--ui-font-body, 13px);
+  line-height: 1.55;
+  color: var(--ui-label, #1d1d1f);
+}
+
+.ph-drawer__text--muted,
+.ph-drawer__note {
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.55;
+}
+
+.ph-drawer__note {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+}
+
+.ph-drawer__facts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ph-drawer__facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--ui-font-caption, 12.5px);
+}
+
+.ph-drawer__facts dt {
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.ph-drawer__facts dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ui-label, #1d1d1f);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ph-drawer__history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ph-drawer__history li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.5;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  background: var(--ui-fill-hover, rgba(120, 120, 128, 0.08));
+  border-radius: var(--ui-radius-sm, 6px);
+}
+
+.ph-drawer__history b {
+  font-weight: 600;
+  color: var(--ui-label, #1d1d1f);
+}
+
+.ph-sheet__types {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ph-sheet__types > div {
+  padding: 8px 10px;
+  background: var(--ui-fill-hover, rgba(120, 120, 128, 0.08));
+  border-radius: var(--ui-radius-sm, 6px);
+}
+
+.ph-sheet__types dt {
+  font-size: var(--ui-font-caption, 12.5px);
+  font-weight: 600;
+  color: var(--ui-label, #1d1d1f);
+}
+
+.ph-sheet__types dd {
+  margin: 2px 0 0;
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.5;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+}
+
+@media (max-width: 900px) {
+  .ph-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ph-list__table {
+    animation: none;
+  }
+
+  .glass-control,
+  .ph-scope__reset {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-control {
+    background: var(--ui-surface, #ffffff);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 </style>

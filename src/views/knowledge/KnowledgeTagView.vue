@@ -1,30 +1,41 @@
 <template>
   <div class="knowledge-tag-page admin-page">
-    <PageTitle />
+    <PageTitle :summary="pageSummary" />
     <a-spin :spinning="loading">
       <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
       <p class="scope-hint">{{ scopeNotice }}</p>
-      <a-card :bordered="false">
-        <!-- 这排控件原先挂在 #title 槽里，该槽是 overflow:hidden 的卡头标题区，改走 FilterBar -->
-        <filter-bar>
-          <a-input-search
-            v-model:value="searchKeyword"
-            placeholder="搜索标签"
-            style="width: 200px"
-            @search="onSearch"
-            enter-button
-          />
-          <template #actions>
-            <a-space>
-              <a-button v-if="requestedTenantId !== null" type="primary" @click="showAddModal">
+
+      <UiCard class="tag-panel" padding="md">
+        <template #header>
+          <div class="tag-panel__head">
+            <div class="tag-panel__titles">
+              <h3 class="tag-panel__title">全部标签</h3>
+              <p class="tag-panel__sub">{{ countLabel(tagList.length) }} · 标签给文档与卡片分组，引用次数来自后台统计</p>
+            </div>
+            <div class="tag-panel__tools">
+              <a-input-search
+                v-model:value="searchKeyword"
+                placeholder="搜索标签"
+                class="tag-search"
+                allow-clear
+                @search="onSearch"
+              />
+              <UiSegmented v-model="sortBy" :options="sortOptions" aria-label="标签排序" />
+              <a-button
+                v-if="requestedTenantId !== null"
+                type="primary"
+                class="tag-create-btn"
+                @click="showAddModal"
+              >
                 <template #icon><PlusOutlined /></template>
                 新建标签
               </a-button>
-            </a-space>
-          </template>
-        </filter-bar>
+            </div>
+          </div>
+        </template>
 
         <DataTable
+          class="tag-table"
           :columns="columns"
           :data-source="pagedList"
           :pagination="paginationConfig"
@@ -52,28 +63,27 @@
           </template>
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'name'">
-              <span class="tag-name-text">{{ record.name }}</span>
+              <span class="tag-chip">
+                <span class="tag-chip__dot" :style="{ background: tagColorHex(record.color) }"></span>
+                <span class="tag-name-text">{{ record.name }}</span>
+              </span>
             </template>
             <template v-if="column.key === 'useCount'">
-              <a-badge :count="record.useCount" />
+              <span class="ref-count" :class="{ 'is-zero': !record.useCount }">{{ record.useCount || 0 }} 次</span>
             </template>
             <template v-if="column.key === 'createdAt'">
               {{ formatDateTime(record.createdAt) }}
             </template>
             <template v-if="column.key === 'actions'">
-              <a-space>
+              <div class="row-actions">
                 <a-button type="link" size="small" @click="editTag(record)">编辑</a-button>
-                <a-popconfirm
-                  title="确定要删除这个标签吗？"
-                  @confirm="handleDelete(record.id)"
-                >
-                  <a-button type="link" size="small" danger>删除</a-button>
-                </a-popconfirm>
-              </a-space>
+                <a-button type="link" size="small" @click="openTagDetail(record)">引用明细</a-button>
+                <a-button type="link" size="small" danger @click="askDelete(record)">删除</a-button>
+              </div>
             </template>
           </template>
         </DataTable>
-      </a-card>
+      </UiCard>
     </a-spin>
 
     <a-modal
@@ -106,6 +116,54 @@
         </a-form-item>
       </a-form>
     </a-modal>
+
+    <!-- 删除确认：居中玻璃 Sheet，风险说明与动作同屏 -->
+    <UiSheet
+      v-model:open="deleteSheetOpen"
+      title="删除标签"
+      confirm-text="删除"
+      :loading="deletePending"
+      @confirm="confirmDelete"
+    >
+      <p class="sheet-text">确定要删除这个标签吗？</p>
+      <p v-if="pendingDeleteTag" class="sheet-note">
+        即将删除：{{ pendingDeleteTag.name }}（当前被引用 {{ pendingDeleteTag.useCount || 0 }} 次）
+      </p>
+      <p class="sheet-text">删除后已关联该标签的内容会失去这个标签，且无法恢复。</p>
+    </UiSheet>
+
+    <!-- 引用明细：进右侧抽屉，不占主屏 -->
+    <UiDrawer v-model:open="detailDrawerOpen" title="标签引用明细" :width="420">
+      <div v-if="activeTag" class="tag-detail">
+        <div class="tag-detail__head">
+          <span class="tag-chip">
+            <span class="tag-chip__dot" :style="{ background: tagColorHex(activeTag.color) }"></span>
+            <span class="tag-name-text">{{ activeTag.name }}</span>
+          </span>
+        </div>
+        <div class="tag-detail__grid">
+          <div class="tag-detail__cell">
+            <span class="tag-detail__label">引用次数</span>
+            <strong class="tag-detail__value">{{ activeTag.useCount || 0 }} 次</strong>
+          </div>
+          <div class="tag-detail__cell">
+            <span class="tag-detail__label">标签颜色</span>
+            <strong class="tag-detail__value">{{ tagColorLabel(activeTag.color) }}</strong>
+          </div>
+          <div class="tag-detail__cell">
+            <span class="tag-detail__label">创建时间</span>
+            <strong class="tag-detail__value tag-detail__value--time">{{ formatDateTime(activeTag.createdAt) }}</strong>
+          </div>
+        </div>
+        <p class="tag-detail__note">
+          引用位置明细需由后端提供逐条引用；这里先展示当前读完后的引用次数与基础信息。
+        </p>
+        <div class="tag-detail__actions">
+          <a-button size="small" class="ghost-btn" @click="editFromDetail">编辑标签</a-button>
+        </div>
+      </div>
+      <UiEmpty v-else size="sm" title="还没有选中标签" description="在列表里点「引用明细」查看" />
+    </UiDrawer>
   </div>
 </template>
 
@@ -121,10 +179,10 @@ import { useAuthStore } from '../../stores/auth'
 import { asEmptyReason, offersCreateOnEmpty, type EmptyReason } from '../../utils/emptyPage'
 import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
-import FilterBar from '../../components/FilterBar.vue'
 import DataTable from '../../components/DataTable.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiSegmented, UiSheet, UiDrawer, UiEmpty } from '../../components/ui'
 
 const authStore = useAuthStore()
 
@@ -167,6 +225,15 @@ const readFailed = ref('')
 const emptyLine = ref('')
 const emptyReason = ref<EmptyReason>(null)
 
+const sortBy = ref<string>('useCount')
+const sortOptions = [
+  { label: '使用次数', value: 'useCount' },
+  { label: '最近', value: 'recent' },
+]
+
+const detailDrawerOpen = ref(false)
+const activeTag = ref<KnowledgeTag | null>(null)
+
 /** 该不该摆「新建标签」：选定客户了、这一发读回来了、且后端答的是「真的没有」 */
 const canCreateHere = computed(
   () =>
@@ -175,6 +242,16 @@ const canCreateHere = computed(
     !readFailed.value &&
     offersCreateOnEmpty(emptyReason.value)
 )
+
+const pageSummary = computed(() => {
+  if (requestedTenantId.value === null) {
+    return authStore.isSuperAdmin ? '尚未选定客户 · 暂不读取标签' : '登录信息缺少客户编号 · 暂不读取标签'
+  }
+  if (loading.value) return '正在读取资料库项目的标签…'
+  if (readFailed.value) return '标签列表没读上来，可稍后重试'
+  if (!tagList.value.length) return '这一档还没有可展示的标签'
+  return `共 ${tagList.value.length} 个标签 · 当前按${sortBy.value === 'recent' ? '最近' : '使用次数'}排序`
+})
 
 const formData = reactive<KnowledgeTagForm>({
   // 归属在每次打开新建时按「这一屏选定的那一家」填（见 showAddModal）。
@@ -186,22 +263,29 @@ const formData = reactive<KnowledgeTagForm>({
 
 // 颜色选项：value 对齐 a-tag 的预设颜色，hex 用于色块预览
 const colorOptions = [
-  { label: '蓝色', value: 'blue', hex: '#1677ff' },
-  { label: '绿色', value: 'green', hex: '#52c41a' },
-  { label: '橙色', value: 'orange', hex: '#fa8c16' },
-  { label: '红色', value: 'red', hex: '#f5222d' },
-  { label: '紫色', value: 'purple', hex: '#722ed1' },
-  { label: '青色', value: 'cyan', hex: '#13c2c2' },
-  { label: '粉色', value: 'pink', hex: '#eb2f96' },
-  { label: '金色', value: 'gold', hex: '#faad14' },
+  { label: '蓝色', value: 'blue', hex: '#0071ec' },
+  { label: '绿色', value: 'green', hex: '#30a14e' },
+  { label: '橙色', value: 'orange', hex: '#b76300' },
+  { label: '红色', value: 'red', hex: '#d70015' },
+  { label: '紫色', value: 'purple', hex: '#5856d6' },
+  { label: '青色', value: 'cyan', hex: '#00a3a3' },
+  { label: '粉色', value: 'pink', hex: '#d6457a' },
+  { label: '金色', value: 'gold', hex: '#c58a00' },
 ]
 
+function tagColorHex(color?: string): string {
+  return colorOptions.find(opt => opt.value === color)?.hex || colorOptions[0].hex
+}
+
+function tagColorLabel(color?: string): string {
+  return colorOptions.find(opt => opt.value === color)?.label || colorOptions[0].label
+}
+
 const columns = [
-  { title: 'ID', dataIndex: 'id', key: 'id', width: 80 },
-  { title: '标签名称', key: 'name', width: 200 },
-  { title: '使用次数', key: 'useCount', width: 120, align: 'center' as const },
+  { title: '标签名称', key: 'name', width: 240 },
+  { title: '引用数', key: 'useCount', width: 120, align: 'center' as const },
   { title: '创建时间', dataIndex: 'createdAt', key: 'createdAt', width: 200 },
-  { title: '操作', key: 'actions', fixed: 'right' as const, width: 150 },
+  { title: '操作', key: 'actions', fixed: 'right' as const, width: 220 },
 ]
 
 /** 「共 N 条」只在真读回来的时候念数字；没发出去或读失败时它是「没读到」，不是 0 */
@@ -228,11 +312,19 @@ const paginationConfig = reactive({
   },
 })
 
-// 后端 /knowledge/tags 只按 status 过滤，关键字在前端过滤
+// 后端 /knowledge/tags 只按 status 过滤，关键字与排序都在前端做
 const filteredList = computed(() => {
   const kw = searchKeyword.value.trim().toLowerCase()
-  if (!kw) return tagList.value
-  return tagList.value.filter(t => (t.name || '').toLowerCase().includes(kw))
+  const base = kw
+    ? tagList.value.filter(t => (t.name || '').toLowerCase().includes(kw))
+    : tagList.value
+  const sorted = [...base]
+  if (sortBy.value === 'recent') {
+    sorted.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
+  } else {
+    sorted.sort((a, b) => (b.useCount || 0) - (a.useCount || 0))
+  }
+  return sorted
 })
 
 // 前端分页：基于过滤结果切片当前页数据
@@ -270,15 +362,43 @@ function editTag(record: KnowledgeTag) {
   modalVisible.value = true
 }
 
+function openTagDetail(record: KnowledgeTag) {
+  activeTag.value = record
+  detailDrawerOpen.value = true
+}
+
+function editFromDetail() {
+  const target = activeTag.value
+  if (!target) return
+  detailDrawerOpen.value = false
+  editTag(target)
+}
+
 // 删除是不可逆写入（SPEC-UI-10 G-2）：同一拍连点两次只发一次请求
 const deleteGuard = createSubmitGuard()
+const deletePending = deleteGuard.pending
+const deleteSheetOpen = ref(false)
+const pendingDeleteTag = ref<KnowledgeTag | null>(null)
+
+function askDelete(record: KnowledgeTag) {
+  pendingDeleteTag.value = record
+  deleteSheetOpen.value = true
+}
+
+function confirmDelete() {
+  const target = pendingDeleteTag.value
+  if (!target) return
+  void handleDelete(target.id)
+}
 
 async function handleDelete(id: number) {
   if (deleteGuard.pending.value) return
-  void deleteGuard.run(async () => {
+  await deleteGuard.run(async () => {
     try {
       await knowledgeTagApi.delete(id)
       message.success('删除成功')
+      deleteSheetOpen.value = false
+      pendingDeleteTag.value = null
       await loadData()
     } catch (error) {
       message.error(`删除失败：${describeHttpError(error)}`)
@@ -370,31 +490,205 @@ onMounted(() => {
 
 <style scoped lang="less">
 .knowledge-tag-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
   width: 100%;
+  font-family: var(--ui-font-family);
 
   /* 留白归外壳（.workspace-area 给一次 32px）：admin-page 在这里只负责页底色，不再叠第二层 padding
      （同 components/PageShell.vue 的做法） */
   &.admin-page {
     padding: 0;
   }
+
+  :deep(.page-title) {
+    margin-bottom: 0;
+  }
 }
 
 /* 前置条件这一条是状态不是解释文字（SPEC-UI-11 B 类），保留常驻；套上信息底色让它有出处 */
 .scope-hint {
-  margin-bottom: 12px;
+  margin: 0;
   padding: 8px 12px;
-  background: var(--admin-info-bg);
-  border: 1px solid var(--admin-info-line);
-  border-radius: var(--admin-radius-card);
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.tag-panel {
+  min-width: 0;
+}
+
+.tag-panel__head {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tag-panel__titles {
+  min-width: 0;
+}
+
+.tag-panel__title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.tag-panel__sub {
+  margin: 2px 0 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.45;
+}
+
+.tag-panel__tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tag-search {
+  width: 200px;
+
+  :deep(.ant-input-search .ant-input) {
+    height: 32px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: var(--ui-radius-field);
+  }
+
+  :deep(.ant-input-search .ant-input:focus),
+  :deep(.ant-input-search .ant-input-focused) {
+    border-color: var(--ui-accent);
+    box-shadow: var(--ui-shadow-focus);
+  }
+}
+
+.tag-create-btn.ant-btn {
+  height: 32px;
+  padding: 0 13px;
+  font-size: var(--ui-font-caption);
+  border-radius: var(--ui-radius-btn);
+}
+
+/* 纯白卡内的紧凑列表：去掉重边框与底色，行之间只留发丝线 */
+.tag-table {
+  :deep(.ant-table) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    background: transparent;
+  }
+
+  :deep(.ant-table-thead > tr > th) {
+    padding: 8px 10px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-micro);
+    font-weight: 500;
+    background: transparent;
+    border-bottom: 1px solid var(--ui-hairline);
+
+    &::before {
+      display: none;
+    }
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-table-tbody > tr) {
+    transition: background var(--ui-dur-fast) ease;
+  }
+
+  :deep(.ant-table-tbody > tr:hover > td) {
+    background: var(--ui-fill-hover);
+  }
+
+  :deep(.ant-table-tbody > tr:last-child > td) {
+    border-bottom: 0;
+  }
+
+  :deep(.ant-empty) {
+    margin: 12px 0;
+  }
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 9px;
+  color: var(--ui-label);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-pill);
+}
+
+.tag-chip__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
 }
 
 .tag-name-text {
-  font-size: var(--admin-font-size-body);
+  overflow: hidden;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
   font-weight: 500;
-  color: var(--admin-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ref-count {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  background: var(--ui-accent-soft);
+  border-radius: var(--ui-radius-pill);
+  font-variant-numeric: tabular-nums;
+
+  &.is-zero {
+    color: var(--ui-label-3);
+    background: var(--ui-fill);
+  }
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+
+  :deep(.ant-btn-link) {
+    height: 24px;
+    padding: 0 7px;
+    font-size: var(--ui-font-caption);
+    border-radius: var(--ui-radius-sm);
+  }
 }
 
 .color-radio-group {
@@ -413,8 +707,108 @@ onMounted(() => {
   display: inline-block;
   width: 12px;
   height: 12px;
-  border-radius: 50%;
   border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 50%;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8);
+}
+
+.sheet-text,
+.sheet-note {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.6;
+}
+
+.sheet-note {
+  color: var(--ui-label);
+}
+
+/* 标签引用明细抽屉 */
+.tag-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tag-detail__head {
+  display: flex;
+  align-items: center;
+}
+
+.tag-detail__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.tag-detail__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: 11px;
+}
+
+.tag-detail__label {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+}
+
+.tag-detail__value {
+  color: var(--ui-label);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+
+  &--time {
+    font-size: var(--ui-font-caption);
+  }
+}
+
+.tag-detail__note {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.6;
+}
+
+.tag-detail__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ghost-btn.ant-btn {
+  height: 28px;
+  padding: 0 11px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+
+  &:hover:not(:disabled) {
+    background: var(--ui-control-bg-hover);
+  }
+}
+
+@media (max-width: 720px) {
+  .tag-panel__tools {
+    width: 100%;
+  }
+
+  .tag-search {
+    flex: 1 1 160px;
+    width: auto;
+    min-width: 0;
+  }
+
+  .tag-detail__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

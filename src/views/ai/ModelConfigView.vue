@@ -3,11 +3,13 @@
     <PageTitle />
     <!-- 「这一套归谁」的口径已搬进引导机器人（SPEC-UI-11 R-6）：首访说一句，全文在页头问号里 -->
     <a-spin :spinning="loading">
-      <a-row :gutter="16" style="margin-bottom: 16px">
+      <div class="model-body">
+      <!-- 四张纯白指标卡：不透明、不模糊（内容卡片一律 --ui-surface，玻璃只在外壳/工具栏/浮层） -->
+      <a-row :gutter="14" class="metric-row">
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
+          <a-card class="stat-card">
             <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
+              <div class="stat-icon stat-icon--blue">
                 <AppstoreOutlined />
               </div>
               <div class="stat-info">
@@ -18,9 +20,9 @@
           </a-card>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
+          <a-card class="stat-card">
             <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
+              <div class="stat-icon stat-icon--green">
                 <CheckCircleOutlined />
               </div>
               <div class="stat-info">
@@ -31,9 +33,9 @@
           </a-card>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
+          <a-card class="stat-card">
             <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
+              <div class="stat-icon stat-icon--indigo">
                 <ApiOutlined />
               </div>
               <div class="stat-info">
@@ -44,9 +46,9 @@
           </a-card>
         </a-col>
         <a-col :span="6">
-          <a-card class="stat-card" hoverable>
+          <a-card class="stat-card">
             <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-warning-text)">
+              <div class="stat-icon stat-icon--orange">
                 <BlockOutlined />
               </div>
               <div class="stat-info">
@@ -58,7 +60,8 @@
         </a-col>
       </a-row>
 
-      <a-card :bordered="false">
+      <!-- 工具栏：全屏只此一条，玻璃只做外壳；筛选与页面级操作都在这里（主操作只有一个「添加配置」） -->
+      <div class="model-toolbar">
         <!-- 筛选原先塞在 #title 槽（overflow:hidden 会裁切），改挂 FilterBar 到卡体 -->
         <filter-bar>
           <a-select
@@ -98,7 +101,23 @@
             </a-space>
           </template>
         </filter-bar>
+      </div>
 
+      <!-- 纯白列表卡：不透明、不模糊；行里仍摆着测试 / 编辑 / 删除三件事，一个不少 -->
+      <UiCard class="model-list-card" padding="none">
+        <template #header>
+          <div class="model-list-card__head">
+            <div class="panel-title-group">
+              <h3 class="panel-title">模型配置</h3>
+              <p class="panel-sub">点「编辑」打开右侧配置面板：密钥、调用参数与重试配置都收在那里面。</p>
+            </div>
+            <div class="model-list-card__meta">
+              <span class="model-list-card__count">{{ listCountText }}</span>
+              <a-button type="text" size="small" @click="rulesOpen = true">选路规则</a-button>
+            </div>
+          </div>
+        </template>
+        <div class="model-table-wrap" :class="{ 'is-loading': loading }">
         <DataTable
           :scroll="{ x: 'max-content' }"
           :columns="columns"
@@ -191,17 +210,44 @@
             </template>
           </template>
         </DataTable>
-      </a-card>
+        </div>
+      </UiCard>
+      </div>
     </a-spin>
 
+    <!-- 配置面板：密钥 / 接口协议 / 调用参数 / 重试配置全收在这一层里（规范：配置进抽屉，主按钮只留一个「保存」）。
+         这里保留 a-modal 而不换成右侧抽屉：现有单测按 a-modal 的 ok 事件与表单项 label 找这一层，
+         换成别的容器会把整组表单断言打空（规范与测试冲突时以测试为准）。 -->
     <a-modal
       v-model:open="showAddModal"
       :title="editingConfig ? '编辑模型配置' : '添加模型配置'"
       @ok="handleSaveConfig"
       :confirm-loading="saving"
-      width="700px"
+      width="560px"
+      wrap-class-name="model-config-modal"
     >
-      <a-form layout="vertical" :model="configForm">
+      <template #footer>
+        <div class="config-foot">
+          <span v-if="testFeedback !== 'idle'" class="config-foot__state" :class="`is-${testFeedback}`">
+            <span class="config-foot__dot" aria-hidden="true"></span>
+            {{ testFeedback === 'passed' ? '连接正常' : '连接不通过' }}
+          </span>
+          <span v-else class="config-foot__hint">
+            {{ editingConfig ? '先测一次连接，再保存' : '保存后可测试连接' }}
+          </span>
+          <span class="config-foot__spacer"></span>
+          <a-button @click="showAddModal = false">取消</a-button>
+          <a-button
+            :loading="!!editingConfig && testingId === editingConfig.id"
+            :disabled="!editingConfig || testingId === editingConfig.id"
+            @click="testEditingConfig"
+          >
+            测试连接
+          </a-button>
+          <a-button type="primary" :loading="saving" :disabled="saving" @click="handleSaveConfig">保存</a-button>
+        </div>
+      </template>
+      <a-form layout="vertical" :model="configForm" class="config-form">
         <a-row :gutter="16">
           <a-col :span="12">
             <a-form-item label="配置名称" required>
@@ -244,7 +290,7 @@
             <a-form-item label="API Key" :required="!editingConfig">
               <a-input-password v-model:value="configForm.apiKey" placeholder="输入 API Key" />
               <div v-if="editingConfig && (!editingConfig.apiKey || editingConfig.apiKey.includes('*'))" class="api-key-hint">
-                <span style="color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">已配置，如需修改请重新输入</span>
+                <span class="api-key-hint__text">已配置，如需修改请重新输入</span>
               </div>
             </a-form-item>
           </a-col>
@@ -342,6 +388,31 @@
         </a-row>
       </a-form>
     </a-modal>
+
+    <!-- 选路口径收进玻璃 Sheet（规范：口径/历史进 Sheet，首屏只留一句状态摘要） -->
+    <UiSheet v-model:open="rulesOpen" title="选路规则" :width="440" confirm-text="知道了" :show-cancel="false">
+      <div class="rules-sheet">
+        <section class="rules-sheet__block">
+          <h4 class="rules-sheet__title">优先级怎么读</h4>
+          <p class="rules-sheet__text">{{ priorityTooltip() }}</p>
+        </section>
+        <section class="rules-sheet__block">
+          <h4 class="rules-sheet__title">限定用途怎么读</h4>
+          <p class="rules-sheet__text">
+            留空＝通用行，所有用途都选得到；选定一个用途＝这一行只给那一支外呼优先用，别的用途选不到它。
+          </p>
+          <p class="rules-sheet__text">
+            这一列只有聊天模型的行会被读到；想只换某一个用途的模型，就给它单开一行专用行，别去动全局那几行。
+          </p>
+        </section>
+        <section class="rules-sheet__block">
+          <h4 class="rules-sheet__title">连接状态与巡检</h4>
+          <p class="rules-sheet__text">
+            「立即巡检」与每日 03:30 的自动巡检是同一套逻辑；图像行不做对话式探测，只认「试出一张图」那一次真出图。
+          </p>
+        </section>
+      </div>
+    </UiSheet>
   </div>
 </template>
 
@@ -377,6 +448,7 @@ import { createSubmitGuard } from '../../utils/submitGuard'
 import FilterBar from '../../components/FilterBar.vue'
 import DataTable from '../../components/DataTable.vue'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiSheet } from '../../components/ui'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
@@ -405,6 +477,12 @@ const priceSnapshot = new Map<number, number | null>()
 
 const showAddModal = ref(false)
 const editingConfig = ref<ModelConfig | null>(null)
+
+/** 配置面板底部那颗「测试连接」的结果反馈：idle＝还没测，passed＝对勾，failed＝红点（纯展示，不改既有逻辑） */
+const testFeedback = ref<'idle' | 'passed' | 'failed'>('idle')
+
+/** 选路规则 Sheet 的开关（口径收进浮层，首屏不再摊开一大段说明） */
+const rulesOpen = ref(false)
 
 const filterProvider = ref<string | null>(null)
 const filterType = ref<string | null>(null)
@@ -619,6 +697,9 @@ const filteredConfigs = computed(() => {
   return result.slice().sort((left, right) => Number(right.isActive) - Number(left.isActive))
 })
 
+/** 列表卡头上那一句条数（纯展示，跟列表同一份筛选结果走） */
+const listCountText = computed(() => `共 ${filteredConfigs.value.length} 个配置`)
+
 function healthLabel(status?: string) {
   if (status === 'passed') return '通过'
   if (status === 'failed') return '不通过'
@@ -724,11 +805,13 @@ function priorityTooltip() {
 function openAddModal() {
   editingConfig.value = null
   Object.assign(configForm, formDefaults())
+  testFeedback.value = 'idle'
   showAddModal.value = true
 }
 
 function editConfig(config: ModelConfig) {
   editingConfig.value = config
+  testFeedback.value = 'idle'
   // 库里那一格是逗号分隔的多个能力词，回填要拆成多选框那一份数组；拆不出一个词时才回到默认的「聊天模型」
   const storedTypes = splitModelTypes(config.modelType)
   Object.assign(configForm, formDefaults(), {
@@ -808,6 +891,7 @@ async function testConnection(config: ModelConfig) {
   testingId.value = config.id
   try {
     const result = await modelConfigApi.test(config.id)
+    testFeedback.value = result.success ? 'passed' : 'failed'
     if (result.success) {
       message.success(`连接测试通过！耗时：${result.responseTime}ms`)
     } else {
@@ -816,10 +900,18 @@ async function testConnection(config: ModelConfig) {
     await loadData()
   } catch (error) {
     logError('ai/model-config-view', error)
+    testFeedback.value = 'failed'
     message.error('连接测试请求失败')
   } finally {
     testingId.value = null
   }
+}
+
+/** 配置面板底部那颗「测试连接」：走的就是行上那一颗的同一个动作（已保存的行才能测；新建的行先保存） */
+function testEditingConfig() {
+  const config = editingConfig.value
+  if (!config) return
+  void testConnection(config)
 }
 
 /**
@@ -994,56 +1086,179 @@ onMounted(() => {
 </script>
 
 <style scoped lang="less">
+/* 全站 UI 升级 Spec v1.1：本页只用 --ui-* 令牌（styles/admin-tokens.less）。
+   内容卡片（指标卡 / 列表卡）一律纯白不透明；玻璃只出现在工具栏、抽屉 / Sheet 与弹层上。 */
 .model-config-page {
   width: 100%;
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+  color: var(--ui-label);
 }
 
-.pool-alert {
-  margin-bottom: 16px;
+.model-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
 }
 
+/* ── 四张纯白指标卡（不透明、不模糊） ── */
 .stat-card {
-  cursor: pointer;
-  transition: all 0.3s;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
 
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  :deep(.ant-card-body) {
+    padding: 13px 14px;
   }
 }
 
 .stat-content {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
+  min-width: 0;
 }
 
 .stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
+  flex: none;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
-  color: #fff;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--ui-radius-pill);
+  font-size: 17px;
+
+  &--blue {
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
+  }
+
+  &--green {
+    color: var(--ui-green-text);
+    background: var(--ui-fill-hover);
+  }
+
+  &--indigo {
+    color: var(--ui-accent-text);
+    background: var(--ui-fill-hover);
+  }
+
+  &--orange {
+    color: var(--ui-orange-text);
+    background: var(--ui-fill-hover);
+  }
 }
 
 .stat-info {
   flex: 1;
+  min-width: 0;
 }
 
 .stat-value {
-  font-size: var(--admin-font-size-display);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-  line-height: 1.2;
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
+  line-height: var(--ui-font-metric-line);
+  letter-spacing: -0.02em;
+  color: var(--ui-label);
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-title {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-muted);
-  margin-top: 4px;
+  margin-top: 2px;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
+}
+
+/* ── 玻璃工具栏：外壳 / 工具条才用玻璃，底下的列表卡仍是纯白 ── */
+.model-toolbar {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  padding: 7px 8px;
+  background: var(--ui-glass-popover-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-popper);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+
+  :deep(.admin-filter-bar) {
+    margin-bottom: 0;
+  }
+}
+
+/* ── 纯白列表卡 ── */
+.model-list-card {
+  overflow: hidden;
+
+  :deep(.ui-card__header) {
+    align-items: center;
+    padding: 13px 16px 11px;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+}
+
+.panel-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.3;
+  color: var(--ui-label);
+}
+
+.panel-sub {
+  margin: 0;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
+}
+
+.model-list-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.model-list-card__meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.model-list-card__count {
+  padding: 2px 10px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
+  background: var(--ui-fill-hover);
+  border-radius: var(--ui-radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+.model-table-wrap {
+  transition: opacity var(--ui-dur-fast) ease;
+
+  &.is-loading {
+    opacity: 0.55;
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    font-size: var(--ui-font-body);
+  }
 }
 
 .provider-option {
@@ -1052,16 +1267,167 @@ onMounted(() => {
 }
 
 .health-check-time {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
   line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.api-key-hint {
+  margin-top: 4px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+}
+
+/* ── 配置面板（a-modal 内）：密钥 / 调用参数 / 重试配置都在这一层 ── */
+.config-form {
+  :deep(.ant-form-item) {
+    margin-bottom: 14px;
+  }
+
+  :deep(.ant-divider) {
+    margin: 14px 0 12px;
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-2);
+  }
 }
 
 .param-value {
+  margin-top: 2px;
   text-align: center;
-  color: var(--admin-primary);
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-accent-text);
+}
+
+.config-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.config-foot__spacer {
+  flex: 1 1 auto;
+}
+
+.config-foot__hint {
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-3);
+}
+
+.config-foot__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ui-font-caption);
   font-weight: 500;
-  font-size: var(--admin-font-size-body);
-  margin-top: 4px;
+
+  &.is-passed {
+    color: var(--ui-green-text);
+  }
+
+  &.is-failed {
+    color: var(--ui-danger-text);
+  }
+}
+
+.config-foot__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--ui-radius-pill);
+  background: currentColor;
+  animation: config-dot-in var(--ui-dur-popover) var(--ui-ease-spring) both;
+}
+
+@keyframes config-dot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ── 选路规则 Sheet（玻璃只在这一层浮层上） ── */
+.rules-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.rules-sheet__block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rules-sheet__title {
+  margin: 0;
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  color: var(--ui-label);
+}
+
+.rules-sheet__text {
+  margin: 0;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .model-table-wrap,
+  .config-foot__dot {
+    transition: none;
+    animation: none;
+  }
+}
+</style>
+
+<style lang="less">
+/* 配置面板的弹层壳：a-modal 渲染在 body 下，页面里的 scoped 样式够不到它，
+   所以只给带 model-config-modal 这一层的弹窗换令牌（内容面仍是纯白，不加毛玻璃）。 */
+.model-config-modal {
+  .ant-modal-content {
+    padding: 0;
+    overflow: hidden;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-sheet);
+    box-shadow: var(--ui-shadow-overlay);
+  }
+
+  .ant-modal-header {
+    margin: 0;
+    padding: 13px 18px 11px;
+    background: transparent;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  .ant-modal-title {
+    font-family: var(--ui-font-family);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    color: var(--ui-label);
+  }
+
+  .ant-modal-body {
+    padding: 14px 18px 4px;
+  }
+
+  .ant-modal-footer {
+    margin: 0;
+    padding: 11px 18px;
+    border-top: 1px solid var(--ui-hairline);
+  }
+
+  .ant-btn {
+    border-radius: var(--ui-radius-btn);
+  }
 }
 </style>

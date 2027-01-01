@@ -61,17 +61,17 @@ export function dateText(v?: string | null): string {
 }
 
 export function scoreColor(score: number | null | undefined): string {
-  if (score === null || score === undefined) return 'var(--admin-text-muted, #8c99ae)'
-  if (score >= 80) return 'var(--admin-success-text, #52c41a)'
-  if (score >= 60) return 'var(--admin-warning-text, #faad14)'
-  return 'var(--admin-danger-text, #ff4d4f)'
+  if (score === null || score === undefined) return 'var(--ui-label-3, rgba(60, 60, 67, 0.5))'
+  if (score >= 80) return 'var(--ui-green-text, #1f7a36)'
+  if (score >= 60) return 'var(--ui-orange-text, #b76300)'
+  return 'var(--ui-danger-text, #d70015)'
 }
 
 export function progressColor(score: number | null | undefined): string {
-  if (score === null || score === undefined) return 'var(--admin-border-soft, #e4e9f2)'
-  if (score >= 80) return 'var(--admin-success-text, #52c41a)'
-  if (score >= 60) return 'var(--admin-warning-text, #faad14)'
-  return 'var(--admin-danger-text, #ff4d4f)'
+  if (score === null || score === undefined) return 'var(--ui-hairline, rgba(60, 60, 67, 0.14))'
+  if (score >= 80) return 'var(--ui-green-text, #1f7a36)'
+  if (score >= 60) return 'var(--ui-orange-text, #b76300)'
+  return 'var(--ui-danger-text, #d70015)'
 }
 
 export function scoreClass(score: number | null | undefined): string {

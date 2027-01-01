@@ -236,7 +236,7 @@ const shortPageName = (page: string): string => page.split('/').filter(Boolean).
     gap: 10px;
     padding-bottom: 20px;
     margin-bottom: 20px;
-    border-bottom: 1px solid var(--admin-border-soft, #f0f0f0);
+    border-bottom: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
 
     &:last-child {
       padding-bottom: 0;
@@ -253,7 +253,7 @@ const shortPageName = (page: string): string => page.split('/').filter(Boolean).
     gap: 8px;
     font-size: 13px;
     font-weight: 600;
-    color: var(--admin-text-primary, #1a1a1a);
+    color: var(--ui-label, #1d1d1f);
   }
 
   &__option,
@@ -262,19 +262,19 @@ const shortPageName = (page: string): string => page.split('/').filter(Boolean).
     align-items: flex-start;
     gap: 10px;
     padding: 10px 12px;
-    border: 1px solid var(--admin-border-soft, #f0f0f0);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
     border-radius: 10px;
     background: #fff;
     cursor: pointer;
     transition: border-color 0.15s, background 0.15s;
 
     &:hover {
-      border-color: var(--admin-primary, #1890ff);
+      border-color: var(--ui-accent, #0071ec);
     }
   }
 
   &__option--active {
-    border-color: var(--admin-primary, #1890ff);
+    border-color: var(--ui-accent, #0071ec);
     background: #f0f8ff;
   }
 
@@ -284,7 +284,7 @@ const shortPageName = (page: string): string => page.split('/').filter(Boolean).
     flex: none;
     width: 14px;
     height: 14px;
-    accent-color: var(--admin-primary, #1890ff);
+    accent-color: var(--ui-accent, #0071ec);
     cursor: pointer;
   }
 
@@ -299,17 +299,17 @@ const shortPageName = (page: string): string => page.split('/').filter(Boolean).
     font-size: 13px;
     font-weight: 500;
     line-height: 20px;
-    color: var(--admin-text-primary, #1a1a1a);
+    color: var(--ui-label, #1d1d1f);
   }
 
   &__option--active &__option-label {
-    color: var(--admin-primary, #1890ff);
+    color: var(--ui-accent-text, #0062ce);
   }
 
   &__option-hint {
     font-size: 12px;
     line-height: 18px;
-    color: var(--admin-text-secondary, #8c8c8c);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 
   &__row {
@@ -324,42 +324,42 @@ const shortPageName = (page: string): string => page.split('/').filter(Boolean).
     gap: 6px;
     height: 32px;
     padding: 0 14px;
-    border: 1px solid var(--admin-border-soft, #f0f0f0);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
     border-radius: 16px;
     background: #fff;
     font-size: 12px;
-    color: var(--admin-text-primary, #1a1a1a);
+    color: var(--ui-label, #1d1d1f);
     cursor: pointer;
     transition: border-color 0.15s, color 0.15s, background 0.15s;
 
     &:hover {
-      border-color: var(--admin-primary, #1890ff);
-      color: var(--admin-primary, #1890ff);
+      border-color: var(--ui-accent, #0071ec);
+      color: var(--ui-accent-text, #0062ce);
     }
   }
 
   &__chip--active {
-    border-color: var(--admin-primary, #1890ff);
+    border-color: var(--ui-accent, #0071ec);
     background: #f0f8ff;
-    color: var(--admin-primary, #1890ff);
+    color: var(--ui-accent-text, #0062ce);
   }
 
   &__chip input {
     margin: 0;
     width: 14px;
     height: 14px;
-    accent-color: var(--admin-primary, #1890ff);
+    accent-color: var(--ui-accent, #0071ec);
   }
 
   &__empty,
   &__stat {
     margin: 0;
     padding: 10px 12px;
-    background: var(--admin-bg-soft, #fafafa);
+    background: var(--ui-surface-subtle, #f7f8fb);
     border-radius: 8px;
     font-size: 12px;
     line-height: 20px;
-    color: var(--admin-text-secondary, #8c8c8c);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 
   &__muted {
@@ -377,10 +377,10 @@ const shortPageName = (page: string): string => page.split('/').filter(Boolean).
     justify-content: space-between;
     gap: 8px;
     padding: 8px 12px;
-    border: 1px solid var(--admin-border-soft, #f0f0f0);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
     border-radius: 8px;
     font-size: 12px;
-    color: var(--admin-text-secondary, #8c8c8c);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 
   &__muted-name {
@@ -396,7 +396,7 @@ const shortPageName = (page: string): string => page.split('/').filter(Boolean).
     border: none;
     background: transparent;
     font-size: 12px;
-    color: var(--admin-primary, #1890ff);
+    color: var(--ui-accent-text, #0062ce);
     cursor: pointer;
 
     &:hover {

@@ -67,18 +67,18 @@ const resolvedTitle = computed(() => {
 
   &__title {
     margin: 0;
-    font-family: var(--admin-font-family);
-    font-size: var(--admin-font-size-page);
+    font-family: var(--ui-font-family);
+    font-size: var(--ui-font-page-title, 24px);
     font-weight: 600;
     line-height: 28px;
     letter-spacing: 0;
-    color: var(--admin-text-primary);
+    color: var(--ui-label, #1d1d1f);
   }
 
   &__subtitle {
     margin-top: 4px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    font-size: var(--ui-font-body, 13px);
     line-height: 20px;
   }
 

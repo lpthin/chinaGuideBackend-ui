@@ -11,101 +11,101 @@
       <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
     </template>
 
-    <FilterBar>
-      <a-form-item label="类别">
-        <a-select v-model:value="category" :options="categoryOptions" allow-clear
-                  placeholder="全部类别" style="width: 140px" @change="load" />
-      </a-form-item>
-      <a-form-item label="状态">
-        <a-select v-model:value="status" :options="statusOptions" allow-clear
-                  placeholder="全部状态" style="width: 140px" @change="load" />
-      </a-form-item>
-      <a-form-item label="关键词">
-        <a-input v-model:value="keyword" allow-clear placeholder="按配方名、recipeKey 或行业代码过滤"
-                 style="width: 260px" @press-enter="load" />
-      </a-form-item>
-      <template #actions>
-        <a-space>
-          <a-button type="primary" :loading="loading" :disabled="loading" @click="load">查询</a-button>
-          <a-button :disabled="loading" @click="resetFilters">重置</a-button>
-        </a-space>
-      </template>
-    </FilterBar>
+    <div class="recipe-library__toolbar">
+      <a-input v-model:value="keyword" allow-clear class="recipe-library__search"
+               placeholder="按配方名、recipeKey 或行业代码过滤" @press-enter="load" />
+      <UiFilterPopover
+        label="筛选"
+        title="筛选配方"
+        :active-count="activeFilterCount"
+        @reset="resetFilters"
+      >
+        <a-form-item label="类别">
+          <a-select v-model:value="category" :options="categoryOptions" allow-clear
+                    placeholder="全部类别" style="width: 100%" @change="load" />
+        </a-form-item>
+        <a-form-item label="状态">
+          <a-select v-model:value="status" :options="statusOptions" allow-clear
+                    placeholder="全部状态" style="width: 100%" @change="load" />
+        </a-form-item>
+      </UiFilterPopover>
+      <a-button :loading="loading" :disabled="loading" @click="load">查询</a-button>
+      <span class="recipe-library__count">{{ loading ? '读取中…' : `共 ${recipes.length} 套配方` }}</span>
+    </div>
 
     <a-alert v-if="loadError" type="error" show-icon class="recipe-library__notice" :message="loadError">
       <template #description>点右上「刷新」重试；如果提示的是权限，说明这个账号没有配方库的读口。</template>
     </a-alert>
 
-    <div class="admin-card">
-      <DataTable
-        :data-source="recipes"
-        :columns="columns"
-        :loading="loading"
-        :error="loadError"
-        :retry="load"
-        empty-line="还没有模板配方；新建入口走后续版本。"
-        row-key="recipeKey"
-        size="middle"
-        :pagination="false"
-        :scroll="{ x: 1360 }"
-      >
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'name'">
-            <strong>{{ record.name }}</strong>
-          </template>
-          <template v-else-if="column.key === 'recipeKey'">
-            {{ record.recipeKey }}
-          </template>
-          <template v-else-if="column.key === 'category'">
-            {{ categoryLabel(record.category) }}
-          </template>
-          <template v-else-if="column.key === 'industryCode'">
-            {{ record.industryCode || '—' }}
-          </template>
-          <template v-else-if="column.key === 'owners'">
-            {{ ownerText(record) }}
-          </template>
-          <template v-else-if="column.key === 'styleCode'">
-            {{ record.styleCode || '—' }}
-          </template>
-          <template v-else-if="column.key === 'skeletonKey'">
-            {{ record.skeletonKey || '—' }}
-          </template>
-          <template v-else-if="column.key === 'status'">
-            <a-tag :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
-          </template>
-          <template v-else-if="column.key === 'version'">
-            v{{ record.version }}
-          </template>
-          <template v-else-if="column.key === 'updatedAt'">
-            {{ formatDateTime(record.updatedAt) }}
-          </template>
-          <template v-else-if="column.key === 'actions'">
-            <a-space size="4" wrap>
-              <a-button size="small" @click="openDetail(record.recipeKey)">详情</a-button>
-              <a-button size="small" :loading="validating && activeKey === record.recipeKey"
-                        :disabled="validating" @click="validateFromList(record)">校验</a-button>
-              <template v-if="canManage">
-                <a-button size="small" :disabled="record.status !== 'draft'"
-                          :title="record.status !== 'draft' ? '只有草稿能编辑；已发布配方请克隆后再改' : ''"
-                          @click="editFromList(record)">编辑</a-button>
-                <a-button size="small" @click="openClone(record)">克隆</a-button>
-                <a-button size="small" @click="openOwners(record)">负责人</a-button>
-                <a-button size="small" type="primary" ghost
-                          :loading="publishing && activeKey === record.recipeKey"
-                          :disabled="publishing" @click="publishFromList(record)">发布</a-button>
-                <a-popconfirm title="停用后新站点选不到这套配方；已按它建出来的站点不动。确认停用？"
-                              :disabled="record.status === 'disabled'"
-                              @confirm="disableRecipe(record.recipeKey)">
+    <UiCard padding="none" class="recipe-library__panel">
+      <div class="recipe-library__table">
+        <DataTable
+          :data-source="recipes"
+          :columns="columns"
+          :loading="loading"
+          :error="loadError"
+          :retry="load"
+          empty-line="还没有模板配方；新建入口走后续版本。"
+          row-key="recipeKey"
+          size="middle"
+          :pagination="false"
+          :scroll="{ x: 1360 }"
+        >
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'name'">
+              <strong>{{ record.name }}</strong>
+            </template>
+            <template v-else-if="column.key === 'recipeKey'">
+              {{ record.recipeKey }}
+            </template>
+            <template v-else-if="column.key === 'category'">
+              {{ categoryLabel(record.category) }}
+            </template>
+            <template v-else-if="column.key === 'industryCode'">
+              {{ record.industryCode || '—' }}
+            </template>
+            <template v-else-if="column.key === 'owners'">
+              {{ ownerText(record) }}
+            </template>
+            <template v-else-if="column.key === 'styleCode'">
+              {{ record.styleCode || '—' }}
+            </template>
+            <template v-else-if="column.key === 'skeletonKey'">
+              {{ record.skeletonKey || '—' }}
+            </template>
+            <template v-else-if="column.key === 'status'">
+              <a-tag :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
+            </template>
+            <template v-else-if="column.key === 'version'">
+              v{{ record.version }}
+            </template>
+            <template v-else-if="column.key === 'updatedAt'">
+              {{ formatDateTime(record.updatedAt) }}
+            </template>
+            <template v-else-if="column.key === 'actions'">
+              <a-space size="4" wrap>
+                <a-button size="small" @click="openDetail(record.recipeKey)">详情</a-button>
+                <a-button size="small" :loading="validating && activeKey === record.recipeKey"
+                          :disabled="validating" @click="validateFromList(record)">校验</a-button>
+                <template v-if="canManage">
+                  <a-button size="small" :disabled="record.status !== 'draft'"
+                            :title="record.status !== 'draft' ? '只有草稿能编辑；已发布配方请克隆后再改' : ''"
+                            @click="editFromList(record)">编辑</a-button>
+                  <a-button size="small" @click="openClone(record)">克隆</a-button>
+                  <a-button size="small" @click="openOwners(record)">负责人</a-button>
+                  <a-button size="small" type="primary" ghost
+                            :loading="publishing && activeKey === record.recipeKey"
+                            :disabled="publishing" @click="publishFromList(record)">发布</a-button>
                   <a-button size="small" danger :loading="disabling && activeKey === record.recipeKey"
-                            :disabled="record.status === 'disabled' || disabling">停用</a-button>
-                </a-popconfirm>
-              </template>
-            </a-space>
+                            :disabled="record.status === 'disabled' || disabling"
+                            @click="askDisable(record.recipeKey)">停用</a-button>
+                </template>
+              </a-space>
+            </template>
           </template>
-        </template>
-      </DataTable>
-    </div>
+        </DataTable>
+      </div>
+    </UiCard>
 
     <a-drawer v-model:open="drawerOpen" placement="right" :width="760" :title="drawerTitle">
       <a-spin :spinning="detailLoading">
@@ -150,10 +150,8 @@
               <a-button type="primary" :loading="publishing" :disabled="!canPublish" @click="publishActive">
                 发布
               </a-button>
-              <a-popconfirm title="停用后新站点选不到这套配方；已按它建出来的站点不动。确认停用？"
-                            :disabled="!canDisable" @confirm="disableRecipe(detail.recipeKey)">
-                <a-button danger :loading="disabling" :disabled="!canDisable">停用</a-button>
-              </a-popconfirm>
+              <a-button danger :loading="disabling" :disabled="!canDisable"
+                        @click="askDisable(detail.recipeKey)">停用</a-button>
             </template>
           </a-space>
           <p v-if="canManage && detail.status !== 'draft'" class="recipe-library__muted">
@@ -222,7 +220,7 @@
                   <a-rate :value="record.rating || 0" :disabled="ratingSaving === record.id"
                           @change="onRatingChange(record, $event)" />
                   <a-button v-if="record.rating != null" type="link" size="small"
-                            :loading="ratingSaving === record.id"
+                            :loading="ratingSaving === record.id" :disabled="ratingSaving === record.id"
                             @click="submitRating(record, null)">撤销</a-button>
                 </div>
                 <span v-else>{{ ratingText(record.rating) }}</span>
@@ -273,94 +271,61 @@
       </a-spin>
     </a-drawer>
 
-    <a-modal v-model:open="formOpen" :title="formMode === 'create' ? '新建模板配方' : '编辑模板配方'"
-             :width="880" :confirm-loading="saving" ok-text="保存" cancel-text="取消" @ok="submitForm">
+    <UiDrawer v-model:open="formOpen" :title="formMode === 'create' ? '新建模板配方' : '编辑模板配方'"
+              :subtitle="formMode === 'create' ? '配方 = 设计系统 + 页面蓝图 + 变量契约 + 素材许可' : form.recipeKey"
+              :width="440">
       <a-alert v-if="formMode === 'edit'" type="info" show-icon class="recipe-library__notice"
                message="编辑保存后配方仍是草稿并让版本 +1；要上线再单独点「发布」。" />
       <a-form layout="vertical" class="recipe-library__form">
-        <a-row :gutter="12">
-          <a-col :span="8">
-            <a-form-item label="recipeKey" required>
-              <a-input v-model:value="form.recipeKey" :disabled="formMode === 'edit'"
-                       placeholder="如 dental-clinic-v1" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="配方名" required>
-              <a-input v-model:value="form.name" placeholder="如 信任型牙科诊所" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="类别" required>
-              <a-select v-model:value="form.category" :options="categoryOptions" />
-            </a-form-item>
-          </a-col>
-        </a-row>
-        <a-row :gutter="12">
-          <a-col :span="6">
-            <a-form-item label="行业代码">
-              <a-input v-model:value="form.industryCode" placeholder="如 dental" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="6">
-            <a-form-item label="风格代码">
-              <a-input v-model:value="form.styleCode" placeholder="如 trust" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="6">
-            <a-form-item label="骨架 key" required>
-              <a-input v-model:value="form.skeletonKey" placeholder="如 dental-trust" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="6">
-            <a-form-item label="皮肤预设">
-              <a-select
-                v-model:value="form.themePresetId"
-                style="width: 100%"
-                placeholder="选择皮肤预设（可不选）"
-                allow-clear
-                show-search
-                option-filter-prop="label"
-                :options="themePresetOptions"
-              />
-            </a-form-item>
-          </a-col>
-        </a-row>
-        <a-row :gutter="12">
-          <a-col :span="8">
-            <a-form-item label="负责人 · 产品">
-              <a-input v-model:value="form.ownerProduct" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="负责人 · 设计">
-              <a-input v-model:value="form.ownerDesign" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="负责人 · 前端">
-              <a-input v-model:value="form.ownerFrontend" />
-            </a-form-item>
-          </a-col>
-        </a-row>
-        <a-row :gutter="12">
-          <a-col :span="8">
-            <a-form-item label="素材许可">
-              <a-select v-model:value="form.licenseCode" :options="licenseOptions" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="对外展示">
-              <a-switch v-model:checked="form.publicVisible"
-                        checked-children="对外" un-checked-children="仅平台" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="署名文案">
-              <a-input v-model:value="form.attributionText" />
-            </a-form-item>
-          </a-col>
-        </a-row>
+        <a-form-item label="recipeKey" required>
+          <a-input v-model:value="form.recipeKey" :disabled="formMode === 'edit'"
+                   placeholder="如 dental-clinic-v1" />
+        </a-form-item>
+        <a-form-item label="配方名" required>
+          <a-input v-model:value="form.name" placeholder="如 信任型牙科诊所" />
+        </a-form-item>
+        <a-form-item label="类别" required>
+          <a-select v-model:value="form.category" :options="categoryOptions" style="width: 100%" />
+        </a-form-item>
+        <a-form-item label="行业代码">
+          <a-input v-model:value="form.industryCode" placeholder="如 dental" />
+        </a-form-item>
+        <a-form-item label="风格代码">
+          <a-input v-model:value="form.styleCode" placeholder="如 trust" />
+        </a-form-item>
+        <a-form-item label="骨架 key" required>
+          <a-input v-model:value="form.skeletonKey" placeholder="如 dental-trust" />
+        </a-form-item>
+        <a-form-item label="皮肤预设">
+          <a-select
+            v-model:value="form.themePresetId"
+            style="width: 100%"
+            placeholder="选择皮肤预设（可不选）"
+            allow-clear
+            show-search
+            option-filter-prop="label"
+            :options="themePresetOptions"
+          />
+        </a-form-item>
+        <a-form-item label="负责人 · 产品">
+          <a-input v-model:value="form.ownerProduct" />
+        </a-form-item>
+        <a-form-item label="负责人 · 设计">
+          <a-input v-model:value="form.ownerDesign" />
+        </a-form-item>
+        <a-form-item label="负责人 · 前端">
+          <a-input v-model:value="form.ownerFrontend" />
+        </a-form-item>
+        <a-form-item label="素材许可">
+          <a-select v-model:value="form.licenseCode" :options="licenseOptions" style="width: 100%" />
+        </a-form-item>
+        <a-form-item label="对外展示">
+          <a-switch v-model:checked="form.publicVisible"
+                    checked-children="对外" un-checked-children="仅平台" />
+        </a-form-item>
+        <a-form-item label="署名文案">
+          <a-input v-model:value="form.attributionText" />
+        </a-form-item>
         <a-form-item label="设计系统（designSystemJson）" required>
           <a-textarea v-model:value="form.designSystemJson" :rows="8" class="recipe-library__code"
                       placeholder="颜色 / 字体 / 间距 / 圆角 / 动效 / 影像 / 语气" />
@@ -379,10 +344,13 @@
                       placeholder='{"items":[]}' />
         </a-form-item>
       </a-form>
-    </a-modal>
+      <template #footer>
+        <a-button :disabled="saving" @click="formOpen = false">取消</a-button>
+        <a-button type="primary" :loading="saving" :disabled="saving" @click="submitForm">保存</a-button>
+      </template>
+    </UiDrawer>
 
-    <a-modal v-model:open="cloneOpen" title="克隆配方" :width="520" :confirm-loading="saving"
-             ok-text="克隆成草稿" cancel-text="取消" @ok="submitClone">
+    <UiDrawer v-model:open="cloneOpen" title="克隆配方" subtitle="克隆成新草稿；线上原配方不动" :width="440">
       <a-alert type="info" show-icon class="recipe-library__notice"
                message="克隆会复制全部配置与素材许可台账，落成新草稿；线上原配方不动。" />
       <a-form layout="vertical">
@@ -397,10 +365,13 @@
           <a-input v-model:value="cloneForm.name" placeholder="留空用「原名 · 副本」" />
         </a-form-item>
       </a-form>
-    </a-modal>
+      <template #footer>
+        <a-button :disabled="saving" @click="cloneOpen = false">取消</a-button>
+        <a-button type="primary" :loading="saving" :disabled="saving" @click="submitClone">克隆成草稿</a-button>
+      </template>
+    </UiDrawer>
 
-    <a-modal v-model:open="ownerOpen" title="负责人" :width="520" :confirm-loading="saving"
-             ok-text="保存负责人" cancel-text="取消" @ok="submitOwners">
+    <UiDrawer v-model:open="ownerOpen" title="负责人" subtitle="只记归属，不改配方内容" :width="440">
       <a-alert type="info" show-icon class="recipe-library__notice"
                message="负责人只记归属，不改配方内容，也不会让版本 +1；留空表示这项还没指定人。" />
       <a-form layout="vertical">
@@ -414,10 +385,13 @@
           <a-input v-model:value="ownerForm.ownerFrontend" />
         </a-form-item>
       </a-form>
-    </a-modal>
+      <template #footer>
+        <a-button :disabled="saving" @click="ownerOpen = false">取消</a-button>
+        <a-button type="primary" :loading="saving" :disabled="saving" @click="submitOwners">保存负责人</a-button>
+      </template>
+    </UiDrawer>
 
-    <a-modal v-model:open="licenseOpen" title="素材许可台账" :width="920" :confirm-loading="saving"
-             ok-text="保存台账" cancel-text="取消" @ok="submitLicenses">
+    <UiDrawer v-model:open="licenseOpen" title="素材许可台账" subtitle="发布闸门逐项核对" :width="720">
       <a-alert type="info" show-icon class="recipe-library__notice"
                message="发布闸门逐项核对：素材清单里的每个 assetCode 都要在这里有 enabled 且 self/authorized/customer 的记录；客户素材没有来源会自动记成 blocked。" />
       <a-spin :spinning="licenseLoading">
@@ -428,46 +402,48 @@
         </div>
         <div v-for="(row, index) in licenseRows" :key="row._uid" class="recipe-library__license-card">
           <a-row :gutter="8">
-            <a-col :span="6">
+            <a-col :span="8">
               <a-form-item label="assetCode" required>
                 <a-input v-model:value="row.assetCode" placeholder="与素材清单一致" />
               </a-form-item>
             </a-col>
-            <a-col :span="7">
+            <a-col :span="8">
               <a-form-item label="素材名">
                 <a-input v-model:value="row.assetName" />
               </a-form-item>
             </a-col>
-            <a-col :span="4">
+            <a-col :span="8">
               <a-form-item label="类型">
-                <a-select v-model:value="row.assetType" :options="assetTypeOptions" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="4">
-              <a-form-item label="许可">
-                <a-select v-model:value="row.licenseCode" :options="licenseOptions" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="3">
-              <a-form-item label="状态">
-                <a-select v-model:value="row.status" :options="licenseStatusOptions" />
+                <a-select v-model:value="row.assetType" :options="assetTypeOptions" style="width: 100%" />
               </a-form-item>
             </a-col>
           </a-row>
           <a-row :gutter="8">
-            <a-col :span="9">
+            <a-col :span="8">
+              <a-form-item label="许可">
+                <a-select v-model:value="row.licenseCode" :options="licenseOptions" style="width: 100%" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="状态">
+                <a-select v-model:value="row.status" :options="licenseStatusOptions" style="width: 100%" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="署名文案">
+                <a-input v-model:value="row.attributionText" />
+              </a-form-item>
+            </a-col>
+          </a-row>
+          <a-row :gutter="8">
+            <a-col :span="12">
               <a-form-item label="来源 URL">
                 <a-input v-model:value="row.sourceUrl" placeholder="客户素材必填，否则按 blocked 记" />
               </a-form-item>
             </a-col>
-            <a-col :span="9">
+            <a-col :span="12">
               <a-form-item label="证据 URL">
                 <a-input v-model:value="row.proofUrl" placeholder="授权邮件/合同/购买记录的链接" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="6">
-              <a-form-item label="署名文案">
-                <a-input v-model:value="row.attributionText" />
               </a-form-item>
             </a-col>
           </a-row>
@@ -479,7 +455,25 @@
           新增一条素材
         </a-button>
       </a-spin>
-    </a-modal>
+      <template #footer>
+        <a-button :disabled="saving" @click="licenseOpen = false">取消</a-button>
+        <a-button type="primary" :loading="saving" :disabled="saving" @click="submitLicenses">保存台账</a-button>
+      </template>
+    </UiDrawer>
+
+    <UiSheet
+      v-model:open="disableSheetOpen"
+      title="确认停用配方"
+      confirm-text="停用"
+      cancel-text="取消"
+      :loading="disabling"
+      @confirm="confirmDisable"
+    >
+      <p class="recipe-library__sheet-text">
+        停用后新站点选不到这套配方；已按它建出来的站点不动。确认停用？
+      </p>
+      <p class="recipe-library__muted">{{ disableTarget }}</p>
+    </UiSheet>
   </PageShell>
 </template>
 
@@ -489,7 +483,7 @@ import { computed, onMounted, ref } from 'vue'
 import message from 'ant-design-vue/es/message'
 import PageShell from '../../components/PageShell.vue'
 import DataTable from '../../components/DataTable.vue'
-import FilterBar from '../../components/FilterBar.vue'
+import { UiCard, UiDrawer, UiFilterPopover, UiSheet } from '../../components/ui'
 import {
   recipesApi,
   type RecipeAssetLicense,
@@ -563,7 +557,7 @@ const columns = [
   { title: '状态', key: 'status' },
   { title: '版本', key: 'version' },
   { title: '更新时间', key: 'updatedAt' },
-  { title: '操作', key: 'actions', fixed: 'right' as const }
+  { title: '操作', key: 'actions', fixed: 'right' as const, width: 300 }
 ]
 
 const usageColumns = [
@@ -582,7 +576,7 @@ const versionColumns = [
   { title: '变更说明', key: 'changeNote' },
   { title: '操作人', key: 'createdBy' },
   { title: '快照时间', key: 'createdAt' },
-  { title: '操作', key: 'actions', fixed: 'right' as const }
+  { title: '操作', key: 'actions', fixed: 'right' as const, width: 140 }
 ]
 
 const loading = ref(false)
@@ -591,6 +585,24 @@ const recipes = ref<RecipeSummary[]>([])
 const category = ref<string | undefined>(undefined)
 const status = ref<string | undefined>(undefined)
 const keyword = ref('')
+
+const activeFilterCount = computed(() => (category.value ? 1 : 0) + (status.value ? 1 : 0))
+
+/** 停用确认 Sheet：列表行与抽屉里都先弹这一张，确认后才发 disable */
+const disableSheetOpen = ref(false)
+const disableTarget = ref('')
+
+function askDisable(recipeKey: string) {
+  if (!canManage.value || !recipeKey) return
+  disableTarget.value = recipeKey
+  disableSheetOpen.value = true
+}
+
+async function confirmDisable() {
+  const recipeKey = disableTarget.value
+  disableSheetOpen.value = false
+  if (recipeKey) await disableRecipe(recipeKey)
+}
 
 const drawerOpen = ref(false)
 const activeKey = ref('')
@@ -1286,33 +1298,129 @@ onMounted(() => {
 
 <style scoped lang="less">
 .recipe-library {
+  font-family: var(--ui-font-family);
+  color: var(--ui-label);
+
   &__notice {
     margin-bottom: 12px;
   }
 
   &__muted {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+  }
+
+  /* 统一工具条：玻璃材质只给工具条这一层，内容卡片保持纯白 */
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: var(--ui-gap);
+    padding: 8px 10px;
+    background: var(--ui-glass-nav-bg);
+    -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+    backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
+  }
+
+  &__search {
+    width: 280px;
+    max-width: 100%;
+  }
+
+  &__count {
+    margin-left: auto;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    white-space: nowrap;
+  }
+
+  /* 主体面板：纯白内容卡 + 44px 行高表格 */
+  &__panel {
+    margin-bottom: var(--ui-gap);
+    overflow: hidden;
+  }
+
+  &__table {
+    :deep(.ant-table) {
+      background: var(--ui-surface);
+      font-size: var(--ui-font-body);
+      line-height: var(--ui-font-body-line);
+    }
+
+    :deep(.ant-table-container),
+    :deep(.ant-table-content) {
+      border-radius: 0;
+    }
+
+    :deep(.ant-table-thead > tr > th) {
+      min-height: var(--ui-row-height);
+      padding: 10px 12px;
+      background: var(--ui-surface-subtle) !important;
+      color: var(--ui-label-2) !important;
+      font-size: var(--ui-font-caption);
+      font-weight: 600;
+      border-bottom: 1px solid var(--ui-hairline);
+    }
+
+    :deep(.ant-table-tbody > tr > td) {
+      height: var(--ui-row-height);
+      padding: 8px 12px;
+      color: var(--ui-label);
+      font-size: var(--ui-font-body);
+      border-bottom: 1px solid var(--ui-hairline);
+    }
+
+    :deep(.ant-table-tbody > tr:hover > td) {
+      background: var(--ui-fill-hover) !important;
+    }
+
+    :deep(.ant-table-tbody > tr > td strong) {
+      color: var(--ui-label);
+      font-weight: 600;
+    }
+  }
+
+  &__sheet-text {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    line-height: var(--ui-font-body-line);
   }
 
   &__meta {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 8px 16px;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px 16px;
     margin-bottom: 16px;
+    padding: 12px 14px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
   }
 
   &__meta-item {
     display: flex;
     gap: 8px;
-    font-size: var(--admin-font-size-dense);
+    min-width: 0;
+    font-size: var(--ui-font-body);
+    line-height: var(--ui-font-body-line);
 
     span {
+      flex: none;
       min-width: 64px;
-      color: var(--admin-text-secondary);
+      color: var(--ui-label-3);
+      font-size: var(--ui-font-caption);
+      line-height: var(--ui-font-body-line);
     }
 
     b {
+      color: var(--ui-label);
       font-weight: 500;
       word-break: break-all;
     }
@@ -1329,9 +1437,9 @@ onMounted(() => {
   &__errors {
     margin: 0 0 12px;
     padding-left: 20px;
-    color: #b91c1c;
-    font-size: var(--admin-font-size-dense);
-    line-height: 1.7;
+    color: var(--ui-danger-text);
+    font-size: var(--ui-font-body);
+    line-height: 1.6;
   }
 
   &__json {
@@ -1340,12 +1448,14 @@ onMounted(() => {
 
   &__json-body {
     margin: 0;
-    padding: 8px 10px;
+    padding: 10px 12px;
     max-height: 320px;
     overflow: auto;
-    background: #f6f7f9;
-    border-radius: 4px;
-    font-size: var(--admin-font-size-caption);
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-field);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
     line-height: 1.55;
     white-space: pre-wrap;
     word-break: break-word;
@@ -1353,8 +1463,11 @@ onMounted(() => {
 
   &__section-title {
     margin: 20px 0 8px;
-    font-size: var(--admin-font-size-body);
-    font-weight: 600;
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.35;
+    letter-spacing: -0.015em;
   }
 
   &__form {
@@ -1362,8 +1475,8 @@ onMounted(() => {
   }
 
   &__code {
-    font-family: Consolas, Monaco, monospace;
-    font-size: var(--admin-font-size-caption);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: var(--ui-font-caption);
     line-height: 1.55;
   }
 
@@ -1376,10 +1489,10 @@ onMounted(() => {
 
   &__license-card {
     margin-bottom: 12px;
-    padding: 10px 12px 2px;
-    border: 1px solid #e5e7eb;
-    border-radius: 6px;
-    background: #fafbfc;
+    padding: 12px 14px 2px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
   }
 
   &__license-footer {
@@ -1391,6 +1504,12 @@ onMounted(() => {
 
   &__license-add {
     margin-top: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recipe-library__toolbar {
+    transition: none;
   }
 }
 </style>

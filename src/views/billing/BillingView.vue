@@ -30,81 +30,66 @@
     </div>
 
     <a-spin v-else :spinning="loading">
-      <a-row :gutter="16" style="margin-bottom: 16px">
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
-                <WalletOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ walletStatText(accountBalance.availableBalance) }}</div>
-                <div class="stat-title">可用余额</div>
-              </div>
+      <!-- 顶部四张纯白轻指标卡（可用余额 / 账单总数 / 本月消费 / 冻结金额）：不透明、不模糊 -->
+      <div class="metric-grid">
+        <div class="metric-card">
+          <div class="metric-card__main">
+            <span class="metric-card__icon metric-card__icon--green"><WalletOutlined /></span>
+            <div class="metric-card__info">
+              <div class="stat-value">{{ walletStatText(accountBalance.availableBalance) }}</div>
+              <div class="stat-title">可用余额</div>
             </div>
-            <div class="stat-actions">
-              <a-button type="link" size="small" @click="showRechargeModal">充值</a-button>
-              <a-button type="link" size="small" @click="showWithdrawModal">提现</a-button>
+          </div>
+          <div class="metric-card__actions">
+            <a-button type="link" size="small" @click="showRechargeModal">充值</a-button>
+            <a-button type="link" size="small" @click="showWithdrawModal">提现</a-button>
+          </div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-card__main">
+            <span class="metric-card__icon metric-card__icon--blue"><FileTextOutlined /></span>
+            <div class="metric-card__info">
+              <!-- 这一格以前读的是列表的 total：读失败时那个数被清成 0，屏上就念成「账单总数 0」。
+                   现在没读到、或这家读不到，都不许摆 0 -->
+              <div class="stat-value" data-testid="card-invoice-total">{{ invoiceTotalText }}</div>
+              <div class="stat-title">{{ filterActive ? '筛选命中条数' : '账单总数' }}</div>
             </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
-                <FileTextOutlined />
-              </div>
-              <div class="stat-info">
-                <!-- 这一格以前读的是列表的 total：读失败时那个数被清成 0，屏上就念成「账单总数 0」。
-                     现在没读到、或这家读不到，都不许摆 0 -->
-                <div class="stat-value" data-testid="card-invoice-total">{{ invoiceTotalText }}</div>
-                <div class="stat-title">{{ filterActive ? '筛选命中条数' : '账单总数' }}</div>
-              </div>
+          </div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-card__main">
+            <span class="metric-card__icon metric-card__icon--orange"><DollarOutlined /></span>
+            <div class="metric-card__info">
+              <div class="stat-value" data-testid="card-month">{{ monthStatText }}</div>
+              <div class="stat-title">本月消费</div>
             </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
-                <DollarOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value" data-testid="card-month">{{ monthStatText }}</div>
-                <div class="stat-title">本月消费</div>
-              </div>
+          </div>
+          <!-- 改前这一格靠 v-if 在上月为 0 时整块不画，而接口那一发回的是编出来的 +100%：
+               界面把它藏起来不等于后端没说过。现在「比不出」有三种成因，各说一句，都由
+               后端那格 growthRate=null 触发，界面不再自己拿上月的数当分母去猜。 -->
+          <div class="metric-card__extra">
+            <span
+              v-if="growthArrow"
+              :class="growthArrow === 'up' ? 'growth-up' : 'growth-down'"
+              data-testid="growth-arrow"
+            >
+              {{ growthArrow === 'up' ? '+' : '' }}{{ formatDecimal(consumptionStats.growthRate, 1) }}%
+            </span>
+            <span v-else class="growth-none" data-testid="growth-line">{{ growthSentence }}</span>
+          </div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-card__main">
+            <span class="metric-card__icon metric-card__icon--indigo"><BankOutlined /></span>
+            <div class="metric-card__info">
+              <!-- 这一张以前读的是「信用额度」：后端那一格写死 50000.00，库里没有这一列（M-P91 拍板 2）。
+                   换成读真有的 frozen_balance，标题一并改口 -->
+              <div class="stat-value">{{ walletStatText(accountBalance.frozenBalance) }}</div>
+              <div class="stat-title">冻结金额</div>
             </div>
-            <!-- 改前这一格靠 v-if 在上月为 0 时整块不画，而接口那一发回的是编出来的 +100%：
-                 界面把它藏起来不等于后端没说过。现在「比不出」有三种成因，各说一句，都由
-                 后端那格 growthRate=null 触发，界面不再自己拿上月的数当分母去猜。 -->
-            <div class="stat-extra">
-              <span
-                v-if="growthArrow"
-                :class="growthArrow === 'up' ? 'growth-up' : 'growth-down'"
-                data-testid="growth-arrow"
-              >
-                {{ growthArrow === 'up' ? '+' : '' }}{{ formatDecimal(consumptionStats.growthRate, 1) }}%
-              </span>
-              <span v-else class="growth-none" data-testid="growth-line">{{ growthSentence }}</span>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
-                <BankOutlined />
-              </div>
-              <div class="stat-info">
-                <!-- 这一张以前读的是「信用额度」：后端那一格写死 50000.00，库里没有这一列（M-P91 拍板 2）。
-                     换成读真有的 frozen_balance，标题一并改口 -->
-                <div class="stat-value">{{ walletStatText(accountBalance.frozenBalance) }}</div>
-                <div class="stat-title">冻结金额</div>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-      </a-row>
+          </div>
+        </div>
+      </div>
 
       <!-- 「这家还没有钱包」与「这一发没读到」分开念，四张卡不许用 ¥0.00 糊过去 -->
       <a-alert
@@ -133,48 +118,83 @@
         重新读取本月消费
       </a-button>
 
-      <a-card title="充值套餐" :bordered="false" style="margin-bottom: 16px">
-        <a-row :gutter="16">
-          <a-col :span="6" v-for="pkg in rechargePackages" :key="pkg.id">
-            <a-card
-              :class="['package-card', { popular: pkg.isPopular, recommended: pkg.isRecommended }]"
-              hoverable
-            >
-              <div v-if="pkg.isPopular" class="package-badge popular">热门</div>
-              <div v-if="pkg.isRecommended" class="package-badge recommended">推荐</div>
-              <div class="package-name">{{ pkg.name }}</div>
-              <div class="package-price">
-                <span class="price-symbol">¥</span>
-                <span class="price-value">{{ pkg.discountAmount }}</span>
-              </div>
-              <div class="package-original" v-if="pkg.originalAmount > pkg.discountAmount">
-                原价 ¥{{ pkg.originalAmount }}
-              </div>
-              <div class="package-bonus" v-if="pkg.bonusAmount > 0">
-                赠送 ¥{{ pkg.bonusAmount }}
-              </div>
-              <div class="package-total">
-                到账 ¥{{ pkg.totalAmount }}
-              </div>
-              <a-button
-                :type="pkg.isRecommended ? 'primary' : 'default'"
-                block
-                @click="handleRechargePackage(pkg.id)"
-              >
-                立即购买
-              </a-button>
-            </a-card>
-          </a-col>
-        </a-row>
-      </a-card>
+      <UiCard class="package-panel" padding="md">
+        <template #header>
+          <div class="panel-title-group">
+            <h3 class="panel-title">充值套餐</h3>
+            <p class="panel-sub">点一档套餐就按那一档的金额打开充值弹窗。</p>
+          </div>
+        </template>
+        <div class="package-grid">
+          <div
+            v-for="pkg in rechargePackages"
+            :key="pkg.id"
+            :class="['package-card', { popular: pkg.isPopular, recommended: pkg.isRecommended }]"
+          >
+            <div v-if="pkg.isPopular" class="package-badge popular">热门</div>
+            <div v-if="pkg.isRecommended" class="package-badge recommended">推荐</div>
+            <div class="package-name">{{ pkg.name }}</div>
+            <div class="package-price">
+              <span class="price-symbol">¥</span>
+              <span class="price-value">{{ pkg.discountAmount }}</span>
+            </div>
+            <div class="package-original" v-if="pkg.originalAmount > pkg.discountAmount">
+              原价 ¥{{ pkg.originalAmount }}
+            </div>
+            <div class="package-bonus" v-if="pkg.bonusAmount > 0">
+              赠送 ¥{{ pkg.bonusAmount }}
+            </div>
+            <div class="package-total">
+              到账 ¥{{ pkg.totalAmount }}
+            </div>
+            <a-button block @click="handleRechargePackage(pkg.id)">立即购买</a-button>
+          </div>
+        </div>
+      </UiCard>
 
-      <!-- 卡片名跟着里面这批数据走：屏名「账单管理」上面刚念过，这里再摆一遍是同一屏两个标题 -->
-      <a-card title="账单列表" :bordered="false">
-        <!-- 筛选原挤在卡片 #extra、和列表分两处，收进 FilterBar：字段靠左、导出靠右 -->
-        <filter-bar>
+      <!-- 玻璃工具栏：账期 Popover + 日期区间 + 状态 / 关键词筛选 + 导出 / 更多 -->
+      <div class="billing-toolbar">
+        <div class="billing-toolbar__row">
+          <UiPopover v-model:open="periodOpen" placement="bottom-start" :width="240">
+            <template #trigger>
+              <button
+                type="button"
+                class="glass-control period-trigger"
+                aria-label="账期"
+                :aria-expanded="periodOpen"
+              >
+                <CalendarOutlined />
+                <span class="period-trigger__label">账期</span>
+                <span class="period-trigger__value">{{ periodLabel }}</span>
+                <DownOutlined class="period-trigger__chev" />
+              </button>
+            </template>
+            <div class="period-menu" role="menu">
+              <button
+                v-for="preset in periodPresets"
+                :key="preset.key"
+                type="button"
+                role="menuitemradio"
+                class="period-menu__item"
+                :aria-checked="activePeriodKey === preset.key"
+                @click="applyPeriodPreset(preset.key)"
+              >
+                <span>{{ preset.label }}</span>
+                <CheckOutlined v-if="activePeriodKey === preset.key" class="period-menu__check" />
+              </button>
+              <p class="period-menu__note">也可以在右侧直接选具体日期区间。</p>
+            </div>
+          </UiPopover>
+
+          <a-range-picker
+            v-model:value="dateRange"
+            value-format="YYYY-MM-DD"
+            class="billing-range"
+            @change="handleDateChange"
+          />
           <a-select
             v-model:value="queryParams.status"
-            style="width: 120px"
+            class="billing-status"
             placeholder="状态"
             allowClear
             @change="loadInvoices"
@@ -184,26 +204,54 @@
             <a-select-option :value="InvoiceStatus.OVERDUE">已逾期</a-select-option>
             <a-select-option :value="InvoiceStatus.CANCELLED">已取消</a-select-option>
           </a-select>
-          <a-range-picker
-            v-model:value="dateRange"
-            value-format="YYYY-MM-DD"
-            style="width: 240px"
-            @change="handleDateChange"
-          />
           <a-input-search
             v-model:value="queryParams.keyword"
+            class="billing-search"
             placeholder="搜索账单号"
-            style="width: 200px"
             enter-button
             @search="loadInvoices"
           />
-          <template #actions>
-            <a-space>
-              <a-button :loading="exportLoading" :disabled="exportLoading" @click="handleExport">导出</a-button>
-            </a-space>
-          </template>
-        </filter-bar>
+          <span class="billing-toolbar__spacer"></span>
+          <a-button
+            class="billing-tool"
+            :loading="exportLoading"
+            :disabled="exportLoading"
+            @click="handleExport"
+          >
+            导出
+          </a-button>
+          <UiPopover v-model:open="moreOpen" placement="bottom-end" :width="220">
+            <template #trigger>
+              <button
+                type="button"
+                class="glass-control"
+                aria-label="更多操作"
+                :aria-expanded="moreOpen"
+              >
+                <EllipsisOutlined />
+                更多
+              </button>
+            </template>
+            <div class="more-menu" role="menu">
+              <button type="button" class="more-menu__item" @click="reloadFromMenu">重新读取余额与统计</button>
+              <button type="button" class="more-menu__item" @click="refreshListFromMenu">刷新账单列表</button>
+            </div>
+          </UiPopover>
+        </div>
+      </div>
 
+      <!-- 纯白账单卡：卡片名跟着里面这批数据走 -->
+      <UiCard class="billing-card" padding="none">
+        <template #header>
+          <div class="billing-card__head">
+            <div class="panel-title-group">
+              <h3 class="panel-title">账单列表</h3>
+              <p class="panel-sub">点击任意一行打开右侧账单详情。</p>
+            </div>
+            <span class="billing-card__count">{{ listCountText }}</span>
+          </div>
+        </template>
+        <div class="billing-table-wrap" :class="{ 'is-loading': tableLoading }">
         <DataTable
           :scroll="{ x: 'max-content' }"
           :columns="invoiceColumns"
@@ -215,6 +263,7 @@
           :retry="loadInvoices"
           :keep-stale-on-error="true"
           :stale-key="invoiceContextKey"
+          :custom-row="invoiceRowAttrs"
         >
           <template #emptyText>
             <!-- 空列表有三种完全不同的成因（真的没有 / 这一家读不到 / 这一页翻过了头），
@@ -263,7 +312,8 @@
             </template>
           </template>
         </DataTable>
-      </a-card>
+        </div>
+      </UiCard>
     </a-spin>
 
     <a-modal
@@ -341,6 +391,10 @@ import {
   DollarOutlined,
   BankOutlined,
   TeamOutlined,
+  CalendarOutlined,
+  DownOutlined,
+  CheckOutlined,
+  EllipsisOutlined,
 } from '@ant-design/icons-vue'
 import { InvoiceStatus, Currency } from '../../types/billing'
 import { invoiceStatusLabel, invoiceStatusColor } from '../../utils/invoiceStatus'
@@ -355,9 +409,9 @@ import { walletIsActive } from '../../utils/walletState'
 import { useAuthStore } from '../../stores/auth'
 import InvoiceDetailDrawer from './InvoiceDetailDrawer.vue'
 import DataTable from '../../components/DataTable.vue'
-import FilterBar from '../../components/FilterBar.vue'
 import StateBlock from '../../components/StateBlock.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
+import { UiCard, UiPopover } from '../../components/ui'
 import { asEmptyReason, shouldJumpBackToFirstPage, JUMP_BACK_NOTICE, type EmptyReason } from '../../utils/emptyPage'
 import { logError } from '../../utils/errorLog'
 import PageTitle from '../../components/PageTitle.vue'
@@ -373,6 +427,8 @@ const withdrawModalVisible = ref(false)
 const detailDrawerVisible = ref(false)
 const currentInvoiceId = ref<number | null>(null)
 const dateRange = ref<[string, string] | undefined>()
+const periodOpen = ref(false)
+const moreOpen = ref(false)
 
 // 卡片上那两个金额是「读回来的」，读不到就是 null，不许用 0 冒充「查过了，就是零钱」
 const accountBalance = reactive({
@@ -531,6 +587,13 @@ const invoiceTotalText = computed(() => {
   if (invoiceReadFailed.value) return '没取到'
   if (invoiceEmptyReason.value === 'NOT_VISIBLE') return '—'
   return String(pagination.total)
+})
+
+/** 列表卡头那句条数：跟第二张卡同一个口径，读失败 / 读不到都不许念成 0 条 */
+const listCountText = computed(() => {
+  if (invoiceReadFailed.value) return '条数没取到'
+  if (invoiceEmptyReason.value === 'NOT_VISIBLE') return '这一档读不到'
+  return `共 ${pagination.total} 条`
 })
 
 /** 卡片上的钱：读失败说「没取到」，这家没开过钱包说「—」，都不许念成 ¥0.00 */
@@ -756,6 +819,72 @@ function handleDateChange(dates: [string, string] | undefined) {
   loadInvoices()
 }
 
+/** 账期快选：只是替人填起止日期，走的还是 handleDateChange 那一条路 */
+const periodPresets = [
+  { key: 'all', label: '全部账期' },
+  { key: 'thisMonth', label: '本月' },
+  { key: 'lastMonth', label: '上月' },
+  { key: 'last30', label: '近 30 天' },
+] as const
+
+function isoDate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+function presetRange(key: string): [string, string] | undefined {
+  const now = new Date()
+  if (key === 'thisMonth') {
+    return [isoDate(new Date(now.getFullYear(), now.getMonth(), 1)), isoDate(now)]
+  }
+  if (key === 'lastMonth') {
+    return [
+      isoDate(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
+      isoDate(new Date(now.getFullYear(), now.getMonth(), 0)),
+    ]
+  }
+  if (key === 'last30') {
+    const start = new Date(now)
+    start.setDate(start.getDate() - 29)
+    return [isoDate(start), isoDate(now)]
+  }
+  return undefined
+}
+
+const activePeriodKey = computed(() => {
+  const { startDate, endDate } = queryParams
+  if (!startDate || !endDate) return 'all'
+  const matched = periodPresets.find(preset => {
+    const range = presetRange(preset.key)
+    return Boolean(range) && range![0] === startDate && range![1] === endDate
+  })
+  return matched ? matched.key : 'custom'
+})
+
+const periodLabel = computed(() => {
+  const key = activePeriodKey.value
+  if (key === 'all') return '全部'
+  if (key === 'custom') return `${queryParams.startDate} ~ ${queryParams.endDate}`
+  return periodPresets.find(preset => preset.key === key)?.label ?? ''
+})
+
+function applyPeriodPreset(key: string) {
+  periodOpen.value = false
+  dateRange.value = presetRange(key)
+  handleDateChange(dateRange.value)
+}
+
+function reloadFromMenu() {
+  moreOpen.value = false
+  reloadWalletAndStats()
+}
+
+function refreshListFromMenu() {
+  moreOpen.value = false
+  loadInvoices()
+}
+
 async function handleExport() {
   const tenantId = requestedTenantId.value
   if (tenantId === null) return
@@ -886,6 +1015,18 @@ function viewInvoiceDetail(record: Invoice) {
   detailDrawerVisible.value = true
 }
 
+/** 点整行进右侧账单抽屉；行里的链接与按钮各管各的，不跟着再开一次 */
+function invoiceRowAttrs(record: Invoice) {
+  return {
+    class: 'invoice-row',
+    onClick: (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target?.closest('a,button')) return
+      viewInvoiceDetail(record)
+    },
+  }
+}
+
 /**
  * 客户快选（批 2 UI 收敛）：只在没选定客户时读一份租户清单给聚焦卡，选定客户后不读
  * （那一发是 /admin/tenants，读口本身是超管权限，跟这一页的门槛一致）。
@@ -955,33 +1096,42 @@ onMounted(() => {
 
 <style scoped lang="less">
 .billing-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
   width: 100%;
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+  color: var(--ui-label);
 }
 
 .scope-line {
-  margin-bottom: 12px;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
 
   &--warn {
-    color: var(--admin-burn-text);
+    color: var(--ui-orange-text);
   }
 }
 
-/* 没选定客户时的聚焦卡（批 2 UI 收敛）：图标 + 一句话 + 客户快选，色只取 tokens 变量 */
+/* 没选定客户时的聚焦卡：图标 + 一句引导 + 客户快选，纯白不透明 */
 .pick-tenant {
-  margin-bottom: 16px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  background: var(--admin-fill-hover);
-  padding: var(--admin-space-2, 16px) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 16px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
 
   &__icon {
-    margin-bottom: var(--admin-space-2, 16px);
     font-size: 30px;
     line-height: 1;
-    color: var(--admin-primary);
-    text-align: center;
+    color: var(--ui-accent-text);
   }
 
   &__select {
@@ -989,165 +1139,471 @@ onMounted(() => {
   }
 }
 
-.stat-card {
-  cursor: pointer;
-  transition: all 0.3s;
+/* ── 顶部轻指标卡：纯白不透明、约 22px 等宽读数、14px 间距 ── */
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-gap);
+}
+
+.metric-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 13px 14px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring);
 
   &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    transform: translateY(-1px);
+    box-shadow: var(--ui-shadow-card-hover);
+  }
+
+  &__main {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+  }
+
+  &__icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--ui-radius-pill);
+    font-size: 17px;
+
+    &--green {
+      color: var(--ui-green-text);
+      background: var(--ui-fill-hover);
+    }
+
+    &--blue {
+      color: var(--ui-accent-text);
+      background: var(--ui-accent-soft);
+    }
+
+    &--orange {
+      color: var(--ui-orange-text);
+      background: var(--ui-fill-hover);
+    }
+
+    &--indigo {
+      color: var(--ui-accent-text);
+      background: var(--ui-fill-hover);
+    }
+  }
+
+  &__info {
+    min-width: 0;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-top: 9px;
+    border-top: 1px solid var(--ui-hairline);
+  }
+
+  &__extra {
+    padding-top: 9px;
+    border-top: 1px solid var(--ui-hairline);
+    font-size: var(--ui-font-caption);
+    font-variant-numeric: tabular-nums;
   }
 }
 
-.stat-content {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  color: #fff;
-}
-
-.stat-info {
-  flex: 1;
-}
-
 .stat-value {
-  font-size: var(--admin-font-size-display);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-  line-height: 1.2;
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
+  line-height: var(--ui-font-metric-line);
+  letter-spacing: -0.02em;
+  color: var(--ui-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stat-title {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-muted);
-  margin-top: 4px;
-}
-
-.stat-actions {
-  display: flex;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--admin-border-soft);
-}
-
-.stat-extra {
-  padding-top: 8px;
-  border-top: 1px solid var(--admin-border-soft);
-}
-
-.pending {
-  color: var(--admin-burn-text);
+  margin-top: 2px;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
 }
 
 .growth-up {
-  color: var(--admin-success-text);
+  color: var(--ui-green-text);
 }
 
 .growth-down {
-  color: var(--admin-danger-text);
+  color: var(--ui-danger-text);
 }
 
 /* 比不出涨跌时那一句话：不给涨跌色，免得一句「比不出」被看成「跌」 */
 .growth-none {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
 }
 
-.credit-used {
-  color: var(--admin-text-muted);
+/* ── 面板题（充值套餐 / 账单列表） ── */
+.panel-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.3;
+  color: var(--ui-label);
+}
+
+.panel-sub {
+  margin: 0;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
+}
+
+/* ── 充值套餐：浅一档的小卡，热门/推荐只染描边与徽标 ── */
+.package-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--ui-gap);
 }
 
 .package-card {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 14px 14px;
   text-align: center;
-  transition: all 0.3s;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  transition:
+    transform var(--ui-dur-popover) var(--ui-ease-spring),
+    box-shadow var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease;
 
   &:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    transform: translateY(-2px);
+    box-shadow: var(--ui-shadow-card-hover);
   }
 
   &.popular {
-    border-color: var(--admin-burn-text);
+    border-color: var(--ui-orange-text);
   }
 
   &.recommended {
-    border-color: var(--admin-primary);
+    border-color: var(--ui-accent);
+  }
+
+  .ant-btn {
+    margin-top: 8px;
+    border-radius: var(--ui-radius-btn);
   }
 }
 
 .package-badge {
   position: absolute;
-  top: -1px;
-  right: -1px;
-  padding: 4px 12px;
-  font-size: var(--admin-font-size-caption);
-  border-radius: 0 8px 0 8px;
-  color: #fff;
+  top: 8px;
+  right: 8px;
+  padding: 1px 8px;
+  font-size: var(--ui-font-micro);
+  line-height: 1.6;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-fill-hover);
 
   &.popular {
-    background: linear-gradient(135deg, var(--admin-burn-text) 0%, var(--admin-warning-text) 100%);
+    color: var(--ui-orange-text);
   }
 
   &.recommended {
-    background: linear-gradient(135deg, var(--admin-primary) 0%, var(--admin-primary-2) 100%);
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
   }
 }
 
 .package-name {
-  font-size: var(--admin-font-size-title);
-  font-weight: 500;
-  color: var(--admin-text-primary);
-  margin-bottom: 12px;
+  margin-top: 4px;
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  color: var(--ui-label);
 }
 
 .package-price {
-  margin-bottom: 8px;
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
 
   .price-symbol {
-    font-size: var(--admin-font-size-title);
-    color: var(--admin-danger-text);
+    font-size: var(--ui-font-body);
+    color: var(--ui-orange-text);
   }
 
   .price-value {
-    font-size: var(--admin-font-size-display-lg);
-    font-weight: 600;
-    color: var(--admin-danger-text);
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    color: var(--ui-orange-text);
   }
 }
 
 .package-original {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-muted);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-3);
   text-decoration: line-through;
-  margin-bottom: 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 .package-bonus {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-success-text);
-  margin-bottom: 4px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-green-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .package-total {
-  font-size: var(--admin-font-size-body);
-  color: var(--admin-text-primary);
-  margin-bottom: 16px;
+  margin-bottom: 6px;
+  font-size: var(--ui-font-body);
+  color: var(--ui-label);
+  font-variant-numeric: tabular-nums;
 }
 
+/* ── 玻璃工具栏：玻璃只在这一条工具条与弹层/抽屉上，内容卡仍是纯白 ── */
+.billing-toolbar {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  padding: 7px 8px;
+  background: var(--ui-glass-popover-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-popper);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &__spacer {
+    flex: 1 1 auto;
+  }
+}
+
+.glass-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--ui-control-height-md);
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label);
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-field);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease;
+
+  &:hover {
+    background: var(--ui-control-bg-hover);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--ui-shadow-focus);
+  }
+}
+
+.period-trigger {
+  &__label {
+    color: var(--ui-label-2);
+  }
+
+  &__value {
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__chev {
+    font-size: 10px;
+    color: var(--ui-label-3);
+  }
+}
+
+.period-menu,
+.more-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.period-menu__item,
+.more-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--ui-fill-hover);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--ui-shadow-focus);
+  }
+}
+
+.period-menu__check {
+  font-size: 11px;
+  color: var(--ui-accent-text);
+}
+
+.period-menu__note {
+  margin: 4px 6px 2px;
+  padding-top: 6px;
+  font-size: var(--ui-font-micro);
+  color: var(--ui-label-3);
+  border-top: 1px solid var(--ui-hairline);
+}
+
+.billing-range {
+  width: 240px;
+}
+
+.billing-status {
+  width: 124px;
+}
+
+.billing-search {
+  width: 210px;
+}
+
+.billing-tool {
+  border-radius: var(--ui-radius-field);
+}
+
+.billing-card {
+  overflow: hidden;
+
+  :deep(.ui-card__header) {
+    align-items: center;
+    padding: 13px 16px 11px;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+}
+
+.billing-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.billing-card__count {
+  flex: none;
+  padding: 2px 10px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
+  background: var(--ui-fill-hover);
+  border-radius: var(--ui-radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+.billing-table-wrap {
+  transition: opacity var(--ui-dur-fast) ease;
+
+  &.is-loading {
+    opacity: 0.55;
+  }
+
+  :deep(.ant-table-tbody > tr.invoice-row) {
+    cursor: pointer;
+    animation: billing-row-in 0.22s var(--ui-ease-spring) both;
+  }
+
+  :deep(.ant-table-tbody > tr.invoice-row > td) {
+    font-size: var(--ui-font-body);
+  }
+}
+
+@keyframes billing-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+
 .amount {
-  font-weight: 500;
-  color: var(--admin-text-primary);
+  font-weight: 600;
+  color: var(--ui-label);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+  .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metric-card,
+  .package-card,
+  .billing-table-wrap :deep(.ant-table-tbody > tr.invoice-row) {
+    animation: none;
+    transition: none;
+  }
+
+  .metric-card:hover,
+  .package-card:hover {
+    transform: none;
+  }
 }
 </style>

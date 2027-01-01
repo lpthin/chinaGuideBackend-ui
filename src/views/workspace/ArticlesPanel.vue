@@ -1,6 +1,6 @@
 <template>
   <div class="articles-panel-page">
-    <PageTitle>
+    <PageTitle :summary="pageSummary">
       <template #extra>
         <div class="article-command-bar">
           <a-button
@@ -13,24 +13,29 @@
             <template #icon><PlusOutlined /></template>
             新建文章
           </a-button>
-          <a-button class="command-btn quick-entry-btn" :disabled="requestedTenantId === null" @click="goToDrafts">
-            <FileTextOutlined class="command-btn__icon" />
-            <span>草稿箱</span>
-            <span class="entry-count">{{ statText(stats.draftCount) }} 篇</span>
-          </a-button>
-          <a-button class="command-btn quick-entry-btn" :disabled="requestedTenantId === null" @click="goToReview">
-            <AuditOutlined class="command-btn__icon" />
-            <span>待审核</span>
-            <span class="entry-count">{{ statText(stats.pendingReview) }} 篇</span>
-          </a-button>
           <a-dropdown :trigger="['click']" placement="bottomRight">
-            <a-button class="command-btn recent-edits-btn">
-              <ClockCircleOutlined class="command-btn__icon" />
-              <span>最近编辑</span>
+            <button type="button" class="glass-control more-btn" aria-label="更多操作">
+              <MoreOutlined />
+              <span>更多</span>
               <DownOutlined class="command-btn__caret" />
-            </a-button>
+            </button>
             <template #overlay>
               <a-menu class="recent-edits-menu">
+                <a-menu-item class="quick-entry-item" :disabled="requestedTenantId === null" @click="goToDrafts">
+                  <FileTextOutlined class="command-btn__icon" />
+                  <span>草稿箱</span>
+                  <span class="entry-count">{{ statText(stats.draftCount) }} 篇</span>
+                </a-menu-item>
+                <a-menu-item class="quick-entry-item" :disabled="requestedTenantId === null" @click="goToReview">
+                  <AuditOutlined class="command-btn__icon" />
+                  <span>待审核</span>
+                  <span class="entry-count">{{ statText(stats.pendingReview) }} 篇</span>
+                </a-menu-item>
+                <a-menu-divider />
+                <a-menu-item disabled class="recent-menu-head">
+                  <ClockCircleOutlined class="command-btn__icon" />
+                  <span>最近编辑</span>
+                </a-menu-item>
                 <a-menu-item v-if="!recentEdits.length" disabled>暂无编辑记录</a-menu-item>
                 <a-menu-item
                   v-for="item in recentEdits.slice(0, 6)"
@@ -68,7 +73,7 @@
     >
       <template #description>
         <div>《{{ publishBlocked.title }}》：{{ publishBlocked.detail }}</div>
-        <div style="margin-top: 4px; color: rgba(0, 0, 0, 0.45)">
+        <div style="margin-top: 4px; color: var(--ui-label-3)">
           缺一项都不会放行。补齐后重新提交审核，再发布。
         </div>
       </template>
@@ -83,7 +88,7 @@
       <!-- 主内容区：列表占满整行，快捷动作都收进页头按钮 -->
       <div class="articles-main">
           <a-card class="main-card" :bordered="false">
-            <!-- 方案二 · 搜索优先：主行只留搜索 + 高级筛选 + 重置 -->
+            <!-- 搜索优先：搜索胶囊 + 高级筛选浮层 + 视图切换分段 + 刷新 -->
             <div class="v2-toolbar">
               <div class="v2-search-row">
                 <div class="v2-search">
@@ -111,101 +116,131 @@
                     :bordered="false"
                   />
                 </div>
-                <a-button
-                  class="v2-filter-toggle"
-                  :class="{ 'is-open': showAdvancedFilter }"
-                  @click="showAdvancedFilter = !showAdvancedFilter"
+                <UiPopover
+                  v-model:open="showAdvancedFilter"
+                  placement="bottom-end"
+                  :width="360"
+                  aria-label="高级筛选"
                 >
-                  <template #icon><FilterOutlined /></template>
-                  {{ showAdvancedFilter ? '收起筛选' : '高级筛选' }}
-                  <span v-if="advancedActiveCount" class="v2-filter-count">{{ advancedActiveCount }}</span>
-                </a-button>
-                <a-button class="v2-reset-btn" title="重置筛选" @click="resetFilter">
-                  <template #icon><ReloadOutlined /></template>
-                  重置
-                </a-button>
-              </div>
-
-              <!-- 高级筛选面板：站点 / 栏目 / 状态 / 作者 / 时间 / 标签 / 搜索范围 -->
-              <div v-show="showAdvancedFilter" class="v2-advanced">
-                <div class="v2-adv-grid">
-                  <div v-if="siteOptions.length > 1" class="v2-field">
-                    <label>所属站点 <span class="v2-field__tip">（按站点缩小范围，仅多站点时显示）</span></label>
-                    <a-select
-                      v-model:value="siteFilter"
-                      style="width: 100%"
-                      placeholder="全部站点"
-                      allow-clear
-                      @change="onSiteChange"
+                  <template #trigger>
+                    <button
+                      type="button"
+                      class="glass-control v2-filter-toggle"
+                      :class="{ 'is-open': showAdvancedFilter }"
                     >
-                      <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">
-                        {{ s.name }}{{ s.archived ? '（已归档）' : '' }}
-                      </a-select-option>
-                    </a-select>
-                  </div>
-                  <div v-if="canReadColumns" class="v2-field">
-                    <label>所属栏目</label>
-                    <a-tree-select
-                      v-model:value="filterForm.columnPageId"
-                      :tree-data="categoryTreeData"
-                      placeholder="选择栏目"
-                      style="width: 100%"
-                      :tree-default-expand-all="true"
-                      allow-clear
-                    />
-                  </div>
-                  <div class="v2-field">
-                    <label>文章状态</label>
-                    <a-select
-                      v-model:value="filterForm.status"
-                      style="width: 100%"
-                      allow-clear
-                      placeholder="全部状态"
-                    >
-                      <a-select-option value="draft">草稿</a-select-option>
-                      <a-select-option value="pending_review">待审核</a-select-option>
-                      <a-select-option value="approved">审核通过</a-select-option>
-                      <a-select-option value="scheduled">已排期</a-select-option>
-                      <a-select-option value="published">已发布</a-select-option>
-                      <a-select-option value="offline">已下架</a-select-option>
-                      <a-select-option value="rejected">已驳回</a-select-option>
-                    </a-select>
-                  </div>
-                  <div v-if="canReadUsers" class="v2-field">
-                    <label>作者</label>
-                    <a-select
-                      v-model:value="filterForm.authorId"
-                      style="width: 100%"
-                      allow-clear
-                      placeholder="选择作者"
-                    >
-                      <a-select-option v-for="a in authors" :key="a.id" :value="a.id">{{ a.name }}</a-select-option>
-                    </a-select>
-                  </div>
-                  <div class="v2-field">
-                    <label>时间范围</label>
-                    <a-range-picker v-model:value="filterForm.dateRange" style="width: 100%" />
-                  </div>
-                  <div class="v2-field">
-                    <label>标签</label>
-                    <a-select
-                      v-model:value="filterForm.tags"
-                      mode="multiple"
-                      style="width: 100%"
-                      placeholder="选择标签"
-                      allow-clear
-                    >
-                      <a-select-option v-for="tag in allTags" :key="tag" :value="tag">{{ tag }}</a-select-option>
-                    </a-select>
-                  </div>
+                      <FilterOutlined />
+                      <span>{{ showAdvancedFilter ? '收起筛选' : '高级筛选' }}</span>
+                      <span v-if="advancedActiveCount" class="v2-filter-count">{{ advancedActiveCount }}</span>
+                    </button>
+                  </template>
+                  <template #default="{ close }">
+                    <div class="v2-advanced">
+                      <div class="v2-advanced__head">
+                        <strong class="v2-advanced__title">高级筛选</strong>
+                        <button type="button" class="v2-advanced__reset" @click="resetFilter">重置</button>
+                      </div>
+                      <div class="v2-adv-grid">
+                        <div v-if="siteOptions.length > 1" class="v2-field">
+                          <label>所属站点</label>
+                          <a-select
+                            v-model:value="siteFilter"
+                            style="width: 100%"
+                            placeholder="全部站点"
+                            allow-clear
+                            @change="onSiteChange"
+                          >
+                            <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">
+                              {{ s.name }}{{ s.archived ? '（已归档）' : '' }}
+                            </a-select-option>
+                          </a-select>
+                        </div>
+                        <div v-if="canReadColumns" class="v2-field">
+                          <label>所属栏目</label>
+                          <a-tree-select
+                            v-model:value="filterForm.columnPageId"
+                            :tree-data="categoryTreeData"
+                            placeholder="选择栏目"
+                            style="width: 100%"
+                            :tree-default-expand-all="true"
+                            allow-clear
+                          />
+                        </div>
+                        <div class="v2-field">
+                          <label>文章状态</label>
+                          <a-select
+                            v-model:value="filterForm.status"
+                            style="width: 100%"
+                            allow-clear
+                            placeholder="全部状态"
+                          >
+                            <a-select-option value="draft">草稿</a-select-option>
+                            <a-select-option value="pending_review">待审核</a-select-option>
+                            <a-select-option value="approved">审核通过</a-select-option>
+                            <a-select-option value="scheduled">已排期</a-select-option>
+                            <a-select-option value="published">已发布</a-select-option>
+                            <a-select-option value="offline">已下架</a-select-option>
+                            <a-select-option value="rejected">已驳回</a-select-option>
+                          </a-select>
+                        </div>
+                        <div v-if="canReadUsers" class="v2-field">
+                          <label>作者</label>
+                          <a-select
+                            v-model:value="filterForm.authorId"
+                            style="width: 100%"
+                            allow-clear
+                            placeholder="选择作者"
+                          >
+                            <a-select-option v-for="a in authors" :key="a.id" :value="a.id">{{ a.name }}</a-select-option>
+                          </a-select>
+                        </div>
+                        <div class="v2-field v2-field--wide">
+                          <label>时间范围</label>
+                          <a-range-picker v-model:value="filterForm.dateRange" style="width: 100%" />
+                        </div>
+                        <div class="v2-field v2-field--wide">
+                          <label>标签</label>
+                          <a-select
+                            v-model:value="filterForm.tags"
+                            mode="multiple"
+                            style="width: 100%"
+                            placeholder="选择标签"
+                            allow-clear
+                          >
+                            <a-select-option v-for="tag in allTags" :key="tag" :value="tag">{{ tag }}</a-select-option>
+                          </a-select>
+                        </div>
+                      </div>
+                      <div class="v2-adv-foot">
+                        <span class="v2-adv-hint">改动即时生效，可随时收起。</span>
+                        <button type="button" class="v2-advanced__apply" @click="close">应用筛选</button>
+                      </div>
+                    </div>
+                  </template>
+                </UiPopover>
+                <button type="button" class="glass-control v2-reset-btn" title="重置筛选" @click="resetFilter">
+                  <ReloadOutlined />
+                  <span>重置</span>
+                </button>
+                <div class="v2-view-switch">
+                  <UiSegmented
+                    :model-value="viewMode"
+                    :options="viewModeOptions"
+                    size="md"
+                    aria-label="视图切换"
+                    @update:model-value="onViewModeChange"
+                  />
                 </div>
-                <div class="v2-adv-foot">
-                  <span class="v2-adv-hint">主行只保留最常用的搜索与状态，其余条件都在这里按需展开。</span>
-                  <div class="v2-adv-actions">
-                    <a-button @click="resetFilter">重置条件</a-button>
-                    <a-button type="primary" @click="showAdvancedFilter = false">应用筛选</a-button>
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  class="glass-control v2-refresh-btn"
+                  title="刷新列表"
+                  aria-label="刷新列表"
+                  :disabled="loading"
+                  @click="refreshList"
+                >
+                  <ReloadOutlined :spin="loading" />
+                  <span>刷新</span>
+                </button>
               </div>
 
               <!-- 状态页签 + 译文摘要胶囊 -->
@@ -288,44 +323,46 @@
             </div>
 
 
-            <!-- 译文详情面板：每个语言 / 状态按钮都可点；语言名用中文，不再露 ZH / EN 短码 -->
-            <div v-show="showTranslationPanel && requestedTenantId !== null && (serverMode || articles.length)" class="v2-detail-panel v2-lang-panel">
-              <div class="v2-lang-row">
-                <span class="v2-lang-label">查看语言</span>
-                <div class="v2-lang-pills">
-                  <button
-                    v-for="loc in translationLocaleOptions"
-                    :key="loc.code"
-                    type="button"
-                    class="v2-pill"
-                    :class="{ 'is-active': sameLocale(activeTranslationLocale, loc.code) }"
-                    @click="selectLocaleForView(loc.code)"
-                  >
-                    {{ loc.label }}
-                    <span v-if="loc.source" class="v2-pill__tag">源</span>
-                  </button>
+            <!-- 译文筛选：右侧 440px 玻璃抽屉；语言名用中文，译文状态用分段滑块 -->
+            <UiDrawer
+              :open="translationDrawerOpen"
+              title="译文筛选"
+              :subtitle="serverMode ? `按当前站点口径统计（共 ${serverSummary.total} 篇）` : `按已取的 ${articles.length} 篇文章统计`"
+              :width="440"
+              @update:open="showTranslationPanel = $event"
+            >
+              <div class="v2-lang-panel">
+                <div class="v2-lang-row">
+                  <span class="v2-lang-label">查看语言</span>
+                  <div class="v2-lang-pills">
+                    <button
+                      v-for="loc in translationLocaleOptions"
+                      :key="loc.code"
+                      type="button"
+                      class="v2-pill"
+                      :class="{ 'is-active': sameLocale(activeTranslationLocale, loc.code) }"
+                      @click="selectLocaleForView(loc.code)"
+                    >
+                      {{ loc.label }}
+                      <span v-if="loc.source" class="v2-pill__tag">源</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-              <div class="v2-lang-row">
-                <span class="v2-lang-label">译文状态</span>
-                <div class="v2-lang-pills">
-                  <button
-                    v-for="opt in translationStateOptions"
-                    :key="opt.value"
-                    type="button"
-                    class="v2-pill v2-pill--state"
-                    :class="[`v2-pill--${opt.value}`, { 'is-active': activeTranslationState === opt.value }]"
-                    @click="selectTranslationStateForView(opt.value)"
-                  >
-                    {{ opt.label }}
-                    <span class="v2-pill__count">{{ translationStateCount(opt.value) }}</span>
-                  </button>
+                <div class="v2-lang-block">
+                  <span class="v2-lang-label">译文状态</span>
+                  <UiSegmented
+                    :model-value="activeTranslationState"
+                    :options="translationStateSegments"
+                    size="md"
+                    aria-label="译文状态筛选"
+                    @update:model-value="onTranslationStateSegment"
+                  />
                 </div>
+                <p class="v2-detail-hint">
+                  {{ serverMode ? `按当前站点口径统计（共 ${serverSummary.total} 篇）` : `按已取的 ${articles.length} 篇文章统计` }}；点语言看对应语种，点状态筛译文。
+                </p>
               </div>
-              <p class="v2-detail-hint">
-                {{ serverMode ? `按当前站点口径统计（共 ${serverSummary.total} 篇）` : `按已取的 ${articles.length} 篇文章统计` }}；点语言看对应语种，点状态筛译文。
-              </p>
-            </div>
+            </UiDrawer>
 
             <!-- 一行小字摘要：替代四张灰色大统计卡 -->
             <div class="v2-summary">
@@ -346,7 +383,7 @@
               <span>阅读合计 <b class="stat-trend">{{ statText(stats.viewsSum) }}</b></span>
             </div>
 
-            <!-- 列表工具条：结果数 + 口径说明 + 视图切换 -->
+            <!-- 列表工具条：结果数 + 口径说明 -->
             <div class="v2-listbar">
               <div class="view-info">
                 <span class="view-count">
@@ -357,15 +394,6 @@
                   {{ serverMode ? '按当前页统计' : `按已取的 ${articles.length} 篇统计` }}
                 </span>
               </div>
-              <a-space>
-                <a-segmented v-model:value="viewMode" @change="changeViewMode"
-                  :options="[
-                    { value: 'list', label: () => h('span', {}, [h(UnorderedListOutlined), ' 列表视图']) },
-                    { value: 'card', label: () => h('span', {}, [h(AppstoreOutlined), ' 卡片视图']) },
-                    { value: 'thumbnail', label: () => h('span', {}, [h(PictureOutlined), ' 缩略图']) },
-                  ]"
-                />
-              </a-space>
             </div>
 
             <!-- 批量操作区 -->
@@ -396,7 +424,7 @@
             </div>
 
             <!-- 列表视图 -->
-            <div v-if="viewMode === 'list'" class="view-content">
+            <div v-if="viewMode === 'list'" :key="`list-${listRenderKey}`" class="view-content">
               <DataTable
                 :scroll="{ x: 'max-content' }"
                 :data-source="filteredArticles"
@@ -405,6 +433,7 @@
                 :loading="loading"
                 row-key="id"
                 :row-selection="canManageArticles ? { selectedRowKeys, onChange: onSelectChange } : undefined"
+                :custom-row="customRow"
                 @change="handleTableChange"
                 class="article-table"
               >
@@ -473,17 +502,17 @@
                     </span>
                   </template>
                   <template v-else-if="column.key === 'publishTime'">
-                    {{ formatTime(record.publishedAt) }}
+                    {{ formatTime(record.updatedAt || record.publishedAt) }}
                   </template>
                   <template v-else-if="column.key === 'action'">
-                    <a-space size="small">
+                    <a-space size="small" class="row-actions">
                       <a-tooltip title="预览">
-                        <a-button type="link" size="small" @click="viewArticle(record)">
+                        <a-button type="link" size="small" @click.stop="viewArticle(record)">
                           <EyeOutlined />
                         </a-button>
                       </a-tooltip>
                       <a-tooltip v-if="canManageArticles" title="编辑">
-                        <a-button type="link" size="small" @click="editArticle(record)">
+                        <a-button type="link" size="small" @click.stop="editArticle(record)">
                           <EditOutlined />
                         </a-button>
                       </a-tooltip>
@@ -492,16 +521,16 @@
                         type="link"
                         size="small"
                         class="translate-gap-action"
-                        :loading="translatingId === record.id"
-                        @click="translateArticle(record)"
+                        :loading="translatingId === record.id" :disabled="translatingId === record.id"
+                        @click.stop="translateArticle(record)"
                       >去翻译</a-button>
                       <a-tooltip v-if="canManageArticles" title="复制">
-                        <a-button type="link" size="small" @click="copyArticle(record)">
+                        <a-button type="link" size="small" @click.stop="copyArticle(record)">
                           <CopyOutlined />
                         </a-button>
                       </a-tooltip>
                       <a-dropdown v-if="canManageArticles">
-                        <a-button type="link" size="small">
+                        <a-button type="link" size="small" @click.stop>
                           <MoreOutlined />
                         </a-button>
                         <template #overlay>
@@ -532,7 +561,7 @@
             </div>
 
             <!-- 卡片视图 -->
-            <div v-else-if="viewMode === 'card'" class="view-content card-view">
+            <div v-else-if="viewMode === 'card'" :key="`card-${listRenderKey}`" class="view-content card-view">
               <empty-list-hint
                 v-if="filteredArticles.length === 0 && articles.length === 0"
                 :loading="loading"
@@ -595,71 +624,63 @@
               </div>
             </div>
 
-            <!-- 缩略图视图 -->
-            <div v-else class="view-content thumbnail-view">
-              <empty-list-hint
-                v-if="filteredArticles.length === 0 && articles.length === 0"
-                :loading="loading"
-                :read-failed="readFailed"
-                :retry="loadData"
-                :empty-line="emptyLine"
-                :empty-reason="emptyReason"
-                :not-sent="notSentLine"
-              />
-              <span v-else-if="filteredArticles.length === 0">没有符合当前筛选条件的文章。</span>
-              <a-row :gutter="[8, 8]">
-                <a-col :xs="12" :sm="8" :md="6" :lg="4" :xl="3" v-for="article in filteredArticles" :key="article.id">
-                  <a-card class="thumbnail-card" hoverable>
-                    <div class="thumbnail-cover" @click="viewArticle(article)">
-                      <img v-if="article.coverImage" :src="article.coverImage" :alt="article.title" />
-                      <div v-else class="default-thumbnail">
-                        <FileTextOutlined />
-                      </div>
-                      <div class="thumbnail-overlay">
-                        <a-tag :color="statusMeta(article.status).color" size="small">{{ statusMeta(article.status).label }}</a-tag>
-                      </div>
-                    </div>
-                    <div class="thumbnail-info">
-                      <div class="thumbnail-title" :title="article.title">{{ article.title }}</div>
-                      <div class="thumbnail-meta">
-                        <span><EyeOutlined /> {{ article.viewCount || 0 }}</span>
-                      </div>
-                    </div>
-                    <div v-if="canManageArticles" class="thumbnail-actions">
-                      <a-checkbox :checked="selectedRowKeys.includes(article.id)" @change="(e: any) => toggleSelect(article, e.target.checked)">选择</a-checkbox>
-                      <a-button type="link" size="small" @click="editArticle(article)">编辑</a-button>
-                    </div>
-                  </a-card>
-                </a-col>
-              </a-row>
-            </div>
           </a-card>
       </div>
 
-      <!-- 文章预览弹窗 -->
-      <a-modal
-        v-model:open="showArticlePreview"
+      <!-- 文章预览抽屉：列表行点击后在右侧看摘要与正文，再决定编辑或看详情 -->
+      <UiDrawer
+        :open="showArticlePreview"
         :title="previewArticle?.title || '文章预览'"
-        width="80%"
-        :footer="null"
-        :destroy-on-close="true"
+        :subtitle="previewSubtitle"
+        :width="520"
+        @update:open="showArticlePreview = $event"
       >
         <div class="article-preview" v-if="previewArticle">
-          <a-descriptions :column="2" bordered size="small" style="margin-bottom: 16px">
-            <a-descriptions-item label="状态">
-              <a-tag :color="statusMeta(previewArticle.status).color">{{ statusMeta(previewArticle.status).label }}</a-tag>
-            </a-descriptions-item>
-            <a-descriptions-item label="栏目">{{ categoryNameOf(previewArticle) || '-' }}</a-descriptions-item>
-            <a-descriptions-item label="作者">{{ previewArticle.authorName || '-' }}</a-descriptions-item>
-            <a-descriptions-item label="浏览量">{{ previewArticle.viewCount || 0 }}</a-descriptions-item>
-            <a-descriptions-item label="创建时间">{{ formatTime(previewArticle.createdAt) }}</a-descriptions-item>
-            <a-descriptions-item label="更新时间">{{ formatTime(previewArticle.updatedAt) }}</a-descriptions-item>
-          </a-descriptions>
-          <div v-if="previewArticle.summary" style="margin-bottom: 12px; color: var(--admin-text-secondary); font-style: italic;">{{ previewArticle.summary }}</div>
-          <a-divider />
+          <dl class="preview-meta">
+            <div class="preview-meta__item">
+              <dt>状态</dt>
+              <dd>
+                <a-tag :color="statusMeta(previewArticle.status).color">{{ statusMeta(previewArticle.status).label }}</a-tag>
+              </dd>
+            </div>
+            <div class="preview-meta__item">
+              <dt>栏目</dt>
+              <dd>{{ categoryNameOf(previewArticle) || '-' }}</dd>
+            </div>
+            <div class="preview-meta__item">
+              <dt>作者</dt>
+              <dd>{{ previewArticle.authorName || '-' }}</dd>
+            </div>
+            <div class="preview-meta__item">
+              <dt>浏览量</dt>
+              <dd>{{ previewArticle.viewCount || 0 }}</dd>
+            </div>
+            <div class="preview-meta__item">
+              <dt>创建时间</dt>
+              <dd>{{ formatTime(previewArticle.createdAt) }}</dd>
+            </div>
+            <div class="preview-meta__item">
+              <dt>更新时间</dt>
+              <dd>{{ formatTime(previewArticle.updatedAt) }}</dd>
+            </div>
+          </dl>
+          <p v-if="previewArticle.summary" class="preview-summary">{{ previewArticle.summary }}</p>
           <div class="preview-content" v-html="previewHtml"></div>
         </div>
-      </a-modal>
+        <template #footer>
+          <button
+            v-if="canManageArticles"
+            type="button"
+            class="drawer-btn drawer-btn--accent"
+            @click="editFromPreview"
+          >
+            <EditOutlined /> 编辑
+          </button>
+          <button type="button" class="drawer-btn" @click="openArticleDetail(previewArticle)">
+            查看详情
+          </button>
+        </template>
+      </UiDrawer>
 
       <!-- 文章编辑器弹窗 -->
       <a-modal
@@ -769,7 +790,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, h, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import message from 'ant-design-vue/es/message'
 import Modal from 'ant-design-vue/es/modal'
 import AForm from 'ant-design-vue/es/form'
@@ -794,9 +815,6 @@ import {
   UpOutlined,
   SaveOutlined,
   ReloadOutlined,
-  UnorderedListOutlined,
-  AppstoreOutlined,
-  PictureOutlined,
   SendOutlined,
   SwapOutlined,
   TagsOutlined,
@@ -831,9 +849,11 @@ import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import PageTitle from '../../components/PageTitle.vue'
 import MediaImageLibraryModal from '../../components/MediaImageLibraryModal.vue'
+import { UiCard, UiSegmented, UiDrawer, UiPopover } from '../../components/ui'
 
 const auth = useAuthStore()
 const route = useRoute()
+const router = useRouter()
 /** 写操作与只读角色分离：VIEWER/HR/SEO 等没有 article:manage 时只看列表，不展示写入口 */
 const canManageArticles = computed(() => auth.isSuperAdmin || auth.hasPermission('article:manage'))
 /** 栏目筛选来自门户栏目页，接口要 portal:page:manage；没有权限就不发请求，避免整页 Promise.all 被 403 拖垮 */
@@ -904,7 +924,11 @@ function onPickCover(url: string) {
 const editingArticle = ref<any>(null)
 const previewArticle = ref<any>(null)
 const previewHtml = ref('')
-const viewMode = ref<'list' | 'card' | 'thumbnail'>('list')
+const viewMode = ref<'list' | 'card'>('list')
+const viewModeOptions = [
+  { value: 'list', label: '列表' },
+  { value: 'card', label: '卡片' },
+]
 const showAdvancedFilter = ref(false)
 const showTranslationPanel = ref(false)
 
@@ -925,6 +949,18 @@ const stats = reactive({
 })
 
 const statText = (v: number | null) => (v === null ? '—' : String(v))
+
+/** 页头一句状态摘要：共 N 篇 · 草稿 N · 待审核 N（数字认后端统计口，没取到念「—」） */
+const pageSummary = computed(
+  () => `共 ${statText(stats.totalArticles)} 篇 · 草稿 ${statText(stats.draftCount)} · 待审核 ${statText(stats.pendingReview)}`
+)
+
+/** 预览抽屉的副标题：状态 + 作者 */
+const previewSubtitle = computed(() => {
+  const article = previewArticle.value
+  if (!article) return ''
+  return `${statusMeta(article.status).label} · ${article.authorName || '未知作者'}`
+})
 
 const filterForm = reactive({
   columnPageId: undefined as number | undefined,
@@ -976,6 +1012,11 @@ const serverTotal = ref(0)
 const translatingId = ref<number | null>(null)
 
 const serverMode = computed(() => !!siteFilter.value && !!localeFilter.value)
+
+/** 译文筛选抽屉：只有真有可筛内容（服务端口径或本屏有文章）时才响应开关 */
+const translationDrawerOpen = computed(
+  () => showTranslationPanel.value && requestedTenantId.value !== null && (serverMode.value || articles.value.length > 0)
+)
 
 /** 高级筛选里已经生效的条件数，只数收起面板后看不见的那些（状态页签在明面上，不重复计） */
 const advancedActiveCount = computed(() => {
@@ -1190,6 +1231,17 @@ function translationStateCount(state: string): number {
   }
   if (state === 'all') return stateCountForLocale(active, 'all')
   return stateCountForLocale(active, state)
+}
+
+const translationStateSegments = computed(() =>
+  translationStateOptions.map(opt => ({
+    value: opt.value,
+    label: `${opt.label} ${translationStateCount(opt.value)}`,
+  }))
+)
+
+function onTranslationStateSegment(value: string | number) {
+  selectTranslationStateForView(String(value))
 }
 
 function selectLocaleForView(locale: string) {
@@ -1409,6 +1461,21 @@ const filteredArticles = computed(() => {
   return list
 })
 
+/** 筛选条件变化时换 key，让列表 / 卡片以淡入方式交叉过渡 */
+const listRenderKey = computed(() =>
+  [
+    filterForm.status,
+    filterForm.keyword,
+    filterForm.columnPageId ?? '',
+    filterForm.authorId ?? '',
+    (filterForm.tags || []).join(','),
+    filterForm.dateRange?.length ? `${filterForm.dateRange[0]}-${filterForm.dateRange[1]}` : '',
+    onlyTranslateGap.value ? '1' : '0',
+    localeFilter.value || '',
+    translationStateFilter.value || '',
+  ].join('|')
+)
+
 /** 分页必须是有状态的：原来 current 写死在 computed 里、@change 是空函数，第 2 页永远点不动 */
 const tableCurrentPage = ref(1)
 const tablePageSize = ref(20)
@@ -1443,15 +1510,15 @@ function categoryNameOf(record: any) {
 }
 
 const tableColumns = computed(() => [
-  { title: serverMode.value && localeFilter.value ? `标题（${langName(localeFilter.value)}）` : '标题', dataIndex: 'title', key: 'title', width: 280, ellipsis: true },
+  { title: serverMode.value && localeFilter.value ? `标题（${langName(localeFilter.value)}）` : '标题', dataIndex: 'title', key: 'title', width: 320, ellipsis: true },
   { title: '栏目', dataIndex: 'categoryName', key: 'category', width: 100 },
-  { title: '状态', dataIndex: 'status', key: 'status', width: 100 },
+  { title: '状态', dataIndex: 'status', key: 'status', width: 96 },
   // 译文状态是加注列：没有状态时整格念「—」，不拿徽章占位
-  { title: '译文', key: 'locale', width: 132 },
-  { title: '作者', dataIndex: 'authorName', key: 'authorName', width: 90, ellipsis: true },
-  { title: '浏览量', dataIndex: 'viewCount', key: 'views', width: 90 },
-  { title: '发布时间', dataIndex: 'publishedAt', key: 'publishTime', width: 160 },
-  { title: '操作', key: 'action', width: 190, fixed: 'right' as const },
+  { title: '译文', key: 'locale', width: 120 },
+  { title: '作者', dataIndex: 'authorName', key: 'authorName', width: 100, ellipsis: true },
+  { title: '浏览量', dataIndex: 'viewCount', key: 'views', width: 88 },
+  { title: '更新时间', dataIndex: 'updatedAt', key: 'publishTime', width: 150 },
+  { title: '操作', key: 'action', width: 184, fixed: 'right' as const },
 ])
 
 function buildTree(list: any[], parentId: number | null): any[] {
@@ -1478,7 +1545,37 @@ function getStatusIcon(status?: string) {
   }
 }
 
-function changeViewMode() {
+function onViewModeChange(value: string | number) {
+  if (value === 'list' || value === 'card') viewMode.value = value
+}
+
+function refreshList() {
+  if (loading.value || requestedTenantId.value === null) return
+  void loadData()
+}
+
+/** 列表行点击打开右侧预览抽屉；行内按钮 / 复选框 / 下拉自己处理点击，不重复触发 */
+function customRow(record: any) {
+  return {
+    onClick: (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target?.closest('button, a, input, textarea, select, .ant-checkbox-wrapper, .ant-table-selection-column, .ant-dropdown')) return
+      void viewArticle(record)
+    },
+  }
+}
+
+function editFromPreview() {
+  const article = previewArticle.value
+  if (!article) return
+  showArticlePreview.value = false
+  void editArticle(article)
+}
+
+function openArticleDetail(article: any) {
+  if (!article) return
+  showArticlePreview.value = false
+  router.push({ name: 'workspace-article-detail', params: { id: String(article.id) } })
 }
 
 function setQuickStatus(status: string) {
@@ -2155,293 +2252,875 @@ onMounted(() => {
 </script>
 
 <style scoped lang="less">
-.translation-state-badge {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 6px;
-  border-radius: 4px;
-  font-size: 12px;
-  line-height: 18px;
-  color: #1d39c4;
-  background: rgba(29, 57, 196, 0.08);
-}
+/* ============================================================
+ * 文章列表 · 玻璃基线换壳
+ * 内容卡片纯白不透明；玻璃只给工具栏控件、浮层与抽屉；令牌只读 --ui-*。
+ * ============================================================ */
+.articles-panel-page {
+  width: 100%;
 
-.translation-state-badge--stale {
-  color: #d46b08;
-  background: rgba(212, 107, 8, 0.1);
-}
-
-.translation-state-badge--missing,
-.translation-state-badge--failed {
-  color: #cf1322;
-  background: rgba(207, 19, 34, 0.08);
-}
-
-.locale-stamp--failed {
-  color: #cf1322;
-  border-color: rgba(207, 19, 34, 0.35);
+  :deep(.page-title) {
+    margin-bottom: 12px;
+  }
 }
 
 .scope-hint {
-  margin-bottom: 16px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  margin: 0 2px 12px;
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+  color: var(--ui-label-2);
 }
 
-.articles-panel-page {
-  width: 100%;
-  padding: 0;
+.publish-blocked-bar {
+  margin-bottom: var(--ui-gap);
+  border-radius: var(--ui-radius-tile);
 }
 
-.card-title {
+/* ── 页头右侧：唯一蓝色主按钮 + 更多菜单 ── */
+.article-command-bar {
   display: flex;
   align-items: center;
-  font-size: var(--admin-font-size-title);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.create-btn.ant-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--ui-control-height-md);
+  padding: 0 13px;
+  color: #fff;
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
   font-weight: 600;
-  color: var(--admin-text-primary);
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-accent-fill);
+  border: 0;
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
 
-  .title-icon {
-    margin-right: 8px;
-    color: var(--admin-primary);
+  &:hover:not(:disabled),
+  &:focus:not(:disabled) {
+    color: #fff;
+    background: var(--ui-accent-hover);
+  }
+
+  &:active:not(:disabled) {
+    background: var(--ui-accent-pressed);
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    color: #fff;
+    background: var(--ui-accent-fill);
+    box-shadow: none;
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 }
 
-/* 指标带：一条细框横栏分四格，贴着纸面走，不再用四张大卡片 */
-.article-metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid var(--admin-border-soft);
-  margin-bottom: 18px;
+/* 玻璃控件：只用于工具栏 / 浮层触发器，不用于内容卡片 */
+.glass-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--ui-control-height-md);
+  padding: 0 11px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover:not(:disabled) {
+    background: var(--ui-control-bg);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
 }
 
-.stat-card {
-  min-width: 0;
-  padding: 14px 18px 12px;
-  border-left: 1px solid var(--admin-border-soft);
-  transition: background 0.2s ease;
-
-  &:first-child {
-    border-left: 0;
-  }
-
-  &:hover {
-    background: var(--admin-fill-hover);
-  }
-
-  &.stat-card-blue .stat-icon {
-    color: var(--admin-primary);
-  }
-
-  &.stat-card-purple .stat-icon {
-    color: var(--admin-ai-text);
-  }
-
-  &.stat-card-green .stat-icon {
-    color: var(--admin-success-text);
-  }
-
-  &.stat-card-orange .stat-icon {
-    color: var(--admin-burn-text);
+.more-btn {
+  .command-btn__caret {
+    margin-left: 1px;
+    font-size: 10px;
+    color: var(--ui-label-3);
   }
 }
 
-.stat-content {
-  display: flex;
+.entry-count {
+  margin-left: 4px;
+  padding: 0 6px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  line-height: 18px;
+  white-space: nowrap;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 下拉菜单挂到 body，作用域样式够不到，用 :global 对准 */
+:global(.recent-edits-menu) {
+  min-width: 268px;
+  max-width: 340px;
+  padding: 5px;
+  border-radius: var(--ui-radius-popper);
+}
+
+:global(.recent-edits-menu .quick-entry-item) {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+:global(.recent-edits-menu .recent-menu-head) {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ui-font-micro);
+  letter-spacing: 0.02em;
+  color: var(--ui-label-3);
+}
+
+:global(.recent-edits-menu .command-btn__icon) {
+  color: var(--ui-label-3);
+  font-size: 14px;
+}
+
+:global(.recent-edits-menu .entry-count) {
+  margin-left: auto;
+}
+
+:global(.recent-edits-menu .recent-menu-item) {
+  height: auto !important;
+  padding: 8px 10px !important;
+  line-height: 1.4 !important;
+  display: flex !important;
   align-items: center;
   gap: 10px;
-  margin-bottom: 8px;
+  white-space: normal;
 }
 
-.stat-icon {
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 2px;
+:global(.recent-menu-item__thumb) {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
-  flex-shrink: 0;
-  background: transparent;
+  width: 44px;
+  height: 32px;
+  overflow: hidden;
+  color: var(--ui-label-3);
+  font-size: 14px;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-sm);
 }
 
-.stat-info {
+:global(.recent-menu-item__thumb img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+:global(.recent-menu-item__info) {
   flex: 1;
   min-width: 0;
 }
 
-.stat-value {
-  font-family: var(--admin-font-serif);
-  font-size: var(--admin-font-size-display-lg);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-  line-height: 1.15;
-  font-variant-numeric: var(--admin-font-nums);
-}
-
-.stat-title {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-  margin-bottom: 2px;
+:global(.recent-menu-item__title) {
   overflow: hidden;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.stat-footer {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--admin-border-soft);
+:global(.recent-menu-item__time) {
+  margin-top: 2px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+}
+
+/* ── 主内容卡：纯白、不透明、无模糊 ── */
+.articles-main {
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.stat-trend {
-  font-size: var(--admin-font-size-caption);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-  font-variant-numeric: var(--admin-font-nums);
-
-  &.up {
-    color: var(--admin-success-text);
-  }
-
-  &.down {
-    color: var(--admin-danger-text);
-  }
-}
-
-.stat-label {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .main-card {
-  border-radius: 12px;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius-card);
 
-  :deep(.ant-card-body) {
-    padding: 20px;
-  }
-}
-
-.filter-section {
-  margin-bottom: 20px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--admin-border-soft);
-}
-
-.filter-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-}
-
-.search-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1 1 280px;
-  min-width: 220px;
-  max-width: 560px;
-  margin-bottom: 0;
-
-  .search-type {
-    width: 92px;
-    flex-shrink: 0;
-  }
-
-  .search-input {
-    flex: 1;
+  :deep(.ui-card__body) {
     min-width: 0;
   }
 }
 
-.advanced-filter {
-  padding-top: 16px;
-  border-top: 1px dashed var(--admin-border-soft);
+/* ── 工具栏 ── */
+.v2-toolbar {
+  padding: 14px 18px 0;
 }
 
-.view-toolbar {
+.v2-search-row {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
-.view-info {
-  .view-count {
-    font-size: var(--admin-font-size-body);
-    color: var(--admin-text-secondary);
+.v2-search {
+  flex: 1 1 340px;
+  min-width: 220px;
+  height: var(--ui-control-height-lg);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  background: var(--ui-glass-popover-bg);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-pill);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  transition:
+    border-color var(--ui-dur-fast) ease,
+    box-shadow var(--ui-dur-fast) ease;
 
-    strong {
-      color: var(--admin-primary);
-      font-size: var(--admin-font-size-title);
+  &:focus-within {
+    border-color: var(--ui-accent);
+    box-shadow: var(--ui-shadow-focus);
+  }
+}
+
+.v2-search__icon {
+  flex: none;
+  font-size: 15px;
+  color: var(--ui-label-3);
+}
+
+.v2-scope {
+  flex: 0 0 auto;
+  min-width: 96px;
+  max-width: 180px;
+
+  :deep(.ant-select-selector) {
+    height: 26px !important;
+    padding: 0 8px !important;
+    border: 0 !important;
+    border-radius: var(--ui-radius-pill) !important;
+    background: var(--ui-fill) !important;
+    box-shadow: none !important;
+  }
+
+  :deep(.ant-select-selection-item),
+  :deep(.ant-select-selection-placeholder) {
+    line-height: 26px !important;
+    font-size: var(--ui-font-micro);
+  }
+}
+
+.v2-search__input {
+  flex: 1;
+  min-width: 0;
+
+  :deep(.ant-input-affix-wrapper),
+  :deep(.ant-input) {
+    padding: 0 !important;
+    color: var(--ui-label) !important;
+    font-size: var(--ui-font-body);
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  :deep(input::placeholder) {
+    color: var(--ui-placeholder);
+  }
+}
+
+.v2-filter-toggle,
+.v2-reset-btn,
+.v2-refresh-btn {
+  flex: none;
+}
+
+.v2-filter-toggle.is-open {
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-soft);
+  border-color: var(--ui-accent-soft);
+  box-shadow: none;
+}
+
+.v2-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  color: var(--ui-accent-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  background: var(--ui-accent-soft);
+  border-radius: var(--ui-radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-view-switch {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ── 高级筛选浮层 ── */
+.v2-advanced {
+  width: 100%;
+  padding: 4px 6px 6px;
+}
+
+.v2-advanced__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 2px 8px;
+}
+
+.v2-advanced__title {
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+}
+
+.v2-advanced__reset {
+  padding: 2px 5px;
+  color: var(--ui-accent-text);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--ui-accent-soft);
+  }
+}
+
+.v2-adv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.v2-field {
+  min-width: 0;
+
+  &--wide {
+    grid-column: 1 / -1;
+  }
+
+  label {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    line-height: 1.4;
+  }
+}
+
+.v2-adv-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--ui-hairline);
+}
+
+.v2-adv-hint {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  line-height: 1.4;
+}
+
+.v2-advanced__apply {
+  flex: none;
+  height: 28px;
+  padding: 0 14px;
+  color: var(--ui-accent-text);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
+  background: var(--ui-accent-soft);
+  border: 0;
+  border-radius: var(--ui-radius-btn);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover {
+    background: var(--ui-fill);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* ── 状态页签 + 译文摘要胶囊 ── */
+.v2-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 0 -18px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.v2-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: -1px;
+  padding: 8px 0 9px;
+  color: var(--ui-label-2);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease;
+
+  .status-count {
+    margin-left: 0;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &:hover {
+    color: var(--ui-label);
+  }
+
+  &.is-active {
+    color: var(--ui-label);
+    font-weight: 600;
+    border-bottom-color: var(--ui-accent);
+
+    .status-count {
+      color: var(--ui-accent-text);
     }
   }
 
-  .view-note {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: -2px;
   }
 }
 
-.batch-actions {
+.v2-tabs__right {
+  margin-left: auto;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 12px 16px;
-  background: var(--admin-primary-soft);
-  border: 1px solid var(--admin-primary-line);
-  border-radius: 8px;
-  margin-bottom: 16px;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.v2-trans-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  color: var(--ui-label-2);
+  font-family: inherit;
+  font-size: var(--ui-font-micro);
+  white-space: nowrap;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-pill);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    color var(--ui-dur-fast) ease,
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover,
+  &.is-open {
+    color: var(--ui-label);
+    background: var(--ui-control-bg);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+}
+
+.v2-trans-chip__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-green-text);
+}
+
+.v2-trans-chip__caret {
+  font-size: 10px;
+  color: var(--ui-label-3);
+}
+
+/* ── 译文抽屉内容 ── */
+.v2-lang-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.v2-lang-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v2-lang-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.v2-lang-label {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.v2-lang-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.v2-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 13px;
+  color: var(--ui-label-2);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-pill);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    color var(--ui-dur-fast) ease,
+    background var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover {
+    color: var(--ui-label);
+    background: var(--ui-control-bg-hover);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &.is-active {
+    color: var(--ui-accent-text);
+    font-weight: 600;
+    background: var(--ui-accent-soft);
+    border-color: var(--ui-accent);
+    box-shadow: none;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+}
+
+.v2-pill__tag {
+  padding: 0 5px;
+  color: var(--ui-label-2);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-pill);
+}
+
+.v2-pill.is-active .v2-pill__tag {
+  color: #fff;
+  background: var(--ui-accent-fill);
+}
+
+.v2-detail-hint {
+  margin: 0;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  line-height: 1.5;
+}
+
+/* ── 一行读数摘要 ── */
+.v2-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 8px 18px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  background: var(--ui-surface-subtle);
+  border-bottom: 1px solid var(--ui-hairline);
+
+  i {
+    font-style: normal;
+    color: var(--ui-hairline);
+  }
+
+  b {
+    font-weight: 600;
+    color: var(--ui-label-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat-value {
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat-trend {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-micro);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ── 列表工具条 ── */
+.v2-listbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--ui-hairline);
+
+  .view-info {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    min-width: 0;
+  }
+
+  .view-count {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+
+    strong {
+      color: var(--ui-label);
+      font-size: var(--ui-font-body);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  .view-note,
+  .status-tags-label {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+  }
+}
+
+/* ── 批量操作条 ── */
+.batch-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 18px 0;
+  padding: 8px 12px;
+  background: var(--ui-accent-soft);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
 
   .batch-info {
     display: flex;
     align-items: center;
-    gap: 8px;
-    color: var(--admin-primary);
-    font-size: var(--admin-font-size-body);
+    gap: 7px;
+    color: var(--ui-accent-text);
+    font-size: var(--ui-font-caption);
 
     strong {
-      font-size: var(--admin-font-size-title);
+      font-size: var(--ui-font-body);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
     }
   }
 }
 
+/* ── 列表视图：44px 行高 ── */
 .view-content {
-  min-height: 400px;
+  min-height: 320px;
+  animation: articles-fade-in var(--ui-dur-popover) var(--ui-ease-spring) both;
+}
+
+@keyframes articles-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .article-table {
   :deep(.ant-table) {
-    border-radius: 8px;
-    overflow: hidden;
+    background: transparent;
+    border-radius: 0;
+  }
+
+  :deep(.ant-table-container) {
+    border-radius: 0;
+  }
+
+  :deep(.ant-table-thead > tr > th) {
+    padding: 8px 12px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    background: var(--ui-surface);
+    border-bottom: 1px solid var(--ui-hairline);
+
+    &::before {
+      display: none;
+    }
+  }
+
+  :deep(.ant-table-thead > tr > th:first-child),
+  :deep(.ant-table-tbody > tr > td:first-child) {
+    padding-left: 18px;
+  }
+
+  :deep(.ant-table-tbody > tr.ant-table-row) {
+    cursor: pointer;
+    transition: background var(--ui-dur-fast) ease;
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    height: var(--ui-row-height);
+    padding: 4px 12px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    background: transparent;
+    border-bottom: 1px solid var(--ui-hairline);
+    transition: background var(--ui-dur-fast) ease;
+  }
+
+  :deep(.ant-table-tbody > tr > td.ant-table-cell-fix-right) {
+    background: var(--ui-surface);
+  }
+
+  :deep(.ant-table-tbody > tr:hover > td) {
+    background: var(--ui-fill-hover) !important;
+  }
+
+  :deep(.ant-table-tbody > tr:last-child > td) {
+    border-bottom: 0;
+  }
+
+  :deep(.ant-table-cell-row-hover) {
+    background: var(--ui-fill-hover) !important;
+  }
+
+  :deep(.ant-table-pagination.ant-pagination) {
+    margin: 12px 18px;
   }
 }
 
 .article-title-cell {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .article-thumb {
-  width: 56px;
-  height: 40px;
-  border-radius: 6px;
-  overflow: hidden;
   flex-shrink: 0;
+  width: 34px;
+  height: 24px;
+  overflow: hidden;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-sm);
 
   img {
     width: 100%;
@@ -2450,14 +3129,14 @@ onMounted(() => {
   }
 
   .default-thumb {
-    width: 100%;
-    height: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--admin-border-soft);
-    font-size: 20px;
-    color: var(--admin-border-soft);
+    width: 100%;
+    height: 100%;
+    color: var(--ui-label-3);
+    font-size: 13px;
+    background: var(--ui-fill);
   }
 }
 
@@ -2466,19 +3145,44 @@ onMounted(() => {
   min-width: 0;
 
   .title {
-    font-weight: 500;
-    color: var(--admin-text-primary);
     overflow: hidden;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 500;
+    line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .subtitle {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
     overflow: hidden;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    line-height: 1.25;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+.translation-state-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  color: var(--ui-accent-text);
+  font-size: 11px;
+  line-height: 18px;
+  background: var(--ui-accent-soft);
+  border-radius: var(--ui-radius-sm);
+
+  &--stale {
+    color: var(--ui-orange-text);
+    background: var(--ui-fill);
+  }
+
+  &--missing,
+  &--failed {
+    color: var(--ui-danger-text);
+    background: var(--ui-fill);
   }
 }
 
@@ -2486,34 +3190,105 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .category-missing {
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
 }
 
+.row-actions {
+  :deep(.ant-btn) {
+    height: 26px;
+    padding: 0 5px;
+    color: var(--ui-label-2);
+
+    &:hover {
+      color: var(--ui-accent-text);
+    }
+  }
+}
+
+.locale-stamps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.locale-stamps__note {
+  color: var(--ui-label-3);
+}
+
+.locale-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 4px;
+  color: var(--ui-label-2);
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-sm);
+
+  &--src {
+    color: var(--ui-surface);
+    background: var(--ui-label);
+    border-color: var(--ui-label);
+  }
+
+  &--ok {
+    color: var(--ui-green-text);
+    background: var(--ui-surface-subtle);
+    border-color: var(--ui-green-text);
+  }
+
+  &--stale {
+    color: var(--ui-orange-text);
+    background: var(--ui-surface-subtle);
+    border-color: var(--ui-orange-text);
+  }
+
+  &--miss,
+  &--failed {
+    color: var(--ui-danger-text);
+    background: var(--ui-surface-subtle);
+    border-color: var(--ui-danger-text);
+  }
+}
+
+/* ── 卡片视图 ── */
 .card-view {
-  /* 自动换行的固定卡宽网格：不再依赖 24 栅格断点，任何宽度都排成规整卡片，封面统一 16:9 */
+  padding: 14px 18px 18px;
+
   .article-card-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 16px;
+    gap: var(--ui-gap);
     align-items: stretch;
   }
 
   .article-card {
-    min-width: 0;
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 2px;
-    background: var(--admin-bg-card, transparent);
+    min-width: 0;
     overflow: hidden;
-    transition: border-color 0.2s ease;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+    box-shadow: var(--ui-shadow-card);
+    transition:
+      box-shadow var(--ui-dur-fast) ease,
+      transform var(--ui-dur-popover) var(--ui-ease-spring);
 
     &:hover {
-      border-color: var(--admin-primary-line);
+      box-shadow: var(--ui-shadow-card-hover);
+      transform: translateY(-2px);
     }
   }
 
@@ -2522,11 +3297,9 @@ onMounted(() => {
     flex: 0 0 auto;
     width: 100%;
     aspect-ratio: 16 / 9;
-    height: auto;
-    max-height: 190px;
     overflow: hidden;
     cursor: pointer;
-    background: var(--admin-border-soft);
+    background: var(--ui-fill);
 
     img {
       position: absolute;
@@ -2535,7 +3308,7 @@ onMounted(() => {
       width: 100%;
       height: 100%;
       object-fit: cover;
-      transition: transform 0.35s ease;
+      transition: transform 0.35s var(--ui-ease-spring);
     }
 
     &:hover img {
@@ -2548,9 +3321,9 @@ onMounted(() => {
       display: flex;
       align-items: center;
       justify-content: center;
-      background: var(--admin-border-soft);
-      font-size: 40px;
-      color: var(--admin-text-muted);
+      color: var(--ui-label-3);
+      font-size: 36px;
+      background: var(--ui-fill);
     }
 
     .card-status {
@@ -2564,20 +3337,20 @@ onMounted(() => {
       position: absolute;
       top: 10px;
       z-index: 2;
-      padding: 2px 8px;
-      border-radius: 2px;
-      font-size: var(--admin-font-size-caption);
-      font-weight: 500;
-      color: var(--admin-surface);
+      padding: 1px 7px;
+      color: #fff;
+      font-size: var(--ui-font-micro);
+      font-weight: 600;
+      border-radius: var(--ui-radius-pill);
 
       &.top {
         left: 10px;
-        background: var(--admin-danger-text);
+        background: var(--ui-danger-text);
       }
 
       &.recommend {
         left: 54px;
-        background: var(--admin-burn-text);
+        background: var(--ui-orange-text);
       }
     }
   }
@@ -2585,38 +3358,35 @@ onMounted(() => {
   .card-content {
     flex: 1;
     min-width: 0;
-    padding: 14px 16px 10px;
     display: flex;
     flex-direction: column;
+    padding: 12px 14px 10px;
   }
 
   .card-title {
     margin: 0 0 6px;
-    font-family: var(--admin-font-serif);
-    font-size: var(--admin-font-size-title);
+    overflow: hidden;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
     line-height: 1.4;
-    color: var(--admin-text-primary);
     cursor: pointer;
-    overflow: hidden;
-    text-overflow: ellipsis;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
 
     &:hover {
-      color: var(--admin-primary);
+      color: var(--ui-accent-text);
     }
   }
 
   .card-summary {
     margin: 0 0 10px;
     min-height: 3em;
-    font-size: var(--admin-font-size-dense);
-    line-height: 1.5;
-    color: var(--admin-text-muted);
     overflow: hidden;
-    text-overflow: ellipsis;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.5;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -2626,7 +3396,7 @@ onMounted(() => {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     min-height: 22px;
 
     :deep(.ant-tag) {
@@ -2636,12 +3406,12 @@ onMounted(() => {
 
   .card-meta {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
     gap: 8px;
     margin-top: auto;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
 
     span {
       display: inline-flex;
@@ -2659,22 +3429,23 @@ onMounted(() => {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 16px;
-    border-top: 1px solid var(--admin-border-soft);
-    min-height: 42px;
+    min-height: 40px;
+    padding: 8px 14px;
+    border-top: 1px solid var(--ui-hairline);
   }
 
   .card-stats {
     display: flex;
     gap: 12px;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
     white-space: nowrap;
 
     span {
       display: inline-flex;
       align-items: center;
       gap: 3px;
+      font-variant-numeric: tabular-nums;
     }
   }
 
@@ -2685,213 +3456,121 @@ onMounted(() => {
     white-space: nowrap;
 
     :deep(.ant-btn) {
-      padding-inline: 4px;
       height: 24px;
+      padding-inline: 4px;
     }
   }
 }
 
-.thumbnail-view {
-  .thumbnail-card {
-    border-radius: 8px;
-    overflow: hidden;
+/* ── 预览抽屉 ── */
+.preview-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
 
-    :deep(.ant-card-body) {
-      padding: 0;
-    }
+.preview-meta__item {
+  min-width: 0;
 
-    &:hover {
-      box-shadow: var(--admin-shadow-soft);
-    }
+  dt {
+    margin: 0 0 3px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
   }
 
-  .thumbnail-cover {
-    position: relative;
-    height: 120px;
-    overflow: hidden;
-    cursor: pointer;
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-
-    .default-thumbnail {
-      width: 100%;
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--admin-border-soft);
-      font-size: 32px;
-      color: var(--admin-border-soft);
-    }
-
-    .thumbnail-overlay {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-    }
-  }
-
-  .thumbnail-info {
-    padding: 8px 12px;
-  }
-
-  .thumbnail-title {
-    font-size: var(--admin-font-size-dense);
-    font-weight: 500;
-    color: var(--admin-text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    margin-bottom: 4px;
-  }
-
-  .thumbnail-meta {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-  }
-
-  .thumbnail-actions {
-    padding: 8px 12px;
-    border-top: 1px solid var(--admin-border-soft);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: var(--admin-font-size-caption);
+  dd {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    overflow-wrap: anywhere;
   }
 }
 
-/* 页头快捷动作：新建 / 草稿箱 / 待审核 / 最近编辑 全部收成一行按钮，不再占右侧整列 */
-.article-command-bar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
+.preview-summary {
+  margin: 0 0 14px;
+  padding-left: 10px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.6;
+  border-left: 3px solid var(--ui-accent-soft);
 }
 
-.create-btn {
-  height: 34px;
-  font-size: var(--admin-font-size-dense);
-  font-weight: 600;
-  border-radius: 2px;
-  background: var(--admin-primary);
-  border: 1px solid var(--admin-primary);
-  box-shadow: none;
-  white-space: nowrap;
+.preview-content {
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  line-height: 1.8;
 
-  &:hover {
-    background: var(--admin-primary-2);
-    border-color: var(--admin-primary-2);
+  :deep(h1),
+  :deep(h2),
+  :deep(h3) {
+    margin-top: 16px;
+    margin-bottom: 8px;
+    color: var(--ui-label);
+  }
+
+  :deep(img) {
+    max-width: 100%;
+    border-radius: var(--ui-radius-sm);
+  }
+
+  :deep(p) {
+    margin-bottom: 12px;
   }
 }
 
-.command-btn {
-  height: 34px;
+.drawer-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border-radius: 2px;
-  border-color: var(--admin-border-soft);
-  background: transparent;
-  color: var(--admin-text-secondary);
-  box-shadow: none;
-  font-size: var(--admin-font-size-dense);
-  white-space: nowrap;
+  gap: 5px;
+  height: 30px;
+  padding: 0 14px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
 
-  &:hover:not(:disabled),
-  &:focus:not(:disabled) {
-    color: var(--admin-text-primary);
-    border-color: var(--admin-primary);
-    background: var(--admin-fill-hover);
+  &:hover {
+    background: var(--ui-control-bg-hover);
   }
 
-  .command-btn__icon {
-    color: var(--admin-text-muted);
-    font-size: 14px;
+  &:active {
+    transform: scale(0.97);
   }
 
-  .command-btn__caret {
-    margin-left: 2px;
-    font-size: 10px;
-    color: var(--admin-text-muted);
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
   }
 
-  .entry-count {
-    margin-left: 2px;
-    padding: 0 6px;
-    border-radius: 2px;
-    background: var(--admin-border-soft);
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-caption);
-    line-height: 20px;
-    font-variant-numeric: var(--admin-font-nums);
-    white-space: nowrap;
+  &--accent {
+    color: var(--ui-accent-text);
+    font-weight: 600;
+    background: var(--ui-accent-soft);
+    border-color: var(--ui-accent-soft);
+    box-shadow: none;
+
+    &:hover {
+      background: var(--ui-fill);
+    }
   }
 }
 
-/* 下拉菜单走 teleport 挂到 body，作用域样式够不到，只能用 :global */
-:global(.recent-edits-menu) {
-  min-width: 280px;
-  max-width: 340px;
-  padding: 4px;
-}
-
-:global(.recent-edits-menu .recent-menu-item) {
-  height: auto !important;
-  padding: 8px 10px !important;
-  line-height: 1.4 !important;
-  display: flex !important;
-  align-items: center;
-  gap: 10px;
-  white-space: normal;
-}
-
-:global(.recent-menu-item__thumb) {
-  width: 44px;
-  height: 32px;
-  border-radius: 2px;
-  overflow: hidden;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--admin-border-soft);
-  color: var(--admin-text-muted);
-  font-size: 14px;
-}
-
-:global(.recent-menu-item__thumb img) {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-:global(.recent-menu-item__info) {
-  flex: 1;
-  min-width: 0;
-}
-
-:global(.recent-menu-item__title) {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-:global(.recent-menu-item__time) {
-  margin-top: 2px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-}
-
+/* ── 编辑器弹窗 ── */
 .editor-container {
-  padding: 8px;
+  padding: 4px;
 }
 
 .cover-upload {
@@ -2905,760 +3584,66 @@ onMounted(() => {
   max-width: 260px;
   height: 120px;
   object-fit: cover;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 6px;
-  background: var(--admin-surface-subtle);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-sm);
 }
 
 .cover-upload__hint {
   margin: 0;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
-}
-
-.preview-content {
-  line-height: 1.8;
-  font-size: var(--admin-font-size-body);
-  color: var(--admin-text-primary);
-
-  :deep(h1), :deep(h2), :deep(h3) {
-    margin-top: 16px;
-    margin-bottom: 8px;
-  }
-
-  :deep(img) {
-    max-width: 100%;
-    border-radius: 4px;
-  }
-
-  :deep(p) {
-    margin-bottom: 12px;
-  }
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
 }
 
 .editor-wrapper {
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 8px;
-  padding: 12px;
   min-height: 300px;
-  background: var(--admin-surface-subtle);
+  padding: 12px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
 
   .simple-editor {
     width: 100%;
     min-height: 280px;
+    color: var(--ui-label);
+    font-family: inherit;
+    font-size: var(--ui-font-body);
+    line-height: 1.8;
+    background: transparent;
     border: none;
     outline: none;
     resize: none;
-    background: transparent;
-    font-size: var(--admin-font-size-body);
-    line-height: 1.8;
   }
 }
 
 .editor-actions {
-  margin-top: 24px;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--admin-border-soft);
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ui-hairline);
 }
 
-@media (max-width: 1200px) {
-  .filter-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-  }
-}
-
-/**
- * ===== 方案 A · 编辑台视觉层（2026-12）=====
- *
- * 与内容工作台同一张纸：刊头走衬线、统计与列表走账本细线、译文走小方章。
- * 这一层排在全部旧样式之后，只覆盖形状与字面；颜色仍只引用 admin-tokens 的语义槽，
- * 暖纸底由宣纸肤（html[data-admin-skin='xuan']）自己给，这里不写死任何色值。
- */
-/* 主卡退成一张纸：列表自己带账本线，不再套一层圆角卡 */
-.main-card {
-  background: transparent;
-  border-radius: 0;
-  box-shadow: none;
-
-  :deep(.ant-card-body) {
-    padding: 4px 0 0;
-  }
-}
-
-/**
- * 状态快速标签：一行可点的批注，统一细框不铺彩底，颜色只落在图标字形上；
- * 选中时边框与字色落到主字色，与译文校样条同一种「划线」语气。
- */
-.status-tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 10px 0 12px;
-  border-top: 1px dashed var(--admin-border-soft);
-}
-
-.status-tags-label {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-}
-
-.status-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-inline-end: 0;
-  padding: 0 8px;
-  font-size: var(--admin-font-size-caption);
-  line-height: 22px;
-  border-radius: 2px;
-  border-color: var(--admin-border-soft);
-  background: transparent;
-  color: var(--admin-text-secondary);
-  cursor: pointer;
-  transition: border-color 0.2s, color 0.2s, background 0.2s;
-
-  &:hover {
-    color: var(--admin-text-primary);
-    border-color: var(--admin-text-muted);
-  }
-
-  :deep(.anticon) {
-    font-size: var(--admin-font-size-caption);
-  }
-}
-
-.status-tag--draft :deep(.anticon) {
-  color: var(--admin-text-muted);
-}
-
-.status-tag--pending_review :deep(.anticon) {
-  color: var(--admin-burn-text);
-}
-
-.status-tag--published :deep(.anticon) {
-  color: var(--admin-success-text);
-}
-
-.status-tag--offline :deep(.anticon) {
-  color: var(--admin-warning-text);
-}
-
-.status-tag--rejected :deep(.anticon) {
-  color: var(--admin-danger-text);
-}
-
-.status-tag-active {
-  border-color: var(--admin-text-primary);
-  color: var(--admin-text-primary);
-  background: var(--admin-fill-hover);
-}
-
-.status-count {
-  margin-left: 4px;
-  font-variant-numeric: var(--admin-font-nums);
-}
-
-/**
- * 译文校样条：与内容工作台同一条语气，只是这里统计的是「已取的 N 篇」。
- * 没读到就不摆章，只留一句说明。
- */
-.translate-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  margin-bottom: 16px;
-  padding: 10px 0 12px;
-  border-top: 1px solid var(--admin-border-soft);
-  border-bottom: 1px solid var(--admin-border-soft);
-}
-
-.translate-strip__kicker {
-  font-family: var(--admin-font-serif);
-  font-size: var(--admin-font-size-dense);
-  letter-spacing: 0.12em;
-  color: var(--admin-text-secondary);
-}
-
-.translate-strip__source {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-}
-
-.translate-strip__lang {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: default;
-}
-
-.translate-strip__count {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-  font-variant-numeric: var(--admin-font-nums);
-
-  i {
-    font-style: normal;
-    margin: 0 2px;
-    color: var(--admin-text-muted);
-  }
-}
-
-.translate-strip__note {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-}
-
-.translate-strip__toggle {
-  margin-left: auto;
-  padding-bottom: 1px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
-  border-bottom: 1px solid var(--admin-border-soft);
-  white-space: nowrap;
-  cursor: pointer;
-
-  &:hover {
-    color: var(--admin-primary);
-    border-bottom-color: var(--admin-primary);
-  }
-
-  &--on {
-    color: var(--admin-primary);
-    border-bottom-color: var(--admin-primary);
-  }
-}
-
-/**
- * 语言印章：22×20 的小方章。状态交给边框与浅底，字仍用主字色——
- * 12px 的琥珀/绿色字压在浅底上读不清，色只做记号，不做正文。
- */
-.locale-stamp {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  height: 20px;
-  padding: 0 4px;
-  font-size: var(--admin-font-size-caption);
-  line-height: 1;
-  letter-spacing: 0.08em;
-  font-variant-numeric: var(--admin-font-nums);
-  color: var(--admin-text-primary);
-  background: transparent;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 2px;
-
-  &--src {
-    color: var(--admin-surface);
-    background: var(--admin-text-primary);
-    border-color: var(--admin-text-primary);
-  }
-
-  &--ok {
-    background: var(--admin-success-bg);
-    border-color: var(--admin-success-text);
-  }
-
-  &--stale {
-    background: var(--admin-wait-bg);
-    border-color: var(--admin-warning-text);
-  }
-
-  &--miss {
-    background: var(--admin-fail-bg);
-    border-color: var(--admin-danger-text);
-  }
-}
-
-.locale-stamps {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.locale-stamps__note {
-  color: var(--admin-text-muted);
-}
-
-/* 表格：表头变成一条粗线，行与行之间只留细线 */
-.article-table {
-  :deep(.ant-table) {
-    border-radius: 0;
-  }
-
-  :deep(.ant-table-thead > tr > th) {
-    background: transparent;
-    border-bottom: 1px solid var(--admin-text-primary);
-    padding-top: 10px;
-    padding-bottom: 10px;
-    font-size: var(--admin-font-size-caption);
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    color: var(--admin-text-secondary);
-  }
-
-  :deep(.ant-table-tbody > tr > td) {
-    border-bottom: 1px solid var(--admin-border-soft);
-  }
-
-  :deep(.ant-table-tbody > tr:hover > td) {
-    background: var(--admin-fill-hover);
-  }
-}
-
-.view-info .view-count strong {
-  font-family: var(--admin-font-serif);
-}
-
-/* 缩略图视图同样不再浮起：hover 只把描边压到纸色上 */
-.thumbnail-view .thumbnail-card {
-  border-radius: 0;
-
-  &:hover {
-    transform: none;
-    box-shadow: none;
-    border-color: var(--admin-primary-line);
-  }
-}
-
-.batch-actions {
-  border-radius: 2px;
-}
-
-@media (max-width: 768px) {
-  .view-toolbar {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .batch-actions {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .article-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .stat-card {
-    border-top: 1px solid var(--admin-border-soft);
-
-    &:nth-child(-n + 2) {
-      border-top: 0;
-    }
-
-    &:nth-child(odd) {
-      border-left: 0;
-    }
-  }
-
-  .stat-value {
-    font-size: var(--admin-font-size-display);
+/* ── 响应式 ── */
+@media (max-width: 900px) {
+  .v2-search {
+    flex-basis: 100%;
   }
 
   .article-command-bar {
     justify-content: flex-start;
   }
-
-  .translate-strip__toggle {
-    margin-left: 0;
-  }
-}
-/* ============================================================
- * 方案二 · 搜索优先（2026-12-31）
- * 页头收紧；主行只留搜索框 + 高级筛选 + 重置；状态用下划线页签；
- * 译文详情与其余筛选全部按需展开，画布不再铺大块灰底。
- * ============================================================ */
-.article-command-bar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.article-command-bar .create-btn {
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 6px;
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.article-command-bar .command-btn {
-  height: 32px;
-  padding: 0 9px;
-  border-color: transparent;
-  border-radius: 6px;
-  background: transparent;
-  font-size: 12.5px;
-  white-space: nowrap;
-
-  .entry-count {
-    margin-left: 1px;
-    padding: 0 5px;
-    border-radius: 4px;
-    background: var(--admin-border-soft);
-    font-size: 11px;
-    line-height: 18px;
-  }
-}
-
-.v2-toolbar {
-  margin-bottom: 8px;
-}
-
-.v2-search-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
-
-.v2-search {
-  flex: 1 1 360px;
-  min-width: 220px;
-  height: 42px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  background: var(--admin-bg-card, #fff);
-  border: 1.5px solid var(--admin-border-soft);
-  border-radius: 10px;
-  box-shadow: var(--admin-shadow-soft, none);
-  transition: border-color 0.2s ease;
-
-  &:focus-within {
-    border-color: var(--admin-primary);
-  }
-}
-
-.v2-search__icon {
-  flex: none;
-  font-size: 15px;
-  color: var(--admin-text-muted);
-}
-
-.v2-scope {
-  flex: 0 0 auto;
-  min-width: 96px;
-  max-width: 180px;
-
-  :deep(.ant-select-selector) {
-    height: 26px !important;
-    padding: 0 8px !important;
-    border: 0 !important;
-    border-radius: 6px !important;
-    background: var(--admin-surface-subtle, var(--admin-border-soft)) !important;
-    box-shadow: none !important;
-  }
-
-  :deep(.ant-select-selection-item),
-  :deep(.ant-select-selection-placeholder) {
-    line-height: 26px !important;
-    font-size: 11.5px;
-  }
-}
-
-.v2-search__input {
-  flex: 1;
-  min-width: 0;
-
-  :deep(.ant-input-affix-wrapper),
-  :deep(.ant-input) {
-    padding: 0 !important;
-    border: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    font-size: 13px;
-  }
-}
-
-.v2-filter-toggle,
-.v2-reset-btn {
-  height: 42px !important;
-  padding: 0 13px !important;
-  border-radius: 10px !important;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.v2-filter-toggle.is-open {
-  border-color: var(--admin-primary);
-  color: var(--admin-primary);
-  background: var(--admin-primary-soft);
-}
-
-.v2-filter-count {
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--admin-primary);
-  color: #fff;
-  font-size: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.v2-tabs {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px 18px;
-  padding: 0 2px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid var(--admin-border-soft);
-}
-
-.v2-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: -1px;
-  padding: 8px 0 9px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--admin-text-secondary);
-  font-size: 12.5px;
-  cursor: pointer;
-  white-space: nowrap;
-
-  .status-count {
-    margin-left: 0;
-    color: var(--admin-text-muted);
-    font-size: 11px;
-    font-weight: 500;
-  }
-
-  &:hover {
-    color: var(--admin-text-primary);
-  }
-
-  &.is-active {
-    color: var(--admin-text-primary);
-    font-weight: 600;
-    border-bottom-color: var(--admin-primary);
-
-    .status-count {
-      color: var(--admin-primary);
-    }
-  }
-}
-
-.v2-tabs__right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-bottom: 4px;
-}
-
-.v2-trans-chip {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 999px;
-  background: transparent;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--admin-text-secondary);
-  font-size: 11.5px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: border-color 0.2s ease, color 0.2s ease;
-
-  &:hover,
-  &.is-open {
-    border-color: var(--admin-primary);
-    color: var(--admin-text-primary);
-  }
-}
-
-.v2-trans-chip__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--admin-success-text);
-}
-
-.v2-trans-chip__caret {
-  font-size: 10px;
-  color: var(--admin-text-muted);
-}
-
-.v2-advanced,
-.v2-detail-panel {
-  padding: 14px 16px;
-  margin-bottom: 10px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 8px;
-  background: var(--admin-bg-card, #fff);
-}
-
-.v2-advanced {
-  box-shadow: var(--admin-shadow-soft, none);
-}
-
-.v2-detail-panel {
-  :deep(.content-locale-filter) {
-    margin: 0 0 10px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-  }
-
-  .translate-strip {
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-}
-
-.v2-detail-hint {
-  margin: 8px 0 0;
-  font-size: 11.5px;
-  color: var(--admin-text-muted);
-}
-
-.v2-adv-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px 12px;
-}
-
-.v2-field {
-  min-width: 0;
-
-  label {
-    display: block;
-    margin-bottom: 5px;
-    font-size: 11px;
-    color: var(--admin-text-muted);
-  }
-}
-
-.v2-field__tip {
-  opacity: 0.8;
-}
-
-.v2-adv-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--admin-border-soft);
-}
-
-.v2-adv-hint {
-  font-size: 11.5px;
-  color: var(--admin-text-muted);
-}
-
-.v2-adv-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.v2-summary {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  margin: 0 2px 8px;
-  font-size: 11.5px;
-  color: var(--admin-text-muted);
-
-  i {
-    font-style: normal;
-    color: var(--admin-border-soft);
-  }
-
-  b {
-    font-weight: 600;
-    color: var(--admin-text-secondary);
-    font-variant-numeric: var(--admin-font-nums);
-  }
-
-  .stat-value {
-    font-family: inherit;
-    font-size: 12px;
-    line-height: 1.2;
-    color: var(--admin-text-primary);
-  }
-
-  .stat-trend {
-    font-size: 11.5px;
-    font-weight: 600;
-    color: var(--admin-text-secondary);
-  }
-}
-
-.v2-listbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 10px;
-
-  .view-info {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 4px 10px;
-  }
-
-  .view-count {
-    font-size: 12.5px;
-    color: var(--admin-text-secondary);
-
-    strong {
-      font-family: var(--admin-font-serif);
-      font-size: 14px;
-      color: var(--admin-text-primary);
-    }
-  }
-
-  .view-note,
-  .status-tags-label {
-    font-size: 11px;
-    color: var(--admin-text-muted);
-  }
-}
-
-@media (max-width: 900px) {
-  .v2-adv-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 640px) {
-  .v2-adv-grid {
-    grid-template-columns: 1fr;
+  .v2-toolbar {
+    padding: 12px 14px 0;
   }
 
   .v2-tabs {
+    margin: 0 -14px;
+    padding: 0 14px;
     gap: 2px 12px;
   }
 
@@ -3668,91 +3653,61 @@ onMounted(() => {
     padding-bottom: 8px;
   }
 
+  .v2-summary,
+  .v2-listbar {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .batch-actions {
+    margin-left: 14px;
+    margin-right: 14px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .v2-adv-grid {
+    grid-template-columns: 1fr;
+  }
+
   .v2-adv-foot {
     flex-direction: column;
     align-items: flex-start;
   }
-}
-.v2-search,
-.v2-advanced,
-.v2-detail-panel {
-  border-radius: 12px;
-}
 
-.v2-lang-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.v2-lang-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.v2-lang-label {
-  min-width: 56px;
-  font-size: 11.5px;
-  color: var(--admin-text-muted);
-}
-
-.v2-lang-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.v2-pill {
-  height: 30px;
-  padding: 0 13px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 999px;
-  background: var(--admin-bg-card, #fff);
-  color: var(--admin-text-secondary);
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
-
-  &:hover {
-    border-color: var(--admin-primary);
-    color: var(--admin-text-primary);
-  }
-
-  &.is-active {
-    border-color: var(--admin-primary);
-    color: var(--admin-primary);
-    background: var(--admin-primary-soft);
-    font-weight: 600;
+  .preview-meta {
+    grid-template-columns: 1fr;
   }
 }
 
-.v2-pill__tag {
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--admin-border-soft);
-  color: var(--admin-text-muted);
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 16px;
-}
+@media (prefers-reduced-motion: reduce) {
+  .view-content {
+    animation: none;
+  }
 
-.v2-pill.is-active .v2-pill__tag {
-  background: var(--admin-primary);
-  color: #fff;
-}
+  .glass-control,
+  .create-btn.ant-btn,
+  .v2-pill,
+  .v2-trans-chip,
+  .v2-tab,
+  .drawer-btn,
+  .v2-advanced__apply,
+  .card-view .article-card,
+  .card-view .card-cover img {
+    transition: none;
+  }
 
-.v2-pill__count {
-  font-size: 11px;
-  color: var(--admin-text-muted);
-  font-variant-numeric: var(--admin-font-nums);
-}
+  .create-btn.ant-btn:active:not(:disabled),
+  .glass-control:active:not(:disabled),
+  .v2-pill:active,
+  .v2-trans-chip:active,
+  .drawer-btn:active,
+  .v2-advanced__apply:active {
+    transform: none;
+  }
 
-.v2-pill.is-active .v2-pill__count {
-  color: var(--admin-primary);
+  .card-view .article-card:hover {
+    transform: none;
+  }
 }
 </style>

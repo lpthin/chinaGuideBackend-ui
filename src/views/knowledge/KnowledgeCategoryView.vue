@@ -1,6 +1,18 @@
 <template>
   <div class="knowledge-category-page">
-    <PageTitle />
+    <PageTitle :summary="pageSummary">
+      <template #extra>
+        <a-button
+          v-if="requestedTenantId !== null && !canCreateHere"
+          type="primary"
+          class="create-category-btn"
+          @click="showAddModal"
+        >
+          <template #icon><PlusOutlined /></template>
+          新建分类
+        </a-button>
+      </template>
+    </PageTitle>
     <a-spin :spinning="loading">
       <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类）。
            下面那条「卡片数没读回来」是错误态（C 类），保留原 a-alert。 -->
@@ -12,78 +24,70 @@
         show-icon
         :message="`下面那张「知识卡片」没从后端读回来：${statsFailed}。这一格摆的是 —，不是 0。`"
       />
-      <a-row :gutter="16" style="margin-bottom: 16px">
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
-                <ApartmentOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(stats.totalCategories) }}</div>
-                <div class="stat-title">分类总数</div>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
-                <FileTextOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(stats.totalCards) }}</div>
-                <div class="stat-title">知识卡片</div>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
-                <ArrowUpOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(stats.maxLevel) }}</div>
-                <div class="stat-title">最大层级</div>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-      </a-row>
 
-      <a-row :gutter="24">
-        <a-col :span="6">
-          <a-card title="分类结构" :bordered="false">
-            <!-- 搜索在正文、三个按钮挂在 #extra，一行被拆成两处：合并成 FilterBar（搜索靠左、按钮靠右） -->
-            <filter-bar>
-              <a-input-search
-                v-model:value="searchText"
-                placeholder="搜索分类"
-                size="small"
-                @search="onSearch"
-              />
-              <template #actions>
-                <a-space>
-                  <!-- 文案跟「文章分类」那张卡对齐（展开/收起/新增）：这条筛选栏只有 ~260px，
-                       四个字的名字在窄容器里会把按钮挤到折行 -->
-                  <a-button size="small" @click="expandAll">
-                    <template #icon><DownOutlined /></template>
-                    展开
-                  </a-button>
-                  <a-button size="small" @click="collapseAll">
-                    <template #icon><UpOutlined /></template>
-                    收起
-                  </a-button>
-                  <a-button v-if="requestedTenantId !== null" type="primary" size="small" @click="showAddModal">
-                    <template #icon><PlusOutlined /></template>
-                    新增
-                  </a-button>
-                </a-space>
-              </template>
-            </filter-bar>
+      <!-- 三张纯白指标卡：分类总数 / 知识卡片 / 最大层级 -->
+      <div class="stat-grid">
+        <div class="stat-card tone-blue">
+          <span class="stat-icon" aria-hidden="true"><ApartmentOutlined /></span>
+          <div class="stat-info">
+            <div class="stat-title">分类总数</div>
+            <div class="stat-value">{{ statText(stats.totalCategories) }}</div>
+          </div>
+        </div>
+        <div class="stat-card tone-indigo">
+          <span class="stat-icon" aria-hidden="true"><FileTextOutlined /></span>
+          <div class="stat-info">
+            <div class="stat-title">知识卡片</div>
+            <div class="stat-value">{{ statText(stats.totalCards) }}</div>
+          </div>
+        </div>
+        <div class="stat-card tone-orange">
+          <span class="stat-icon" aria-hidden="true"><ArrowUpOutlined /></span>
+          <div class="stat-info">
+            <div class="stat-title">最大层级</div>
+            <div class="stat-value">{{ statText(stats.maxLevel) }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 双栏工作台：左 300px 分类树，右选中分类的纯白详情卡 -->
+      <div class="category-workbench">
+        <UiCard class="tree-pane" padding="md">
+          <template #header>
+            <div class="pane-head">
+              <div class="pane-titles">
+                <h3 class="pane-title">分类结构</h3>
+                <p class="pane-sub">{{ treeSubline }}</p>
+              </div>
+              <div class="tree-tools">
+                <!-- 文案跟「文章分类」那张卡对齐（展开/收起/新增）：窄容器里不挤成折行 -->
+                <a-button size="small" class="tool-btn" @click="expandAll">
+                  <template #icon><DownOutlined /></template>
+                  展开
+                </a-button>
+                <a-button size="small" class="tool-btn" @click="collapseAll">
+                  <template #icon><UpOutlined /></template>
+                  收起
+                </a-button>
+                <a-button v-if="requestedTenantId !== null" size="small" class="tool-btn" @click="showAddModal">
+                  <template #icon><PlusOutlined /></template>
+                  新增
+                </a-button>
+              </div>
+            </div>
+          </template>
+
+          <div class="tree-search-row">
+            <a-input-search
+              v-model:value="searchText"
+              placeholder="搜索分类"
+              class="tree-search"
+              allow-clear
+              @search="onSearch"
+            />
+          </div>
+
+          <div class="tree-body">
             <a-tree
               v-if="filteredTreeData.length"
               v-model:selectedKeys="selectedKeys"
@@ -107,9 +111,34 @@
                       {{ totalCount || 0 }}篇
                     </a-tooltip>
                   </span>
-                  <div class="node-actions">
-                    <a-button type="link" size="small" @click.stop="editCategory(key)">编辑</a-button>
-                    <a-button type="link" size="small" danger @click.stop="deleteCategory(key)">删除</a-button>
+                  <div class="node-actions" @click.stop @mousedown.stop>
+                    <UiPopover placement="bottom-end" :width="112" aria-label="分类操作">
+                      <template #trigger>
+                        <button type="button" class="node-more-btn" aria-label="更多操作" title="更多操作">
+                          <EllipsisOutlined />
+                        </button>
+                      </template>
+                      <template #default="{ close }">
+                        <div class="node-menu" role="menu">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            class="node-menu__item"
+                            @click="close(); editCategory(key)"
+                          >
+                            编辑
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            class="node-menu__item is-danger"
+                            @click="close(); deleteCategory(key)"
+                          >
+                            删除
+                          </button>
+                        </div>
+                      </template>
+                    </UiPopover>
                   </div>
                 </div>
               </template>
@@ -131,11 +160,72 @@
               create-label="新增分类"
               @create="showAddModal"
             />
-          </a-card>
-        </a-col>
+          </div>
+        </UiCard>
 
-        <a-col :span="18">
-          <a-card title="分类详情" :bordered="false" v-if="currentCategory">
+        <UiCard v-if="currentCategory" class="detail-card" padding="md">
+          <template #header>
+            <div class="detail-head">
+              <div class="detail-head__main">
+                <span class="detail-icon" aria-hidden="true">
+                  <BookOutlined v-if="currentCategory.icon === 'book'" />
+                  <StarOutlined v-else-if="currentCategory.icon === 'star'" />
+                  <FileOutlined v-else-if="currentCategory.icon === 'file'" />
+                  <FolderOutlined v-else />
+                </span>
+                <div class="detail-head__titles">
+                  <h3 class="detail-title">{{ currentCategory.name || '未命名分类' }}</h3>
+                  <p class="detail-sub">
+                    <span class="status-pill" :class="{ 'is-off': currentCategory.status === 'disabled' }">
+                      {{ currentCategory.status === 'disabled' ? '已停用' : '启用中' }}
+                    </span>
+                    <span class="detail-sub__sort">排序号 {{ currentCategory.sort ?? 0 }}</span>
+                  </p>
+                </div>
+              </div>
+              <div class="detail-actions">
+                <a-button size="small" class="ghost-btn" @click="statsDrawerOpen = true">统计明细</a-button>
+                <a-button size="small" class="ghost-btn" @click="resetForm">重置</a-button>
+                <a-button
+                  size="small"
+                  class="save-btn"
+                  :loading="saving"
+                  :disabled="saving"
+                  @click="saveCategory"
+                >
+                  保存
+                </a-button>
+              </div>
+            </div>
+          </template>
+
+          <div class="detail-summary">
+            <div class="summary-desc">
+              <span class="summary-label">分类描述</span>
+              <p class="summary-text" :class="{ 'is-placeholder': !currentCategory.description }">
+                {{ currentCategory.description || '这个分类还没有写描述。' }}
+              </p>
+            </div>
+            <div class="summary-tiles">
+              <div class="summary-tile">
+                <span class="summary-tile__label">包含文档</span>
+                <strong class="summary-tile__value">{{ currentDocText }}</strong>
+              </div>
+              <div class="summary-tile">
+                <span class="summary-tile__label">知识卡片</span>
+                <strong class="summary-tile__value">{{ currentCardText }}</strong>
+              </div>
+              <div class="summary-tile">
+                <span class="summary-tile__label">最近更新</span>
+                <strong class="summary-tile__value summary-tile__value--time">
+                  {{ formatDateTime(currentCategory.updatedAt || currentCategory.createdAt) }}
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          <section class="detail-form">
+            <h4 class="section-label">编辑分类</h4>
             <a-form layout="vertical">
               <a-row :gutter="24">
                 <a-col :span="12">
@@ -179,7 +269,7 @@
                 </a-col>
               </a-row>
 
-              <a-divider orientation="left">描述信息</a-divider>
+              <div class="detail-divider"></div>
 
               <a-row :gutter="24">
                 <a-col :span="24">
@@ -195,22 +285,43 @@
                 </a-col>
               </a-row>
             </a-form>
+          </section>
+        </UiCard>
+        <a-empty v-else class="detail-empty" :description="rightColumnHint" />
+      </div>
 
-            <template #extra>
-              <a-space>
-                <a-button @click="resetForm">重置</a-button>
-                <a-button type="primary" :loading="saving" :disabled="saving" @click="saveCategory">保存</a-button>
-              </a-space>
-            </template>
-          </a-card>
-          <a-empty v-else :description="rightColumnHint">
-            <a-button v-if="canCreateHere" type="primary" @click="showAddModal">
-              <template #icon><PlusOutlined /></template>
-              新增分类
-            </a-button>
-          </a-empty>
-        </a-col>
-      </a-row>
+      <!-- 分类统计明细：进右侧抽屉，不占主屏 -->
+      <UiDrawer v-model:open="statsDrawerOpen" title="分类统计明细" :width="420">
+        <div class="stats-drawer">
+          <p class="stats-drawer__hint">按当前客户读回来的分类统计；文档与卡片分别来自统计口。</p>
+          <p v-if="statsFailed" class="stats-drawer__error">统计没读回来：{{ statsFailed }}</p>
+          <ul v-else-if="categoryStats.length" class="stats-list">
+            <li v-for="item in categoryStats" :key="item.id" class="stats-row">
+              <div class="stats-row__main">
+                <span class="stats-row__name">{{ statsName(item.id) }}</span>
+                <span class="stats-row__total">合计 {{ statsTotal(item) }}</span>
+              </div>
+              <div class="stats-row__nums">
+                <span>文档 {{ item.documentCount || 0 }}</span>
+                <span>卡片 {{ item.cardCount || 0 }}</span>
+              </div>
+            </li>
+          </ul>
+          <UiEmpty v-else size="sm" title="还没有分类统计" description="统计读回来后会在这一条条列出" />
+        </div>
+      </UiDrawer>
+
+      <!-- 删除确认：放进居中玻璃 Sheet，说明与动作同屏 -->
+      <UiSheet
+        v-model:open="deleteSheetOpen"
+        title="删除分类"
+        confirm-text="删除"
+        :loading="deletePending"
+        @confirm="confirmDeleteCategory"
+      >
+        <p class="sheet-text">删除此分类将同时删除其所有子分类，确定要删除吗？</p>
+        <p v-if="pendingDeleteName" class="sheet-note">即将删除：{{ pendingDeleteName }}</p>
+      </UiSheet>
 
       <a-modal
         v-model:open="showModal"
@@ -259,7 +370,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import message from 'ant-design-vue/es/message'
-import Modal from 'ant-design-vue/es/modal'
 import {
   ApartmentOutlined,
   FileTextOutlined,
@@ -271,18 +381,20 @@ import {
   FileOutlined,
   BookOutlined,
   StarOutlined,
+  EllipsisOutlined,
 } from '@ant-design/icons-vue'
 import { knowledgeCategoryApi, flattenCategories } from '../../api/knowledge'
 import { describeHttpError } from '../../api/http'
 import type { KnowledgeCategoryStats } from '../../api/knowledge'
 import type { KnowledgeCategory, KnowledgeCategoryForm } from '../../types/knowledge'
 import { useAuthStore } from '../../stores/auth'
-import FilterBar from '../../components/FilterBar.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import { asEmptyReason, offersCreateOnEmpty, type EmptyReason } from '../../utils/emptyPage'
 import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
+import { formatDateTime } from '../../utils/format'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiDrawer, UiSheet, UiPopover, UiEmpty } from '../../components/ui'
 
 const authStore = useAuthStore()
 
@@ -317,6 +429,9 @@ const loading = ref(false)
 const saving = ref(false)
 const showModal = ref(false)
 const editingCategory = ref<KnowledgeCategory | null>(null)
+const statsDrawerOpen = ref(false)
+const deleteSheetOpen = ref(false)
+const pendingDeleteKey = ref<string | null>(null)
 
 // 空态与三张卡的话只认后端与这一次读没读回来（N-05）：没发出去 / 读失败 / 后端答了成因 / 后端没答，四件事分开说
 const notSentLine = ref('')
@@ -347,6 +462,23 @@ const canCreateHere = computed(
     offersCreateOnEmpty(emptyReason.value)
 )
 
+const pageSummary = computed(() => {
+  if (requestedTenantId.value === null) {
+    return authStore.isSuperAdmin ? '尚未选定客户 · 暂不读取分类' : '登录信息缺少客户编号 · 暂不读取分类'
+  }
+  if (loading.value) return '正在读取资料库项目的分类…'
+  if (readFailed.value) return '分类结构没读上来，可稍后重试'
+  if (!categories.value.length) return '这一档还没有可展示的分类'
+  return `共 ${categories.value.length} 个分类 · 当前查看 ${currentCategory.value?.name || '未选择'}`
+})
+
+const treeSubline = computed(() => {
+  if (requestedTenantId.value === null) return '尚未选定客户'
+  if (loading.value) return '正在读取…'
+  if (readFailed.value) return '没读上来'
+  return `${categories.value.length} 个分类`
+})
+
 const rightColumnHint = computed(() => {
   if (notSentLine.value) return '还没选定客户，左边那一列还没有分类可读。'
   if (readFailed.value) return `左边那一列没读上来（${readFailed.value}），这里没有可编辑的分类。`
@@ -363,6 +495,34 @@ const expandedKeys = ref<string[]>([])
 const categories = ref<KnowledgeCategory[]>([])
 const categoryStats = ref<KnowledgeCategoryStats[]>([])
 const currentCategory = ref<KnowledgeCategory | null>(null)
+
+const currentCategoryStats = computed(() => {
+  const current = currentCategory.value
+  if (!current) return null
+  return categoryStats.value.find(item => item.id === current.id) || null
+})
+
+const currentDocText = computed(() =>
+  statsFailed.value ? '—' : `${currentCategoryStats.value?.documentCount || 0} 篇`
+)
+
+const currentCardText = computed(() =>
+  statsFailed.value ? '—' : `${currentCategoryStats.value?.cardCount || 0} 张`
+)
+
+const pendingDeleteName = computed(() => {
+  if (pendingDeleteKey.value === null) return ''
+  const category = categories.value.find(item => String(item.id) === pendingDeleteKey.value)
+  return category?.name || ''
+})
+
+function statsName(id: number): string {
+  return categories.value.find(item => item.id === id)?.name || `分类 #${id}`
+}
+
+function statsTotal(item: KnowledgeCategoryStats): number {
+  return item.totalCount ?? (item.documentCount || 0) + (item.cardCount || 0)
+}
 
 const modalForm = reactive<KnowledgeCategoryForm>({
   // 归属在每次打开新建时按「这一屏选定的那一家」填（见 showAddModal）。
@@ -556,25 +716,26 @@ function editCategory(key: string) {
 
 // 删除是不可逆写入（SPEC-UI-10 G-2）：同一拍连点两次只发一次请求（也不会叠出两个确认框）
 const deleteGuard = createSubmitGuard()
+const deletePending = deleteGuard.pending
 
-async function deleteCategory(key: string) {
-  if (deleteGuard.pending.value) return
-  void deleteGuard.run(async () => {
-    Modal.confirm({
-      title: '确认删除',
-      content: '删除此分类将同时删除其所有子分类，确定要删除吗？',
-      okText: '确定',
-      cancelText: '取消',
-      onOk: async () => {
-        try {
-          await knowledgeCategoryApi.delete(Number(key))
-          message.success('删除成功')
-          await loadData()
-        } catch (error) {
-          message.error(`删除失败：${describeHttpError(error)}`)
-        }
-      },
-    })
+function deleteCategory(key: string) {
+  pendingDeleteKey.value = key
+  deleteSheetOpen.value = true
+}
+
+async function confirmDeleteCategory() {
+  if (deleteGuard.pending.value || pendingDeleteKey.value === null) return
+  const key = pendingDeleteKey.value
+  await deleteGuard.run(async () => {
+    try {
+      await knowledgeCategoryApi.delete(Number(key))
+      message.success('删除成功')
+      deleteSheetOpen.value = false
+      pendingDeleteKey.value = null
+      await loadData()
+    } catch (error) {
+      message.error(`删除失败：${describeHttpError(error)}`)
+    }
   })
 }
 
@@ -740,90 +901,638 @@ watch(requestedTenantId, () => {
 </script>
 
 <style scoped lang="less">
-.scope-hint {
-  margin-bottom: 16px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
-}
-
 .knowledge-category-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
   width: 100%;
   padding: 0;
-}
+  font-family: var(--ui-font-family);
 
-.scope-alert {
-  margin-bottom: 12px;
-}
-
-.stat-card {
-  cursor: pointer;
-  transition: all 0.3s;
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  :deep(.page-title) {
+    margin-bottom: 0;
   }
 }
 
-.stat-content {
+.scope-hint {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+}
+
+.scope-alert {
+  margin: 0;
+  border-radius: 12px;
+}
+
+/* 三张纯白指标卡 */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ui-gap);
+}
+
+.stat-card {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  padding: 13px 15px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+  transition:
+    transform var(--ui-dur-popover) var(--ui-ease-spring),
+    box-shadow var(--ui-dur-fast) ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--ui-shadow-card-hover);
+  }
 }
 
 .stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
+  display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
-  color: #fff;
+  width: 38px;
+  height: 38px;
+  font-size: 17px;
+  border-radius: 50%;
+}
+
+.tone-blue .stat-icon {
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-soft);
+}
+
+.tone-indigo .stat-icon {
+  color: #5856d6;
+  background: rgba(88, 86, 214, 0.12);
+}
+
+.tone-orange .stat-icon {
+  color: var(--ui-orange-text);
+  background: rgba(183, 99, 0, 0.12);
 }
 
 .stat-info {
-  flex: 1;
-}
-
-.stat-value {
-  font-size: var(--admin-font-size-display);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-  line-height: 1.2;
+  min-width: 0;
 }
 
 .stat-title {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-muted);
-  margin-top: 4px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  line-height: 1.35;
+}
+
+.stat-value {
+  margin-top: 2px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
+  line-height: var(--ui-font-metric-line);
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 双栏工作台 */
+.category-workbench {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: var(--ui-gap);
+  align-items: start;
+}
+
+.pane-head {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pane-titles {
+  min-width: 0;
+}
+
+.pane-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.pane-sub {
+  margin: 2px 0 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.45;
+}
+
+.tree-tools {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tool-btn.ant-btn {
+  height: 26px;
+  padding: 0 8px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+
+  &:hover:not(:disabled) {
+    color: var(--ui-label);
+    background: var(--ui-control-bg-hover);
+  }
+}
+
+.tree-search-row {
+  margin-bottom: 10px;
+
+  :deep(.ant-input-search .ant-input) {
+    height: 32px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: var(--ui-radius-field);
+  }
+
+  :deep(.ant-input-search .ant-input:focus),
+  :deep(.ant-input-search .ant-input-focused) {
+    border-color: var(--ui-accent);
+    box-shadow: var(--ui-shadow-focus);
+  }
+}
+
+.tree-body {
+  min-height: 260px;
+  max-height: calc(100vh - 360px);
+  overflow: auto;
+  padding-right: 2px;
+
+  :deep(.ant-tree) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    background: transparent;
+  }
+
+  :deep(.ant-tree .ant-tree-treenode) {
+    padding: 2px 0;
+  }
+
+  :deep(.ant-tree .ant-tree-node-content-wrapper) {
+    min-height: 30px;
+    line-height: 30px;
+    border-radius: 8px;
+    transition: background var(--ui-dur-fast) ease;
+  }
+
+  :deep(.ant-tree .ant-tree-node-content-wrapper:hover) {
+    background: var(--ui-fill-hover);
+  }
+
+  :deep(.ant-tree .ant-tree-node-content-wrapper.ant-tree-node-selected) {
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
+    box-shadow: inset 2px 0 0 var(--ui-accent);
+  }
+
+  :deep(.ant-tree .ant-tree-iconEle) {
+    color: var(--ui-label-3);
+  }
+
+  :deep(.ant-tree .ant-tree-node-selected .ant-tree-iconEle) {
+    color: var(--ui-accent-text);
+  }
+
+  :deep(.empty-line) {
+    padding: 18px 6px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
 }
 
 .tree-node {
   display: flex;
   align-items: center;
+  gap: 6px;
   width: 100%;
-  padding-right: 8px;
+  padding-right: 6px;
 }
 
 .node-title {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .node-count {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-  margin-left: 8px;
+  flex: none;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  font-variant-numeric: tabular-nums;
 }
 
 .node-actions {
-  opacity: 0.5;
-  transition: opacity 0.3s;
-  margin-left: auto;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  opacity: 0;
+  transition: opacity var(--ui-dur-fast) ease;
 }
 
-:deep(.ant-tree-treenode):hover .node-actions {
+:deep(.ant-tree-treenode):hover .node-actions,
+:deep(.ant-tree-treenode-selected) .node-actions {
   opacity: 1;
+}
+
+.node-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--ui-label-2);
+  font-size: 13px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ui-label);
+    background: var(--ui-fill);
+  }
+}
+
+.node-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
+}
+
+.node-menu__item {
+  height: 28px;
+  padding: 0 9px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background var(--ui-dur-fast) ease;
+
+  &:hover {
+    background: var(--ui-fill);
+  }
+
+  &.is-danger {
+    color: var(--ui-danger-text);
+  }
+}
+
+/* 右侧详情卡 */
+.detail-card {
+  min-width: 0;
+}
+
+.detail-head {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.detail-head__main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.detail-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  color: var(--ui-accent-text);
+  font-size: 16px;
+  background: var(--ui-accent-soft);
+  border-radius: 10px;
+}
+
+.detail-head__titles {
+  min-width: 0;
+}
+
+.detail-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  word-break: break-word;
+}
+
+.detail-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 3px 0 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  color: var(--ui-green-text);
+  font-size: var(--ui-font-micro);
+  font-weight: 500;
+  background: rgba(31, 122, 54, 0.1);
+  border-radius: var(--ui-radius-pill);
+
+  &.is-off {
+    color: var(--ui-orange-text);
+    background: rgba(183, 99, 0, 0.12);
+  }
+}
+
+.detail-sub__sort {
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ghost-btn.ant-btn,
+.save-btn.ant-btn {
+  height: 28px;
+  padding: 0 11px;
+  font-size: var(--ui-font-caption);
+  border-radius: var(--ui-radius-btn);
+}
+
+.ghost-btn.ant-btn {
+  color: var(--ui-label);
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  box-shadow: var(--ui-shadow-control);
+
+  &:hover:not(:disabled) {
+    background: var(--ui-control-bg-hover);
+  }
+}
+
+.save-btn.ant-btn {
+  color: var(--ui-accent-text);
+  font-weight: 500;
+  background: var(--ui-accent-soft);
+  border: 1px solid transparent;
+
+  &:hover:not(:disabled) {
+    background: rgba(0, 113, 236, 0.16);
+  }
+}
+
+.detail-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 13px 14px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: 12px;
+}
+
+.summary-desc {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.summary-label {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  font-weight: 500;
+}
+
+.summary-text {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+
+  &.is-placeholder {
+    color: var(--ui-label-3);
+  }
+}
+
+.summary-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.summary-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: 10px;
+}
+
+.summary-tile__label {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+}
+
+.summary-tile__value {
+  color: var(--ui-label);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+
+  &--time {
+    font-size: var(--ui-font-caption);
+    letter-spacing: 0;
+  }
+}
+
+.section-label {
+  margin: 0 0 10px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  font-weight: 500;
+}
+
+.detail-divider {
+  height: 1px;
+  margin: 4px 0 14px;
+  background: var(--ui-hairline);
+}
+
+.detail-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+}
+
+/* 统计明细抽屉 */
+.stats-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  &__hint {
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.55;
+  }
+
+  &__error {
+    margin: 0;
+    padding: 8px 10px;
+    color: var(--ui-danger-text);
+    font-size: var(--ui-font-caption);
+    background: rgba(215, 0, 21, 0.08);
+    border-radius: 10px;
+  }
+}
+
+.stats-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stats-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: 11px;
+}
+
+.stats-row__main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stats-row__name {
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.stats-row__total {
+  flex: none;
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-row__nums {
+  display: flex;
+  gap: 12px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-text,
+.sheet-note {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.6;
+}
+
+.sheet-note {
+  color: var(--ui-label);
+}
+
+@media (max-width: 1080px) {
+  .category-workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tree-body {
+    max-height: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .stat-grid,
+  .summary-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-card {
+    transition: none;
+
+    &:hover {
+      transform: none;
+    }
+  }
 }
 </style>

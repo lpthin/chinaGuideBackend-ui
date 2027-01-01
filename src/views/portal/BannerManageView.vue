@@ -1,8 +1,8 @@
 <template>
-  <!-- SPEC-管理台界面优化 批3：页底 .admin-page + 卡片收进 .admin-card 圆角描边；
+  <!-- 全站 UI 升级 Spec v1.1（横幅 · G 资产画廊）：页头与内容卡骨架仍走 RecordListPage，
+       列表铺成横向预览卡（缩略图、标题、跳转、排序、上线开关），新建/编辑进右侧 420px 抽屉。
        统计读数读不到时整页挂 is-stats-broken，那条读数换成警告色片 -->
   <div class="banner-manage-page admin-page" :class="{ 'is-stats-broken': statsUnreadable }">
-    <!-- 「首页顶部那一块」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
     <record-list-page
       :loading="loading"
       :rows="bannerList"
@@ -16,15 +16,22 @@
       create-label="新建横幅"
       @create="openCreate"
     >
-      <!-- 原来这里是三张渐变统计卡（横幅总数 / 展示中 / 已停用），各带一支写死的渐变色的图标底。
-           收成一条读数（Spec-Q §4.1：这四页的卡本来就是这一句话，抄成了卡）。
+      <template #notice>
+        <!-- 顶部提示：这一屏是门户首页顶部（首屏），不是栏目里的内容位 -->
+        <div class="banner-scope-hint">
+          <span class="banner-scope-hint__tag">首页首屏</span>
+          <span class="banner-scope-hint__text">这一屏维护的是门户首页顶部那一块：访客第一眼看到的就是这里的横幅；保存后点「上架」，门户才会展示。</span>
+        </div>
+      </template>
+
+      <!-- 读数收成一条（Spec-Q §4.1：这四页的卡本来就是这一句话，抄成了卡）。
            「全站 / 本站」两个字是必要的：这一句是不带筛选的三份统计，下面分页里的「共 N 条」是**筛过之后**那一档的数，
            两者不同值时不能让人以为界面自相矛盾。 -->
       <template #filters>
         <a-select
           v-if="siteOptions.length"
           :value="scopedSiteId"
-          style="width: 180px; margin-right: 8px"
+          class="banner-filter-select"
           placeholder="全部站点"
           allowClear
           @change="onSiteScopeChange"
@@ -35,7 +42,7 @@
         </a-select>
         <a-select
           v-model:value="queryParams.status"
-          style="width: 140px"
+          class="banner-filter-select banner-filter-select--status"
           placeholder="选择状态"
           allowClear
           @change="onFilterChange"
@@ -58,72 +65,99 @@
 
       <template #actions>
         <a-space>
-          <a-button type="primary" @click="openCreate">
+          <a-button type="primary" class="banner-create-primary" @click="openCreate">
             <template #icon><PlusOutlined /></template>
             新建横幅
           </a-button>
         </a-space>
       </template>
 
+      <!-- 一列「卡片」承载整条横幅：a-table 仍是同一份 DataTable（加载 / 空 / 错三态不动），
+           列壳由样式铺成横向预览卡（缩略图、标题、跳转、排序、上线开关） -->
       <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'image'">
-          <div class="banner-media">
-            <img
-              v-if="bannerThumb(record)"
-              :src="bannerThumb(record)"
-              class="banner-thumbnail"
-              @error="handleImageError"
-            />
-            <video
-              v-else-if="isVideoBanner(record) && record.videoUrl"
-              :src="record.videoUrl"
-              class="banner-thumbnail"
-              muted
-              preload="metadata"
-            ></video>
-            <span v-else class="banner-missing">{{ isVideoBanner(record) ? '未配视频' : '未配图' }}</span>
-            <span v-if="isVideoBanner(record)" class="banner-media__badge">视频</span>
-          </div>
-        </template>
-        <template v-if="column.key === 'title'">
-          <div class="banner-title">
-            {{ record.titleInLocale || record.title }}
-            <span v-if="record.translationState" class="locale-state-inline">{{ localeStateText(record.translationState) }}</span>
-            <DemoFlag :is-demo="record.isDemo" />
-          </div>
-          <div class="banner-subtitle" v-if="record.subtitle">{{ record.subtitle }}</div>
-          <div class="banner-subtitle" v-if="record.linkUrl">跳转到 {{ record.linkUrl }}</div>
-        </template>
-        <template v-if="column.key === 'status'">
-          <span class="banner-status" :class="record.status === 'ENABLED' ? 'is-on' : 'is-off'">
-            {{ getStatusText(record.status) }}
-          </span>
-        </template>
-        <template v-if="column.key === 'createdAt'">
-          {{ formatDateTime(record.createdAt) }}
-        </template>
-        <template v-if="column.key === 'updatedAt'">
-          {{ formatDateTime(record.updatedAt) }}
-        </template>
-        <template v-if="column.key === 'actions'">
-          <a-space>
-            <a-button
-              type="link"
-              size="small"
-              :loading="translatingId === record.id"
-              @click="translateBanner(record)"
-            >翻译</a-button>
-            <a-button type="link" size="small" @click="handlePreview(record)">预览</a-button>
-            <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
-            <a-button v-if="record.status !== 'ENABLED'" type="link" size="small" @click="toggleStatus(record, true)">上架</a-button>
-            <a-button v-else type="link" size="small" @click="toggleStatus(record, false)">下架</a-button>
-            <a-popconfirm
-              title="确定要删除这个横幅吗？"
-              @confirm="handleDelete(record.id)"
+        <template v-if="column.key === 'card'">
+          <article
+            class="banner-card"
+            :class="{
+              'is-off': record.status !== 'ENABLED',
+              'is-dragging': dragId === record.id,
+              'is-drop-target': dragOverId === record.id && dragId !== null && dragId !== record.id,
+            }"
+            @dragover.prevent="onDragOver(record)"
+            @drop.prevent="onDrop(record)"
+          >
+            <!-- 拖动把手：按住上下拖，松手后按新顺序把排序值写回后端（键盘走编辑抽屉里的「排序」） -->
+            <span
+              class="banner-drag-handle"
+              draggable="true"
+              aria-hidden="true"
+              title="按住拖动调整顺序"
+              @dragstart="onDragStart(record, $event)"
+              @dragend="onDragEnd"
             >
-              <a-button type="link" size="small" danger>删除</a-button>
-            </a-popconfirm>
-          </a-space>
+              <HolderOutlined />
+            </span>
+
+            <div class="banner-media">
+              <img
+                v-if="bannerThumb(record)"
+                :src="bannerThumb(record)"
+                class="banner-thumbnail"
+                draggable="false"
+                @error="handleImageError"
+              />
+              <video
+                v-else-if="isVideoBanner(record) && record.videoUrl"
+                :src="record.videoUrl"
+                class="banner-thumbnail"
+                muted
+                preload="metadata"
+              ></video>
+              <span v-else class="banner-missing banner-missing--placeholder">{{ isVideoBanner(record) ? '未配视频' : '未配图' }}</span>
+              <span v-if="isVideoBanner(record)" class="banner-media__badge">视频</span>
+            </div>
+
+            <div class="banner-card__body">
+              <div class="banner-title">
+                {{ record.titleInLocale || record.title }}
+                <span v-if="record.translationState" class="locale-state-inline">{{ localeStateText(record.translationState) }}</span>
+                <DemoFlag :is-demo="record.isDemo" />
+                <span class="banner-status" :class="record.status === 'ENABLED' ? 'is-on' : 'is-off'">
+                  {{ getStatusText(record.status) }}
+                </span>
+              </div>
+              <div class="banner-subtitle" v-if="record.subtitle">{{ record.subtitle }}</div>
+              <div class="banner-subtitle" v-if="record.linkUrl">跳转到 {{ record.linkUrl }}</div>
+              <div class="banner-card__meta">
+                <span class="banner-meta-item">排序 {{ record.sort }}</span>
+                <span v-if="record.eyebrow" class="banner-meta-item">眉标 {{ record.eyebrow }}</span>
+                <span class="banner-meta-item">更新 {{ formatDateTime(record.updatedAt) }}</span>
+              </div>
+            </div>
+
+            <div class="banner-card__side" @click.stop>
+              <a-switch
+                :checked="record.status === 'ENABLED'"
+                size="small"
+                :aria-label="record.status === 'ENABLED' ? '下架' : '上架'"
+                :title="record.status === 'ENABLED' ? '下架' : '上架'"
+                @click.stop
+                @update:checked="onToggleStatus(record, $event)"
+              />
+              <div class="banner-card__actions">
+                <a-button
+                  type="link"
+                  size="small"
+                  :loading="translatingId === record.id"
+                  :disabled="translatingId === record.id"
+                  @click="translateBanner(record)"
+                >翻译</a-button>
+                <a-button type="link" size="small" @click="handlePreview(record)">预览</a-button>
+                <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
+                <a-button type="link" size="small" danger @click="askDelete(record)">删除</a-button>
+              </div>
+            </div>
+          </article>
         </template>
       </template>
 
@@ -175,14 +209,13 @@
       </div>
     </a-modal>
 
-    <a-modal
+    <!-- 新建 / 编辑横幅：图片、文案、跳转都收进右侧 420px 玻璃抽屉（Spec v1.1 横幅收纳） -->
+    <UiDrawer
       v-model:open="formVisible"
       :title="editingId ? '编辑横幅' : '新建横幅'"
-      width="640px"
-      :confirm-loading="saving"
-      @ok="handleSave"
+      :width="420"
     >
-      <a-form :model="form" layout="vertical">
+      <a-form :model="form" layout="vertical" class="banner-form">
         <a-form-item label="横幅类型">
           <a-radio-group v-model:value="form.mediaType" button-style="solid">
             <a-radio-button value="IMAGE">图片横幅</a-radio-button>
@@ -245,7 +278,34 @@
           </a-col>
         </a-row>
       </a-form>
-    </a-modal>
+      <template #footer>
+        <a-button @click="formVisible = false">取消</a-button>
+        <a-button type="primary" :loading="saving" :disabled="saving" @click="handleSave">保存</a-button>
+      </template>
+    </UiDrawer>
+
+    <!-- 下架确认：居中玻璃 Sheet（上架是直接生效的动作，不拦） -->
+    <UiSheet
+      v-model:open="offlineSheetOpen"
+      title="下架横幅"
+      confirm-text="下架"
+      @confirm="confirmOffline"
+    >
+      <p class="sheet-text">确定要把这条横幅下架吗？下架后门户首页不再展示它，随时可以再上架。</p>
+      <p v-if="pendingOffline" class="sheet-note">即将下架：{{ pendingOffline.titleInLocale || pendingOffline.title }}</p>
+    </UiSheet>
+
+    <!-- 删除确认：居中玻璃 Sheet -->
+    <UiSheet
+      v-model:open="deleteSheetOpen"
+      title="删除横幅"
+      confirm-text="删除"
+      @confirm="confirmDelete"
+    >
+      <p class="sheet-text">确定要删除这个横幅吗？</p>
+      <p v-if="pendingDelete" class="sheet-note">即将删除：{{ pendingDelete.titleInLocale || pendingDelete.title }}</p>
+      <p class="sheet-text">删除后门户首页不再展示这条横幅，且无法恢复。</p>
+    </UiSheet>
   </div>
 </template>
 
@@ -255,6 +315,7 @@ import { useRoute, useRouter } from 'vue-router'
 import message from 'ant-design-vue/es/message'
 import {
   PlusOutlined,
+  HolderOutlined,
 } from '@ant-design/icons-vue'
 import { bannerApi } from '../../api/portal'
 import { portalSitesApi } from '../../api/portalSites'
@@ -279,6 +340,7 @@ import BannerVideoBlock from '../../portal/blocks/BannerVideoBlock.vue'
 import { logError } from '../../utils/errorLog'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
+import { UiDrawer, UiSheet } from '../../components/ui'
 
 /**
  * 独立页（菜单隐藏，由「内容工作台」的首页横幅行跳进来）：页头照常画；
@@ -430,7 +492,7 @@ const formVisible = ref(false)
 const editingId = ref<number | null>(null)
 
 // 后端 portal_banner 只有 ENABLED / DISABLED 两态，门户聚合查询只取 ENABLED；
-// 两态各一片色（上/下架），色值全部走 admin-tokens（SPEC §3.1）
+// 两态各一片色（上/下架），色值全部走 --ui-* 令牌（Spec §3.1）
 function getStatusText(status: string): string {
   if (status === 'ENABLED') return '展示中'
   if (status === 'DISABLED') return '已停用'
@@ -453,14 +515,12 @@ const pagination = reactive({
   total: 0,
 })
 
+/**
+ * 一列「卡片」承载整条横幅：a-table 仍是同一份 DataTable（加载 / 空 / 错三态不动），
+ * 列壳由样式铺成横向预览卡（缩略图、标题、跳转、排序、上线开关）。
+ */
 const columns = [
-  { title: '媒体', key: 'image', width: 140 },
-  { title: '标题', key: 'title', width: 320 },
-  { title: '排序', dataIndex: 'sort', key: 'sort', width: 80, align: 'center' as const },
-  { title: '状态', key: 'status', width: 100 },
-  { title: '创建时间', dataIndex: 'createdAt', key: 'createdAt', width: 180 },
-  { title: '更新时间', dataIndex: 'updatedAt', key: 'updatedAt', width: 180 },
-  { title: '操作', key: 'actions', fixed: 'right' as const, width: 240 },
+  { title: '', key: 'card' },
 ]
 
 const emptyForm = (): BannerForm => ({
@@ -570,14 +630,147 @@ async function handleSave() {
   }
 }
 
-async function toggleStatus(record: Banner, toEnabled: boolean) {
+async function toggleStatus(record: Banner, toEnabled: boolean): Promise<boolean> {
   try {
     await (toEnabled ? bannerApi.enable(record.id) : bannerApi.disable(record.id))
     record.status = toEnabled ? 'ENABLED' : 'DISABLED'
     message.success(toEnabled ? '已上架，门户现在会展示它' : '已下架')
     loadStats()
+    return true
   } catch (error: any) {
     message.error(error?.message || '操作失败')
+    return false
+  }
+}
+
+// ---------- 上架 / 下架：上架直接生效，下架走居中 Sheet 确认（Spec v1.1 横幅收纳） ----------
+const offlineSheetOpen = ref(false)
+const pendingOffline = ref<Banner | null>(null)
+
+/** 上线开关：打开 = 上架（直接生效）；关上 = 先弹确认 Sheet，确认后才真下架 */
+function onToggleStatus(record: Banner, checked: boolean | string | number) {
+  if (!checked) {
+    pendingOffline.value = record
+    offlineSheetOpen.value = true
+    return
+  }
+  void toggleStatus(record, true)
+}
+
+async function confirmOffline() {
+  const target = pendingOffline.value
+  if (!target) return
+  const ok = await toggleStatus(target, false)
+  if (!ok) return
+  offlineSheetOpen.value = false
+  pendingOffline.value = null
+}
+
+// ---------- 删除：走居中 Sheet 确认 ----------
+const deleteSheetOpen = ref(false)
+const pendingDelete = ref<Banner | null>(null)
+
+function askDelete(record: Banner) {
+  pendingDelete.value = record
+  deleteSheetOpen.value = true
+}
+
+function confirmDelete() {
+  const target = pendingDelete.value
+  if (!target) return
+  void handleDelete(target.id)
+}
+
+// ---------- 拖动排序 ----------
+const dragId = ref<number | null>(null)
+const dragOverId = ref<number | null>(null)
+const reordering = ref(false)
+
+function onDragStart(record: Banner, event: DragEvent) {
+  if (reordering.value) return
+  dragId.value = record.id
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    // 不给 data 的话 Firefox 根本不起拖
+    event.dataTransfer.setData('text/plain', String(record.id))
+  }
+}
+
+function onDragOver(record: Banner) {
+  if (dragId.value === null || dragId.value === record.id) return
+  if (dragOverId.value !== record.id) dragOverId.value = record.id
+}
+
+function onDrop(record: Banner) {
+  const fromId = dragId.value
+  dragId.value = null
+  dragOverId.value = null
+  if (fromId === null || fromId === record.id) return
+  void applyReorder(fromId, record.id)
+}
+
+function onDragEnd() {
+  dragId.value = null
+  dragOverId.value = null
+}
+
+/** 行 → 更新载荷：与编辑抽屉提交的是同一套字段（含历史空 siteId 原样带回、linkType 按链接有无算） */
+function bannerFormOf(record: Banner, sortOrder: number): BannerForm {
+  return {
+    title: record.title ?? '',
+    subtitle: record.subtitle ?? '',
+    eyebrow: record.eyebrow ?? '',
+    mediaType: record.mediaType === 'VIDEO' ? 'VIDEO' : 'IMAGE',
+    imageUrl: record.imageUrl ?? '',
+    videoUrl: record.videoUrl ?? '',
+    posterUrl: record.posterUrl ?? '',
+    ctaText: record.ctaText ?? '',
+    secondaryCtaText: record.secondaryCtaText ?? '',
+    secondaryLinkUrl: record.secondaryLinkUrl ?? '',
+    note: record.note ?? '',
+    linkUrl: record.linkUrl ?? '',
+    sortOrder,
+    description: record.description ?? '',
+    siteId: record.siteId ?? null,
+    linkType: record.linkUrl?.trim() ? 'URL' : 'NONE',
+  }
+}
+
+/**
+ * 排序落盘：后端没有独立的排序接口，只走现有整条更新口（PUT /portal/banners/:id）。
+ * 新排序值沿用这一页原有那组数字按新顺序重发（数字小的排前面）；若这一页的排序值分不出先后
+ * （例如全是默认 0），按「页码 × 每页条数 + 位次」重排。只发真正变了的那几行，任一发失败就重读回真实顺序。
+ */
+async function applyReorder(fromId: number, toId: number) {
+  if (reordering.value) return
+  const rows = [...bannerList.value]
+  const from = rows.findIndex(row => row.id === fromId)
+  const to = rows.findIndex(row => row.id === toId)
+  if (from < 0 || to < 0 || from === to) return
+  const [moved] = rows.splice(from, 1)
+  rows.splice(to, 0, moved)
+
+  const existing = bannerList.value.map(row => Number(row.sort) || 0).sort((a, b) => a - b)
+  const strictlyOrdered = existing.length > 1 && existing.every((value, index) => index === 0 || value > existing[index - 1])
+  const base = (pagination.page - 1) * pagination.size
+  const sortAt = (index: number) => (strictlyOrdered ? existing[index] : base + index + 1)
+  const changes = rows
+    .map((row, index) => ({ row, sortOrder: sortAt(index) }))
+    .filter(({ row, sortOrder }) => sortOrder !== (Number(row.sort) || 0))
+  if (!changes.length) return
+
+  reordering.value = true
+  try {
+    for (const { row, sortOrder } of changes) {
+      await bannerApi.update(row.id, bannerFormOf(row, sortOrder))
+    }
+    message.success('排序已保存')
+    await loadData()
+  } catch (error: any) {
+    message.error(error?.message || '排序保存失败')
+    await loadData()
+  } finally {
+    reordering.value = false
   }
 }
 
@@ -598,6 +791,8 @@ async function handleDelete(id: number) {
   try {
     await bannerApi.delete(id)
     message.success('删除成功')
+    deleteSheetOpen.value = false
+    pendingDelete.value = null
     await loadData()
   } catch (error: any) {
     message.error(error?.message || '删除失败')
@@ -677,91 +872,234 @@ onMounted(() => {
 </script>
 
 <style scoped lang="less">
-.locale-state-inline {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 6px;
-  border-radius: 4px;
-  font-size: 12px;
-  line-height: 18px;
-  color: #1d39c4;
-  background: rgba(29, 57, 196, 0.08);
-}
-
 .banner-manage-page {
   width: 100%;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
 
-  /* 卡片骨架：RecordListPage 的 a-card 收进 .admin-card 的圆角 + 描边（SPEC §3.4） */
-  :deep(.ant-card) {
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card);
+  /* 内容卡骨架：RecordListPage 的 a-card 是纯白不透明的内容卡（--ui-surface、不模糊） */
+  :deep(.record-list-page .ant-card) {
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
   }
 
-  /* 空态彩卡：一句话 + 图标（SPEC §3.3 空态引导），浅蓝底一块，不再是一片灰字。
-     图标用 ::before 画，不往 DOM 里加文字——守卫测试按 textContent 逐字比空态原话 */
+  :deep(.record-list-page .ant-card-head) {
+    border-bottom-color: var(--ui-hairline);
+  }
+
+  /* 工具条：玻璃只给工具控件（--ui-glass-nav-*），内容卡保持纯白 */
+  :deep(.admin-filter-bar) {
+    margin-bottom: var(--ui-gap);
+    padding: 8px 10px;
+    background: var(--ui-glass-nav-bg);
+    border: 1px solid var(--ui-glass-border);
+    border-radius: var(--ui-radius-tile);
+    box-shadow: var(--ui-shadow-control);
+    -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+    backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  }
+
+  /* 空态：一句话（图标由 EmptyListHint 自己画），纯白卡片里的浅底块。
+     不往 ::before 里塞表情——那会和组件自带的 SVG 图标叠成两个。 */
   :deep(.empty-line) {
-    padding: var(--admin-space-3) var(--admin-space-2);
-    background: var(--admin-info-bg);
-    border: 1px solid var(--admin-info-line);
-    border-radius: var(--admin-radius-card);
-
-    &::before {
-      content: '🖼️';
-      display: block;
-      margin-bottom: var(--admin-space-1);
-      font-size: 28px;
-      line-height: 1;
-    }
+    padding: 16px 12px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-surface-subtle);
+    border: 1px dashed var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
   }
 
-  /* 那条全站读数收成指标片：正常是主色系，统计没读回来时换警告色（0 是谎报的那句话还在） */
+  /* 读数那一句收成指标片（主色系）：全站 / 本站与三档统计；读不到时换警告色（0 是谎报的那句话还在） */
   :deep(.record-list-page__count) {
     display: inline-block;
+    margin: 0 0 var(--ui-gap);
     padding: 4px 10px;
-    background: var(--admin-run-bg);
-    border-left: 3px solid var(--admin-primary);
-    border-radius: 4px;
-    font-variant-numeric: var(--admin-font-nums);
+    color: var(--ui-accent-text);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-accent-soft);
+    border-left: 3px solid var(--ui-accent);
+    border-radius: var(--ui-radius-sm);
+    font-variant-numeric: tabular-nums;
   }
 
   &.is-stats-broken :deep(.record-list-page__count) {
-    background: var(--admin-wait-bg);
-    border-left-color: var(--admin-warning-text);
-    color: var(--admin-warning-text);
+    color: var(--ui-orange-text);
+    background: color-mix(in srgb, var(--ui-orange-text) 10%, transparent);
+    border-left-color: var(--ui-orange-text);
+  }
+
+  /* 一张表仍由 DataTable 管三态与横向滚动；这里把每一行铺成一张横向预览卡 */
+  :deep(.ant-table) {
+    background: transparent;
+  }
+
+  :deep(.ant-table-container) {
+    border: 0;
+  }
+
+  :deep(.ant-table table) {
+    display: block;
+  }
+
+  :deep(.ant-table-thead) {
+    display: none;
+  }
+
+  :deep(.ant-table-tbody) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-gap);
+  }
+
+  :deep(.ant-table-tbody > tr.ant-table-row) {
+    display: block;
+    min-width: 0;
+    background: transparent;
+  }
+
+  :deep(.ant-table-tbody > tr.ant-table-row > td) {
+    display: block;
+    padding: 0;
+    background: transparent;
+    border: 0;
+  }
+
+  :deep(.ant-table-tbody > tr.ant-table-placeholder) {
+    display: block;
   }
 }
 
-/* 状态色片：上架绿 / 下架灰，语义出处 admin-tokens（--admin-success / 表头灰） */
-.banner-status {
-  display: inline-flex;
+/* 顶部提示：这一屏是门户首页顶部（首屏） */
+.banner-scope-hint {
+  display: flex;
   align-items: center;
-  padding: 1px 8px;
-  border-radius: 4px;
-  font-size: var(--admin-font-size-caption);
-  line-height: 20px;
-  white-space: nowrap;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+}
 
-  &.is-on {
-    color: var(--admin-success-text);
-    background: var(--admin-success-bg);
+.banner-scope-hint__tag {
+  flex: none;
+  height: 20px;
+  padding: 0 8px;
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-micro);
+  font-weight: 600;
+  line-height: 20px;
+  background: var(--ui-accent-soft);
+  border-radius: var(--ui-radius-pill);
+}
+
+.banner-scope-hint__text {
+  min-width: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+/* 工具条里的两个下拉：宽度定在类上，不往模板里塞内联 style */
+.banner-filter-select {
+  width: 180px;
+
+  &--status {
+    width: 140px;
+  }
+}
+
+.banner-create-primary.ant-btn {
+  height: var(--ui-control-height-md);
+  padding: 0 13px;
+  font-size: var(--ui-font-caption);
+  border-radius: var(--ui-radius-btn);
+}
+
+/* 横向预览卡：缩略图 / 标题与跳转 / 排序与状态 / 上线开关与行操作 */
+.banner-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+  animation: banner-card-in 0.26s var(--ui-ease-spring);
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring),
+    border-color var(--ui-dur-fast) ease,
+    opacity var(--ui-dur-fast) ease;
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+    box-shadow: var(--ui-shadow-card-hover);
+    transform: translateY(-2px);
   }
 
   &.is-off {
-    color: var(--admin-text-secondary);
-    background: var(--admin-table-header-bg);
+    background: var(--ui-surface-subtle);
+  }
+
+  &.is-dragging {
+    opacity: 0.5;
+  }
+
+  &.is-drop-target {
+    border-color: var(--ui-accent);
+    box-shadow: var(--ui-shadow-focus);
+    transform: none;
   }
 }
 
-.banner-thumbnail {
-  width: 110px;
-  height: 55px;
-  object-fit: cover;
-  border-radius: 4px;
-  border: 1px solid var(--admin-border-soft);
+@keyframes banner-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 拖动把手：按住上下拖，松手按新顺序写回排序值 */
+.banner-drag-handle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 28px;
+  color: var(--ui-label-3);
+  font-size: 15px;
+  border-radius: var(--ui-radius-sm);
+  cursor: grab;
+  transition:
+    color var(--ui-dur-fast) ease,
+    background var(--ui-dur-fast) ease;
+
+  &:hover {
+    color: var(--ui-label);
+    background: var(--ui-fill-hover);
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
 }
 
 .banner-media {
   position: relative;
+  flex: none;
   display: inline-block;
   line-height: 0;
 
@@ -770,39 +1108,153 @@ onMounted(() => {
   }
 }
 
+.banner-thumbnail {
+  width: 132px;
+  height: 66px;
+  object-fit: cover;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
+}
+
+/* 没配图 / 没配视频时的占位：与缩略图同尺寸，不让卡片高度跳一下 */
+.banner-missing--placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  height: 66px;
+  line-height: var(--ui-font-caption-line);
+  background: var(--ui-surface-subtle);
+  border: 1px dashed var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
+}
+
 /* 视频角标：列表里一眼分清「这是视频」还是「这是图」，不用点开预览才知道 */
 .banner-media__badge {
   position: absolute;
   left: 6px;
   bottom: 6px;
   padding: 0 6px;
-  border-radius: 3px;
-  background: rgba(6, 12, 10, 0.72);
-  color: #fff;
-  font-size: 11px;
+  color: var(--ui-surface);
+  font-size: var(--ui-font-micro);
   line-height: 18px;
+  background: var(--ui-label);
+  border-radius: var(--ui-radius-pill);
+}
+
+.banner-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.banner-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  color: var(--ui-label);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.banner-subtitle {
+  overflow: hidden;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.banner-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 2px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  line-height: 1.4;
+}
+
+.locale-state-inline {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-micro);
+  font-weight: 500;
+  line-height: 1;
+  background: var(--ui-accent-soft);
+  border-radius: var(--ui-radius-pill);
+}
+
+/* 状态色片：展示中绿 / 已停用灰，语义色全走 --ui-* */
+.banner-status {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  font-size: var(--ui-font-micro);
+  line-height: 1;
+  white-space: nowrap;
+  border-radius: var(--ui-radius-pill);
+
+  &.is-on {
+    color: var(--ui-green-text);
+    background: color-mix(in srgb, var(--ui-green-text) 12%, transparent);
+  }
+
+  &.is-off {
+    color: var(--ui-label-3);
+    background: var(--ui-fill);
+  }
+}
+
+.banner-card__side {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 8px;
+  border-left: 1px solid var(--ui-hairline);
+
+  :deep(.ant-btn-link) {
+    height: 26px;
+    padding: 0 6px;
+    color: var(--ui-accent-text);
+    font-size: var(--ui-font-caption);
+  }
+
+  :deep(.ant-btn-link.ant-btn-dangerous) {
+    color: var(--ui-danger-text);
+  }
+}
+
+.banner-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .banner-form-hint {
   margin: 6px 0 0;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
-}
-
-.banner-title {
-  font-weight: 500;
-  color: var(--admin-text-primary);
-  margin-bottom: 4px;
-}
-
-.banner-subtitle {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
 .banner-missing {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-warning-text);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-orange-text);
 }
 
 .banner-preview {
@@ -813,7 +1265,8 @@ onMounted(() => {
   position: relative;
   height: 380px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-tile);
+  /* 舞台底色沿用门户首屏那块深色底（与门户区块那层暗角同一支），不跟后台主题反相 */
   background: #060c0a;
   text-align: left;
 
@@ -840,10 +1293,96 @@ onMounted(() => {
 
 .banner-preview-meta {
   margin-top: 16px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
   text-align: left;
 
   p {
     margin: 4px 0;
+  }
+}
+
+/* 抽屉里的横幅表单 */
+.banner-form {
+  :deep(.ant-form-item) {
+    margin-bottom: 12px;
+  }
+
+  :deep(.ant-form-item-label) {
+    padding-bottom: 4px;
+  }
+
+  :deep(.ant-form-item-label > label) {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+
+  :deep(.ant-input),
+  :deep(.ant-input-number),
+  :deep(.ant-select-selector),
+  :deep(textarea.ant-input) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: var(--ui-radius-field);
+  }
+
+  :deep(.ant-input-number) {
+    width: 100%;
+  }
+
+  :deep(.ant-input:focus),
+  :deep(.ant-input-focused),
+  :deep(.ant-input-number-focused),
+  :deep(.ant-select-focused .ant-select-selector),
+  :deep(textarea.ant-input:focus) {
+    border-color: var(--ui-accent);
+    box-shadow: var(--ui-shadow-focus);
+  }
+}
+
+.sheet-text,
+.sheet-note {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.6;
+}
+
+.sheet-note {
+  color: var(--ui-label);
+}
+
+@media (max-width: 860px) {
+  .banner-card {
+    flex-wrap: wrap;
+  }
+
+  .banner-card__body {
+    flex: 1 1 200px;
+  }
+
+  .banner-card__side {
+    width: 100%;
+    padding-top: 8px;
+    padding-left: 0;
+    border-top: 1px solid var(--ui-hairline);
+    border-left: 0;
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner-card,
+  .banner-drag-handle {
+    animation: none;
+    transition: none;
+  }
+
+  .banner-card:hover {
+    transform: none;
   }
 }
 </style>

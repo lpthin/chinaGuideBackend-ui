@@ -71,7 +71,13 @@ const CONTAINER_TAGS = new Set([
   'a-tab-pane',
   'a-form',
   'a-descriptions',
-  'a-table'
+  'a-table',
+  // 全站 UI 升级后 a-card / a-drawer / a-modal / a-popover 换成自研的 Ui* 组件，
+  // 容器语义不变：贴着内容讲的说明仍不算「首屏大色块」
+  'uicard',
+  'uidrawer',
+  'uisheet',
+  'uipopover'
 ])
 /** 筛选栏上的说明条是页面级口径，不是「贴着某一行内容讲」：外面套着卡片与页签也照样查 */
 const PAGE_NOTICE_WRAPPERS = new Set(['filterbar'])

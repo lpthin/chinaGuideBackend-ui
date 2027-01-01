@@ -1,6 +1,8 @@
 <template>
   <a-layout class="workspace-layout">
-    
+    <!-- 全站氛围底：玻璃材质的侧栏与顶栏透出这层光晕，内容卡片保持纯白 -->
+    <UiAmbient />
+
     <!-- 顶部导航栏 -->
     <a-layout-header class="header">
       <div class="header-left">
@@ -42,7 +44,7 @@
             </a-button>
           </a-tooltip>
           <a-divider type="vertical" />
-          <a @click="openPortalHome" style="margin-right: 12px; color: var(--admin-primary); font-weight: 500; cursor: pointer;">
+          <a @click="openPortalHome" style="margin-right: 12px; color: var(--ui-accent-text); font-weight: 500; cursor: pointer;">
             查看前端
           </a>
           <AdminSkinSwitcher />
@@ -77,9 +79,16 @@
         currentParentMenu 两张表：路由改了这里不改，于是「文章分类」在菜单里仍叫「栏目管理」；
         区块画廊这里判 preset 码而路由要 manage 码，看得见、点进去 403。
       -->
-      <a-layout-sider width="240" :collapsed-width="narrow ? 56 : 80" class="side-menu"
+      <a-layout-sider width="216" :collapsed-width="narrow ? 56 : 80" class="side-menu"
         :collapsed="siderCollapsed" collapsible :trigger="null">
-        <nav class="sidebar-nav">
+        <nav ref="sidebarNavRef" class="sidebar-nav">
+          <!-- 共享选中指示条：整栏只有这一块底色，随选中项滑动（transform + opacity） -->
+          <span
+            class="nav-indicator"
+            :class="{ 'is-ready': navIndicator.ready }"
+            :style="navIndicatorStyle"
+            aria-hidden="true"
+          />
           <!-- 品牌块：深色侧栏的视觉锚点，收起时只留一枚字标 -->
           <div class="sidebar-brand" :class="{ 'sidebar-brand--rail': siderCollapsed }">
             <span class="sidebar-brand__mark">G</span>
@@ -280,13 +289,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, provide, watch, h } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, provide, watch, h } from 'vue'
 import { prefetchRoutes } from '../../utils/routePrefetch'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import TenantSwitcher from '../../components/TenantSwitcher.vue'
 import AdminSkinSwitcher from '../../components/AdminSkinSwitcher.vue'
 import RobotHost from '../../components/robot/RobotHost.vue'
+import { UiAmbient } from '../../components/ui'
 import { moduleNotice } from '../../components/robot/robotRegistry'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 import {
@@ -548,6 +558,68 @@ const showMenuSearch = computed(() => !siderCollapsed.value)
 const menuEntries = computed(() => flattenMenuEntries(filteredMenuSections.value, topLeaf.value, bottomLeaf.value))
 const isSearching = computed(() => showMenuSearch.value && normalizeMenuQuery(menuQuery.value).length > 0)
 const menuHits = computed(() => (isSearching.value ? searchMenuHits(menuEntries.value, menuQuery.value) : []))
+
+/**
+ * 侧栏共享选中指示条（Spec v1.1 §2）：整栏只有这一块滑动底，随选中项用 transform 滑过去。
+ * antd 菜单项自己不再画选中底色（见样式里的 .ant-menu-item-selected），只留字重与图标主色。
+ * 折叠轨 / 搜索命中列表 / 子菜单展开后都会换 DOM，凡是会影响选中项位置的变化都要重量一次。
+ */
+const sidebarNavRef = ref<HTMLElement | null>(null)
+const navIndicator = ref({ x: 0, y: 0, w: 0, h: 0, ready: false })
+
+const navIndicatorStyle = computed(() => ({
+  width: `${navIndicator.value.w}px`,
+  height: `${navIndicator.value.h}px`,
+  transform: `translate3d(${navIndicator.value.x}px, ${navIndicator.value.y}px, 0)`
+}))
+
+function updateNavIndicator() {
+  const nav = sidebarNavRef.value
+  if (!nav) return
+  const item = nav.querySelector('.ant-menu-item-selected') as HTMLElement | null
+  if (!item) {
+    // 选中项被收在未展开的组里（或没有选中项）：指针淡出，不留在旧位置
+    navIndicator.value = { ...navIndicator.value, ready: false, w: 0, h: 0 }
+    return
+  }
+  const itemRect = item.getBoundingClientRect()
+  const navRect = nav.getBoundingClientRect()
+  // jsdom 没有布局引擎，量到 0 就当作不可见，别把指示条压在左上角
+  if (itemRect.width <= 0 || itemRect.height <= 0) {
+    navIndicator.value = { ...navIndicator.value, ready: false }
+    return
+  }
+  navIndicator.value = {
+    x: itemRect.left - navRect.left,
+    y: itemRect.top - navRect.top,
+    w: itemRect.width,
+    h: itemRect.height,
+    ready: true
+  }
+}
+
+function scheduleNavIndicator() {
+  nextTick(() => {
+    // 等 antd 的子菜单展开动画把布局落定（下一帧）再量
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => updateNavIndicator())
+    else updateNavIndicator()
+  })
+}
+
+watch(
+  () => [route.fullPath, openGroups.value.join(','), siderCollapsed.value, isSearching.value].join('|'),
+  scheduleNavIndicator,
+  { flush: 'post' }
+)
+
+onMounted(() => {
+  scheduleNavIndicator()
+  window.addEventListener('resize', updateNavIndicator)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', updateNavIndicator)
+})
 
 /** 点了命中项就回到正常的树：选中的那一组由上面 `watch(currentGroupKey)` 负责开，不留搜索态 */
 watch(currentMenuKey, () => {
@@ -835,8 +907,8 @@ watch(
 <style scoped>
 .site-disabled-line {
   margin: 0 0 8px;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-body);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-body);
   line-height: 1.7;
 }
 
@@ -844,8 +916,9 @@ watch(
   margin-bottom: 0;
 }
 .workspace-layout {
+  position: relative;
   height: 100vh;
-  background: var(--admin-page-bg);
+  background: var(--ui-page-bg);
   overflow: hidden;
 }
 
@@ -853,19 +926,24 @@ watch(
   margin: 16px 16px 0;
 }
 
+/*
+ * 顶部工具栏（Spec v1.1 §2）：固定 46px 中等强度玻璃栏，与侧栏同材质。
+ * 玻璃只做外壳，内容卡片保持纯白；氛围底由根容器的 UiAmbient 铺在整个外壳之下。
+ */
 .header {
-  /* 顶栏不再是一块死白板：半透明 + 毛玻璃，让画布的冷灰透上来一层，和深侧栏拉开材质差 */
-  background: var(--admin-shell-header-bg);
-  padding: 0 20px;
+  position: relative;
+  z-index: 10;
+  height: var(--ui-toolbar-height);
+  line-height: var(--ui-toolbar-height);
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  box-shadow: 0 1px 0 rgba(16, 32, 58, 0.03);
-  height: 60px;
-  line-height: 60px;
-  border-bottom: 1px solid var(--admin-border-soft);
-  backdrop-filter: saturate(180%) blur(16px);
-  z-index: 10;
+  background: var(--ui-glass-nav-bg);
+  border-bottom: 1px solid var(--ui-glass-border);
+  box-shadow: 0 1px 0 var(--ui-hairline);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
 }
 
 .header-left {
@@ -878,18 +956,18 @@ watch(
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-muted);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
   line-height: 1.5;
 }
 
 .header-crumb__parent {
   cursor: pointer;
-  transition: color 0.15s ease;
+  transition: color var(--ui-dur-fast) ease;
 }
 
 .header-crumb__parent:hover {
-  color: var(--admin-primary);
+  color: var(--ui-accent-text);
 }
 
 .header-crumb__sep {
@@ -897,19 +975,19 @@ watch(
 }
 
 .header-crumb b {
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
   font-weight: 600;
 }
 
 .collapse-btn {
-  font-size: var(--admin-font-size-title);
-  /* 现场量出来这一颗是 38 高，而后台所有按钮是 32：padding 8 + 16 号图标把方形撑大了。
-     钉成 32 之后顶栏那一排才是同一条基线（Spec-F §9.2 控件高度一处口径） */
-  height: 32px;
+  font-size: 15px;
+  /* 顶栏 46px 内保持控件同一条基线：32 高、圆角 7 */
+  height: 30px;
   padding: 0 8px;
   display: inline-flex;
   align-items: center;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
+  border-radius: var(--ui-radius-btn);
 }
 
 .header-right {
@@ -930,60 +1008,73 @@ watch(
 }
 
 .main-layout {
+  position: relative;
+  z-index: 1;
   display: flex;
-  /* 顶栏在窄屏会换成两行，64 那个写死的高度就把这一列顶歪了；父级已经是 100vh 的纵向 flex，
-     这里改成「占满剩下的、并且允许被压」，两种宽度都不用再抄一个 64 出来 */
+  /* 顶栏在窄屏会换成两行，写死的高度会把这一列顶歪；父级是 100vh 纵向 flex，
+     这里「占满剩下的、允许被压」，两种宽度都不用再抄一个高度 */
   flex: 1;
   min-height: 0;
 }
 
+/* 侧栏：中等强度玻璃（Spec v1.1 §2），与顶栏同材质，氛围底从这里透出来 */
 .side-menu {
-  background: var(--admin-shell-sidebar-bg);
-  border-right: none;
-  box-shadow: inset -1px 0 0 var(--admin-shell-sidebar-border);
+  z-index: 2;
+  background: var(--ui-glass-nav-bg);
+  border-right: 1px solid var(--ui-glass-border);
+  box-shadow: 1px 0 0 var(--ui-hairline);
   overflow-y: auto;
   overflow-x: hidden;
   height: 100%;
   position: sticky;
   top: 0;
   left: 0;
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
 }
 
 .sidebar-nav {
+  position: relative;
   min-height: 100%;
   display: flex;
   flex-direction: column;
   padding-bottom: 8px;
 }
 
-/* 品牌块：深侧栏的第一眼落点，也是「这不是模板」最便宜的一处差异化 */
+/* 菜单、搜索与段标题都在指示条之上；指示条自身 z-index 0 */
+.sidebar-nav > :not(.nav-indicator) {
+  position: relative;
+  z-index: 1;
+}
+
+/* 品牌块：玻璃侧栏左上角的视觉锚点，收起时只留一枚字标 */
 .sidebar-brand {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 18px 16px 14px;
+  gap: 9px;
+  padding: 12px 12px 10px;
 }
 
 .sidebar-brand--rail {
   justify-content: center;
-  padding: 18px 0 14px;
+  padding: 12px 0 10px;
 }
 
 .sidebar-brand__mark {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--admin-primary-2), var(--admin-primary));
+  border-radius: 8px;
+  background: linear-gradient(180deg, #58abff 0%, #0071ec 100%);
   color: #fff;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: -0.5px;
-  box-shadow: 0 8px 18px -8px rgba(36, 91, 255, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 4px 10px rgba(0, 113, 236, 0.25);
 }
 
 .sidebar-brand__text {
@@ -994,17 +1085,16 @@ watch(
 }
 
 .sidebar-brand__text b {
-  font-size: var(--admin-font-size-body);
+  font-size: var(--ui-font-body);
   font-weight: 600;
-  color: var(--admin-shell-sidebar-brand);
-  letter-spacing: 0.3px;
+  color: var(--ui-label);
+  letter-spacing: -0.01em;
   white-space: nowrap;
 }
 
 .sidebar-brand__text span {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-shell-sidebar-title);
-  letter-spacing: 0.6px;
+  font-size: var(--ui-font-micro);
+  color: var(--ui-label-2);
   white-space: nowrap;
 }
 
@@ -1013,64 +1103,96 @@ watch(
 }
 
 /*
- * 深墨蓝侧栏上的菜单（2026-11-25 墨蓝仪表台）：
- * 浅色文字 + 药丸底 + 左侧 3px 光条；组标题只做字重区分，不另加底色。
+ * 共享选中指示条（Spec v1.1 §2）：整栏唯一的选中底色，滑动 + 淡出/淡入。
+ * 它只动 transform 与 opacity（外加尺寸跟随目标），不触发逐项重绘。
+ */
+.nav-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: 0 3px 10px rgba(31, 64, 120, 0.08);
+  transition:
+    transform 0.34s var(--ui-ease-spring),
+    width 0.28s var(--ui-ease-spring),
+    height 0.28s var(--ui-ease-spring),
+    opacity 0.18s ease;
+
+  &.is-ready {
+    opacity: 1;
+  }
+}
+
+/*
+ * 玻璃侧栏上的菜单（Spec v1.1）：中性墨字 + 选中项只靠指示条托底；
  * antd 的 light 菜单主题在这些选择器上被压掉（scoped 属性选择器 + !important 只用于底色与关键色）。
  */
 .side-menu :deep(.ant-menu) {
   background: transparent;
-  color: var(--admin-shell-sidebar-text);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-body);
   border-inline-end: none;
 }
 
 .side-menu :deep(.ant-menu-item),
 .side-menu :deep(.ant-menu-submenu-title) {
   width: calc(100% - 16px);
-  margin: 2px 8px;
-  border-radius: var(--admin-radius-control);
-  color: var(--admin-shell-sidebar-text);
+  margin: 1px 8px;
+  border-radius: var(--ui-radius-btn);
+  color: var(--ui-label-2);
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .side-menu :deep(.ant-menu-item) {
-  height: 38px;
-  line-height: 38px;
+  height: 34px;
+  line-height: 34px;
 }
 
 .side-menu :deep(.ant-menu-submenu-title) {
-  height: 36px;
-  line-height: 36px;
+  height: 34px;
+  line-height: 34px;
 }
 
 .side-menu :deep(.ant-menu-item:hover),
 .side-menu :deep(.ant-menu-submenu-title:hover) {
-  background: var(--admin-shell-sidebar-hover) !important;
-  color: var(--admin-shell-sidebar-brand) !important;
+  background: var(--ui-fill-hover) !important;
+  color: var(--ui-label) !important;
 }
 
+/* 选中项自身不再画底色：底色由 .nav-indicator 承担，这里只留字重与图标主色 */
 .side-menu :deep(.ant-menu-item-selected) {
-  background: var(--admin-shell-sidebar-active-bg) !important;
-  color: var(--admin-shell-sidebar-active-text) !important;
+  background: transparent !important;
+  color: var(--ui-label) !important;
   font-weight: 600;
-  box-shadow: inset 3px 0 0 var(--admin-shell-sidebar-active-line),
-    inset 0 0 0 1px var(--admin-shell-sidebar-active-ring);
+  box-shadow: none;
 }
 
-/* antd 会在选中项右侧再画一条 3px 主色条；药丸底上那一条是「另一个系统的选中态」 */
+.side-menu :deep(.ant-menu-item-selected:hover) {
+  background: transparent !important;
+}
+
+/* antd 会在选中项右侧再画一条 3px 主色条；与共享指示条是两套选中态 */
 .side-menu :deep(.ant-menu-item-selected::after) {
   display: none;
 }
 
 .side-menu :deep(.ant-menu-item .anticon) {
-  color: var(--admin-shell-sidebar-icon);
+  color: var(--ui-label-3);
 }
 
 .side-menu :deep(.ant-menu-item-selected .anticon) {
-  color: var(--admin-shell-sidebar-active-text);
+  color: var(--ui-accent);
 }
 
 .side-menu :deep(.ant-menu-submenu-arrow) {
-  color: var(--admin-shell-sidebar-title);
+  color: var(--ui-label-3);
 }
 
 /*
@@ -1079,37 +1201,40 @@ watch(
  */
 .menu-search {
   flex: none;
-  padding: 4px 16px 10px;
-  border-bottom: 1px solid var(--admin-shell-sidebar-border);
+  padding: 6px 12px 10px;
+  border-bottom: 1px solid var(--ui-hairline);
   margin-bottom: 4px;
 }
 
 .menu-search :deep(.ant-input-affix-wrapper) {
-  background: var(--admin-shell-sidebar-input-bg);
-  border-color: var(--admin-shell-sidebar-border);
-  border-radius: var(--admin-radius-control);
+  height: 30px;
+  background: var(--ui-glass-popover-bg);
+  border-color: var(--ui-hairline);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: none;
 }
 
 .menu-search :deep(.ant-input-affix-wrapper:hover),
 .menu-search :deep(.ant-input-affix-wrapper-focused) {
-  border-color: var(--admin-primary);
+  border-color: var(--ui-accent);
 }
 
 .menu-search :deep(.ant-input) {
   background: transparent;
-  color: var(--admin-shell-sidebar-brand);
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
 }
 
 .menu-search :deep(.ant-input::placeholder),
 .menu-search :deep(.ant-input-prefix) {
-  color: var(--admin-shell-sidebar-title);
+  color: var(--ui-label-3);
 }
 
-/* 命中项右侧那 little 组名：让用户知道这一项从哪一组来（H-2 判据「只剩含"引用"的项 + 其组名」） */
+/* 命中项右侧那一 little 组名：让用户知道这一项从哪一组来（H-2 判据「只剩含"引用"的项 + 其组名」） */
 .menu-hit__group {
   margin-left: 8px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-shell-sidebar-title);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1118,9 +1243,9 @@ watch(
 /* 无结果那一行是明说的，不是留白 */
 .menu-search__empty {
   padding: 16px;
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-body);
   line-height: 20px;
-  color: var(--admin-shell-sidebar-title);
+  color: var(--ui-label-3);
 }
 
 .sidebar-menu--single {
@@ -1130,7 +1255,7 @@ watch(
 /* 菜单最下方那一颗（租户 = 联系平台，超管 = 平台工单队列）：压在最后，不该混在内容项中间 */
 .sidebar-menu--bottom {
   margin-top: auto;
-  border-top: 1px solid var(--admin-shell-sidebar-border);
+  border-top: 1px solid var(--ui-hairline);
 }
 
 .menu-domain {
@@ -1138,7 +1263,7 @@ watch(
 }
 
 .menu-domain + .menu-domain {
-  border-top: 1px solid var(--admin-shell-sidebar-border);
+  border-top: 1px solid var(--ui-hairline);
   margin-top: 4px;
   padding-top: 4px;
 }
@@ -1149,17 +1274,17 @@ watch(
  * 折叠成窄栏时连这一行也收掉，只留一条分隔线——窄栏里塞说明会把菜单挤成一团。
  */
 .menu-domain__label {
-  padding: 12px 16px 4px;
-  font-size: var(--admin-font-size-caption);
+  padding: 10px 14px 3px;
+  font-size: var(--ui-font-micro);
   font-weight: 500;
-  color: var(--admin-shell-sidebar-title);
-  letter-spacing: 1.2px;
+  color: var(--ui-label-3);
+  letter-spacing: 0.04em;
   line-height: 18px;
 }
 
 .menu-domain__rule {
-  margin: 10px 12px 4px;
-  border-top: 1px solid var(--admin-shell-sidebar-border);
+  margin: 8px 12px 4px;
+  border-top: 1px solid var(--ui-hairline);
 }
 
 /*
@@ -1179,7 +1304,7 @@ watch(
 
 :deep(.ant-menu-submenu-title .menu-group__label) {
   font-weight: 500;
-  color: var(--admin-shell-sidebar-text);
+  color: var(--ui-label-2);
 }
 
 /*
@@ -1206,10 +1331,12 @@ watch(
  */
 .workspace-content {
   flex: 1;
+  min-width: 0;
   padding: 0;
   height: 100%;
   overflow-y: auto;
   overflow-x: visible;
+  background: transparent;
   box-sizing: border-box;
 }
 
@@ -1218,18 +1345,18 @@ watch(
   justify-content: space-between;
   align-items: center;
   margin-bottom: 12px;
-  background: var(--admin-surface);
+  background: var(--ui-surface);
   padding: 12px 16px;
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
 }
 
-/* 白纸只留在「卡片」这一级：容器改回画布色，页面之间的留白才能透出来 */
+/* 白纸只留在「卡片」这一级：容器透明，氛围底与卡片之间的留白才能透出来 */
 .workspace-area {
   position: relative;
   background: transparent;
   border-radius: 0;
-  padding: var(--admin-space-3) var(--admin-space-3) var(--admin-space-5);
+  padding: var(--ui-content-y) var(--ui-content-x) 30px;
   box-shadow: none;
   overflow: visible;
   box-sizing: border-box;
@@ -1238,10 +1365,10 @@ watch(
 /* 内容区骨架屏（P1-2）：只在路由切换超过 120ms 时出现，不改变既有布局尺寸 */
 .workspace-skeleton {
   position: absolute;
-  inset: var(--admin-space-3) var(--admin-space-3) var(--admin-space-5);
+  inset: var(--ui-content-y) var(--ui-content-x) 30px;
   z-index: 20;
   padding: 4px 0;
-  background: var(--admin-bg-page, #f5f7fa);
+  background: var(--ui-page-bg);
   pointer-events: none;
 
   &__title,
@@ -1274,7 +1401,7 @@ watch(
   &__panel {
     padding: 20px;
     border-radius: 12px;
-    background: var(--admin-bg-card, #fff);
+    background: var(--ui-surface);
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   }
 
@@ -1311,15 +1438,15 @@ watch(
   }
 }
 
-/* TenantSwitcher 样式适配浅色玻璃顶栏 */
+/* TenantSwitcher 样式适配玻璃顶栏 */
 :deep(.tenant-switcher__mode) {
-  background-color: var(--admin-surface-subtle);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
+  background-color: var(--ui-glass-popover-bg);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-btn);
 }
 
 :deep(.tenant-switcher__mode .ant-segmented-item-selected) {
-  background-color: var(--admin-primary);
+  background-color: var(--ui-accent-fill);
   color: #fff;
 }
 
@@ -1328,29 +1455,29 @@ watch(
 }
 
 :deep(.tenant-switcher .ant-select-selector) {
-  background-color: var(--admin-surface-subtle) !important;
-  border: 1px solid var(--admin-border-soft) !important;
-  color: var(--admin-text-primary) !important;
-  border-radius: var(--admin-radius-control);
+  background-color: var(--ui-glass-popover-bg) !important;
+  border: 1px solid var(--ui-hairline) !important;
+  color: var(--ui-label) !important;
+  border-radius: var(--ui-radius-btn) !important;
   height: 32px !important;
 }
 
 :deep(.tenant-switcher .ant-select-arrow) {
-  color: var(--admin-text-secondary) !important;
+  color: var(--ui-label-2) !important;
 }
 
 :deep(.tenant-switcher .ant-select-selection-placeholder) {
-  color: var(--admin-text-muted) !important;
+  color: var(--ui-label-3) !important;
 }
 
 :deep(.tenant-switcher .ant-select-selection-item) {
-  color: var(--admin-text-primary) !important;
+  color: var(--ui-label) !important;
   line-height: 32px !important;
 }
 
 :deep(.tenant-switcher:hover .ant-select-selector) {
-  background-color: var(--admin-primary-soft) !important;
-  border-color: var(--admin-primary) !important;
+  background-color: var(--ui-surface) !important;
+  border-color: var(--ui-accent) !important;
 }
 
 /* 页面切换动画 */
@@ -1379,7 +1506,7 @@ watch(
 
 .header-avatar {
   flex-shrink: 0;
-  border: 1px solid var(--admin-border-soft);
+  border: 1px solid var(--ui-hairline);
 }
 
 .username-text {
@@ -1433,7 +1560,7 @@ watch(
   }
 
   .workspace-area {
-    padding: var(--admin-space-2);
+    padding: 16px;
   }
 }
 </style>

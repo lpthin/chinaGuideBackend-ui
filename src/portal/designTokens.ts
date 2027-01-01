@@ -86,4 +86,41 @@ export function designTokenPlaceholder(key: string): string | undefined {
   return PLACEHOLDER_BY_KEY[key]
 }
 
+/** 预览页风格摘要只挑这几支颜色画色卡（键名只在这份声明里出现） */
+const PREVIEW_SWATCH_KEYS = ['colorBg', 'colorPrimary', 'colorText', 'colorBorder', 'colorSurface']
+
+export interface ThemeSwatch {
+  label: string
+  color: string
+}
+
+/**
+ * 从骨架自带的 tokensJson 里取可展示的色卡（非颜色值、非法 JSON 一律跳过）。
+ * 视图只调这一处，不在页面里再抄一份 token 键名白名单。
+ */
+export function themeSwatchesFromJson(raw: string | null | undefined): ThemeSwatch[] {
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return []
+    const tokens = parsed as Record<string, unknown>
+    return PREVIEW_SWATCH_KEYS
+      .map(key => ({ label: designTokenLabel(key), color: tokens[key] }))
+      .filter((item): item is ThemeSwatch => typeof item.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(item.color))
+  } catch {
+    return []
+  }
+}
+
+/** 列表封面取主色：键名只在这份声明里出现，视图不再抄第二份 */
+export function themePrimaryFromJson(raw: string | null | undefined): string | null {
+  try {
+    const parsed = JSON.parse(raw || '')
+    const value = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>).colorPrimary : undefined
+    return typeof value === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(value) ? value : null
+  } catch {
+    return null
+  }
+}
+
 export type { ThemeTokenField }

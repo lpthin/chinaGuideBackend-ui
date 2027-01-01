@@ -186,7 +186,7 @@ function onClick(): void {
 }
 
 .robot-avatar:focus-visible {
-  outline: 2px solid var(--admin-primary, #1890ff);
+  outline: 2px solid var(--ui-accent, #0071ec);
   outline-offset: 3px;
 }
 

@@ -1,79 +1,66 @@
 <template>
   <div class="customer-manage-page">
-    <PageTitle />
+    <PageTitle :summary="pageSummary" />
     <a-spin :spinning="loading">
       <!-- 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类） -->
-      <p class="scope-hint">{{ scopeNotice }}</p>
-      <!-- 客户统计卡片 -->
-      <a-row :gutter="16" style="margin-bottom: 16px">
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
-                <TeamOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(paginationConfig.total) }}</div>
-                <div class="stat-title">客户总数</div>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
-                <CheckCircleOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(customerStats.active) }}</div>
-                <div class="stat-title">本页活跃</div>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
-                <UserOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(customerStats.newThisMonth) }}</div>
-                <div class="stat-title">本页本月新增</div>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
-                <ExclamationCircleOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ statText(customerStats.inactive) }}</div>
-                <div class="stat-title">本页未激活</div>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-      </a-row>
+      <div class="scope-line">
+        <span class="scope-dot"></span>
+        <p class="scope-hint">{{ scopeNotice }}</p>
+      </div>
 
-      <!-- 筛选区域 -->
-      <a-card :bordered="false" style="margin-bottom: 16px">
-        <!-- 裸 a-space 换成 FilterBar；本页无操作按钮，靠右动作组留空 -->
-        <filter-bar>
+      <!-- 四张纯白指标卡 -->
+      <div class="kpi-grid">
+        <UiCard radius="tile" padding="sm" class="stat-card">
+          <div class="stat-content">
+            <span class="stat-icon stat-icon--blue" aria-hidden="true"><TeamOutlined /></span>
+            <div class="stat-info">
+              <div class="stat-value">{{ statText(paginationConfig.total) }}</div>
+              <div class="stat-title">客户总数</div>
+            </div>
+          </div>
+        </UiCard>
+        <UiCard radius="tile" padding="sm" class="stat-card">
+          <div class="stat-content">
+            <span class="stat-icon stat-icon--green" aria-hidden="true"><CheckCircleOutlined /></span>
+            <div class="stat-info">
+              <div class="stat-value">{{ statText(customerStats.active) }}</div>
+              <div class="stat-title">本页活跃</div>
+            </div>
+          </div>
+        </UiCard>
+        <UiCard radius="tile" padding="sm" class="stat-card">
+          <div class="stat-content">
+            <span class="stat-icon stat-icon--indigo" aria-hidden="true"><UserOutlined /></span>
+            <div class="stat-info">
+              <div class="stat-value">{{ statText(customerStats.newThisMonth) }}</div>
+              <div class="stat-title">本页本月新增</div>
+            </div>
+          </div>
+        </UiCard>
+        <UiCard radius="tile" padding="sm" class="stat-card">
+          <div class="stat-content">
+            <span class="stat-icon stat-icon--orange" aria-hidden="true"><ExclamationCircleOutlined /></span>
+            <div class="stat-info">
+              <div class="stat-value">{{ statText(customerStats.inactive) }}</div>
+              <div class="stat-title">本页未激活</div>
+            </div>
+          </div>
+        </UiCard>
+      </div>
+
+      <!-- 玻璃工具栏：搜索 + 状态筛选 + 右上唯一蓝色「新建客户」 -->
+      <div class="customer-toolbar">
+        <div class="toolbar-filters">
           <a-input-search
             v-model:value="queryParams.keyword"
+            class="toolbar-search"
             placeholder="搜索公司名称/联系人/手机号"
-            style="width: 280px"
             enter-button
             @search="loadCustomerList"
           />
           <a-select
             v-model:value="queryParams.status"
-            style="width: 120px"
+            class="toolbar-status"
             placeholder="状态"
             allowClear
             @change="loadCustomerList"
@@ -82,25 +69,45 @@
             <a-select-option value="inactive">未激活</a-select-option>
             <a-select-option value="disabled">已禁用</a-select-option>
           </a-select>
-          <!-- 这一页的表单一直有「新建」那一路，但界面上没有入口：按钮摆在这里，空态那一句也指回来 -->
-          <template #actions>
-            <a-button v-if="authStore.isSuperAdmin || requestedTenantId !== null" type="primary" @click="openCreate">新建客户</a-button>
-          </template>
-        </filter-bar>
-      </a-card>
+        </div>
+        <!-- 这一页的表单一直有「新建」那一路，但界面上没有入口：按钮摆在这里，空态那一句也指回来 -->
+        <a-button
+          v-if="authStore.isSuperAdmin || requestedTenantId !== null"
+          type="primary"
+          class="create-primary"
+          @click="openCreate"
+        >
+          新建客户
+        </a-button>
+      </div>
 
-      <!-- 客户列表 -->
-      <a-card title="客户列表" :bordered="false">
+      <!-- 客户列表：纯白内容卡，行高 44px，点击行打开右侧抽屉 -->
+      <UiCard class="list-card" padding="none">
+        <template #header>
+          <div class="list-card__head">
+            <div class="panel-title-group">
+              <h3 class="panel-title">客户列表</h3>
+              <p class="panel-sub">点击任意一行查看客户概览与详情</p>
+            </div>
+          </div>
+        </template>
         <DataTable
           :columns="columns"
           :data-source="customerListData"
           :pagination="paginationConfig"
           :loading="tableLoading"
           :row-key="(record: any) => record.id"
+          :custom-row="customerRow"
         >
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'companyName'">
-              <a @click="showCustomerDetail(record)">{{ record.companyName }}</a>
+              <div class="customer-cell">
+                <span class="customer-avatar" aria-hidden="true">{{ customerInitial(record) }}</span>
+                <div class="customer-cell__text">
+                  <a class="customer-name" @click.stop="showCustomerDetail(record)">{{ record.companyName }}</a>
+                  <span v-if="record.contactPerson" class="customer-cell__sub">{{ record.contactPerson }}</span>
+                </div>
+              </div>
             </template>
             <template v-if="column.key === 'status'">
               <a-tag :color="getStatusColor(record.status)">
@@ -108,20 +115,20 @@
               </a-tag>
             </template>
             <template v-if="column.key === 'registeredAt'">
-              {{ formatDate(record.registeredAt) }}
+              <span class="cell-muted">{{ formatDate(record.lastLoginAt || record.registeredAt) }}</span>
             </template>
             <template v-if="column.key === 'actions'">
               <a-space>
-                <a-button type="link" size="small" @click="showCustomerDetail(record)">
+                <a-button type="link" size="small" @click.stop="showCustomerDetail(record)">
                   详情
                 </a-button>
-                <a-button type="link" size="small" @click="editCustomer(record)">
+                <a-button type="link" size="small" @click.stop="editCustomer(record)">
                   编辑
                 </a-button>
                 <a-button
                   type="link"
                   size="small"
-                  @click="toggleStatus(record)"
+                  @click.stop="toggleStatus(record)"
                 >
                   {{ record.status === 'active' ? '禁用' : '启用' }}
                 </a-button>
@@ -145,36 +152,85 @@
             />
           </template>
         </DataTable>
-      </a-card>
+      </UiCard>
     </a-spin>
 
-    <!-- 客户详情弹窗 -->
-    <a-modal
-      v-model:open="detailModalVisible"
-      title="客户详情"
-      width="640px"
-      :footer="null"
+    <!-- 客户详情抽屉：点击行后从右侧滑出 440px 玻璃抽屉 -->
+    <UiDrawer
+      v-model:open="detailDrawerOpen"
+      :title="detailTitle"
+      :subtitle="detailSubtitle"
+      :width="440"
     >
-      <a-descriptions :column="2" bordered v-if="currentCustomer">
-        <a-descriptions-item label="公司名称" :span="2">{{ currentCustomer.companyName }}</a-descriptions-item>
-        <a-descriptions-item label="联系人">{{ currentCustomer.contactPerson }}</a-descriptions-item>
-        <a-descriptions-item label="联系电话">{{ currentCustomer.phone }}</a-descriptions-item>
-        <a-descriptions-item label="邮箱">{{ currentCustomer.email || '-' }}</a-descriptions-item>
-        <a-descriptions-item label="客户等级">
-          <a-tag :color="getLevelColor(currentCustomer.level)">
-            {{ getLevelName(currentCustomer.level) }}
-          </a-tag>
-        </a-descriptions-item>
-        <a-descriptions-item label="状态">
-          <a-tag :color="getStatusColor(currentCustomer.status)">
-            {{ getStatusName(currentCustomer.status) }}
-          </a-tag>
-        </a-descriptions-item>
-        <a-descriptions-item label="注册时间">{{ formatDateTime(currentCustomer.registeredAt) }}</a-descriptions-item>
-        <a-descriptions-item label="最后登录">{{ formatDateTime(currentCustomer.lastLoginAt) }}</a-descriptions-item>
-        <a-descriptions-item label="备注" :span="2">{{ currentCustomer.remark || '-' }}</a-descriptions-item>
-      </a-descriptions>
-    </a-modal>
+      <div v-if="currentCustomer" class="customer-detail">
+        <div class="detail-hero">
+          <span class="detail-avatar" aria-hidden="true">{{ customerInitial(currentCustomer) }}</span>
+          <div class="detail-hero__info">
+            <strong class="detail-hero__name">{{ currentCustomer.companyName }}</strong>
+            <div class="detail-hero__tags">
+              <a-tag :color="getStatusColor(currentCustomer.status)">
+                {{ getStatusName(currentCustomer.status) }}
+              </a-tag>
+              <a-tag :color="getLevelColor(currentCustomer.level)">
+                {{ getLevelName(currentCustomer.level) }}客户
+              </a-tag>
+            </div>
+          </div>
+        </div>
+
+        <dl class="detail-list">
+          <div class="detail-item">
+            <dt>公司名称</dt>
+            <dd>{{ currentCustomer.companyName || '-' }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>联系人</dt>
+            <dd>{{ currentCustomer.contactPerson || '-' }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>联系电话</dt>
+            <dd>{{ currentCustomer.phone || '-' }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>邮箱</dt>
+            <dd>{{ currentCustomer.email || '-' }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>客户等级</dt>
+            <dd>{{ getLevelName(currentCustomer.level) }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>状态</dt>
+            <dd>{{ getStatusName(currentCustomer.status) }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>注册时间</dt>
+            <dd>{{ formatDateTime(currentCustomer.registeredAt) }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>最后登录</dt>
+            <dd>{{ formatDateTime(currentCustomer.lastLoginAt) }}</dd>
+          </div>
+          <div class="detail-item detail-item--full">
+            <dt>备注</dt>
+            <dd>{{ currentCustomer.remark || '-' }}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <template #footer>
+        <template v-if="currentCustomer">
+          <a-button @click="editCustomer(currentCustomer)">编辑</a-button>
+          <a-button
+            :type="currentCustomer.status === 'active' ? 'default' : 'primary'"
+            :danger="currentCustomer.status === 'active'"
+            @click="toggleStatus(currentCustomer)"
+          >
+            {{ currentCustomer.status === 'active' ? '禁用' : '启用' }}
+          </a-button>
+        </template>
+      </template>
+    </UiDrawer>
 
     <!-- 编辑客户弹窗 -->
     <a-modal
@@ -232,7 +288,6 @@ import { describeHttpError } from '../../api/http'
 import { formatDate, formatDateTime } from '../../utils/format'
 import { useAuthStore } from '../../stores/auth'
 import { logError } from '../../utils/errorLog'
-import FilterBar from '../../components/FilterBar.vue'
 import DataTable from '../../components/DataTable.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import {
@@ -242,6 +297,7 @@ import {
   type EmptyReason,
 } from '../../utils/emptyPage'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiDrawer } from '../../components/ui'
 
 const authStore = useAuthStore()
 
@@ -269,7 +325,7 @@ const scopeNotice = computed(() => {
 
 const loading = ref(false)
 const tableLoading = ref(false)
-const detailModalVisible = ref(false)
+const detailDrawerOpen = ref(false)
 const editModalVisible = ref(false)
 const currentCustomer = ref<any>(null)
 const editingCustomer = ref<any>(null)
@@ -305,18 +361,38 @@ const paginationConfig = reactive({
   },
 })
 
+// 列表只留核心列：客户（头像/首字 + 名称）、状态、最近活跃（映射最后登录 / 注册时间）、操作
 const columns = [
-  { title: '公司名称', key: 'companyName', width: 200 },
-  { title: '联系人', dataIndex: 'contactPerson', key: 'contactPerson', width: 120 },
-  { title: '联系电话', dataIndex: 'phone', key: 'phone', width: 140 },
-  { title: '邮箱', dataIndex: 'email', key: 'email', width: 180 },
-  { title: '客户等级', key: 'level', width: 100 },
+  { title: '客户', key: 'companyName', width: 240 },
   { title: '状态', key: 'status', width: 100 },
-  { title: '注册时间', key: 'registeredAt', width: 180 },
+  { title: '最近活跃', key: 'registeredAt', width: 140 },
   { title: '操作', key: 'actions', fixed: 'right' as const, width: 180 },
 ]
 
 const customerListData = ref<any[]>([])
+
+/** 页头一句状态摘要：不读数字卡也能知道这一家现在什么状态 */
+const pageSummary = computed(() => {
+  if (requestedTenantId.value === null && !authStore.isSuperAdmin) {
+    return '登录信息缺少客户编号 · 暂不读取数据'
+  }
+  if (readFailed.value) return '客户读数未完成，可点重试重新读取'
+  if (emptyReason.value === 'NOT_VISIBLE') return '当前这一家客户读不到'
+  if (tableLoading.value) return '正在读取客户列表…'
+  if (emptyReason.value === 'NONE') return '还没有客户记录 · 可点「新建客户」添加第一家'
+  return `共 ${paginationConfig.total} 家客户 · 本页活跃 ${customerStats.active} 家`
+})
+
+const detailTitle = computed(() => (currentCustomer.value ? currentCustomer.value.companyName : '客户详情'))
+const detailSubtitle = computed(() => {
+  if (!currentCustomer.value) return ''
+  return `${getStatusName(currentCustomer.value.status)} · ${getLevelName(currentCustomer.value.level)}客户`
+})
+
+function customerInitial(record: any): string {
+  const name = String(record?.companyName || '').trim()
+  return name ? name.charAt(0).toUpperCase() : '客'
+}
 
 function updateStats() {
   // 三张卡说的是「这一页」的分布（后端口径里没有按状态的汇总读数），标题就写「本页…」；
@@ -491,10 +567,19 @@ watch(
 
 function showCustomerDetail(customer: any) {
   currentCustomer.value = customer
-  detailModalVisible.value = true
+  detailDrawerOpen.value = true
+}
+
+/** 点击整行打开右侧客户抽屉 */
+function customerRow(record: any) {
+  return {
+    class: 'customer-row',
+    onClick: () => showCustomerDetail(record),
+  }
 }
 
 function editCustomer(customer: any) {
+  detailDrawerOpen.value = false
   editingCustomer.value = customer
   editForm.tenantId = customer.tenantId ?? null
   editForm.companyName = customer.companyName
@@ -585,61 +670,413 @@ onMounted(() => {
 <style scoped lang="less">
 .customer-manage-page {
   width: 100%;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
 }
 
-.scope-alert {
-  margin-bottom: 12px;
+.scope-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px 14px;
+}
+
+.scope-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-accent);
 }
 
 /* 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
-  margin-bottom: 12px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+/* 四张纯白指标卡 */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-gap);
+  margin-bottom: var(--ui-gap);
 }
 
 .stat-card {
-  cursor: pointer;
-  transition: all 0.3s;
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  }
+  min-width: 0;
 }
 
 .stat-content {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
+  flex: none;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
-  color: #fff;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 17px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+
+  &--blue {
+    color: var(--ui-accent);
+    background: var(--ui-accent-soft);
+  }
+
+  &--green {
+    color: var(--ui-green-text);
+    background: color-mix(in srgb, var(--ui-green-text) 14%, transparent);
+  }
+
+  &--indigo {
+    color: var(--ui-accent-text);
+    background: color-mix(in srgb, var(--ui-accent-text) 12%, transparent);
+  }
+
+  &--orange {
+    color: var(--ui-orange-text);
+    background: color-mix(in srgb, var(--ui-orange-text) 14%, transparent);
+  }
 }
 
 .stat-info {
   flex: 1;
+  min-width: 0;
 }
 
 .stat-value {
-  font-size: var(--admin-font-size-display);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-  line-height: 1.2;
+  color: var(--ui-label);
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
+  line-height: var(--ui-font-metric-line);
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .stat-title {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-muted);
-  margin-top: 4px;
+  margin-top: 2px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.35;
+}
+
+/* 玻璃工具栏：只用于工具栏控件，不用于内容卡片 */
+.customer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: var(--ui-gap);
+  padding: 8px 10px;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+}
+
+.toolbar-filters {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.toolbar-search {
+  width: 280px;
+  max-width: 100%;
+}
+
+.toolbar-status {
+  width: 120px;
+}
+
+.toolbar-search :deep(.ant-input) {
+  color: var(--ui-label);
+  background: var(--ui-control-bg);
+  border-color: var(--ui-control-border);
+  border-radius: var(--ui-radius-field) 0 0 var(--ui-radius-field);
+}
+
+.toolbar-search :deep(.ant-input::placeholder) {
+  color: var(--ui-placeholder);
+}
+
+.toolbar-search :deep(.ant-input-group-addon .ant-btn) {
+  color: #ffffff;
+  background: var(--ui-accent-fill);
+  border: 0;
+  border-radius: 0 var(--ui-radius-field) var(--ui-radius-field) 0;
+}
+
+.toolbar-search :deep(.ant-input-group-addon .ant-btn:hover) {
+  background: var(--ui-accent-hover);
+}
+
+.toolbar-status :deep(.ant-select-selector) {
+  color: var(--ui-label);
+  background: var(--ui-control-bg);
+  border-color: var(--ui-control-border);
+  border-radius: var(--ui-radius-field);
+}
+
+.create-primary.ant-btn {
+  border-radius: var(--ui-radius-btn);
+  font-weight: 500;
+}
+
+/* 纯白列表卡 */
+.list-card {
+  overflow: hidden;
+}
+
+.list-card :deep(.ui-card__header) {
+  margin-bottom: 0;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.list-card :deep(.ui-card__body) {
+  padding: 0;
+}
+
+.panel-title-group {
+  min-width: 0;
+}
+
+.panel-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.panel-sub {
+  margin: 2px 0 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+}
+
+.list-card :deep(.ant-table) {
+  color: var(--ui-label);
+  background: var(--ui-surface);
+  border-radius: 0;
+}
+
+.list-card :deep(.ant-table-thead > tr > th) {
+  padding: 10px 12px;
+  color: var(--ui-label-2) !important;
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
+  background: var(--ui-surface-subtle) !important;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.list-card :deep(.ant-table-tbody > tr > td) {
+  height: var(--ui-row-height);
+  padding: 6px 12px;
+  font-size: var(--ui-font-body);
+  vertical-align: middle;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.list-card :deep(.ant-table-tbody > tr.customer-row) {
+  cursor: pointer;
+  transition: background var(--ui-dur-fast) ease;
+}
+
+.list-card :deep(.ant-table-tbody > tr.customer-row:hover > td) {
+  background: var(--ui-fill-hover) !important;
+}
+
+.list-card :deep(.ant-table-tbody > tr.customer-row:focus-visible) {
+  outline: 3px solid var(--ui-accent);
+  outline-offset: -3px;
+}
+
+.customer-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.customer-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
+  background: var(--ui-accent-soft);
+  border-radius: 50%;
+}
+
+.customer-cell__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.customer-name {
+  overflow: hidden;
+  color: var(--ui-label);
+  font-weight: 500;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--ui-accent-text);
+  }
+}
+
+.customer-cell__sub {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: 1.4;
+}
+
+.cell-muted {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 行点击后的右侧 440px 玻璃抽屉 */
+.customer-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.detail-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 13px;
+  background: var(--ui-fill-hover);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.detail-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-section-title);
+  font-weight: 600;
+  background: var(--ui-accent-soft);
+  border-radius: 50%;
+}
+
+.detail-hero__info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.detail-hero__name {
+  overflow: hidden;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-hero__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.detail-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  overflow: hidden;
+  background: var(--ui-fill-hover);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.detail-item {
+  min-width: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ui-hairline);
+
+  &:nth-child(odd) {
+    border-right: 1px solid var(--ui-hairline);
+  }
+
+  dt {
+    margin-bottom: 2px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    line-height: 1.4;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    line-height: var(--ui-font-body-line);
+    word-break: break-word;
+  }
+}
+
+.detail-item--full {
+  grid-column: 1 / -1;
+  border-right: 0 !important;
+}
+
+@media (max-width: 1100px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toolbar-search,
+  .toolbar-status {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list-card :deep(.ant-table-tbody > tr.customer-row) {
+    transition: none;
+  }
 }
 </style>

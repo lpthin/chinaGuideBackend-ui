@@ -38,8 +38,8 @@ const open = ref(false)
   border: none;
   background: none;
   padding: 2px 0;
-  color: var(--admin-primary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-accent-text, #0062ce);
+  font-size: var(--ui-font-body, 13px);
   cursor: pointer;
   text-align: left;
 }
@@ -56,9 +56,9 @@ const open = ref(false)
 .adm-fold__body {
   margin: 8px 0 0 2px;
   padding: 8px 10px 8px 12px;
-  border-left: 2px solid var(--admin-border-soft);
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  border-left: 2px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-body, 13px);
   line-height: 1.7;
 }
 </style>

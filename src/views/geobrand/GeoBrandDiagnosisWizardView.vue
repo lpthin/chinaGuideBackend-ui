@@ -325,8 +325,8 @@ onMounted(async () => {
 .geobrand-wizard {
   &__step-note {
     margin: 16px 0 0;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 }
 </style>

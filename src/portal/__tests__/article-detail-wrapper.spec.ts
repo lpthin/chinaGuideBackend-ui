@@ -111,13 +111,15 @@ beforeEach(() => {
 })
 
 describe('文章详情页包装（Spec §4.4）', () => {
-  it('面包屑按 首页/能力详解/当前文章 三层渲染', async () => {
+  it('面包屑按 首页/文章分类/当前文章 三层渲染（有分类时跳分类页）', async () => {
     const wrapper = mountArticle()
     await flushPromises()
 
-    expect(wrapper.find('.portal-article__crumbs').text()).toContain('首页')
-    expect(wrapper.find('.portal-article__crumbs').text()).toContain('能力详解')
-    expect(wrapper.find('.portal-article__crumbs').text()).toContain('官网内容资产怎么搭')
+    const crumbs = wrapper.find('.portal-article__crumbs')
+    expect(crumbs.text()).toContain('首页')
+    expect(crumbs.text()).toContain('内容资产')
+    expect(crumbs.text()).toContain('官网内容资产怎么搭')
+    expect(crumbs.find('a[href="/news?category=content"]').exists()).toBe(true)
   })
 
   it('相关阅读取同分类、剔除当前篇，最多两篇', async () => {

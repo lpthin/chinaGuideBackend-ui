@@ -98,9 +98,9 @@ function onLocaleChange(value: string) {
   gap: 8px;
   padding: 10px 12px;
   margin-bottom: 12px;
-  border: 1px solid var(--admin-border, #e5e7eb);
+  border: 1px solid var(--ui-hairline, #e5e7eb);
   border-radius: 6px;
-  background: var(--admin-bg-subtle, #fafafa);
+  background: var(--ui-surface-subtle, #fafafa);
 }
 
 .content-locale-filter__row,
@@ -112,12 +112,12 @@ function onLocaleChange(value: string) {
 }
 
 .content-locale-filter__label {
-  color: var(--admin-text-muted, #6b7280);
+  color: var(--ui-label-3, #6b7280);
   font-size: 13px;
 }
 
 .content-locale-filter__hint {
-  color: var(--admin-text-muted, #6b7280);
+  color: var(--ui-label-3, #6b7280);
   font-size: 12px;
 }
 
@@ -126,10 +126,10 @@ function onLocaleChange(value: string) {
   align-items: center;
   gap: 4px;
   padding: 2px 10px;
-  border: 1px solid var(--admin-border, #e5e7eb);
+  border: 1px solid var(--ui-hairline, #e5e7eb);
   border-radius: 999px;
   background: #fff;
-  color: var(--admin-text, #1f2937);
+  color: var(--ui-label, #1f2937);
   font-size: 12px;
   line-height: 22px;
   cursor: pointer;

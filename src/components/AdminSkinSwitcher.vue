@@ -60,25 +60,25 @@ const currentOption = computed(() => SKIN_OPTIONS.find((option) => option.key ==
   gap: 6px;
   height: 32px;
   padding: 0 6px;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
 }
 
 .skin-btn__dot {
   width: 14px;
   height: 14px;
   border-radius: 4px;
-  border: 1px solid var(--admin-border-soft);
+  border: 1px solid var(--ui-hairline);
 }
 
 .skin-btn__name {
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-body);
   font-weight: 500;
 }
 
 .skin-menu {
   min-width: 216px;
   padding: 6px;
-  background: var(--admin-surface);
+  background: var(--ui-surface);
   border-radius: 10px;
 }
 
@@ -88,7 +88,7 @@ const currentOption = computed(() => SKIN_OPTIONS.find((option) => option.key ==
   height: auto;
   line-height: 1.4;
   padding: 8px 10px;
-  border-radius: var(--admin-radius-control);
+  border-radius: var(--ui-radius-btn);
 }
 
 .skin-menu :deep(.ant-dropdown-menu-item .ant-dropdown-menu-title-content) {
@@ -98,7 +98,7 @@ const currentOption = computed(() => SKIN_OPTIONS.find((option) => option.key ==
 }
 
 .skin-menu :deep(.ant-dropdown-menu-item-selected) {
-  background: var(--admin-primary-soft) !important;
+  background: var(--ui-accent-soft) !important;
 }
 
 .skin-menu__dot {
@@ -106,23 +106,23 @@ const currentOption = computed(() => SKIN_OPTIONS.find((option) => option.key ==
   width: 18px;
   height: 18px;
   border-radius: 5px;
-  border: 1px solid var(--admin-border-soft);
+  border: 1px solid var(--ui-hairline);
 }
 
 .skin-menu__name {
-  font-size: var(--admin-font-size-body);
+  font-size: var(--ui-font-body);
   font-weight: 600;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
 }
 
 .skin-menu__desc {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-3);
 }
 
 .skin-menu__check {
   margin-left: auto;
-  color: var(--admin-primary);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-accent);
+  font-size: var(--ui-font-caption);
 }
 </style>

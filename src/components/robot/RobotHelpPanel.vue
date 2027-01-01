@@ -44,26 +44,26 @@ const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 .robot-help__item + .robot-help__item {
   margin-top: 20px;
   padding-top: 20px;
-  border-top: 1px solid var(--admin-border-soft, #f0f0f0);
+  border-top: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
 }
 
 .robot-help__eyebrow {
   margin: 0 0 4px;
   font-size: 12px;
-  color: var(--admin-text-muted, #8c8c8c);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
 }
 
 .robot-help__text {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
 }
 
 .robot-help__detail {
   margin: 8px 0 0;
   font-size: 13px;
   line-height: 1.7;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
 }
 </style>

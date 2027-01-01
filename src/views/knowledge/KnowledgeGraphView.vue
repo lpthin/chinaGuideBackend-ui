@@ -1,25 +1,32 @@
 <template>
-  <div class="knowledge-graph-container admin-page">
+  <div class="knowledge-graph-container">
     <PageTitle description="可视化展示知识库中的实体与关系">
       <template #extra>
-        <a-space>
-          <a-button @click="showFilterPanel = !showFilterPanel">
+        <div class="header-tools">
+          <a-button class="glass-btn" :aria-pressed="showFilterPanel" @click="showFilterPanel = !showFilterPanel">
             <template #icon><FilterOutlined /></template>
-            筛选
+            {{ showFilterPanel ? '收起筛选' : '筛选' }}
           </a-button>
-          <a-button @click="refreshGraph" :disabled="requestedTenantId === null">
+          <a-button class="glass-btn" @click="showRecentDrawer = !showRecentDrawer">
+            <template #icon><ClockCircleOutlined /></template>
+            最近提取
+            <span v-if="recentEntities.length + recentRelations.length > 0" class="glass-btn__count">
+              {{ recentEntities.length + recentRelations.length }}
+            </span>
+          </a-button>
+          <a-button class="glass-btn" @click="refreshGraph" :disabled="requestedTenantId === null">
             <template #icon><ReloadOutlined /></template>
             刷新
           </a-button>
-          <a-button @click="openExtractModal" :disabled="requestedTenantId === null">
+          <a-button class="glass-btn" @click="openExtractModal" :disabled="requestedTenantId === null">
             <template #icon><FileTextOutlined /></template>
             从文档提取
           </a-button>
-          <a-button type="primary" @click="rebuildGraph" :disabled="requestedTenantId === null">
+          <a-button class="glass-btn" @click="rebuildGraph" :disabled="requestedTenantId === null">
             <template #icon><BuildOutlined /></template>
             重建图谱
           </a-button>
-        </a-space>
+        </div>
       </template>
     </PageTitle>
 
@@ -27,23 +34,26 @@
          读失败那条是错误态（C 类），保留原 a-alert。 -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
 
-    <div class="kpi-grid">
-      <div class="kpi-card kpi-card--primary">
-        <a-statistic title="实体总数" :value="statsReady ? stats.totalEntities : '—'">
-          <template #prefix><NodeIndexOutlined class="kpi-icon" /></template>
-        </a-statistic>
+    <!-- 顶部一行轻指标：三格读后端真总数，读不到摆 — 不摆 0 -->
+    <UiCard class="metric-strip" radius="tile" padding="sm">
+      <div class="metric-grid">
+        <div class="metric-cell metric-cell--primary">
+          <a-statistic title="实体总数" :value="statsReady ? stats.totalEntities : '—'">
+            <template #prefix><NodeIndexOutlined class="metric-icon" /></template>
+          </a-statistic>
+        </div>
+        <div class="metric-cell metric-cell--success">
+          <a-statistic title="关系总数" :value="statsReady ? stats.totalRelations : '—'">
+            <template #prefix><ApartmentOutlined class="metric-icon" /></template>
+          </a-statistic>
+        </div>
+        <div class="metric-cell">
+          <a-statistic title="实体类型" :value="statsReady ? stats.entityTypes.length : '—'">
+            <template #prefix><AppstoreOutlined class="metric-icon" /></template>
+          </a-statistic>
+        </div>
       </div>
-      <div class="kpi-card kpi-card--success">
-        <a-statistic title="关系总数" :value="statsReady ? stats.totalRelations : '—'">
-          <template #prefix><ApartmentOutlined class="kpi-icon" /></template>
-        </a-statistic>
-      </div>
-      <div class="kpi-card kpi-card--ai">
-        <a-statistic title="实体类型" :value="statsReady ? stats.entityTypes.length : '—'">
-          <template #prefix><AppstoreOutlined class="kpi-icon" /></template>
-        </a-statistic>
-      </div>
-    </div>
+    </UiCard>
 
     <!-- 「这一栏的数是谁的」是一句口径：收进感叹号悬浮展开，不再常驻占屏（SPEC-管理台界面优化 §3.2）；
          两条「不摆数」的状态分支仍是常驻（C 类状态不许藏） -->
@@ -62,11 +72,13 @@
 
     <div class="main-layout" :class="{ 'main-layout--single': !showFilterPanel }">
       <aside v-show="showFilterPanel" class="filter-col">
-        <section class="panel-card filter-card">
-          <div class="panel-head">
-            <h3 class="panel-title"><FilterOutlined class="panel-title__icon" /> 筛选条件</h3>
-            <a-button type="text" size="small" @click="showFilterPanel = false">收起</a-button>
-          </div>
+        <UiCard class="filter-card" radius="card" padding="sm">
+          <template #header>
+            <div class="panel-head">
+              <h3 class="panel-title"><FilterOutlined class="panel-title__icon" /> 筛选条件</h3>
+              <button type="button" class="ghost-link" @click="showFilterPanel = false">收起</button>
+            </div>
+          </template>
           <a-form layout="vertical" class="filter-form">
             <a-form-item label="实体类型">
               <a-select v-model:value="selectedTypes" mode="multiple" placeholder="选择实体类型">
@@ -81,6 +93,14 @@
                   {{ rel.label }} ({{ rel.count }})
                 </a-select-option>
               </a-select>
+            </a-form-item>
+            <a-form-item label="搜索节点">
+              <a-input-search
+                v-model:value="searchKeyword"
+                placeholder="搜索节点..."
+                class="filter-search"
+                @search="searchNode"
+              />
             </a-form-item>
             <a-form-item label="节点数量">
               <a-slider v-model:value="nodeLimit" :min="50" :max="500" :step="10" />
@@ -97,39 +117,15 @@
               <a-button @click="resetFilter">重置</a-button>
             </div>
           </a-form>
-        </section>
+        </UiCard>
       </aside>
 
       <div class="graph-col">
-        <section class="panel-card graph-card">
-          <div class="graph-head">
-            <div class="graph-title">
-              <h3 class="panel-title">图谱画布</h3>
-              <span class="graph-sub">点大小按关联条数，连线标签为关系类型</span>
-            </div>
-            <div class="graph-controls">
-              <a-button-group>
-                <a-button @click="zoomIn" aria-label="放大"><ZoomInOutlined /></a-button>
-                <a-button @click="zoomOut" aria-label="缩小"><ZoomOutOutlined /></a-button>
-                <a-button @click="fitView" aria-label="复位视图"><FullscreenOutlined /></a-button>
-              </a-button-group>
-              <a-radio-group v-model:value="layoutType" button-style>
-                <a-radio-button value="force">力导向</a-radio-button>
-                <a-radio-button value="circular">环形</a-radio-button>
-                <a-radio-button value="radial">辐射</a-radio-button>
-              </a-radio-group>
-              <a-input-search
-                v-model:value="searchKeyword"
-                placeholder="搜索节点..."
-                class="graph-search"
-                @search="searchNode"
-              />
-            </div>
-          </div>
-
+        <UiCard class="graph-card" padding="none">
           <div v-if="selectedNode" class="selected-bar">
             <a-tag color="blue">选中: {{ selectedNode.name }}</a-tag>
             <a-button type="link" size="small" @click="focusNeighbors">查看关联</a-button>
+            <a-button type="link" size="small" @click="showDetailDrawer = true">节点详情</a-button>
             <a-button type="link" size="small" @click="clearSelection">取消选择</a-button>
           </div>
 
@@ -150,6 +146,52 @@
 
           <div class="graph-stage">
             <div ref="graphRef" class="graph-container"></div>
+
+            <div class="graph-title">
+              <h3 class="panel-title">图谱画布</h3>
+            </div>
+
+            <!-- 画布工具浮在卡内右上角：缩放 / 布局分段 / 图例与说明 -->
+            <div class="graph-tools">
+              <a-button-group class="zoom-group">
+                <a-button @click="zoomIn" aria-label="放大"><ZoomInOutlined /></a-button>
+                <a-button @click="zoomOut" aria-label="缩小"><ZoomOutOutlined /></a-button>
+                <a-button @click="fitView" aria-label="复位视图"><FullscreenOutlined /></a-button>
+              </a-button-group>
+              <UiSegmented
+                :model-value="layoutType"
+                :options="layoutOptions"
+                aria-label="图谱布局"
+                @update:model-value="onLayoutChange"
+              />
+              <UiPopover v-model:open="legendOpen" placement="bottom-end" :width="250" aria-label="图例与说明">
+                <template #trigger>
+                  <button type="button" class="legend-trigger" :aria-expanded="legendOpen">
+                    <InfoCircleOutlined />
+                    图例与说明
+                  </button>
+                </template>
+                <div class="legend-panel">
+                  <div class="legend-panel__section">
+                    <h4 class="legend-panel__title">实体类型图例</h4>
+                    <ul v-if="entityTypes.length > 0" class="legend-list">
+                      <li v-for="type in entityTypes" :key="type.value" class="legend-item">
+                        <span class="legend-dot" :style="{ backgroundColor: type.color }"></span>
+                        <span class="legend-name">{{ type.label }}</span>
+                        <span class="legend-count">{{ type.count }}</span>
+                      </li>
+                    </ul>
+                    <p v-else class="legend-note">读不到这一家的实体类型，图例暂时是空的。</p>
+                  </div>
+                  <div class="legend-panel__section">
+                    <h4 class="legend-panel__title">读图说明</h4>
+                    <p class="legend-note">点大小按关联条数，连线标签为关系类型；滚轮缩放、拖动平移。</p>
+                    <p class="legend-note">画布最多画最新的 500 个实体，右侧「最近提取」可看最新入库的实体与关系。</p>
+                  </div>
+                </div>
+              </UiPopover>
+            </div>
+
             <div v-if="!loading && !readError && (requestedTenantId === null || isEmptyGraph)" class="graph-empty">
               <a-empty :description="requestedTenantId === null ? notSentLine : (emptyLine || '这一格没有可画的实体。')" />
             </div>
@@ -157,59 +199,70 @@
               <a-spin size="large" tip="正在加载知识图谱..." />
             </div>
           </div>
-        </section>
-
-        <div class="recent-grid">
-          <section class="panel-card recent-card">
-            <div class="panel-head">
-              <h3 class="panel-title">最近提取的实体</h3>
-            </div>
-            <a-list :data-source="recentEntities" :locale="{ emptyText: recentEntityEmptyText }">
-              <template #renderItem="{ item }">
-                <a-list-item>
-                  <a-list-item-meta>
-                    <template #avatar>
-                      <a-avatar :style="{ backgroundColor: getEntityColor(item.type) }">{{ item.name.charAt(0) }}</a-avatar>
-                    </template>
-                    <template #title>
-                      <span class="entity-name">{{ item.name }}</span>
-                      <a-tag size="small" :color="getEntityColor(item.type)" class="entity-tag">{{ item.type }}</a-tag>
-                    </template>
-                    <template #description>
-                      关联 {{ item.degree }} 条 · 置信度 {{ formatPercent(item.confidence) }}
-                    </template>
-                  </a-list-item-meta>
-                </a-list-item>
-              </template>
-            </a-list>
-          </section>
-
-          <section class="panel-card recent-card">
-            <div class="panel-head">
-              <h3 class="panel-title">最近提取的关系</h3>
-            </div>
-            <a-list :data-source="recentRelations" :locale="{ emptyText: recentRelationEmptyText }">
-              <template #renderItem="{ item }">
-                <a-list-item>
-                  <a-list-item-meta>
-                    <template #title>
-                      <span class="rel-source">{{ item.sourceName || '—' }}</span>
-                      <ArrowRightOutlined class="rel-arrow" />
-                      <a-tag size="small">{{ item.relationType }}</a-tag>
-                      <ArrowRightOutlined class="rel-arrow" />
-                      <span class="rel-target">{{ item.targetName || '—' }}</span>
-                    </template>
-                    <template #description>
-                      置信度 {{ formatPercent(item.confidence) }}
-                    </template>
-                  </a-list-item-meta>
-                </a-list-item>
-              </template>
-            </a-list>
-          </section>
-        </div>
+        </UiCard>
       </div>
     </div>
+
+    <!-- 最近提取的实体与关系收进右侧 420px 玻璃抽屉，不再固定占一屏 -->
+    <Transition name="recent-backdrop">
+      <div v-if="showRecentDrawer" class="recent-backdrop" aria-hidden="true" @click="showRecentDrawer = false"></div>
+    </Transition>
+    <aside class="recent-drawer" :class="{ 'is-open': showRecentDrawer }" :aria-hidden="!showRecentDrawer" aria-label="最近提取">
+      <header class="recent-drawer__head">
+        <div class="recent-drawer__heading">
+          <h3 class="recent-drawer__title">最近提取</h3>
+          <p class="recent-drawer__sub">最新入库的实体与关系</p>
+        </div>
+        <button type="button" class="recent-drawer__close" aria-label="关闭最近提取" @click="showRecentDrawer = false">
+          <CloseOutlined />
+        </button>
+      </header>
+      <div class="recent-drawer__body">
+        <section class="recent-section">
+          <h4 class="recent-section__title">最近提取的实体</h4>
+          <a-list :data-source="recentEntities" :locale="{ emptyText: recentEntityEmptyText }">
+            <template #renderItem="{ item }">
+              <a-list-item>
+                <a-list-item-meta>
+                  <template #avatar>
+                    <a-avatar :style="{ backgroundColor: getEntityColor(item.type) }">{{ item.name.charAt(0) }}</a-avatar>
+                  </template>
+                  <template #title>
+                    <span class="entity-name">{{ item.name }}</span>
+                    <a-tag size="small" :color="getEntityColor(item.type)" class="entity-tag">{{ item.type }}</a-tag>
+                  </template>
+                  <template #description>
+                    关联 {{ item.degree }} 条 · 置信度 {{ formatPercent(item.confidence) }}
+                  </template>
+                </a-list-item-meta>
+              </a-list-item>
+            </template>
+          </a-list>
+        </section>
+
+        <section class="recent-section">
+          <h4 class="recent-section__title">最近提取的关系</h4>
+          <a-list :data-source="recentRelations" :locale="{ emptyText: recentRelationEmptyText }">
+            <template #renderItem="{ item }">
+              <a-list-item>
+                <a-list-item-meta>
+                  <template #title>
+                    <span class="rel-source">{{ item.sourceName || '—' }}</span>
+                    <ArrowRightOutlined class="rel-arrow" />
+                    <a-tag size="small">{{ item.relationType }}</a-tag>
+                    <ArrowRightOutlined class="rel-arrow" />
+                    <span class="rel-target">{{ item.targetName || '—' }}</span>
+                  </template>
+                  <template #description>
+                    置信度 {{ formatPercent(item.confidence) }}
+                  </template>
+                </a-list-item-meta>
+              </a-list-item>
+            </template>
+          </a-list>
+        </section>
+      </div>
+    </aside>
 
     <a-modal
       v-model:open="showExtractModal"
@@ -310,13 +363,13 @@
                   />
                 </template>
                 <template v-else-if="column.key === 'source'">
-                  <span style="color: var(--admin-primary)">{{ record.sourceName }}</span>
+                  <span style="color: var(--ui-accent-text)">{{ record.sourceName }}</span>
                 </template>
                 <template v-else-if="column.key === 'relation'">
                   <a-tag>{{ record.relationType }}</a-tag>
                 </template>
                 <template v-else-if="column.key === 'target'">
-                  <span style="color: var(--admin-success-text)">{{ record.targetName }}</span>
+                  <span style="color: var(--ui-green-text)">{{ record.targetName }}</span>
                 </template>
                 <template v-else-if="column.key === 'confidence'">
                   {{ (record.confidence * 100).toFixed(0) }}%
@@ -341,7 +394,7 @@
       </div>
     </a-modal>
 
-    <a-drawer v-model:open="showDetailDrawer" title="节点详情" width="480">
+    <UiDrawer v-model:open="showDetailDrawer" title="节点详情" :width="480">
       <div v-if="selectedNode" class="node-detail">
         <a-descriptions title="基本信息" bordered column="1">
           <a-descriptions-item label="实体名称">{{ selectedNode.name }}</a-descriptions-item>
@@ -382,7 +435,7 @@
           </a-timeline-item>
         </a-timeline>
       </div>
-    </a-drawer>
+    </UiDrawer>
   </div>
 </template>
 
@@ -403,7 +456,10 @@ import {
   ApartmentOutlined,
   AppstoreOutlined,
   ArrowRightOutlined,
-  FileTextOutlined
+  FileTextOutlined,
+  ClockCircleOutlined,
+  InfoCircleOutlined,
+  CloseOutlined
 } from '@ant-design/icons-vue'
 import { knowledgeGraphApi, knowledgeEntityApi, knowledgeDocumentApi } from '../../api/knowledge'
 import type { ExtractionResult, ExtractedEntity, ExtractedRelation } from '../../api/knowledge'
@@ -415,6 +471,7 @@ import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import ExplainHint from '../../components/ExplainHint.vue'
+import { UiCard, UiSegmented, UiDrawer, UiPopover } from '../../components/ui'
 
 const authStore = useAuthStore()
 
@@ -436,6 +493,8 @@ const notSentLine = ref('')
 
 const showFilterPanel = ref(true)
 const showDetailDrawer = ref(false)
+const showRecentDrawer = ref(false)
+const legendOpen = ref(false)
 const loading = ref(false)
 const graphRef = ref<HTMLElement>()
 let chartInstance: ECharts | null = null
@@ -467,6 +526,14 @@ const nodeLimit = ref(150)
 const minConfidence = ref(0)
 const searchKeyword = ref('')
 const layoutType = ref<'force' | 'circular' | 'radial'>('force')
+const layoutOptions = [
+  { label: '力导向', value: 'force' },
+  { label: '环形', value: 'circular' },
+  { label: '辐射', value: 'radial' }
+]
+const onLayoutChange = (value: string | number) => {
+  layoutType.value = value as 'force' | 'circular' | 'radial'
+}
 const selectedNode = ref<GraphNode | null>(null)
 
 // 实体类型颜色：已知类型给固定色，其余按名字散列到同一套色板（否则所有类型都是灰的）
@@ -730,10 +797,8 @@ const initGraph = async () => {
       }
     },
     legend: {
-      show: true,
-      data: categories.map(c => c.name),
-      right: 20,
-      top: 20
+      show: false,
+      data: categories.map(c => c.name)
     },
     animationDuration: 1500,
     animationEasingUpdate: 'quinticInOut',
@@ -779,6 +844,7 @@ const initGraph = async () => {
   chartInstance.on('click', (params: any) => {
     if (params.dataType === 'node') {
       selectedNode.value = params.data
+      showRecentDrawer.value = false
       showDetailDrawer.value = true
       loadNodeNeighbors(params.data)
     }
@@ -1143,122 +1209,163 @@ onUnmounted(() => {
 </script>
 
 <style lang="less" scoped>
-/* 前置条件这一条是状态不是解释文字（SPEC-UI-11 B 类），保留常驻；套上信息底色让它有出处 */
+/* 前置条件这一条是状态不是解释文字（SPEC-UI-11 B 类），保留常驻 */
 .scope-hint {
   flex: none;
-  margin: 0 0 10px;
+  margin: 0;
   padding: 7px 12px;
-  background: var(--admin-info-bg);
-  border: 1px solid var(--admin-info-line);
-  border-radius: var(--admin-radius-control);
-  color: var(--admin-text-secondary);
-  font-family: var(--admin-font-family);
-  font-size: var(--admin-font-size-dense);
+  background: var(--ui-accent-soft);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
   line-height: 20px;
 }
 
-/* 留白归外壳（.workspace-area 给一次 32px）：admin-page 在这里只负责页底色，不再叠第二层 padding
-   （同 components/PageShell.vue 的做法） */
-.knowledge-graph-container.admin-page {
-  padding: 0;
+.knowledge-graph-container {
   display: flex;
   flex-direction: column;
+  gap: 12px;
   height: calc(100vh - 124px);
   min-height: 640px;
-  font-family: var(--admin-font-family);
-  color: var(--admin-text-primary);
+  padding: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
 
   :deep(.page-title) {
     flex: none;
+    margin-bottom: 0;
   }
 }
 
-/* ── 三格总览 ── */
-.kpi-grid {
-  display: grid;
-  flex: none;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+.header-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.kpi-card {
-  padding: 10px 16px;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
-  min-width: 0;
-  transition: box-shadow 0.18s ease;
+/* 工具栏玻璃控件：只用于工具栏 / 浮层触发器，不用于内容卡片 */
+.glass-btn.ant-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
 
-  &:hover {
-    box-shadow: var(--admin-shadow-hover);
+  &:hover:not(:disabled) {
+    color: var(--ui-label);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-glass-border);
+  }
+
+  &:disabled {
+    color: var(--ui-label-3);
+    background: var(--ui-glass-nav-bg);
+    border-color: var(--ui-hairline);
+  }
+}
+
+.glass-btn__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  color: var(--ui-accent-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--ui-accent-soft);
+  border-radius: var(--ui-radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 顶部一行轻指标 ── */
+.metric-strip {
+  flex: none;
+}
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+}
+
+.metric-cell {
+  min-width: 0;
+  padding: 2px 14px;
+
+  & + & {
+    border-left: 1px solid var(--ui-hairline);
   }
 
   :deep(.ant-statistic-title) {
     margin-bottom: 2px;
-    font-family: var(--admin-font-family);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-family: inherit;
+    font-size: var(--ui-font-caption);
     line-height: 1.4;
-    color: var(--admin-text-secondary);
   }
 
   :deep(.ant-statistic-content) {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    font-family: var(--admin-font-family);
-    font-size: 22px;
-    font-weight: 600;
-    line-height: 26px;
-    color: var(--admin-text-primary);
-    font-variant-numeric: var(--admin-font-nums);
+    align-items: baseline;
+    gap: 6px;
+    color: var(--ui-label);
+    font-family: inherit;
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &--primary :deep(.ant-statistic-content) {
+    color: var(--ui-accent-text);
+  }
+
+  &--success :deep(.ant-statistic-content) {
+    color: var(--ui-green-text);
   }
 }
 
-.kpi-card--primary :deep(.ant-statistic-content) {
-  color: var(--admin-primary);
-}
-.kpi-card--success :deep(.ant-statistic-content) {
-  color: var(--admin-success-text);
-}
-.kpi-card--ai :deep(.ant-statistic-content) {
-  color: var(--admin-ai-text);
-}
-
-.kpi-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--admin-radius-control);
-  background: var(--admin-surface-subtle);
+.metric-icon {
+  color: var(--ui-label-3);
   font-size: 13px;
-  color: var(--admin-text-secondary);
 }
 
 .stats-note {
   flex: none;
-  margin-top: 6px;
-  font-size: var(--admin-font-size-caption);
+  margin-top: -4px;
+  padding: 0 2px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
   line-height: 1.5;
-  color: var(--admin-text-muted);
 }
 
 .stats-hint {
   flex: none;
-  margin-top: 6px;
+  margin-top: -4px;
 }
 
-/* ── 主区：左筛选 / 右画布；整块吃满剩余一屏高度 ── */
+/* ── 主区：左 240px 筛选卡 / 右弹性画布卡；整块吃满剩余一屏高度 ── */
 .main-layout {
   display: grid;
   flex: 1;
-  grid-template-columns: 260px minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: var(--ui-gap);
   align-items: stretch;
   min-height: 0;
-  margin-top: 10px;
 }
 
 .main-layout--single {
@@ -1274,28 +1381,25 @@ onUnmounted(() => {
 .graph-col {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  min-width: 0;
+  min-height: 0;
 }
 
 .filter-card {
   height: 100%;
   overflow-y: auto;
-}
 
-.panel-card {
-  padding: 12px 16px;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
+  :deep(.ui-card__header) {
+    margin-bottom: 10px;
+  }
 }
 
 .panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
+  gap: 10px;
+  width: 100%;
 }
 
 .panel-title {
@@ -1303,16 +1407,38 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-family: var(--admin-font-family);
-  font-size: var(--admin-font-size-title);
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-body);
   font-weight: 600;
-  line-height: 24px;
-  color: var(--admin-text-primary);
+  line-height: 22px;
+  letter-spacing: -0.01em;
 }
 
 .panel-title__icon {
-  font-size: 14px;
-  color: var(--admin-primary);
+  color: var(--ui-accent-text);
+  font-size: 13px;
+}
+
+.ghost-link {
+  min-height: 24px;
+  padding: 0 2px;
+  color: var(--ui-accent-text);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 1px;
+  }
 }
 
 .filter-form {
@@ -1324,72 +1450,51 @@ onUnmounted(() => {
     margin-bottom: 0;
   }
 
-  :deep(.ant-form-item-label > label) {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
+  :deep(.ant-form-item-label) {
+    padding-bottom: 2px;
   }
+
+  :deep(.ant-form-item-label > label) {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+}
+
+.filter-search {
+  width: 100%;
 }
 
 .slider-value {
   margin-top: 4px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.4;
   text-align: right;
 }
 
 .filter-actions {
   display: flex;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: 10px;
 
   :deep(.ant-btn) {
     flex: 1;
   }
 }
 
-/* ── 画布 ── */
+/* ── 画布卡：占满右侧剩余高度，工具浮在卡内右上角 ── */
 .graph-card {
-  display: flex;
   flex: 1;
-  flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-}
 
-.graph-head {
-  display: flex;
-  flex: none;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding-bottom: 8px;
-  margin-bottom: 8px;
-  border-bottom: 1px solid var(--admin-border-soft);
-}
-
-.graph-title {
-  min-width: 0;
-}
-
-.graph-sub {
-  display: block;
-  margin-top: 2px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-}
-
-.graph-controls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.graph-search {
-  width: 200px;
-  max-width: 100%;
+  :deep(.ui-card__body) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
 }
 
 .selected-bar {
@@ -1397,33 +1502,157 @@ onUnmounted(() => {
   flex: none;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
+  gap: 4px;
+  margin: 10px 12px 0;
   padding: 5px 10px;
-  background: var(--admin-surface-subtle);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
+  background: var(--ui-accent-soft);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
 }
 
 .graph-alert {
   flex: none;
-  margin-bottom: 8px;
+  margin: 10px 12px 0;
+  border-radius: var(--ui-radius-field);
 }
 
 .graph-stage {
   position: relative;
   flex: 1;
-  min-height: 150px;
+  min-height: 180px;
+  margin-top: 10px;
   overflow: hidden;
-  background: var(--admin-surface-subtle);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
+  background: var(--ui-surface-subtle);
+  border-top: 1px solid var(--ui-hairline);
 }
 
 .graph-container {
+  position: relative;
   width: 100%;
   height: 100%;
-  position: relative;
+}
+
+.graph-title {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.graph-tools {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  padding: 4px 5px;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-popper);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+}
+
+.zoom-group {
+  :deep(.ant-btn) {
+    height: 26px;
+    min-width: 26px;
+    padding: 0 6px;
+    color: var(--ui-label-2);
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+
+    &:hover:not(:disabled) {
+      color: var(--ui-label);
+      background: var(--ui-fill-hover);
+    }
+  }
+}
+
+.legend-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-btn);
+  cursor: pointer;
+  transition: background var(--ui-dur-fast) ease;
+
+  &:hover {
+    background: var(--ui-fill-hover);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 1px;
+  }
+}
+
+.legend-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 10px;
+}
+
+.legend-panel__title {
+  margin: 0 0 5px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  font-weight: 600;
+}
+
+.legend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+}
+
+.legend-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.legend-count {
+  margin-left: auto;
+  color: var(--ui-label-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.legend-note {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.55;
 }
 
 .graph-empty {
@@ -1440,69 +1669,179 @@ onUnmounted(() => {
 .graph-loading {
   position: absolute;
   inset: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--admin-surface) 86%, transparent);
-  z-index: 10;
+  background: color-mix(in srgb, var(--ui-surface) 86%, transparent);
 }
 
-/* ── 最近提取 ── */
-.recent-grid {
-  display: grid;
-  flex: 0 0 176px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  min-height: 0;
-  margin-top: 0;
+/* ── 右侧 420px 最近提取抽屉（玻璃浮层） ── */
+.recent-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1690;
+  background: var(--ui-backdrop);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
 }
 
-.recent-card {
+.recent-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1700;
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  padding: 10px 14px;
-  overflow: hidden;
+  width: 420px;
+  max-width: calc(100vw - 12px);
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  background: var(--ui-glass-sheet-bg);
+  border-left: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-card) 0 0 var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-overlay);
+  -webkit-backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
+  backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(104%);
+  transition:
+    transform var(--ui-dur-sheet) var(--ui-ease-spring),
+    visibility 0s linear var(--ui-dur-sheet);
 
-  .panel-head {
-    flex: none;
-    padding-bottom: 6px;
-    margin-bottom: 2px;
-    border-bottom: 1px solid var(--admin-border-soft);
+  &.is-open {
+    visibility: visible;
+    pointer-events: auto;
+    transform: none;
+    transition:
+      transform var(--ui-dur-sheet) var(--ui-ease-spring),
+      visibility 0s;
   }
 
-  :deep(.ant-list) {
+  &__head {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 50px;
+    padding: 12px 14px 10px 18px;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  &__heading {
+    min-width: 0;
+  }
+
+  &__title {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: -0.012em;
+  }
+
+  &__sub {
+    margin: 2px 0 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.45;
+  }
+
+  &__close {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    color: var(--ui-label-2);
+    font-size: 12px;
+    background: var(--ui-control-bg);
+    border: 1px solid var(--ui-control-border);
+    border-radius: var(--ui-radius-btn);
+    box-shadow: var(--ui-shadow-control);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--ui-label);
+      background: var(--ui-control-bg-hover);
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--ui-accent);
+      outline-offset: 2px;
+    }
+  }
+
+  &__body {
+    display: flex;
     flex: 1;
+    flex-direction: column;
+    gap: 12px;
     min-height: 0;
+    padding: 14px 16px 20px;
     overflow-y: auto;
+  }
+}
+
+.recent-backdrop-enter-active,
+.recent-backdrop-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.recent-backdrop-enter-from,
+.recent-backdrop-leave-to {
+  opacity: 0;
+}
+
+.recent-section {
+  padding: 12px 14px;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+
+  &__title {
+    margin: 0 0 4px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-micro);
+    font-weight: 600;
   }
 
   :deep(.ant-list-item) {
-    padding: 6px 0;
+    padding: 8px 0;
+    border-block-end: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-list-item:last-child) {
+    border-block-end: 0;
   }
 
   :deep(.ant-list-item-meta-title) {
-    margin-bottom: 0;
-    font-size: var(--admin-font-size-dense);
+    margin-bottom: 2px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     line-height: 1.5;
-    color: var(--admin-text-primary);
   }
 
   :deep(.ant-list-item-meta-description) {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
   }
 
   :deep(.ant-list-empty-text) {
-    padding: 16px 0;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
+    padding: 14px 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    text-align: center;
   }
 }
 
 .entity-name {
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
   font-weight: 500;
 }
 
@@ -1511,43 +1850,44 @@ onUnmounted(() => {
 }
 
 .rel-source {
-  color: var(--admin-primary);
+  color: var(--ui-accent-text);
 }
 
 .rel-target {
-  color: var(--admin-success-text);
+  color: var(--ui-green-text);
 }
 
 .rel-arrow {
-  margin: 0 8px;
+  margin: 0 6px;
+  color: var(--ui-label-3);
   font-size: 12px;
-  color: var(--admin-text-muted);
 }
 
 .node-detail {
   .node-description {
     margin-top: 12px;
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-body);
     line-height: 1.7;
   }
 
   .location-item {
     .location-doc {
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-primary);
       margin-bottom: 4px;
+      color: var(--ui-accent-text);
+      font-size: var(--ui-font-caption);
     }
+
     .location-text {
-      font-size: var(--admin-font-size-dense);
-      color: var(--admin-text-secondary);
+      color: var(--ui-label-2);
+      font-size: var(--ui-font-body);
       font-style: italic;
     }
   }
 }
 
 @media (max-width: 1100px) {
-  .knowledge-graph-container.admin-page {
+  .knowledge-graph-container {
     height: auto;
     min-height: 0;
   }
@@ -1569,24 +1909,28 @@ onUnmounted(() => {
     flex: none;
     height: 400px;
   }
-
-  .recent-grid {
-    flex: none;
-  }
-
-  .recent-card :deep(.ant-list) {
-    max-height: 200px;
-  }
 }
 
 @media (max-width: 768px) {
-  .kpi-grid,
-  .recent-grid {
+  .metric-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .metric-cell + .metric-cell {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--ui-hairline);
+    border-left: 0;
   }
 
   .graph-stage {
     height: 340px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recent-drawer {
+    transition: none;
   }
 }
 </style>

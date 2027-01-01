@@ -14,8 +14,11 @@
  *
  * 老地址（`geo/brand`、`geo/diagnosis`、`geo/campaign`、`geo/v2`）在路由表里 redirect 到
  * 本页对应 `tab=campaign&section=…` —— 收藏夹、文档链接与结果页的「返回」不断。
+ *
+ * 2026-12-31：按设计 Spec 第 5 节换成「单一页头 + 纯白工具栏里的两层分段（UiSegmented）」，
+ * 主区仍是原样子视图；两层面板切换带 6px 平移淡入。
  */
-import { computed } from 'vue'
+import { computed, type Component } from 'vue'
 import { useRoute, useRouter, type LocationQuery } from 'vue-router'
 import { BarChartOutlined, SearchOutlined } from '@ant-design/icons-vue'
 import GeoBrandProfileView from '../geobrand/GeoBrandProfileView.vue'
@@ -24,6 +27,7 @@ import GeoCampaignWorkbenchView from './GeoCampaignWorkbenchView.vue'
 import GeoV2WorkbenchView from '../geoV2/GeoV2WorkbenchView.vue'
 import SeoDiagnosticView from '../seo/SeoDiagnosticView.vue'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiSegmented } from '../../components/ui'
 
 const VALID_SECTIONS = ['plans', 'brand', 'wizard', 'v2'] as const
 type CampaignSection = typeof VALID_SECTIONS[number]
@@ -69,8 +73,8 @@ function onTabChange(key: string | number) {
   router.replace({ query })
 }
 
-function onSectionChange(e: { target?: { value?: unknown } }) {
-  const next = String(e?.target?.value ?? '')
+function onSectionChange(value: string | number) {
+  const next = String(value ?? '')
   if (!VALID_SECTIONS.includes(next as CampaignSection)) return
   const query: LocationQuery = { ...route.query, tab: 'campaign', section: next }
   delete query.step
@@ -89,32 +93,67 @@ const SECTIONS: Array<{ key: CampaignSection; label: string }> = [
   { key: 'wizard', label: '诊断向导' },
   { key: 'v2', label: '单次诊断' },
 ]
+
+const tabOptions = TABS.map((tab) => ({ label: tab.label, value: tab.key }))
+const sectionOptions = SECTIONS.map((section) => ({ label: section.label, value: section.key }))
+
+const TAB_ICONS: Record<string, Component> = Object.fromEntries(
+  TABS.map((tab) => [tab.key, tab.icon])
+)
+
+function tabIcon(value: string | number): Component | undefined {
+  return TAB_ICONS[String(value)]
+}
+
+/** 页头一句状态摘要：当前落在哪一层、这一层管什么 */
+const pageSummary = computed(() => {
+  if (activeTab.value === 'seo') return 'SEO 诊断台 · 抓取、索引与可抓取性一屏看清'
+  const current = SECTIONS.find((item) => item.key === activeSection.value)
+  return `GEO 诊断台 · ${current?.label ?? '诊断计划'}：品牌档案、题池与最近几轮收在同一层`
+})
 </script>
 
 <template>
   <div class="geo-diagnostic-workbench">
-    <PageTitle />
-    <a-tabs :active-key="activeTab" @change="onTabChange" class="geo-diagnostic-workbench__tabs">
-      <a-tab-pane v-for="tab in TABS" :key="tab.key">
-        <template #tab>
-          <span class="geo-diagnostic-workbench__tab-label">
-            <component :is="tab.icon" class="geo-diagnostic-workbench__tab-icon" />
-            {{ tab.label }}
-          </span>
-        </template>
-        <SeoDiagnosticView v-if="tab.key === 'seo'" />
+    <PageTitle :summary="pageSummary" />
+
+    <UiCard class="workbench-bar" padding="sm">
+      <div class="workbench-bar__row">
+        <UiSegmented
+          size="md"
+          :model-value="activeTab"
+          :options="tabOptions"
+          aria-label="诊断台切换"
+          @change="onTabChange"
+        >
+          <template #option="{ option }">
+            <span class="workbench-tab">
+              <component :is="tabIcon(option.value)" v-if="tabIcon(option.value)" class="workbench-tab__icon" />
+              {{ option.label }}
+            </span>
+          </template>
+        </UiSegmented>
+        <UiSegmented
+          v-if="activeTab === 'campaign'"
+          size="md"
+          :model-value="activeSection"
+          :options="sectionOptions"
+          aria-label="GEO 诊断台分段"
+          @change="onSectionChange"
+        />
+      </div>
+    </UiCard>
+
+    <div class="workbench-stage">
+      <div :key="activeTab" class="workbench-pane">
+        <SeoDiagnosticView v-if="activeTab === 'seo'" />
         <div v-else class="geo-hub">
-          <div class="geo-hub__switch">
-            <a-radio-group :value="activeSection" button-style="solid" @change="onSectionChange">
-              <a-radio-button v-for="section in SECTIONS" :key="section.key" :value="section.key">
-                {{ section.label }}
-              </a-radio-button>
-            </a-radio-group>
+          <div :key="activeSection" class="workbench-pane">
+            <component :is="activeSectionView" :key="activeSection" embedded />
           </div>
-          <component :is="activeSectionView" :key="activeSection" embedded />
         </div>
-      </a-tab-pane>
-    </a-tabs>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -122,26 +161,56 @@ const SECTIONS: Array<{ key: CampaignSection; label: string }> = [
 .geo-diagnostic-workbench {
   padding: 0;
 
-  &__tabs {
-    :deep(.ant-tabs-nav) {
-      margin-bottom: 16px;
-    }
-  }
-
-  &__tab-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  &__tab-icon {
-    font-size: 14px;
+  :deep(.page-title) {
+    margin-bottom: 12px;
   }
 }
 
-.geo-hub {
-  &__switch {
-    margin-bottom: 14px;
+.workbench-bar {
+  margin-bottom: 14px;
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+  }
+}
+
+.workbench-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  &__icon {
+    font-size: 13px;
+  }
+}
+
+.workbench-stage {
+  min-width: 0;
+}
+
+.workbench-pane {
+  animation: geo-pane-in 0.26s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes geo-pane-in {
+  from {
+    opacity: 0;
+    transform: translateX(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workbench-pane {
+    animation: none;
   }
 }
 </style>

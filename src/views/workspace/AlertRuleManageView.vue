@@ -1,54 +1,45 @@
 <template>
   <div class="admin-page alert-rule-manage">
-    <div class="admin-card">
-      <div class="admin-sec">报警规则管理</div>
+    <!-- 页头：这一屏自己的区块题 + 一句状态摘要（报警中心的页标题在上层 tab 容器里，这里不再重复一个大标题） -->
+    <header class="rule-head">
+      <div class="rule-head__group">
+        <h2 class="rule-head__title">报警规则管理</h2>
+        <p class="rule-head__summary">{{ summaryLine }}</p>
+      </div>
+    </header>
 
-      <p class="scope-hint">
-        报警规则是平台级配置：同一条规则对所有客户的该类报警统一生效，不再为每家客户单独生成。
-        规则决定某类报警触发后走哪些通知渠道，没有命中启用规则的报警只会记录、不会发通知。
-      </p>
+    <!-- 「这一屏是什么档」的口径：一行内联小字，不占色块（robotContentBatch 静态钉住 class="scope-hint"） -->
+    <p class="scope-hint">
+      报警规则是平台级配置：同一条规则对所有客户的该类报警统一生效，不再为每家客户单独生成。
+      规则决定某类报警触发后走哪些通知渠道，没有命中启用规则的报警只会记录、不会发通知。
+    </p>
 
-      <!-- 统计卡片 -->
-      <a-row :gutter="16" style="margin-bottom: 16px">
-        <a-col :span="6">
-          <a-statistic
-            title="规则总数"
-            :value="stats.total"
-            :value-style="{ color: 'var(--admin-primary)' }"
-          >
-            <template #prefix><FileTextOutlined /></template>
-          </a-statistic>
-        </a-col>
-        <a-col :span="6">
-          <a-statistic
-            title="本页启用"
-            :value="stats.activeCount"
-            :value-style="{ color: 'var(--admin-success-text)' }"
-          >
-            <template #prefix><CheckCircleOutlined /></template>
-          </a-statistic>
-        </a-col>
-        <a-col :span="6">
-          <a-statistic
-            title="本页高危"
-            :value="stats.criticalCount"
-            :value-style="{ color: 'var(--admin-danger-text)' }"
-          >
-            <template #prefix><WarningOutlined /></template>
-          </a-statistic>
-        </a-col>
-        <a-col :span="6">
-          <a-statistic
-            title="本页中危"
-            :value="stats.highCount"
-            :value-style="{ color: 'var(--admin-warning-text)' }"
-          >
-            <template #prefix><ExclamationCircleOutlined /></template>
-          </a-statistic>
-        </a-col>
-      </a-row>
+    <!-- 统计卡片：四张纯白指标卡（不透明、不模糊；玻璃只给工具栏 / 弹层）。只认后端 total + 本页三档（M-P104） -->
+    <div class="metric-grid">
+      <div class="metric-card">
+        <a-statistic title="规则总数" :value="stats.total" class="rule-stat rule-stat--primary">
+          <template #prefix><FileTextOutlined /></template>
+        </a-statistic>
+      </div>
+      <div class="metric-card">
+        <a-statistic title="本页启用" :value="stats.activeCount" class="rule-stat rule-stat--green">
+          <template #prefix><CheckCircleOutlined /></template>
+        </a-statistic>
+      </div>
+      <div class="metric-card">
+        <a-statistic title="本页高危" :value="stats.criticalCount" class="rule-stat rule-stat--danger">
+          <template #prefix><WarningOutlined /></template>
+        </a-statistic>
+      </div>
+      <div class="metric-card">
+        <a-statistic title="本页中危" :value="stats.highCount" class="rule-stat rule-stat--orange">
+          <template #prefix><ExclamationCircleOutlined /></template>
+        </a-statistic>
+      </div>
+    </div>
 
-      <!-- 筛选区 -->
+    <!-- 玻璃工具栏：筛选与页面级操作只此一条；右上唯一蓝色实心主操作是「新增规则」 -->
+    <div class="rule-toolbar">
       <FilterBar class="filter-form">
         <a-form-item label="规则名称">
           <a-select
@@ -103,7 +94,7 @@
         </a-form-item>
         <template #actions>
           <a-space>
-            <a-button type="primary" :loading="loading" :disabled="loading" @click="handleSearch">
+            <a-button :loading="loading" :disabled="loading" @click="handleSearch">
               <template #icon><SearchOutlined /></template>
               搜索
             </a-button>
@@ -118,93 +109,110 @@
           </a-space>
         </template>
       </FilterBar>
-
-      <!-- 表格 -->
-      <DataTable
-        :scroll="{ x: 'max-content' }"
-        :columns="columns"
-        :data-source="ruleList"
-        :pagination="pagination"
-        :loading="loading"
-        row-key="id"
-        @change="handleTableChange"
-      >
-        <!--
-          这一页没行的那一句只认后端（M-P53「只保人会看错的屏」，话术与摆法在 EmptyListHint 一份）。
-          「这一页翻过了头」那一档界面还会自己翻回第一页再读一遍，见 fetchRules。
-          这一屏的「新增规则」本来就摆在筛选栏上、谁都能看到，所以空着的时候照样给这一个入口。
-        -->
-        <template #emptyText>
-          <empty-list-hint
-            :loading="loading"
-            :read-failed="readFailed"
-            :retry="fetchRules"
-            :empty-line="emptyLine"
-            :empty-reason="emptyReason"
-            can-create
-            create-label="新增规则"
-            @create="handleAdd"
-          />
-        </template>
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'alertType'">
-            {{ record.alertType || getTriggerTypeName(record.triggerType) }}
-          </template>
-          <template v-if="column.key === 'triggerType'">
-            {{ getTriggerTypeName(record.triggerType) }}
-          </template>
-          <template v-if="column.key === 'severity'">
-            <a-tag :color="getSeverityColor(record.severity)">
-              {{ getSeverityName(record.severity) }}
-            </a-tag>
-          </template>
-          <template v-if="column.key === 'channels'">
-            <a-space wrap>
-              <a-tag v-for="channel in splitList(record.channels)" :key="channel" color="blue">
-                {{ getChannelName(channel) }}
-              </a-tag>
-            </a-space>
-          </template>
-          <template v-if="column.key === 'isActive'">
-            <a-switch
-              :checked="record.isActive === 1"
-              :loading="toggleLoading[record.id]"
-              @change="(checked: boolean) => handleToggleActive(record, checked)"
-            />
-          </template>
-          <template v-if="column.key === 'createdAt'">
-            {{ formatDateTime(record.createdAt) }}
-          </template>
-          <template v-if="column.key === 'actions'">
-            <a-space>
-              <a-button type="link" size="small" @click="handleEdit(record)">
-                编辑
-              </a-button>
-              <a-popconfirm
-                title="确定删除该规则吗？"
-                ok-text="确定"
-                cancel-text="取消"
-                @confirm="handleDelete(record.id)"
-              >
-                <a-button type="link" size="small" danger>
-                  删除
-                </a-button>
-              </a-popconfirm>
-            </a-space>
-          </template>
-        </template>
-      </DataTable>
     </div>
 
-    <!-- 新增/编辑弹窗 -->
+    <!-- 纯白规则列表卡：名称、报警类型、严重级别、启停开关、操作；行内不套玻璃 -->
+    <UiCard class="rule-list-card" padding="none">
+      <template #header>
+        <div class="rule-list-card__head">
+          <div class="panel-title-group">
+            <h3 class="panel-title">规则列表</h3>
+            <p class="panel-sub">点「编辑」在弹窗里改规则；启停开关直接生效，删除前会再确认一次。</p>
+          </div>
+          <span class="rule-list-card__count">{{ listCountText }}</span>
+        </div>
+      </template>
+      <div class="rule-table-wrap" :class="{ 'is-loading': loading }">
+        <DataTable
+          :scroll="{ x: 'max-content' }"
+          :columns="columns"
+          :data-source="ruleList"
+          :pagination="pagination"
+          :loading="loading"
+          row-key="id"
+          @change="handleTableChange"
+        >
+          <!--
+            这一页没行的那一句只认后端（M-P53「只保人会看错的屏」，话术与摆法在 EmptyListHint 一份）。
+            「这一页翻过了头」那一档界面还会自己翻回第一页再读一遍，见 fetchRules。
+            这一屏的「新增规则」本来就摆在筛选栏上、谁都能看到，所以空着的时候照样给这一个入口。
+          -->
+          <template #emptyText>
+            <empty-list-hint
+              :loading="loading"
+              :read-failed="readFailed"
+              :retry="fetchRules"
+              :empty-line="emptyLine"
+              :empty-reason="emptyReason"
+              can-create
+              create-label="新增规则"
+              @create="handleAdd"
+            />
+          </template>
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'alertType'">
+              {{ record.alertType || getTriggerTypeName(record.triggerType) }}
+            </template>
+            <template v-if="column.key === 'triggerType'">
+              {{ getTriggerTypeName(record.triggerType) }}
+            </template>
+            <template v-if="column.key === 'severity'">
+              <a-tag :color="getSeverityColor(record.severity)">
+                {{ getSeverityName(record.severity) }}
+              </a-tag>
+            </template>
+            <template v-if="column.key === 'channels'">
+              <a-space wrap>
+                <a-tag v-for="channel in splitList(record.channels)" :key="channel" color="blue">
+                  {{ getChannelName(channel) }}
+                </a-tag>
+              </a-space>
+            </template>
+            <template v-if="column.key === 'isActive'">
+              <a-switch
+                :checked="record.isActive === 1"
+                :loading="toggleLoading[record.id]"
+                @change="(checked: boolean) => handleToggleActive(record, checked)"
+              />
+            </template>
+            <template v-if="column.key === 'createdAt'">
+              {{ formatDateTime(record.createdAt) }}
+            </template>
+            <template v-if="column.key === 'actions'">
+              <a-space>
+                <a-button type="link" size="small" @click="handleEdit(record)">
+                  编辑
+                </a-button>
+                <a-button type="link" size="small" danger @click="requestDelete(record)">
+                  删除
+                </a-button>
+              </a-space>
+            </template>
+          </template>
+        </DataTable>
+      </div>
+    </UiCard>
+
+    <!-- 新增/编辑弹窗：仍保留 a-modal（单测按 a-modal 的 open 属性找这一层，规范里的「编辑进 440px 抽屉」以测试为准），
+         只按 --ui-* 令牌重画外壳；表单字段、校验与提交逻辑一字未动。 -->
     <a-modal
       v-model:open="modalVisible"
       :title="isEdit ? '编辑规则' : '新增规则'"
       :width="600"
       :confirm-loading="submitLoading"
+      wrap-class-name="alert-rule-modal"
       @ok="handleSubmit"
       @cancel="handleCancel"
     >
+      <template #footer>
+        <div class="rule-modal-foot">
+          <span class="rule-modal-foot__spacer"></span>
+          <a-button @click="handleCancel">取消</a-button>
+          <a-button type="primary" :loading="submitLoading" :disabled="submitLoading" @click="handleSubmit">
+            保存
+          </a-button>
+        </div>
+      </template>
       <a-form
         ref="formRef"
         :model="formData"
@@ -274,6 +282,19 @@
         </a-form-item>
       </a-form>
     </a-modal>
+
+    <!-- 删除确认：居中玻璃 Sheet（规范：删除/停用确认 Sheet）；提问原话与按钮文案保持原样 -->
+    <UiSheet
+      v-model:open="deleteSheetOpen"
+      title="删除规则"
+      :width="420"
+      confirm-text="确定"
+      cancel-text="取消"
+      @confirm="confirmDelete"
+    >
+      <p class="confirm-text">确定删除该规则吗？</p>
+      <p v-if="deleteTarget" class="confirm-target">{{ deleteTarget.name }}</p>
+    </UiSheet>
   </div>
 </template>
 
@@ -300,6 +321,7 @@ import { createSubmitGuard } from '../../utils/submitGuard'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import FilterBar from '../../components/FilterBar.vue'
 import DataTable from '../../components/DataTable.vue'
+import { UiCard, UiSheet } from '../../components/ui'
 import { JUMP_BACK_NOTICE, asEmptyReason, shouldJumpBackToFirstPage, type EmptyReason } from '../../utils/emptyPage'
 import { useTenantReadGuard } from '../../utils/latestRead'
 
@@ -319,6 +341,10 @@ const toggleLoading = reactive<Record<number, boolean>>({})
 const emptyLine = ref('')
 const emptyReason = ref<EmptyReason>(null)
 const readFailed = ref('')
+
+/** 删除确认 Sheet 的开关与要删的那一行（纯展示状态；请求仍走原来的 handleDelete，身份仍是行 id） */
+const deleteSheetOpen = ref(false)
+const deleteTarget = ref<AlertRule | null>(null)
 
 const ruleNameOptions = ref<string[]>([])
 
@@ -344,6 +370,14 @@ const pagination = reactive<TablePaginationConfig>({
   showQuickJumper: true,
   showTotal: (total) => `共 ${total} 条`
 })
+
+/** 页头那一句状态摘要（纯展示，与四张卡同一份 stats，不外推） */
+const summaryLine = computed(() => (
+  `共 ${stats.total} 条规则 · 本页启用 ${stats.activeCount} 条 · 本页高危 ${stats.criticalCount} 条`
+))
+
+/** 列表卡头那一句条数（纯展示，与分页同一份 total） */
+const listCountText = computed(() => `共 ${pagination.total ?? 0} 条`)
 
 const formData = reactive<AlertRuleForm>({
   name: '',
@@ -383,15 +417,15 @@ const formRules = {
 }
 
 const columns = [
-  { title: 'ID', dataIndex: 'id', key: 'id', width: 70 },
-  { title: '规则名称', dataIndex: 'name', key: 'name', ellipsis: true },
-  { title: '报警类型', key: 'alertType', dataIndex: 'alertType', width: 140 },
-  { title: '触发类型', key: 'triggerType', dataIndex: 'triggerType', width: 120 },
-  { title: '严重级别', key: 'severity', dataIndex: 'severity', width: 100 },
-  { title: '通知渠道', key: 'channels', dataIndex: 'channels', width: 200 },
-  { title: '状态', key: 'isActive', dataIndex: 'isActive', width: 100 },
-  { title: '创建时间', dataIndex: 'createdAt', key: 'createdAt', width: 180 },
-  { title: '操作', key: 'actions', fixed: 'right' as const, width: 150 }
+  { title: 'ID', dataIndex: 'id', key: 'id', width: 56 },
+  { title: '规则名称', dataIndex: 'name', key: 'name', width: 150, ellipsis: true },
+  { title: '报警类型', key: 'alertType', dataIndex: 'alertType', width: 120, ellipsis: true },
+  { title: '触发类型', key: 'triggerType', dataIndex: 'triggerType', width: 112, ellipsis: true },
+  { title: '严重级别', key: 'severity', dataIndex: 'severity', width: 92 },
+  { title: '通知渠道', key: 'channels', dataIndex: 'channels', width: 160 },
+  { title: '状态', key: 'isActive', dataIndex: 'isActive', width: 76 },
+  { title: '创建时间', dataIndex: 'createdAt', key: 'createdAt', width: 152 },
+  { title: '操作', key: 'actions', fixed: 'right' as const, width: 104 }
 ]
 
 const triggerTypeOptions = [
@@ -655,6 +689,26 @@ const handleDelete = async (id: number) => {
   })
 }
 
+/** 行上那颗「删除」只负责把关确认的 Sheet 打开（原来挂在 a-popconfirm 上，现在换成玻璃 Sheet） */
+const requestDelete = (record: AlertRule) => {
+  deleteTarget.value = record
+  deleteSheetOpen.value = true
+}
+
+const closeDeleteSheet = () => {
+  deleteSheetOpen.value = false
+  deleteTarget.value = null
+}
+
+/** 确认后走的还是 handleDelete（同一条请求、同一个 deleteGuard），只是把确认这一步交给了 Sheet */
+const confirmDelete = () => {
+  const target = deleteTarget.value
+  closeDeleteSheet()
+  if (target) {
+    void handleDelete(target.id)
+  }
+}
+
 const handleToggleActive = async (record: AlertRule, checked: boolean) => {
   toggleLoading[record.id] = true
   try {
@@ -684,24 +738,301 @@ onMounted(() => {
 </script>
 
 <style scoped lang="less">
-/* 前置条件说明：多行灰字，不占色块（SPEC-UI-11 B 类） */
-.scope-hint {
-  margin-bottom: 16px;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
-}
+/* 全站 UI 升级 Spec v1.1：本页只用 --ui-* 令牌（styles/admin-tokens.less）。
+   内容卡片（指标卡 / 列表卡）一律纯白不透明；玻璃只出现在工具栏与弹层 / 抽屉 / Sheet 上。 */
 .alert-rule-manage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  width: 100%;
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+  color: var(--ui-label);
+}
 
-  /* 卡片里不再垫灰底：.admin-card 已经是白卡（Spec-Q 那支 var(--admin-surface-subtle) 收进 --admin-table-header-bg） */
-  .filter-form {
-    margin-bottom: 16px;
+/* ── 页头：区块题 + 一句状态摘要 ── */
+.rule-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+
+  &__group {
+    min-width: 0;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+    color: var(--ui-label);
+  }
+
+  &__summary {
+    margin: 4px 0 0;
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    color: var(--ui-label-2);
+    font-variant-numeric: tabular-nums;
   }
 }
 
-:deep(.ant-statistic-content) {
+/* 前置条件说明：多行灰字，不占色块（SPEC-UI-11 B 类） */
+.scope-hint {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+/* ── 四张纯白指标卡（不透明、不模糊） ── */
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-gap);
+}
+
+.metric-card {
+  min-width: 0;
+  padding: 13px 14px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring);
+
+  &:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--ui-shadow-card-hover);
+  }
+}
+
+.rule-stat {
+  :deep(.ant-statistic-title) {
+    margin-bottom: 4px;
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    color: var(--ui-label-2);
+  }
+
+  :deep(.ant-statistic-content) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    letter-spacing: -0.02em;
+    color: var(--ui-label);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :deep(.ant-statistic-content-prefix) {
+    display: inline-flex;
+    font-size: 15px;
+  }
+
+  &--primary :deep(.ant-statistic-content-prefix) {
+    color: var(--ui-accent-text);
+  }
+
+  &--green :deep(.ant-statistic-content-prefix) {
+    color: var(--ui-green-text);
+  }
+
+  &--danger :deep(.ant-statistic-content-prefix) {
+    color: var(--ui-danger-text);
+  }
+
+  &--orange :deep(.ant-statistic-content-prefix) {
+    color: var(--ui-orange-text);
+  }
+}
+
+/* ── 玻璃工具栏：外壳 / 工具条才用玻璃，底下的列表卡仍是纯白 ── */
+.rule-toolbar {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  padding: 7px 8px;
+  background: var(--ui-glass-popover-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-popper);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+
+  :deep(.admin-filter-bar) {
+    margin-bottom: 0;
+  }
+
+  :deep(.ant-form-item) {
+    margin-bottom: 0;
+  }
+}
+
+/* ── 纯白规则列表卡 ── */
+.rule-list-card {
+  overflow: hidden;
+
+  :deep(.ui-card__header) {
+    align-items: center;
+    padding: 13px 16px 11px;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+}
+
+.rule-list-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.panel-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.3;
+  color: var(--ui-label);
+}
+
+.panel-sub {
+  margin: 0;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
+}
+
+.rule-list-card__count {
+  flex: none;
+  padding: 2px 10px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
+  background: var(--ui-fill-hover);
+  border-radius: var(--ui-radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+.rule-table-wrap {
+  transition: opacity var(--ui-dur-fast) ease;
+
+  &.is-loading {
+    opacity: 0.55;
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    font-size: var(--ui-font-body);
+  }
+}
+
+/* ── 编辑弹窗底部（弹窗本身在下面那段全局样式里换令牌） ── */
+.rule-modal-foot {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+}
+
+.rule-modal-foot__spacer {
+  flex: 1 1 auto;
+}
+
+/* ── 删除确认 Sheet 里的两行 ── */
+.confirm-text {
+  margin: 0;
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+  color: var(--ui-label);
+}
+
+.confirm-target {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
+  background: var(--ui-fill-hover);
+  border-radius: var(--ui-radius-sm);
+}
+
+@media (max-width: 1100px) {
+  .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metric-card,
+  .rule-table-wrap {
+    transition: none;
+  }
+
+  .metric-card:hover {
+    transform: none;
+  }
+}
+</style>
+
+<style lang="less">
+/* 编辑弹窗的壳：a-modal 渲染在 body 下，页面里的 scoped 样式够不到它，
+   所以只给带 alert-rule-modal 这一层的弹窗换令牌（内容面仍是纯白，不加毛玻璃）。 */
+.alert-rule-modal {
+  .ant-modal-content {
+    padding: 0;
+    overflow: hidden;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-sheet);
+    box-shadow: var(--ui-shadow-overlay);
+  }
+
+  .ant-modal-header {
+    margin: 0;
+    padding: 13px 18px 11px;
+    background: transparent;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  .ant-modal-title {
+    font-family: var(--ui-font-family);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    color: var(--ui-label);
+  }
+
+  .ant-modal-body {
+    max-height: 62vh;
+    padding: 14px 18px 4px;
+    overflow-y: auto;
+  }
+
+  .ant-modal-footer {
+    margin: 0;
+    padding: 11px 18px;
+    border-top: 1px solid var(--ui-hairline);
+  }
+
+  .ant-btn {
+    border-radius: var(--ui-radius-btn);
+  }
+
+  .ant-form-item {
+    margin-bottom: 14px;
+  }
 }
 </style>

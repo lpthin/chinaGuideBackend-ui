@@ -127,25 +127,25 @@ const articleHref = computed(() => {
 
 <style scoped lang="less">
 .article-link {
-  margin-left: var(--admin-space-1);
+  margin-left: 8px;
 }
 
 .full-text {
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: var(--admin-font-size-body);
+  font-size: var(--ui-font-body, 13px);
   line-height: 1.7;
-  color: var(--admin-text-primary);
+  color: var(--ui-label, #1d1d1f);
 
   &__title {
-    margin: var(--admin-space-2) 0 var(--admin-space-1);
-    font-size: var(--admin-font-size-body);
+    margin: 16px 0 8px;
+    font-size: var(--ui-font-body, 13px);
     font-weight: 600;
   }
 }
 
 .muted {
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
 }
 </style>

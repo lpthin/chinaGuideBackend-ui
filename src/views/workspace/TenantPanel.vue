@@ -1,280 +1,303 @@
 <template>
   <div class="tenant-panel">
-    <PageTitle />
-    <!-- 统计卡片区域 -->
-    <a-row :gutter="16" style="margin-bottom: 16px">
-      <a-col :span="8">
-        <a-card class="stat-card">
-          <div class="stat-content">
-            <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
-              <ApartmentOutlined />
-            </div>
-            <div class="stat-info">
-              <div class="stat-value">{{ stats.totalTenants }}</div>
-              <div class="stat-label">客户总数</div>
-            </div>
-          </div>
-        </a-card>
-      </a-col>
-      <a-col :span="8">
-        <a-card class="stat-card">
-          <div class="stat-content">
-            <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
-              <CheckCircleOutlined />
-            </div>
-            <div class="stat-info">
-              <div class="stat-value">{{ stats.activeTenants }}</div>
-              <div class="stat-label">活跃客户</div>
-            </div>
-          </div>
-        </a-card>
-      </a-col>
-      <a-col :span="8">
-        <a-card class="stat-card">
-          <div class="stat-content">
-            <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
-              <RiseOutlined />
-            </div>
-            <div class="stat-info">
-              <div class="stat-value">{{ stats.newToday }}</div>
-              <div class="stat-label">今日新增</div>
-            </div>
-          </div>
-        </a-card>
-      </a-col>
-    </a-row>
-
-    <!-- 租户列表 -->
-    <a-card>
-      <!-- 卡片名跟着里面这批数据走：屏名上面已经念过一遍，这里再摆「××管理」就是同一屏两个标题 -->
-      <template #title>
-        <span>客户列表</span>
+    <!-- 「这一页做什么」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
+    <PageTitle>
+      <template #extra>
+        <a-button type="primary" class="tenant-create-btn" @click="showCreateModal">
+          <template #icon><PlusOutlined /></template>
+          开通客户
+        </a-button>
       </template>
+    </PageTitle>
 
-      <!-- 原来整条工具栏挤在卡片 #extra 槽里；按约定筛选靠左、动作靠右，统一走 FilterBar -->
-      <filter-bar>
+    <!-- 三张纯白指标卡 -->
+    <div class="tenant-stats">
+      <UiStatTile label="客户总数" :value="stats.totalTenants" tone="indigo">
+        <template #icon><ApartmentOutlined /></template>
+      </UiStatTile>
+      <UiStatTile label="活跃客户" :value="stats.activeTenants" tone="green">
+        <template #icon><CheckCircleOutlined /></template>
+      </UiStatTile>
+      <UiStatTile label="今日新增" :value="stats.newToday" tone="orange">
+        <template #icon><RiseOutlined /></template>
+      </UiStatTile>
+    </div>
+
+    <!-- 玻璃工具栏：搜索 + 状态分段 -->
+    <div class="tenant-toolbar">
+      <div class="tenant-toolbar__filters">
         <a-input-search
           v-model:value="searchText"
+          class="tenant-search"
           placeholder="搜索客户名称"
-          style="width: 200px"
           @search="handleSearch"
         />
-        <a-select
-          v-model:value="statusFilter"
-          style="width: 120px"
-          placeholder="状态筛选"
+        <UiSegmented
+          v-model="statusFilter"
+          :options="statusOptions"
+          size="md"
+          aria-label="客户状态"
           @change="loadData"
+        />
+      </div>
+    </div>
+
+    <!-- 客户列表：纯白内容卡，点击行打开右侧抽屉 -->
+    <UiCard class="tenant-card" padding="none">
+      <template #header>
+        <div class="tenant-card__head">
+          <div class="panel-title-group">
+            <h3 class="panel-title">客户列表</h3>
+            <p class="panel-sub">点击任意一行查看客户信息与快捷操作</p>
+          </div>
+          <span class="tenant-card__count">共 {{ pagination.total }} 条</span>
+        </div>
+      </template>
+
+      <div class="tenant-table-wrap">
+        <DataTable
+          :scroll="{ x: 'max-content' }"
+          :columns="columns"
+          :data-source="tenantList"
+          :loading="loading"
+          :error="tenantsError"
+          :retry="loadData"
+          empty-line="还没有客户记录。"
+          :pagination="pagination"
+          row-key="id"
+          :custom-row="tenantRow"
+          @change="handleTableChange"
         >
-          <a-select-option value="all">全部</a-select-option>
-          <a-select-option value="active">活跃</a-select-option>
-          <a-select-option value="paused">暂停</a-select-option>
-          <a-select-option value="cancelled">注销</a-select-option>
-        </a-select>
-        <template #actions>
-          <a-space>
-            <a-button type="primary" @click="showCreateModal">
-              <template #icon><PlusOutlined /></template>
-              新建客户
-            </a-button>
-          </a-space>
-        </template>
-      </filter-bar>
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'name'">
+              <div class="tenant-cell">
+                <span class="tenant-avatar" aria-hidden="true">{{ tenantInitial(record.name) }}</span>
+                <span class="tenant-cell__name">{{ record.name }}</span>
+              </div>
+            </template>
+            <template v-if="column.key === 'status'">
+              <a-tag :color="getStatusColor(record.status)">
+                {{ getStatusText(record.status) }}
+              </a-tag>
+            </template>
+            <template v-if="column.key === 'deliveryState'">
+              <!-- 这一栏的中文只念后端那份词表（后端实体上派生的 deliveryStateLabel），界面不再抄一遍 -->
+              <a-tag :color="record.deliveryState === 'delivered' ? 'green' : 'orange'">
+                {{ record.deliveryStateLabel || record.deliveryState || '后端没回这一栏' }}
+              </a-tag>
+            </template>
+            <template v-if="column.key === 'action'">
+              <a-space>
+                <a-button type="link" size="small" @click.stop="viewDetail(record)">
+                  详情
+                </a-button>
+                <a-button type="link" size="small" @click.stop="editTenant(record)">
+                  编辑
+                </a-button>
+                <!-- 交棒出口：带着这一家的租户号去前采录入页（租户由地址预填，不用到那边再挑） -->
+                <a-button type="link" size="small" @click.stop="goIntake(record.id)">
+                  去录前采
+                </a-button>
+                <!--
+                  M-P53 拍板：交付态（含退回未交付）只有超管能点。平台自己那家（id=1）后端冻着，
+                  这里连把手都不摆——摆一个必定被拒的按钮等于让人白打一发。
+                -->
+                <a-button
+                  v-if="authStore.isSuperAdmin && record.id !== PLATFORM_TENANT_ID"
+                  type="link"
+                  size="small"
+                  @click.stop="openDeliveryModal(record)"
+                >
+                  改交付态
+                </a-button>
+                <a-button type="link" size="small" danger @click.stop="askDelete(record)">删除</a-button>
+              </a-space>
+            </template>
+          </template>
+        </DataTable>
+      </div>
+    </UiCard>
 
-      <DataTable
-        :scroll="{ x: 'max-content' }"
-        :columns="columns"
-        :data-source="tenantList"
-        :loading="loading"
-        :error="tenantsError"
-        :retry="loadData"
-        empty-line="还没有客户记录。"
-        :pagination="pagination"
-        row-key="id"
-        @change="handleTableChange"
-      >
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'status'">
-            <a-tag :color="getStatusColor(record.status)">
-              {{ getStatusText(record.status) }}
-            </a-tag>
-          </template>
-          <template v-if="column.key === 'deliveryState'">
-            <!-- 这一栏的中文只念后端那份词表（后端实体上派生的 deliveryStateLabel），界面不再抄一遍 -->
-            <a-tag :color="record.deliveryState === 'delivered' ? 'green' : 'orange'">
-              {{ record.deliveryStateLabel || record.deliveryState || '后端没回这一栏' }}
-            </a-tag>
-          </template>
-          <template v-if="column.key === 'action'">
-            <a-space>
-              <a-button type="link" size="small" @click="viewDetail(record)">
-                详情
-              </a-button>
-              <a-button type="link" size="small" @click="editTenant(record)">
-                编辑
-              </a-button>
-              <!-- 交棒出口：带着这一家的租户号去前采录入页（租户由地址预填，不用到那边再挑） -->
-              <a-button type="link" size="small" @click="goIntake(record.id)">
-                去录前采
-              </a-button>
-              <!--
-                M-P53 拍板：交付态（含退回未交付）只有超管能点。平台自己那家（id=1）后端冻着，
-                这里连把手都不摆——摆一个必定被拒的按钮等于让人白打一发。
-              -->
-              <a-button
-                v-if="authStore.isSuperAdmin && record.id !== PLATFORM_TENANT_ID"
-                type="link"
-                size="small"
-                @click="openDeliveryModal(record)"
-              >
-                改交付态
-              </a-button>
-              <a-popconfirm
-                title="确定要删除该客户吗？"
-                ok-text="确定"
-                cancel-text="取消"
-                @confirm="deleteTenant(record.id)"
-              >
-                <a-button type="link" size="small" danger>删除</a-button>
-              </a-popconfirm>
-            </a-space>
-          </template>
-        </template>
-      </DataTable>
-    </a-card>
-
-    <!-- 新建/编辑租户弹窗 -->
-    <a-modal
+    <!-- 开通/编辑客户：右侧玻璃抽屉承载表单 -->
+    <UiDrawer
       v-model:open="modalVisible"
       :title="isEdit ? '编辑客户' : '新建客户'"
-      width="600px"
-      @ok="submitTenant"
+      :width="440"
     >
-      <a-form ref="formRef" :model="formData" :rules="formRules" layout="vertical">
-        <a-row :gutter="16">
-          <a-col :span="12">
-            <a-form-item label="客户名称" name="name">
-              <a-input v-model:value="formData.name" placeholder="请输入客户名称" @blur="suggestCodeFromName" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="12">
-            <a-form-item
-              label="客户代码"
-              name="code"
-              extra="小写字母、数字、连字符，2~50 位；它会同时作为交付站域名的前缀，建成之后改不了"
-              :validate-status="codeCheck.validateStatus"
-              :help="codeCheck.help"
-            >
-              <a-input
-                v-model:value="formData.code"
-                placeholder="留空则按名称自动建议，可改"
-                :disabled="isEdit"
-                @blur="checkTenantCode"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="12">
-            <a-form-item label="联系邮箱" name="contactEmail">
-              <a-input v-model:value="formData.contactEmail" placeholder="请输入联系邮箱" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="12">
-            <a-form-item label="联系电话" name="contactPhone">
-              <a-input v-model:value="formData.contactPhone" placeholder="请输入联系电话" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="24">
-            <a-form-item label="官网" name="website">
-              <a-input v-model:value="formData.website" placeholder="请输入官网地址" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="24">
-            <a-form-item label="描述" name="description">
-              <a-textarea
-                v-model:value="formData.description"
-                :rows="3"
-                placeholder="请输入客户描述"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col v-if="!isEdit" :span="24">
-            <a-form-item
-              label="站点语言方案"
-              name="languagePlan"
-              extra="决定开通时自动创建的那套默认站：默认语言不带语言前缀；启用第二种语言后会多一条 /en（或 /zh）路径。文章生成时自动翻译，页面需逐页点「翻译此页」。建好后也能在「站点清单」里改。"
-            >
-              <a-radio-group v-model:value="formData.languagePlan" button-style="solid">
-                <a-radio-button value="zh">中文站</a-radio-button>
-                <a-radio-button value="en">英文站</a-radio-button>
-                <a-radio-button value="zh-en">中英双语（中文为主）</a-radio-button>
-                <a-radio-button value="en-zh">中英双语（英文为主）</a-radio-button>
-              </a-radio-group>
-            </a-form-item>
-          </a-col>
-          <template v-if="!isEdit">
-            <a-col :span="12">
-              <a-form-item label="管理员账号" name="adminUsername" extra="留空则自动使用 客户代码_admin">
-                <a-input v-model:value="formData.adminUsername" placeholder="例如 jingtian_admin" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="12">
-              <a-form-item label="初始密码" name="adminPassword" :extra="PASSWORD_RULE_HINT + '；交付后请让客户尽快修改'">
-                <a-input-password v-model:value="formData.adminPassword" placeholder="8-32 位，含字母和数字" autocomplete="new-password" />
-              </a-form-item>
-            </a-col>
-          </template>
-        </a-row>
+      <a-form ref="formRef" :model="formData" :rules="formRules" layout="vertical" class="tenant-form">
+        <a-form-item label="客户名称" name="name">
+          <a-input v-model:value="formData.name" placeholder="请输入客户名称" @blur="suggestCodeFromName" />
+        </a-form-item>
+        <a-form-item
+          label="客户代码"
+          name="code"
+          extra="小写字母、数字、连字符，2~50 位；它会同时作为交付站域名的前缀，建成之后改不了"
+          :validate-status="codeCheck.validateStatus"
+          :help="codeCheck.help"
+        >
+          <a-input
+            v-model:value="formData.code"
+            placeholder="留空则按名称自动建议，可改"
+            :disabled="isEdit"
+            @blur="checkTenantCode"
+          />
+        </a-form-item>
+        <a-form-item label="联系邮箱" name="contactEmail">
+          <a-input v-model:value="formData.contactEmail" placeholder="请输入联系邮箱" />
+        </a-form-item>
+        <a-form-item label="联系电话" name="contactPhone">
+          <a-input v-model:value="formData.contactPhone" placeholder="请输入联系电话" />
+        </a-form-item>
+        <a-form-item label="官网" name="website">
+          <a-input v-model:value="formData.website" placeholder="请输入官网地址" />
+        </a-form-item>
+        <a-form-item label="描述" name="description">
+          <a-textarea
+            v-model:value="formData.description"
+            :rows="3"
+            placeholder="请输入客户描述"
+          />
+        </a-form-item>
+        <a-form-item
+          v-if="!isEdit"
+          label="站点语言方案"
+          name="languagePlan"
+          extra="决定开通时自动创建的那套默认站：默认语言不带语言前缀；启用第二种语言后会多一条 /en（或 /zh）路径。文章生成时自动翻译，页面需逐页点「翻译此页」。建好后也能在「站点清单」里改。"
+        >
+          <a-radio-group v-model:value="formData.languagePlan" button-style="solid" class="language-plan-group">
+            <a-radio-button value="zh">中文站</a-radio-button>
+            <a-radio-button value="en">英文站</a-radio-button>
+            <a-radio-button value="zh-en">中英双语（中文为主）</a-radio-button>
+            <a-radio-button value="en-zh">中英双语（英文为主）</a-radio-button>
+          </a-radio-group>
+        </a-form-item>
+        <template v-if="!isEdit">
+          <a-form-item label="管理员账号" name="adminUsername" extra="留空则自动使用 客户代码_admin">
+            <a-input v-model:value="formData.adminUsername" placeholder="例如 jingtian_admin" />
+          </a-form-item>
+          <a-form-item label="初始密码" name="adminPassword" :extra="PASSWORD_RULE_HINT + '；交付后请让客户尽快修改'">
+            <a-input-password v-model:value="formData.adminPassword" placeholder="8-32 位，含字母和数字" autocomplete="new-password" />
+          </a-form-item>
+        </template>
       </a-form>
-    </a-modal>
+      <template #footer>
+        <div class="tenant-drawer-foot">
+          <a-button @click="modalVisible = false">取消</a-button>
+          <a-button type="primary" @click="submitTenant">确定</a-button>
+        </div>
+      </template>
+    </UiDrawer>
 
     <!-- 租户详情抽屉 -->
-    <a-drawer
-      v-model:open="detailVisible"
-      title="客户详情"
-      width="640px"
+    <UiDrawer v-model:open="detailVisible" title="客户详情" :width="440">
+      <div v-if="currentTenant" class="tenant-detail">
+        <div class="detail-hero">
+          <span class="detail-avatar" aria-hidden="true">{{ tenantInitial(currentTenant.name) }}</span>
+          <div class="detail-hero__info">
+            <strong class="detail-hero__name">{{ currentTenant.name }}</strong>
+            <div class="detail-hero__tags">
+              <a-tag :color="getStatusColor(currentTenant.status)">
+                {{ getStatusText(currentTenant.status) }}
+              </a-tag>
+              <a-tag :color="currentTenant.deliveryState === 'delivered' ? 'green' : 'orange'">
+                {{ currentTenant.deliveryStateLabel || currentTenant.deliveryState || '后端没回这一栏' }}
+              </a-tag>
+            </div>
+          </div>
+        </div>
+
+        <dl class="detail-list">
+          <div class="detail-item">
+            <dt>客户名称</dt>
+            <dd>{{ currentTenant.name }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>客户编号</dt>
+            <dd>{{ currentTenant.id }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>客户代码</dt>
+            <dd>{{ currentTenant.code }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>联系邮箱</dt>
+            <dd>{{ currentTenant.contactEmail }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>联系电话</dt>
+            <dd>{{ currentTenant.contactPhone }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>官网</dt>
+            <dd>{{ currentTenant.website || '-' }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>创建时间</dt>
+            <dd>{{ formatDateTime(currentTenant.createdAt) }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>更新时间</dt>
+            <dd>{{ formatDateTime(currentTenant.updatedAt) }}</dd>
+          </div>
+          <div class="detail-item detail-item--full">
+            <dt>描述</dt>
+            <dd>{{ currentTenant.description || '-' }}</dd>
+          </div>
+        </dl>
+      </div>
+      <UiEmpty v-else size="sm" title="还没有选中客户" description="在列表里点一行查看客户详情" />
+      <template #footer>
+        <template v-if="currentTenant">
+          <a-button @click="editTenant(currentTenant)">编辑</a-button>
+          <a-button @click="goIntake(currentTenant.id)">去录前采</a-button>
+          <a-button
+            v-if="authStore.isSuperAdmin && currentTenant.id !== PLATFORM_TENANT_ID"
+            @click="openDeliveryModal(currentTenant)"
+          >
+            改交付态
+          </a-button>
+          <a-button danger @click="askDelete(currentTenant)">删除</a-button>
+        </template>
+      </template>
+    </UiDrawer>
+
+    <!-- 删除确认：居中玻璃 Sheet -->
+    <UiSheet
+      v-model:open="deleteSheetOpen"
+      title="删除客户"
+      confirm-text="删除"
+      :loading="deletePending"
+      @confirm="confirmDelete"
     >
-      <a-descriptions :column="2" bordered v-if="currentTenant">
-        <a-descriptions-item label="客户名称">{{ currentTenant.name }}</a-descriptions-item>
-        <a-descriptions-item label="客户编号">{{ currentTenant.id }}</a-descriptions-item>
-        <a-descriptions-item label="客户代码">{{ currentTenant.code }}</a-descriptions-item>
-        <a-descriptions-item label="状态">
-          <a-tag :color="getStatusColor(currentTenant.status)">
-            {{ getStatusText(currentTenant.status) }}
-          </a-tag>
-        </a-descriptions-item>
-        <a-descriptions-item label="联系邮箱">{{ currentTenant.contactEmail }}</a-descriptions-item>
-        <a-descriptions-item label="交付态">
-          {{ currentTenant.deliveryStateLabel || currentTenant.deliveryState || '后端没回这一栏' }}
-        </a-descriptions-item>
-        <a-descriptions-item label="联系电话">{{ currentTenant.contactPhone }}</a-descriptions-item>
-        <a-descriptions-item label="官网">{{ currentTenant.website || '-' }}</a-descriptions-item>
-        <a-descriptions-item label="创建时间">{{ formatDateTime(currentTenant.createdAt) }}</a-descriptions-item>
-        <a-descriptions-item label="更新时间">{{ formatDateTime(currentTenant.updatedAt) }}</a-descriptions-item>
-        <a-descriptions-item label="描述" :span="2">{{ currentTenant.description || '-' }}</a-descriptions-item>
-      </a-descriptions>
-    </a-drawer>
+      <p class="sheet-text">确定要删除该客户吗？</p>
+      <p v-if="pendingDelete" class="sheet-note">
+        即将删除：{{ pendingDelete.name }}（{{ pendingDelete.code }} · #{{ pendingDelete.id }}）
+      </p>
+      <p class="sheet-text">删除后该客户及其数据将无法恢复。</p>
+    </UiSheet>
 
     <!--
       改交付态（M-P53 拍板「加一条只有超管能点的退回」）。
       四道闸后端才是出处，这一屏先把提交按钮按住：让人在点之前看见缺哪一格，而不是打一发吃一发红字。
       目标档位那一份名单读后端的 GET /admin/tenants/delivery-states，界面不自己列词表。
     -->
-    <a-modal
+    <UiSheet
       v-model:open="deliveryVisible"
       title="改这一家的交付态"
-      width="640px"
-      ok-text="确认改"
-      :ok-button-props="{ disabled: !deliveryFormReady }"
-      :confirm-loading="deliverySubmitting"
-      @ok="submitDeliveryState"
+      :width="520"
+      confirm-text="确认改"
+      :confirm-disabled="!deliveryFormReady"
+      :loading="deliverySubmitting"
+      @confirm="submitDeliveryState"
     >
       <template v-if="deliveryTarget">
-        <a-alert type="warning" show-icon style="margin-bottom: 12px">
+        <a-alert type="warning" show-icon class="delivery-alert">
           <template #message>
             交付态只回答一个问题：这一家自己发起的 AI 消耗算不算在它头上。改它还会连带改掉每日自动产出跳过谁。
           </template>
         </a-alert>
 
-        <p style="margin-bottom: 12px">
+        <p class="delivery-summary">
           这一家：<b>{{ deliveryTarget.name }}</b>（#{{ deliveryTarget.id }} · {{ deliveryTarget.code }}）·
           现在是 <b>{{ deliveryTarget.deliveryStateLabel || deliveryTarget.deliveryState || '后端没回这一栏' }}</b>
         </p>
@@ -287,7 +310,7 @@
               :loading="deliveryOptionsLoading"
               placeholder="选一档"
             />
-            <p v-if="deliveryStateUnchanged" style="margin: 6px 0 0; color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">
+            <p v-if="deliveryStateUnchanged" class="delivery-hint">
               这一家本来就是这一档：提交也不会写库，后端会回一句「没改」。
             </p>
           </a-form-item>
@@ -297,7 +320,7 @@
               v-model:value="deliveryForm.expectedCode"
               :placeholder="`最后一道闸：把 ${deliveryTarget.code} 逐字打进来`"
             />
-            <p class="delivery-modal__hint" style="margin: 6px 0 0; color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">
+            <p class="delivery-modal__hint delivery-hint">
               这一格拦的是「从一张过期的列表上点错行」：只有你打的这一串与库里那一行逐字相等，后端才动数据。
             </p>
           </a-form-item>
@@ -317,11 +340,11 @@
               v-model:value="deliveryForm.confirm"
               :placeholder="`打 ${DELIVERY_STATE_CONFIRM_TOKEN}`"
             />
-            <p class="delivery-modal__hint" style="margin: 6px 0 0; color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">这一串要逐字打对，少一个字后端就当没收到确认。</p>
+            <p class="delivery-modal__hint delivery-hint">这一串要逐字打对，少一个字后端就当没收到确认。</p>
           </a-form-item>
         </a-form>
       </template>
-    </a-modal>
+    </UiSheet>
 
   </div>
 </template>
@@ -337,7 +360,6 @@ import {
   RiseOutlined,
   PlusOutlined,
 } from '@ant-design/icons-vue'
-import FilterBar from '../../components/FilterBar.vue'
 import DataTable from '../../components/DataTable.vue'
 import type { TableProps, FormInstance } from 'ant-design-vue'
 import http, { describeHttpError } from '@/api/http'
@@ -352,6 +374,9 @@ import {
 } from './tenantCodeCheck'
 import { suggestTenantCodeFromName } from './tenantCodeSuggest'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiStatTile, UiSegmented, UiSheet, UiDrawer, UiEmpty } from '../../components/ui'
+import { ROBOT_PAGE_CARDS } from '../../copy/robot'
+import { useRobotNotices } from '../../composables/useRobotNotices'
 
 interface Tenant {
   id: number
@@ -377,10 +402,13 @@ interface Tenant {
 const loading = ref(false)
 const router = useRouter()
 const authStore = useAuthStore()
+
+// 首访那一句与页头问号读的是 copy/robot.ts 里的同一张卡（SPEC-UI-11 R-9）
+const robot = useRobotNotices()
 const searchText = ref('')
 const statusFilter = ref('all')
 const modalVisible = ref(false)
-// a-modal 默认不销毁内容：上一次打开时红掉的那一栏会跟着下一次开弹窗一起来，
+// UiDrawer 关闭即卸载内容：上一次打开时红掉的那一栏会跟着下一次开抽屉一起来，
 // 而表单值已被换成别一家的数据，红字念的内容与格子里的值不再相干
 const formRef = ref<FormInstance>()
 const detailVisible = ref(false)
@@ -449,6 +477,13 @@ const pagination = reactive({
   showQuickJumper: true,
   showTotal: (total: number) => `共 ${total} 条`
 })
+
+const statusOptions = [
+  { label: '全部', value: 'all' },
+  { label: '活跃', value: 'active' },
+  { label: '暂停', value: 'paused' },
+  { label: '注销', value: 'cancelled' },
+]
 
 const columns = [
   { title: '客户编号', dataIndex: 'id', key: 'id', width: 80 },
@@ -641,6 +676,11 @@ const getStatusText = (status: number) => {
   return textMap[status] || String(status)
 }
 
+const tenantInitial = (name: string) => {
+  const text = String(name || '').trim()
+  return text ? text.charAt(0).toUpperCase() : '客'
+}
+
 const loadData = async () => {
   loading.value = true
   tenantsError.value = null
@@ -733,9 +773,9 @@ const showProvisionResult = (created: ProvisionedTenant) => {
       h('p', {}, `客户：${created.name}（${created.code}）`),
       h('p', {}, '管理员登录账号：'),
       h('p', { style: 'font-weight:600;font-family:monospace' }, created.adminUsername),
-      h('p', { style: 'color:#888' }, '初始密码即上面填写的密码，请交付客户后提醒其尽快修改。'),
-      h('p', { style: 'color:#888' }, '客户侧没有「申请建站」这一说（分配即建站）：要给它建门户，下一步是平台录一份前采需求单。'),
-      h('p', { style: 'color:#888' }, `开通时会自动带一条同代码的占位站（${created.code}，已停用），它就是以后要交付的那一站，不用再手工建同码站点。`),
+      h('p', { style: 'color:var(--ui-label-2)' }, '初始密码即上面填写的密码，请交付客户后提醒其尽快修改。'),
+      h('p', { style: 'color:var(--ui-label-2)' }, '客户侧没有「申请建站」这一说（分配即建站）：要给它建门户，下一步是平台录一份前采需求单。'),
+      h('p', { style: 'color:var(--ui-label-2)' }, `开通时会自动带一条同代码的占位站（${created.code}，已停用），它就是以后要交付的那一站，不用再手工建同码站点。`),
       h('a', {
         style: 'font-weight:600',
         onClick: () => {
@@ -796,6 +836,9 @@ const submitTenant = async () => {
 
 // 删除是不可逆写入（SPEC-UI-10 G-2）：同一拍连点两次只发一次请求
 const deleteGuard = createSubmitGuard()
+const deletePending = deleteGuard.pending
+const deleteSheetOpen = ref(false)
+const pendingDelete = ref<Tenant | null>(null)
 
 const deleteTenant = async (id: number) => {
   if (deleteGuard.pending.value) return
@@ -803,6 +846,8 @@ const deleteTenant = async (id: number) => {
     try {
       await http.delete(`/admin/tenants/${id}`)
       message.success('删除成功')
+      deleteSheetOpen.value = false
+      pendingDelete.value = null
       loadData()
     } catch (e) {
       message.error(`删除失败：${describeHttpError(e)}`)
@@ -810,10 +855,27 @@ const deleteTenant = async (id: number) => {
   })
 }
 
+const askDelete = (record: Tenant) => {
+  pendingDelete.value = record
+  deleteSheetOpen.value = true
+}
+
+const confirmDelete = () => {
+  const target = pendingDelete.value
+  if (!target) return
+  void deleteTenant(target.id)
+}
+
 const viewDetail = (record: Tenant) => {
   currentTenant.value = record
   detailVisible.value = true
 }
+
+/** 点击整行打开右侧客户抽屉 */
+const tenantRow = (record: Tenant) => ({
+  class: 'tenant-row',
+  onClick: () => viewDetail(record),
+})
 
 /**
  * 交棒出口（Spec-C §7「租户管理」那一行）：建完租户紧接着就是录前采。
@@ -862,8 +924,8 @@ const showDeliveryReceipt = (receipt: DeliveryStateReceipt) => {
         receipt.changed
           ? `${receipt.fromLabel || receipt.fromState || '（没回改前那一档）'} → ${receipt.toLabel || receipt.toState || '（没回改后那一档）'}`
           : `这一家本来就是「${receipt.toLabel || receipt.toState}」，所以后端一行都没写。`),
-      ...(receipt.consequences || []).map(line => h('p', { style: 'color:#888' }, line)),
-      h('p', { style: 'color:#888' }, `原因（这一句已落进审计）：${receipt.reason || '（后端没回原因）'}`),
+      ...(receipt.consequences || []).map(line => h('p', { style: 'color:var(--ui-label-2)' }, line)),
+      h('p', { style: 'color:var(--ui-label-2)' }, `原因（这一句已落进审计）：${receipt.reason || '（后端没回原因）'}`),
     ]),
   })
 }
@@ -893,46 +955,396 @@ const submitDeliveryState = async () => {
 }
 
 onMounted(() => {
+  // 这一页做什么与这一屏的数据无关，挂载说一句；同会话只说一次
+  const card = ROBOT_PAGE_CARDS['workspace.tenants.intro']
+  robot.announce(
+    { key: 'workspace.tenants.intro', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
+    { ready: true }
+  )
   loadData()
 })
 </script>
 
 <style scoped lang="less">
 .tenant-panel {
-  .stat-card {
-    .stat-content {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    
-    .stat-icon {
-      width: 48px;
-      height: 48px;
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #fff;
-      font-size: 20px;
-    }
-    
-    .stat-info {
-      flex: 1;
-      
-      .stat-value {
-        font-size: var(--admin-font-size-display);
-        font-weight: 600;
-        color: var(--admin-text-primary);
-        line-height: 1.2;
-      }
-      
-      .stat-label {
-        font-size: var(--admin-font-size-caption);
-        color: var(--admin-text-muted);
-        margin-top: 4px;
-      }
-    }
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  width: 100%;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+
+  :deep(.page-title) {
+    margin-bottom: 0;
+  }
+}
+
+/* 三张纯白指标卡 */
+.tenant-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ui-gap);
+}
+
+.tenant-create-btn.ant-btn {
+  height: var(--ui-control-height-md);
+  padding: 0 13px;
+  font-size: var(--ui-font-caption);
+  border-radius: var(--ui-radius-btn);
+}
+
+/* 玻璃工具栏：只用于工具控件，不用于内容卡片 */
+.tenant-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+}
+
+.tenant-toolbar__filters {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tenant-search {
+  width: 280px;
+  max-width: 100%;
+}
+
+.tenant-search :deep(.ant-input) {
+  height: var(--ui-control-height-md);
+  padding: 0 10px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  background: var(--ui-control-bg);
+  border-color: var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+}
+
+.tenant-search :deep(.ant-input::placeholder) {
+  color: var(--ui-placeholder);
+}
+
+.tenant-search :deep(.ant-input-group-addon) {
+  background: transparent;
+}
+
+.tenant-search :deep(.ant-input-group-addon .ant-btn) {
+  height: var(--ui-control-height-md);
+  font-size: var(--ui-font-caption);
+  border-radius: 0 var(--ui-radius-btn) var(--ui-radius-btn) 0;
+}
+
+/* 纯白内容卡 */
+.tenant-card {
+  overflow: hidden;
+}
+
+.tenant-card :deep(.ui-card__header) {
+  margin-bottom: 0;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.tenant-card :deep(.ui-card__body) {
+  padding: 0;
+}
+
+.tenant-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.panel-title-group {
+  min-width: 0;
+}
+
+.panel-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.panel-sub {
+  margin: 2px 0 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+}
+
+.tenant-card__count {
+  flex: none;
+  padding: 2px 9px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  line-height: 1.5;
+  background: var(--ui-fill-hover);
+  border-radius: var(--ui-radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+.tenant-table-wrap {
+  min-width: 0;
+}
+
+.tenant-table-wrap :deep(.ant-table) {
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  background: var(--ui-surface);
+  border-radius: 0;
+}
+
+.tenant-table-wrap :deep(.ant-table-thead > tr > th) {
+  padding: 10px 12px;
+  color: var(--ui-label-2) !important;
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
+  background: var(--ui-surface-subtle) !important;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.tenant-table-wrap :deep(.ant-table-tbody > tr > td) {
+  height: var(--ui-row-height);
+  padding: 6px 12px;
+  font-size: var(--ui-font-body);
+  vertical-align: middle;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.tenant-table-wrap :deep(.ant-table-tbody > tr.tenant-row) {
+  cursor: pointer;
+  transition: background var(--ui-dur-fast) ease;
+}
+
+.tenant-table-wrap :deep(.ant-table-tbody > tr.tenant-row:hover > td) {
+  background: var(--ui-fill-hover) !important;
+}
+
+.tenant-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tenant-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
+  background: var(--ui-accent-soft);
+  border-radius: 50%;
+}
+
+.tenant-cell__name {
+  overflow: hidden;
+  color: var(--ui-label);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 开通/编辑表单抽屉 */
+.tenant-form :deep(.ant-form-item) {
+  margin-bottom: 14px;
+}
+
+.tenant-form :deep(.ant-form-item:last-child) {
+  margin-bottom: 0;
+}
+
+.tenant-form :deep(.ant-form-item-extra) {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  line-height: 1.5;
+}
+
+.language-plan-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tenant-drawer-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+/* 客户详情抽屉 */
+.tenant-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.detail-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 13px;
+  background: var(--ui-fill-hover);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.detail-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-section-title);
+  font-weight: 600;
+  background: var(--ui-accent-soft);
+  border-radius: 50%;
+}
+
+.detail-hero__info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.detail-hero__name {
+  overflow: hidden;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-hero__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.detail-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  overflow: hidden;
+  background: var(--ui-fill-hover);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.detail-item {
+  min-width: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ui-hairline);
+
+  &:nth-child(odd) {
+    border-right: 1px solid var(--ui-hairline);
+  }
+
+  dt {
+    margin-bottom: 2px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    line-height: 1.4;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    line-height: var(--ui-font-body-line);
+    word-break: break-word;
+  }
+}
+
+.detail-item--full {
+  grid-column: 1 / -1;
+  border-right: 0 !important;
+}
+
+/* 删除确认与交付态 Sheet */
+.sheet-text {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  line-height: 1.6;
+}
+
+.sheet-note {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.55;
+  word-break: break-word;
+}
+
+.delivery-alert {
+  margin: 0;
+  border-radius: var(--ui-radius-field);
+}
+
+.delivery-summary {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  line-height: 1.6;
+}
+
+.delivery-hint {
+  margin: 6px 0 0;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  line-height: 1.5;
+}
+
+@media (max-width: 1100px) {
+  .tenant-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .tenant-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tenant-search {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tenant-toolbar,
+  .tenant-table-wrap :deep(.ant-table-tbody > tr.tenant-row) {
+    transition: none;
   }
 }
 </style>

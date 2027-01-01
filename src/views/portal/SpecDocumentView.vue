@@ -1,51 +1,93 @@
 <template>
   <div class="spec-page">
-    <!-- 标题只认路由 meta.title 那一份：菜单与页面同字，不靠这一页自己抄（Spec-M UIB-3） -->
-    <PageTitle />
-    <!-- 「这份文档是什么」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
-    <a-card size="small" class="spec-page__head">
-      <p v-if="briefId === null" class="spec-page__muted">
+    <!-- 标题只认路由 meta.title 那一份：菜单与页面同字，不靠这一页自己抄（Spec-M UIB-3）；
+         「这份文档是什么」的口径已搬进引导机器人（SPEC-UI-11 R-9） -->
+    <PageTitle>
+      <template #extra>
+        <div v-if="headerActionsVisible" class="spec-page__head-actions">
+          <a-button @click="copyAll">复制全文</a-button>
+          <UiPopover v-model:open="exportOpen" placement="bottom-end" :width="236" aria-label="导出选项">
+            <template #trigger>
+              <button type="button" class="spec-page__glass-trigger" :aria-expanded="exportOpen">
+                导出
+                <span class="spec-page__glass-caret" aria-hidden="true">▾</span>
+              </button>
+            </template>
+            <div class="spec-export-menu" role="menu">
+              <button type="button" role="menuitem" class="spec-export-menu__item" @click="exportAs('md')">
+                导出为 Markdown（.md）
+              </button>
+              <button type="button" role="menuitem" class="spec-export-menu__item" @click="exportAs('txt')">
+                导出为纯文本（.txt）
+              </button>
+              <p class="spec-export-menu__note">导出当前输入框里的这一份（含还没保存的改动），不经过后端。</p>
+            </div>
+          </UiPopover>
+        </div>
+      </template>
+    </PageTitle>
+
+    <!-- 没单号 / 没权限 / 读失败：三态都只摆一句真话，不演正文 -->
+    <UiCard v-if="briefId === null" class="spec-page__card" padding="lg">
+      <p class="spec-page__muted">
         没有需求单编号：说明书是按需求单开的，没有单号就没有可读写的对象，所以这一页一颗按钮都不给。
       </p>
+    </UiCard>
 
-      <template v-else-if="denied">
-        <a-alert type="warning" show-icon>
-          <template #message>{{ denied }}</template>
-        </a-alert>
-      </template>
+    <UiCard v-else-if="denied" class="spec-page__card" padding="lg">
+      <a-alert type="warning" show-icon>
+        <template #message>{{ denied }}</template>
+      </a-alert>
+    </UiCard>
 
-      <template v-else-if="loadError">
-        <a-alert type="error" show-icon>
-          <template #message>说明书没读到（后端原话：{{ loadError }}）：读不到就当没读过，下面不演任何内容。</template>
-        </a-alert>
-      </template>
+    <UiCard v-else-if="loadError" class="spec-page__card" padding="lg">
+      <a-alert type="error" show-icon>
+        <template #message>说明书没读到（后端原话：{{ loadError }}）：读不到就当没读过，下面不演任何内容。</template>
+      </a-alert>
+    </UiCard>
 
-      <template v-else>
-        <a-spin :spinning="loading">
-          <a-descriptions :column="2" size="small" bordered>
-            <a-descriptions-item label="状态">
-              <a-tag :color="statusColor">{{ doc?.statusLabel || '读不出来' }}</a-tag>
-            </a-descriptions-item>
-            <a-descriptions-item label="已确认版本">
-              {{ doc?.exists ? `第 ${doc?.specVersion} 版` : '还没有确认过版本' }}
-            </a-descriptions-item>
-            <a-descriptions-item label="签字人">
-              {{ doc?.confirmedBy || '没人签过' }}
-            </a-descriptions-item>
-            <a-descriptions-item label="签字时间">
-              {{ formatDateTime(doc?.confirmedAt) || '—' }}
-            </a-descriptions-item>
-            <a-descriptions-item label="AI 初稿出处">
-              {{ draftSource || '这一份没有用过 AI 初稿' }}
-            </a-descriptions-item>
-            <a-descriptions-item label="初稿时间">{{ formatDateTime(doc?.aiDraftAt) || '—' }}</a-descriptions-item>
-            <a-descriptions-item label="出初稿这一发">
-              {{ doc?.draftStatusLabel || '读不出来' }}
-            </a-descriptions-item>
-          </a-descriptions>
+    <template v-else>
+      <a-spin :spinning="loading">
+        <div class="spec-page__layout">
+          <!-- 左侧目录：章节顺序与标题全部来自后端回包，不另抄段清单 -->
+          <aside v-if="sections.length" class="spec-page__toc" aria-label="章节目录">
+            <p class="spec-page__toc-title">目录</p>
+            <ul class="spec-page__toc-list">
+              <li v-for="section in sections" :key="section.key">
+                <a
+                  class="spec-page__toc-link"
+                  :class="{ 'is-active': activeKey === section.key }"
+                  :href="`#spec-section-${section.key}`"
+                  @click.prevent="jumpToSection(section.key)"
+                >{{ section.title }}</a>
+              </li>
+            </ul>
+          </aside>
 
-          <!-- 异步那一发的进度（M-P33 拍板 ⑨）：读数只有 GET /spec 这一个出口，这里不另列第二套字段 -->
-          <a-alert v-if="draftRunning" type="info" show-icon class="spec-page__notice">
+          <div class="spec-page__doc">
+            <!-- 状态与门禁卡：状态标签 + 运行中/失败/空/阻塞 + 动作 -->
+            <UiCard class="spec-page__status" padding="md">
+              <template #header>
+                <div class="spec-page__status-head">
+                  <div class="spec-page__status-main">
+                    <h3 class="spec-page__status-title">这一份说明书</h3>
+                    <a-tag :color="statusColor">{{ doc?.statusLabel || '读不出来' }}</a-tag>
+                    <a-tag v-if="draftRunning" color="processing">出初稿中</a-tag>
+                  </div>
+                  <button type="button" class="spec-page__glass-trigger" @click="paramSheetOpen = true">
+                    生成参数与版本
+                  </button>
+                </div>
+              </template>
+
+              <p class="spec-page__meta-line">
+                <span>已确认版本：{{ doc?.exists ? `第 ${doc?.specVersion} 版` : '还没有确认过版本' }}</span>
+                <span>签字人：{{ doc?.confirmedBy || '没人签过' }}</span>
+                <span>签字时间：{{ formatDateTime(doc?.confirmedAt) || '—' }}</span>
+              </p>
+
+              <!-- 异步那一发的进度（M-P33 拍板 ⑨）：读数只有 GET /spec 这一个出口，这里不另列第二套字段 -->
+              <a-alert v-if="draftRunning" type="info" show-icon class="spec-page__notice">
             <template #message>
               <div>这一发正在异步线程里跑，{{ waitedText }}；每 {{ DRAFT_POLL_MS / 1000 }} 秒读一次进度。</div>
               <div v-if="doc?.draftLatencyNote" class="spec-page__muted">{{ doc.draftLatencyNote }}</div>
@@ -103,47 +145,60 @@
           <p v-if="!canWrite" class="spec-page__muted">
             这个账号没有 site_spec:edit：这一页只给看，三个动作一个都不摆出去按。
           </p>
-        </a-spin>
-      </template>
-    </a-card>
+            </UiCard>
 
-    <!-- 七段编辑区从头部那张卡里搬出来：以前是「一张卡套七张卡」，现场量到 755 字 / 2218px 高的一整块
-         （§10.15 体检表那一行）。同一句「不替你截断」的说明也只说一遍，不再每段抄一次摆七遍。 -->
-    <template v-if="sectionsVisible && sections.length">
-      <p class="spec-page__muted spec-page__sections-note">
-        每一段存进去多少字，模型将来读到的就是多少字：系统不替你截断，超上限只会在确认与生成时拦下并点名那一段。
-      </p>
-      <div v-for="section in sections" :key="section.key" class="spec-page__section">
-        <a-card size="small">
-          <template #title>
-            <span class="spec-page__section-title">{{ section.title }}</span>
-            <a-tag v-if="section.blank" color="orange">空的</a-tag>
-            <a-tag v-else-if="section.overLimit" color="red">超上限</a-tag>
-            <a-tag v-if="isDirty(section.key)" color="blue">未保存</a-tag>
-          </template>
+            <!-- 七段编辑区从头部那张卡里搬出来：以前是「一张卡套七张卡」，现场量到 755 字 / 2218px 高的一整块
+                 （§10.15 体检表那一行）。同一句「不替你截断」的说明也只说一遍，不再每段抄一次摆七遍。 -->
+            <template v-if="sectionsVisible && sections.length">
+              <p class="spec-page__muted spec-page__sections-note">
+                每一段存进去多少字，模型将来读到的就是多少字：系统不替你截断，超上限只会在确认与生成时拦下并点名那一段。
+              </p>
+              <div v-for="section in sections" :id="`spec-section-${section.key}`" :key="section.key" class="spec-page__section">
+                <UiCard padding="md">
+                  <template #header>
+                    <div class="spec-page__section-head">
+                      <span class="spec-page__section-title">{{ section.title }}</span>
+                      <a-tag v-if="section.blank" color="orange">空的</a-tag>
+                      <a-tag v-else-if="section.overLimit" color="red">超上限</a-tag>
+                      <a-tag v-if="isDirty(section.key)" color="blue">未保存</a-tag>
+                    </div>
+                  </template>
 
-          <a-textarea
-            v-model:value="drafts[section.key]"
-            :rows="6"
-            :placeholder="placeholderFor(section)"
-          />
-          <div class="spec-page__section-foot">
-            <span :class="{ 'spec-page__over': section.overLimit }">
-              {{ (drafts[section.key] || '').length }} / {{ doc?.maxSectionChars }} 字
-            </span>
-            <a-button
-              size="small"
-              type="primary"
-              :disabled="!canWrite || !isDirty(section.key) || savingKey !== ''"
-              :loading="savingKey === section.key"
-              @click="save(section.key)"
-            >
-              保存本段
-            </a-button>
+                  <a-textarea
+                    v-model:value="drafts[section.key]"
+                    :rows="6"
+                    :placeholder="placeholderFor(section)"
+                  />
+                  <div class="spec-page__section-foot">
+                    <span :class="{ 'spec-page__over': section.overLimit }">
+                      {{ (drafts[section.key] || '').length }} / {{ doc?.maxSectionChars }} 字
+                    </span>
+                    <a-button
+                      size="small"
+                      type="primary"
+                      :disabled="!canWrite || !isDirty(section.key) || savingKey !== ''"
+                      :loading="savingKey === section.key"
+                      @click="save(section.key)"
+                    >
+                      保存本段
+                    </a-button>
+                  </div>
+                </UiCard>
+              </div>
+            </template>
           </div>
-        </a-card>
-      </div>
+        </div>
+      </a-spin>
     </template>
+
+    <UiSheet v-model:open="paramSheetOpen" title="生成参数与版本" :show-footer="false" :width="440">
+      <dl class="spec-param-list">
+        <div><dt>AI 初稿出处</dt><dd>{{ draftSource || '这一份没有用过 AI 初稿' }}</dd></div>
+        <div><dt>初稿时间</dt><dd>{{ formatDateTime(doc?.aiDraftAt) || '—' }}</dd></div>
+        <div><dt>出初稿这一发</dt><dd>{{ doc?.draftStatusLabel || '读不出来' }}</dd></div>
+        <div><dt>上限</dt><dd>每段最多 {{ doc?.maxSectionChars ?? '—' }} 字</dd></div>
+      </dl>
+    </UiSheet>
 
     <a-drawer v-model:open="diffOpen" title="说明书版本对比" placement="right" :width="960">
       <p class="spec-page__muted">
@@ -163,6 +218,7 @@ import message from 'ant-design-vue/es/message'
 import { siteSpecApi, type SpecDocumentView, type SpecSection } from '../../api/siteSpec'
 import SpecVersionDiff from './SpecVersionDiff.vue'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiPopover, UiSheet } from '../../components/ui'
 import { useAuthStore } from '../../stores/auth'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
@@ -196,6 +252,50 @@ const denied = ref('')
 const drafts = reactive<Record<string, string>>({})
 /** 版本对比那一屏每次点开都重新挂载：它读的是历史表，与七段草稿是不是脏了没关系，不该长期驻留 */
 const diffOpen = ref(false)
+const exportOpen = ref(false)
+const paramSheetOpen = ref(false)
+const activeKey = ref('')
+const headerActionsVisible = computed(() => briefId.value !== null && !denied.value && !loadError.value && doc.value !== null)
+
+/** 章节跳转：只滚动到对应卡片，不改变页面路由 */
+function jumpToSection(key: string) {
+  activeKey.value = key
+  const target = document.getElementById(`spec-section-${key}`)
+  if (target && typeof target.scrollIntoView === 'function') {
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+}
+
+/** 复制全文：按当前输入框里的版本拼，未保存的改动也算在内 */
+async function copyAll() {
+  const text = sections.value
+    .map(section => `${section.title}\n\n${drafts[section.key] ?? section.content ?? ''}`)
+    .join('\n\n')
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    }
+    message.success('已复制全文')
+  } catch {
+    message.error('复制失败：浏览器没有给剪贴板权限')
+  }
+}
+
+/** 导出当前输入框里的版本，不经过后端 */
+function exportAs(kind: 'md' | 'txt') {
+  const lines = sections.value.map(section => {
+    const body = drafts[section.key] ?? section.content ?? ''
+    return kind === 'md' ? `## ${section.title}\n\n${body}` : `${section.title}\n\n${body}`
+  })
+  const blob = new Blob([lines.join('\n\n')], { type: kind === 'md' ? 'text/markdown;charset=utf-8' : 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `建站说明书-${briefId.value ?? ''}.${kind}`
+  link.click()
+  URL.revokeObjectURL(url)
+  exportOpen.value = false
+}
 
 /** 需求单号：路由参数（详情页跳过来带的就是它），地址里可独立打开，也兼容按 query 传 */
 const briefId = computed<number | null>(() => {
@@ -474,9 +574,166 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.spec-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+}
+
+.spec-page__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spec-page__glass-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--ui-control-height-md);
+  padding: 0 11px;
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  background: var(--ui-glass-popover-bg);
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  box-shadow: var(--ui-shadow-control);
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  cursor: pointer;
+}
+
+.spec-page__glass-trigger:hover {
+  background: var(--ui-control-bg-hover);
+}
+
+.spec-page__glass-caret {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+}
+
+.spec-export-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.spec-export-menu__item {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.spec-export-menu__item:hover {
+  background: var(--ui-fill-hover);
+}
+
+.spec-export-menu__note {
+  margin: 6px 10px 2px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+}
+
+.spec-page__layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.spec-page__toc {
+  position: sticky;
+  top: 16px;
+  padding: 12px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.spec-page__toc-title {
+  margin: 0 0 8px;
+  padding: 0 8px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.spec-page__toc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spec-page__toc-link {
+  display: block;
+  padding: 7px 8px;
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.spec-page__toc-link:hover {
+  background: var(--ui-fill-hover);
+  color: var(--ui-label);
+}
+
+.spec-page__toc-link.is-active {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  font-weight: 600;
+}
+
+.spec-page__doc {
+  min-width: 0;
+  max-width: 820px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+}
+
+.spec-page__status-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.spec-page__status-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spec-page__status-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: 600;
+}
+
+.spec-page__meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+}
+
 .spec-page__muted {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
 }
 .spec-page__notice {
   margin-top: 12px;
@@ -494,31 +751,77 @@ onMounted(() => {
 }
 .spec-page__notices {
   margin-top: 12px;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 .spec-page__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
 }
 .spec-page__section {
-  margin-top: 12px;
+  margin-top: 0;
+  scroll-margin-top: 16px;
+}
+.spec-page__section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .spec-page__sections-note {
-  margin: 12px 0 0;
+  margin: 0;
 }
 .spec-page__section-title {
-  margin-right: 8px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: 600;
 }
 .spec-page__section-foot {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-top: 8px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
 }
 .spec-page__over {
-  color: var(--admin-danger-text);
+  color: var(--ui-danger-text);
   font-weight: 600;
+}
+
+.spec-param-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.spec-param-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ui-hairline);
+  font-size: var(--ui-font-body);
+}
+
+.spec-param-list dt {
+  color: var(--ui-label-3);
+}
+
+.spec-param-list dd {
+  margin: 0;
+  color: var(--ui-label);
+  text-align: right;
+}
+
+@media (max-width: 1024px) {
+  .spec-page__layout {
+    grid-template-columns: 1fr;
+  }
+  .spec-page__toc {
+    position: static;
+  }
 }
 </style>

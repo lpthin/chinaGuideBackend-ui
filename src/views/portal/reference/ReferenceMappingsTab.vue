@@ -489,8 +489,8 @@ async function submitVerify() {
 /* 口径说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 0;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  font-size: var(--ui-font-body, 13px);
   line-height: 20px;
 }
 
@@ -520,15 +520,15 @@ async function submitVerify() {
   &__block-preview-meta {
     padding: 10px 12px;
     border-radius: 8px;
-    background: var(--admin-bg-subtle, #fafafa);
-    font-size: var(--admin-font-size-dense);
+    background: var(--ui-surface-subtle, #f7f8fb);
+    font-size: var(--ui-font-body, 13px);
     line-height: 22px;
   }
 
   &__block-preview-frame {
     max-height: 52vh;
     overflow: auto;
-    border: 1px solid var(--admin-border-color, #f0f0f0);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
     border-radius: 8px;
   }
 
@@ -543,7 +543,7 @@ async function submitVerify() {
     max-height: 160px;
     overflow: auto;
     border-radius: 8px;
-    background: var(--admin-bg-subtle, #fafafa);
+    background: var(--ui-surface-subtle, #f7f8fb);
     font-size: 12px;
     line-height: 18px;
     white-space: pre-wrap;
@@ -565,9 +565,9 @@ async function submitVerify() {
     min-height: 240px;
     max-height: 66vh;
     padding: 12px;
-    border: 1px solid var(--admin-border-color, #f0f0f0);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
     border-radius: 8px;
-    background: var(--admin-bg-subtle, #fafafa);
+    background: var(--ui-surface-subtle, #f7f8fb);
     overflow: auto;
   }
 
@@ -579,8 +579,8 @@ async function submitVerify() {
   }
 
   &__muted {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+    font-size: var(--ui-font-caption, 12.5px);
   }
 
   &__text {

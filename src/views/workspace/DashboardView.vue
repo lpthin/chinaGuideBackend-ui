@@ -1,13 +1,159 @@
 <template>
   <div class="dashboard">
-    <PageTitle />
+    <!-- 页头：统一 PageTitle（标题 + 一句摘要）；右上收成「今日动态」与全屏唯一主按钮「新建」下拉 -->
+    <PageTitle :summary="pageSummary">
+      <template #extra>
+        <div v-if="!isPlatformMode" class="page-actions">
+          <a-button @click="activityOpen = true">
+            <template #icon><BellOutlined /></template>
+            今日动态
+          </a-button>
+          <UiPopover v-model:open="createOpen" placement="bottom-end" :width="232">
+            <template #trigger="{ open }">
+              <a-button type="primary" :aria-expanded="open" aria-haspopup="menu">
+                <template #icon><PlusOutlined /></template>
+                新建
+                <DownOutlined class="page-actions__chev" />
+              </a-button>
+            </template>
+            <div class="create-menu" role="menu" aria-label="新建">
+              <button
+                v-for="action in createActions"
+                :key="action.key"
+                type="button"
+                role="menuitem"
+                class="create-menu__item"
+                @click="runCreate(action)"
+              >
+                <span class="create-menu__label">{{ action.label }}</span>
+                <span class="create-menu__desc">{{ action.desc }}</span>
+              </button>
+            </div>
+          </UiPopover>
+        </div>
+      </template>
+    </PageTitle>
 
     <!-- 平台档：超管未选客户，整页是跨客户的平台总览；点客户行后切租户，这里换成租户视角 -->
     <PlatformOverview v-if="isPlatformMode" />
 
     <template v-else>
-      <!-- 数字带：窗口概览。窗口控件只影响趋势与窗口类读数，口径差异收在 ⓘ -->
-      <section class="metric-band">
+      <!-- 首屏主动作：今日待办（待审 / 草稿 / 待发布三行，点一行直接进入处理） + 今日产出与经营摘要 -->
+      <div class="focus-grid">
+        <section class="todo-card content-card">
+          <div class="card-head">
+            <div class="card-head__main">
+              <h3 class="card-title">今日待办</h3>
+              <span class="card-caption">审核优先 · 客户全部内容</span>
+            </div>
+            <span class="card-caption card-caption--hint">点一行直接进入处理</span>
+          </div>
+          <div class="todo-list" role="list" aria-label="今日待办">
+            <button
+              type="button"
+              role="listitem"
+              class="todo-row"
+              :class="{ 'is-active': activeTodo === 'review' }"
+              @click="openTodo('review', 'workspace-review')"
+            >
+              <span class="todo-row__icon"><ClockCircleOutlined /></span>
+              <span class="todo-row__info">
+                <span class="todo-row__label">待审核</span>
+                <span class="todo-row__hint">审核通过后进入待发布队列</span>
+              </span>
+              <span class="todo-row__num">{{ counted('pendingReview', statsCard.data ? statsCard.data.pendingReview : null) }}</span>
+              <ArrowRightOutlined class="todo-row__arrow" />
+            </button>
+            <button
+              type="button"
+              role="listitem"
+              class="todo-row"
+              :class="{ 'is-active': activeTodo === 'draft' }"
+              @click="openTodo('draft', 'workspace-articles', { status: 'draft' })"
+            >
+              <span class="todo-row__icon"><EditOutlined /></span>
+              <span class="todo-row__info">
+                <span class="todo-row__label">草稿</span>
+                <span class="todo-row__hint">继续写稿或提交审核</span>
+              </span>
+              <span class="todo-row__num">{{ counted('draftCount', statsCard.data ? statsCard.data.draftCount : null) }}</span>
+              <ArrowRightOutlined class="todo-row__arrow" />
+            </button>
+            <button
+              type="button"
+              role="listitem"
+              class="todo-row"
+              :class="{ 'is-active': activeTodo === 'publish' }"
+              @click="openTodo('publish', 'workspace-publish')"
+            >
+              <span class="todo-row__icon"><SendOutlined /></span>
+              <span class="todo-row__info">
+                <span class="todo-row__label">待发布</span>
+                <span class="todo-row__hint">待发布队列在发布中心查看与处理</span>
+              </span>
+              <span class="todo-row__num todo-row__num--plain">—</span>
+              <ArrowRightOutlined class="todo-row__arrow" />
+            </button>
+          </div>
+          <div class="todo-links">
+            <button class="todo-link" @click="goto('workspace-portal-analytics', { tab: 'citations' })">
+              <span>引用与来源</span>
+              <ArrowRightOutlined />
+            </button>
+            <button class="todo-link" @click="goto('workspace-geo-diagnostic', { tab: 'campaign' })">
+              <span>GEO 战役</span>
+              <ArrowRightOutlined />
+            </button>
+            <button class="todo-link" @click="goto('workspace-publish')">
+              <span>发布记录</span>
+              <ArrowRightOutlined />
+            </button>
+          </div>
+        </section>
+
+        <aside class="output-card content-card">
+          <div class="card-head">
+            <div class="card-head__main">
+              <h3 class="card-title">今日产出与经营摘要</h3>
+              <span class="card-caption">按当前客户汇总</span>
+            </div>
+          </div>
+          <div class="output-grid">
+            <div class="output-cell">
+              <span class="output-cell__label">今日成文</span>
+              <b class="output-cell__value">{{ counted('todayCount', statsCard.data ? statsCard.data.todayCount : null) }}</b>
+            </div>
+            <div class="output-cell">
+              <span class="output-cell__label">本月成文</span>
+              <b class="output-cell__value">{{ counted('monthCount', statsCard.data ? statsCard.data.monthCount : null) }}</b>
+            </div>
+            <div class="output-cell">
+              <span class="output-cell__label">今日浏览</span>
+              <b class="output-cell__value">{{ counted('pvToday', pvToday) }}</b>
+            </div>
+            <div class="output-cell">
+              <span class="output-cell__label">独立访客</span>
+              <b class="output-cell__value">{{ counted('uniqueVisitors', uniqueVisitors) }}</b>
+            </div>
+            <div class="output-cell">
+              <span class="output-cell__label">发布成功</span>
+              <b class="output-cell__value">{{ counted('publishSuccess', publishCard.data ? publishCard.data.successCount : null) }}</b>
+            </div>
+            <div class="output-cell">
+              <span class="output-cell__label">发布失败</span>
+              <b class="output-cell__value">{{ counted('publishFailed', publishCard.data ? publishCard.data.failedCount : null) }}</b>
+            </div>
+          </div>
+          <div class="output-summary">
+            <span>累计文章 <b>{{ statsCard.data ? formatMoney(statsCard.data.totalArticles) : '—' }}</b></span>
+            <span>已发布 <b>{{ statsCard.data ? formatMoney(statsCard.data.publishedCount) : '—' }}</b></span>
+            <span>关键词 <b>{{ kwCard.data ? formatMoney(kwCard.data.total) : '—' }}</b></span>
+          </div>
+        </aside>
+      </div>
+
+      <!-- 数字带：窗口概览。窗口控件只影响趋势与窗口类读数，长口径收进「今日动态」Sheet -->
+      <section class="metric-band content-card">
         <div class="mb-head">
           <div class="mb-title">
             站点流量 · 近 {{ trendDays }} 天概览
@@ -30,80 +176,43 @@
               <a-radio-button :value="30">30天</a-radio-button>
               <a-radio-button :value="180">半年</a-radio-button>
             </a-radio-group>
-            <a-tooltip>
-              <template #title>
-                与「经营大盘」同一口径：PV 来自门户前端埋点；搜索爬虫只计搜索引擎分类（不含 AI 抓取），AI 抓取单列；人工浏览与抓取不可相加。默认窗口同为近 30 天、全部语言，同站点可直接对账
-              </template>
-              <span class="note-dot"><InfoCircleOutlined /></span>
-            </a-tooltip>
           </div>
         </div>
         <div class="hero-metrics">
-          <div class="hm"><b>{{ fmt(pvToday) }}</b><span>今日浏览</span></div>
-          <div class="hm"><b>{{ fmt(pvWindow) }}</b><span>近 {{ trendDays }} 天浏览</span></div>
-          <div class="hm"><b>{{ fmt(searchWindow) }}</b><span>搜索爬虫命中</span></div>
-          <div class="hm hm--ai"><b>{{ fmt(aiWindow) }}</b><span>AI 爬虫命中</span></div>
+          <div class="hm"><b>{{ counted('pvToday', pvToday) }}</b><span>今日浏览</span></div>
+          <div class="hm"><b>{{ counted('pvWindow', pvWindow) }}</b><span>近 {{ trendDays }} 天浏览</span></div>
+          <div class="hm"><b>{{ counted('searchWindow', searchWindow) }}</b><span>搜索爬虫命中</span></div>
+          <div class="hm hm--ai"><b>{{ counted('aiWindow', aiWindow) }}</b><span>AI 爬虫命中</span></div>
         </div>
       </section>
 
-      <!-- 趋势 + 待办并排：左边看效果，右边看今天要处理什么 -->
-      <div class="main-grid">
-        <section class="hero-card">
-          <div class="card-head">
+      <!-- 访问趋势：纯白内容卡，图表占满一列 -->
+      <section class="hero-card content-card">
+        <div class="card-head">
+          <div class="card-head__main">
             <h3 class="card-title">访问趋势</h3>
             <span class="card-caption">{{ trafficScopeText }} · 埋点浏览与爬虫抓取分开算</span>
           </div>
-          <div class="hero-body">
-            <div v-if="trendCard.loading && !trendCard.data" class="chart-skeleton">
-              <i></i><i></i><i></i>
-            </div>
-            <div v-else-if="trendCard.denied" class="hero-state hero-state--denied">当前账号没有访问趋势的查看权限</div>
-            <div v-else-if="trendCard.error" class="hero-state hero-state--error" :title="trendCard.error">
-              读取失败
-              <a-button size="small" type="link" @click.stop="loadTrend">重试</a-button>
-            </div>
-            <template v-else>
-              <div ref="trendChartRef" class="hero-chart"></div>
-              <div v-if="trendCard.data && trendCard.data.empty" class="hero-empty">
-                {{ trafficScopeText }} · 近 {{ trendDays }} 天没有采集到访问数据
-              </div>
-            </template>
+        </div>
+        <div class="hero-body">
+          <div v-if="trendCard.loading && !trendCard.data" class="chart-skeleton">
+            <i></i><i></i><i></i>
           </div>
-        </section>
+          <div v-else-if="trendCard.denied" class="hero-state hero-state--denied">当前账号没有访问趋势的查看权限</div>
+          <div v-else-if="trendCard.error" class="hero-state hero-state--error" :title="trendCard.error">
+            读取失败
+            <a-button size="small" type="link" @click.stop="loadTrend">重试</a-button>
+          </div>
+          <template v-else>
+            <div ref="trendChartRef" class="hero-chart"></div>
+            <div v-if="trendCard.data && trendCard.data.empty" class="hero-empty">
+              {{ trafficScopeText }} · 近 {{ trendDays }} 天没有采集到访问数据
+            </div>
+          </template>
+        </div>
+      </section>
 
-        <aside class="todo-card">
-          <div class="card-head">
-            <h3 class="card-title">待办</h3>
-            <span class="card-caption">审核优先 · 客户全部内容</span>
-          </div>
-          <div class="todo-main">
-            <div class="todo-num">{{ statsCard.data ? formatMoney(statsCard.data.pendingReview) : '—' }}</div>
-            <div class="todo-meta">
-              <ClockCircleOutlined />
-              <span>待审核</span>
-            </div>
-            <a-button type="primary" class="todo-btn" @click="goto('workspace-review')">
-              去审核
-            </a-button>
-          </div>
-          <div class="todo-links">
-            <button class="todo-link" @click="goto('workspace-portal-analytics', { tab: 'citations' })">
-              <span>引用与来源</span>
-              <ArrowRightOutlined />
-            </button>
-            <button class="todo-link" @click="goto('workspace-geo-diagnostic', { tab: 'campaign' })">
-              <span>GEO 战役</span>
-              <ArrowRightOutlined />
-            </button>
-            <button class="todo-link" @click="goto('workspace-publish')">
-              <span>发布记录</span>
-              <ArrowRightOutlined />
-            </button>
-          </div>
-        </aside>
-      </div>
-
-      <!-- 效果记分板：五块不等宽，主效果在前，语义色只走左侧细条 -->
+      <!-- 效果记分板：五块不等宽，主效果在前，语义色只走图标与细条 -->
       <section class="stat-row">
         <div class="stat-tile stat-tile--citation" @click="goto('workspace-portal-analytics', { tab: 'citations' })">
           <div class="st-head">
@@ -130,7 +239,7 @@
           <template v-else-if="citation.data">
             <template v-if="citation.data.summary">
               <div v-if="citation.data.summary.probeCount > 0" class="st-value">
-                <span class="st-num">{{ formatMoney(citation.data.summary.citedCallCount) }}</span>
+                <span class="st-num">{{ counted('citedCallCount', citedCallCount) }}</span>
                 <span class="st-unit">次</span>
               </div>
               <div v-else class="st-value"><span class="st-plain">未探测</span></div>
@@ -164,7 +273,7 @@
           </div>
           <template v-else-if="botCard.data">
             <div class="st-value">
-              <span class="st-num">{{ formatMoney(searchEngineHits) }}</span>
+              <span class="st-num">{{ counted('searchEngineHits', botCard.data ? searchEngineHits : null) }}</span>
               <span class="st-unit">次</span>
             </div>
             <div class="st-sub">近 {{ trendDays }} 天命中 · {{ trafficScopeText }}</div>
@@ -191,7 +300,7 @@
           <template v-else-if="todayCard.data">
             <template v-if="!todayCard.data.empty">
               <div class="st-value">
-                <span class="st-num">{{ formatMoney(todayCard.data.pageviews) }}</span>
+                <span class="st-num">{{ counted('pvToday', pvToday) }}</span>
                 <span class="st-unit">次浏览</span>
               </div>
               <div class="st-sub">独立访客 {{ formatMoney(todayCard.data.uniqueVisitors) }}</div>
@@ -254,7 +363,7 @@
             </div>
             <template v-else>
               <div class="st-value">
-                <span class="st-num">{{ seoPass }}</span>
+                <span class="st-num">{{ counted('seoPass', seoCard.data.neverRun ? null : seoPass) }}</span>
                 <span class="st-unit">/ {{ seoCard.data.items.length }} 项通过</span>
               </div>
               <div class="seo-dots">
@@ -272,10 +381,12 @@
       </section>
 
       <!-- 内容生产线：三段用箭头表达管线，而不是三个等分按钮 -->
-      <section class="prod-line">
+      <section class="prod-line content-card">
         <div class="card-head">
-          <h3 class="card-title">内容生产线</h3>
-          <span class="card-caption">热词 → 成文 → 发布 · 客户全部内容</span>
+          <div class="card-head__main">
+            <h3 class="card-title">内容生产线</h3>
+            <span class="card-caption">热词 → 成文 → 发布 · 客户全部内容</span>
+          </div>
         </div>
         <div class="pl-body">
           <button class="pb-seg" @click="goto('workspace-content-studio', { tab: 'topics', view: 'keywords' })">
@@ -302,6 +413,67 @@
           </button>
         </div>
       </section>
+
+      <!-- 今日动态 Sheet：通知、口径、站点完成度都收在这一层，首屏不再堆提示卡 -->
+      <UiSheet
+        v-model:open="activityOpen"
+        title="今日动态"
+        :width="520"
+        confirm-text="知道了"
+        :show-cancel="false"
+        @confirm="activityOpen = false"
+      >
+        <div class="activity">
+          <section class="activity-section">
+            <h4 class="activity-section__title">通知</h4>
+            <ul v-if="activityNotices.length" class="activity-list">
+              <li v-for="(notice, index) in activityNotices" :key="index" class="activity-list__item">{{ notice }}</li>
+            </ul>
+            <p v-else class="activity-empty">今天没有新的通知。</p>
+          </section>
+
+          <section class="activity-section">
+            <h4 class="activity-section__title">口径</h4>
+            <dl class="activity-defs">
+              <div class="activity-defs__row">
+                <dt>站点流量</dt>
+                <dd>与「经营大盘」同一口径：PV 来自门户前端埋点；搜索爬虫只计搜索引擎分类（不含 AI 抓取），AI 抓取单列；人工浏览与抓取不可相加。默认窗口同为近 30 天、全部语言，同站点可直接对账</dd>
+              </div>
+              <div class="activity-defs__row">
+                <dt>被 AI 引用</dt>
+                <dd>数据来自 GEO 诊断轮次（非全站埋点）<template v-if="citation.data && citation.data.summary && citation.data.summary.probeCount > 0 && citation.data.summary.lastProbedAt">，截至 {{ formatDateTime(citation.data.summary.lastProbedAt) }}</template></dd>
+              </div>
+              <div class="activity-defs__row">
+                <dt>搜索引擎收录抓取</dt>
+                <dd>服务端按 User-Agent 识别的搜索引擎抓取命中（只计 search-engine 分类），与经营大盘「AI 抓取与爬虫」里的搜索引擎收录同口径；不是页面浏览量，也不是搜索排名</dd>
+              </div>
+              <div class="activity-defs__row">
+                <dt>今日访问</dt>
+                <dd>门户前端埋点，每分钟自动刷新；今日口径为当天 0 点至当前。</dd>
+              </div>
+              <div class="activity-defs__row">
+                <dt>GEO 诊断</dt>
+                <dd>截至轮次完成时刻{{ geoCard.data && geoCard.data.report ? ` ${formatDateTime(geoCard.data.report.generatedAt)}` : '' }}；比率明细在报告页</dd>
+              </div>
+              <div class="activity-defs__row">
+                <dt>SEO 体检</dt>
+                <dd>六项判据明细在体检页{{ seoCard.data && !seoCard.data.neverRun ? `；体检于 ${formatDateTime(seoCard.data.measuredAt)}` : '' }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="activity-section">
+            <h4 class="activity-section__title">站点完成度</h4>
+            <ul v-if="trafficScopes.sites.length" class="site-progress">
+              <li v-for="site in trafficScopes.sites" :key="site.id" class="site-progress__item">
+                <span class="site-progress__name">{{ site.name }}{{ site.primary ? '（主站）' : '' }}</span>
+                <span class="site-progress__meta">{{ site.status === 'enabled' ? '启用中' : '已停用' }} · {{ site.delivered ? '已交付' : '未交付' }} · {{ (site.enabledLocales || site.locales || []).length }} 种语言</span>
+              </li>
+            </ul>
+            <p v-else class="activity-empty">当前账号还没有可读的站点记录。</p>
+          </section>
+        </div>
+      </UiSheet>
     </template>
   </div>
 </template>
@@ -320,6 +492,11 @@ import {
   InfoCircleOutlined,
   ClockCircleOutlined,
   ArrowRightOutlined,
+  BellOutlined,
+  PlusOutlined,
+  DownOutlined,
+  EditOutlined,
+  SendOutlined,
 } from '@ant-design/icons-vue'
 import { dashboardApi, keywordApi, publishApi } from '../../api'
 import { citationApi, type CitationLatestSummary } from '../../api/citation'
@@ -334,6 +511,7 @@ import { formatDateTime, formatMoney } from '@/utils/format'
 import { logError } from '../../utils/errorLog'
 import PageTitle from '../../components/PageTitle.vue'
 import PlatformOverview from './PlatformOverview.vue'
+import { UiPopover, UiSheet } from '../../components/ui'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -423,6 +601,32 @@ const citationDefaultSiteNote = computed(() => {
 /** 平台档 = 超管且没选租户：/portal、/analytics、/geoseo 口在这一档全部调不动（Spec-I Q2a） */
 const isPlatformMode = computed(() => auth.isSuperAdmin && auth.selectedTenantId === null)
 
+/** 页头一句摘要：首屏先回答「今天先做什么、今天产出了什么」 */
+const pageSummary = computed(() => {
+  if (isPlatformMode.value) return '跨客户平台总览：先看平台用量与待处理事项，再点客户进入租户工作台。'
+  if (statsCard.data) {
+    return `今天待审核 ${statsCard.data.pendingReview} 篇、草稿 ${statsCard.data.draftCount} 篇；今日成文 ${statsCard.data.todayCount} 篇、本月累计 ${statsCard.data.monthCount} 篇。先处理待办，再看站点流量与经营摘要。`
+  }
+  return `待审核、草稿与近 ${trendDays.value} 天站点流量集中在这一屏，先处理待办，再看流量与效果。`
+})
+
+/** 页头入口与 Sheet 开关 */
+const activityOpen = ref(false)
+const createOpen = ref(false)
+const activeTodo = ref('')
+
+const createActions: Array<{ key: string; label: string; desc: string; route: string; query?: Record<string, string> }> = [
+  { key: 'article', label: '新建文章', desc: '进入编辑页写一篇新文章', route: 'workspace-article-edit' },
+  { key: 'studio', label: '写稿工作台', desc: '找选题、成文与自动写稿', route: 'workspace-content-studio', query: { tab: 'writing' } },
+  { key: 'geo', label: '发起 GEO 诊断', desc: '跑一轮提问探测', route: 'workspace-geo-diagnostic', query: { tab: 'campaign' } },
+  { key: 'publish', label: '打开发布中心', desc: '发布候选、待发布队列与发布记录', route: 'workspace-publish' },
+]
+
+function runCreate(action: { route: string; query?: Record<string, string> }) {
+  createOpen.value = false
+  goto(action.route, action.query)
+}
+
 function currentTenantId(): number | undefined {
   return auth.selectedTenantId ?? undefined
 }
@@ -448,12 +652,14 @@ const seoPass = computed(() =>
   (seoCard.data?.items || []).filter(i => i.verdict === 'PASS').length
 )
 
-function fmt(v: number | null): string {
-  return v === null ? '—' : formatMoney(v)
-}
-
 const pvToday = computed(() =>
   todayCard.data && !todayCard.data.empty ? todayCard.data.pageviews : null
+)
+const uniqueVisitors = computed(() =>
+  todayCard.data && !todayCard.data.empty ? todayCard.data.uniqueVisitors : null
+)
+const citedCallCount = computed(() =>
+  citation.data?.summary && citation.data.summary.probeCount > 0 ? citation.data.summary.citedCallCount : null
 )
 
 function trendSum(key: 'pageviews' | 'uniqueVisitors' | 'botHits' | 'aiCrawlerHits' | 'searchEngineHits'): number | null {
@@ -464,6 +670,96 @@ function trendSum(key: 'pageviews' | 'uniqueVisitors' | 'botHits' | 'aiCrawlerHi
 const pvWindow = computed(() => trendSum('pageviews'))
 const searchWindow = computed(() => trendSum('searchEngineHits'))
 const aiWindow = computed(() => trendSum('aiCrawlerHits'))
+
+/**
+ * 首屏数字淡入计数一次：每格只在第一次拿到读数时从 0 数到终值，后续轮询/切站直接落终值。
+ * 测试环境与系统「减少动态」偏好下不做计数，直接给终值（读数不延迟）。
+ */
+const countTargets = computed<Record<string, number | null>>(() => ({
+  pvToday: pvToday.value,
+  pvWindow: pvWindow.value,
+  searchWindow: searchWindow.value,
+  aiWindow: aiWindow.value,
+  pendingReview: statsCard.data ? statsCard.data.pendingReview : null,
+  draftCount: statsCard.data ? statsCard.data.draftCount : null,
+  todayCount: statsCard.data ? statsCard.data.todayCount : null,
+  monthCount: statsCard.data ? statsCard.data.monthCount : null,
+  uniqueVisitors: uniqueVisitors.value,
+  publishSuccess: publishCard.data ? publishCard.data.successCount : null,
+  publishFailed: publishCard.data ? publishCard.data.failedCount : null,
+  citedCallCount: citedCallCount.value,
+  searchEngineHits: botCard.data ? searchEngineHits.value : null,
+  seoPass: seoCard.data && !seoCard.data.neverRun ? seoPass.value : null,
+}))
+
+const displayedCounts = reactive<Record<string, number>>({})
+const settledCounts = new Set<string>()
+const countRafs = new Map<string, number>()
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function countUpAllowed(): boolean {
+  const env = import.meta.env as Record<string, unknown>
+  return env.MODE !== 'test'
+    && !env.VITEST
+    && typeof requestAnimationFrame === 'function'
+    && !prefersReducedMotion()
+}
+
+watch(countTargets, (targets) => {
+  const animate = countUpAllowed()
+  for (const key of Object.keys(targets)) {
+    const target = targets[key]
+    if (target === null || target === undefined || !Number.isFinite(target)) continue
+    if (settledCounts.has(key)) {
+      const running = countRafs.get(key)
+      if (running !== undefined) {
+        cancelAnimationFrame(running)
+        countRafs.delete(key)
+      }
+      displayedCounts[key] = target
+      continue
+    }
+    settledCounts.add(key)
+    if (!animate) {
+      displayedCounts[key] = target
+      continue
+    }
+    const from = displayedCounts[key] ?? 0
+    displayedCounts[key] = from
+    const startedAt = performance.now()
+    const duration = 560
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - startedAt) / duration)
+      const eased = 1 - Math.pow(1 - progress, 3)
+      displayedCounts[key] = Math.round(from + (target - from) * eased)
+      if (progress < 1) countRafs.set(key, requestAnimationFrame(step))
+      else countRafs.delete(key)
+    }
+    countRafs.set(key, requestAnimationFrame(step))
+  }
+}, { immediate: true })
+
+function counted(key: string, target: number | null): string {
+  if (target === null || !Number.isFinite(target)) return '—'
+  return formatMoney(displayedCounts[key] ?? target)
+}
+
+/** 今日动态 Sheet 的通知：只念本页已读接口真给的 notice，不自己编 */
+const activityNotices = computed<string[]>(() => {
+  const list: string[] = []
+  const citationNotice = citation.data?.notice
+  if (citationNotice) list.push(citationNotice)
+  const probeNotice = citation.data?.summary?.lastProbeNotice
+  if (probeNotice) list.push(probeNotice)
+  const geoNotice = geoCard.data?.notice
+  if (geoNotice) list.push(geoNotice)
+  return list
+})
 
 const loadCitation = () => loadIfAllowed(citation, 'analytics:view', () =>
   citationApi.summaryLatest(siteIdParam.value ? { siteId: siteIdParam.value } : {}))
@@ -539,12 +835,12 @@ async function renderTrendChart() {
   }
   const points = result.points || []
   const dates = points.map(p => p.date.slice(5))
-  const cPrimary = cssVar('--admin-primary', '#1890ff')
-  const cText2 = cssVar('--admin-text-secondary', '#8c8c8c')
-  const cMuted = cssVar('--admin-text-muted', '#bfbfbf')
-  const cAi = cssVar('--admin-ai-text', '#7c3aed')
-  const cLine = cssVar('--admin-border-soft', '#f0f0f0')
-  const cSurface = cssVar('--admin-surface', '#ffffff')
+  const cPrimary = cssVar('--ui-accent', '#0071ec')
+  const cText2 = cssVar('--ui-label-2', 'rgba(60, 60, 67, 0.73)')
+  const cMuted = cssVar('--ui-label-3', 'rgba(60, 60, 67, 0.5)')
+  const cAi = cssVar('--ui-orange-text', '#b76300')
+  const cLine = cssVar('--ui-hairline', 'rgba(60, 60, 67, 0.14)')
+  const cSurface = cssVar('--ui-surface', '#ffffff')
   const area = new echarts.graphic.LinearGradient(0, 0, 0, 1, [
     { offset: 0, color: withAlpha(cPrimary, 0.14) },
     { offset: 1, color: withAlpha(cPrimary, 0) },
@@ -556,9 +852,9 @@ async function renderTrendChart() {
       backgroundColor: cSurface,
       borderColor: cLine,
       borderWidth: 1,
-      textStyle: { color: cssVar('--admin-text-primary', '#1a1a1a'), fontSize: 12 },
+      textStyle: { color: cssVar('--ui-label', '#1d1d1f'), fontSize: 12 },
       padding: [10, 14],
-      extraCssText: 'box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08); border-radius: 8px;',
+      extraCssText: 'box-shadow: var(--ui-shadow-popover); border-radius: var(--ui-radius-popper);',
     },
     legend: {
       data: ['浏览量', '独立访客', 'bot 抓取', 'AI 抓取'],
@@ -627,6 +923,12 @@ function goto(name: string, params?: Record<string, string>) {
   router.push({ name, query: params })
 }
 
+/** 今日待办行点击：先落在选中态（视觉反馈），再进入对应处理页 */
+function openTodo(key: string, name: string, params?: Record<string, string>) {
+  activeTodo.value = key
+  goto(name, params)
+}
+
 // AC-4：轮询只打「今日访问」这一个口；平台档与离页即停
 let pollTimer: ReturnType<typeof setInterval> | null = null
 function startPolling() {
@@ -645,6 +947,7 @@ function stopPolling() {
 
 async function refreshAll() {
   stopPolling()
+  activeTodo.value = ''
   if (isPlatformMode.value) return
   // 站点范围先落定再发流量口，否则第一屏会按上一家的档位读数
   await loadTrafficScopes()
@@ -675,6 +978,8 @@ onMounted(() => {
 onUnmounted(() => {
   stopPolling()
   window.removeEventListener('resize', handleResize)
+  for (const handle of countRafs.values()) cancelAnimationFrame(handle)
+  countRafs.clear()
   trendObserver?.disconnect()
   trendObserver = null
   trendChart?.dispose()
@@ -684,86 +989,388 @@ onUnmounted(() => {
 
 <style lang="less" scoped>
 .dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
   width: 100%;
   min-height: 100%;
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+  color: var(--ui-label);
+
+  :deep(.page-title) {
+    margin-bottom: 0;
+  }
+}
+
+/* 内容卡统一定式：纯白、不透明、不模糊 */
+.content-card {
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+}
+
+/* ---------- 页头右侧动作（今日动态 + 新建下拉） ---------- */
+
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  &__chev {
+    margin-left: 3px;
+    font-size: 10px;
+    color: var(--ui-label-2);
+  }
+
+  :deep(.ant-btn) {
+    border-radius: var(--ui-radius-btn);
+  }
+}
+
+.create-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 2px;
+
+  &__item {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: 100%;
+    padding: 7px 9px;
+    text-align: left;
+    font-family: inherit;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: transparent;
+    cursor: pointer;
+    transition: background var(--ui-dur-fast) ease;
+
+    &:hover {
+      background: var(--ui-fill-hover);
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--ui-accent);
+      outline-offset: 1px;
+    }
+  }
+
+  &__label {
+    font-size: var(--ui-font-body);
+    font-weight: 500;
+    color: var(--ui-label);
+  }
+
+  &__desc {
+    font-size: var(--ui-font-micro);
+    line-height: 1.4;
+    color: var(--ui-label-2);
+  }
 }
 
 /* ---------- 通用卡头 ---------- */
 
 .card-head {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ui-gap);
+  margin-bottom: 10px;
+}
+
+.card-head__main {
+  display: flex;
   align-items: baseline;
-  gap: var(--admin-space-1);
-  margin-bottom: var(--admin-space-2);
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
 }
 
 .card-title {
   margin: 0;
-  font-size: var(--admin-font-size-body);
-  font-weight: 600;
-  color: var(--admin-text-primary);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--ui-label);
 }
 
 .card-caption {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+
+  &--hint {
+    color: var(--ui-label-3);
+  }
 }
 
-.note-dot {
-  color: var(--admin-text-muted);
-  cursor: help;
-  font-size: var(--admin-font-size-caption);
-  line-height: 1;
+/* ---------- 今日待办 + 今日产出与经营摘要 ---------- */
 
-  &:hover { color: var(--admin-primary); }
+.focus-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+  gap: var(--ui-gap);
+  align-items: stretch;
 }
 
-/* ---------- 数字带 ---------- */
+.todo-card,
+.output-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 10px;
+}
+
+.todo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--ui-row-height);
+  padding: 8px 10px;
+  text-align: left;
+  font-family: inherit;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover {
+    background: var(--ui-fill-hover);
+
+    .todo-row__arrow {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  &:active {
+    transform: scale(0.995);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 1px;
+  }
+
+  &.is-active {
+    background: var(--ui-accent-soft);
+
+    .todo-row__icon,
+    .todo-row__label,
+    .todo-row__arrow {
+      color: var(--ui-accent-text);
+    }
+
+    .todo-row__arrow {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  &__icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
+    color: var(--ui-label-2);
+    background: var(--ui-fill-hover);
+    border-radius: 50%;
+  }
+
+  &__info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  &__label {
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    color: var(--ui-label);
+  }
+
+  &__hint {
+    font-size: var(--ui-font-micro);
+    color: var(--ui-label-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__num {
+    flex: none;
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    letter-spacing: -0.02em;
+    color: var(--ui-label);
+    font-variant-numeric: tabular-nums;
+
+    &--plain {
+      color: var(--ui-label-3);
+    }
+  }
+
+  &__arrow {
+    flex: none;
+    font-size: 12px;
+    color: var(--ui-label-3);
+    opacity: 0;
+    transform: translateX(-4px);
+    transition:
+      opacity var(--ui-dur-fast) ease,
+      transform var(--ui-dur-fast) ease;
+  }
+}
+
+.todo-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-hairline);
+}
+
+.todo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 0;
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition: color var(--ui-dur-fast) ease;
+
+  :deep(.anticon) {
+    font-size: 11px;
+  }
+
+  &:hover {
+    color: var(--ui-accent-text);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+    border-radius: var(--ui-radius-sm);
+  }
+}
+
+.output-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.output-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--ui-surface-subtle);
+  border-radius: var(--ui-radius-tile);
+
+  &__label {
+    font-size: var(--ui-font-micro);
+    line-height: 1.35;
+    color: var(--ui-label-2);
+    white-space: nowrap;
+  }
+
+  &__value {
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    letter-spacing: -0.02em;
+    color: var(--ui-label);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.output-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-hairline);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
+
+  b {
+    color: var(--ui-label);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ---------- 站点流量数字带 ---------- */
 
 .metric-band {
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
-  padding: var(--admin-space-2) var(--admin-space-3) 14px;
-  margin-bottom: var(--admin-space-2);
-  animation: enter 0.4s ease both;
-  animation-delay: 0s;
+  padding: 12px 16px 14px;
 }
 
 .mb-head {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-2);
+  gap: 10px;
   flex-wrap: wrap;
   padding-bottom: 12px;
 }
 
 .mb-title {
-  font-size: var(--admin-font-size-dense);
-  font-weight: 600;
-  color: var(--admin-text-primary);
+  flex: 1;
   display: flex;
   align-items: baseline;
-  gap: var(--admin-space-1);
-  flex: 1;
+  gap: 8px;
   min-width: 0;
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
+  color: var(--ui-label-2);
 
   .mb-range {
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-micro);
     font-weight: 400;
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
   .mb-scope {
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-micro);
     font-weight: 400;
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-2);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -774,7 +1381,7 @@ onUnmounted(() => {
   width: 200px;
 
   .ant-select-selection-item {
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
   }
 }
 
@@ -794,73 +1401,55 @@ onUnmounted(() => {
     flex-direction: column;
     gap: 2px;
     min-width: 0;
-    padding-left: var(--admin-space-3);
+    padding-left: 14px;
 
-    & + .hm { border-left: 1px solid var(--admin-border-soft); }
+    & + .hm {
+      border-left: 1px solid var(--ui-hairline);
+    }
 
     b {
-      font-size: var(--admin-font-size-display-xl);
-      line-height: 1.1;
-      font-weight: 700;
-      color: var(--admin-text-primary);
-      font-variant-numeric: var(--admin-font-nums);
+      font-size: var(--ui-font-metric);
+      font-weight: var(--ui-font-metric-weight);
+      line-height: var(--ui-font-metric-line);
+      letter-spacing: -0.02em;
+      color: var(--ui-label);
+      font-variant-numeric: tabular-nums;
     }
 
     span {
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-secondary);
+      font-size: var(--ui-font-caption);
+      line-height: var(--ui-font-caption-line);
+      color: var(--ui-label-2);
     }
 
-    &--ai b { color: var(--admin-ai-text); }
+    &--ai b {
+      color: var(--ui-accent-text);
+    }
   }
 }
 
 :deep(.chart-toggle) {
   .ant-radio-button-wrapper {
-    background: var(--admin-surface);
-    border-color: var(--admin-border-soft);
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
 
-    &:not(.ant-radio-button-wrapper-checked):hover { color: var(--admin-primary); }
+    &:not(.ant-radio-button-wrapper-checked):hover {
+      color: var(--ui-accent-text);
+    }
   }
 
   .ant-radio-button-wrapper-checked {
-    background: var(--admin-primary);
-    border-color: var(--admin-primary);
-    color: #fff;
+    background: var(--ui-accent-fill);
+    border-color: var(--ui-accent-fill);
+    color: #ffffff;
   }
 }
 
-/* ---------- 趋势 + 待办 ---------- */
-
-.main-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
-  gap: var(--admin-space-2);
-  margin-bottom: var(--admin-space-2);
-  align-items: stretch;
-}
-
-.hero-card,
-.todo-card {
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
-  padding: var(--admin-space-2) var(--admin-space-3);
-  min-width: 0;
-  animation: enter 0.4s ease both;
-}
+/* ---------- 访问趋势 ---------- */
 
 .hero-card {
-  animation-delay: 0.05s;
-  display: flex;
-  flex-direction: column;
-}
-
-.todo-card {
-  animation-delay: 0.1s;
   display: flex;
   flex-direction: column;
 }
@@ -872,8 +1461,8 @@ onUnmounted(() => {
 }
 
 .hero-chart {
-  height: 264px;
   width: 100%;
+  height: 264px;
 }
 
 .hero-state {
@@ -881,12 +1470,17 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-body);
 
-  &--error { color: var(--admin-danger-text); }
+  &--error {
+    color: var(--ui-danger-text);
+  }
+
   /* 没有权限不是坏了：灰色说「这块不给这个账号看」，别用报错的红去骗运营 */
-  &--denied { color: var(--admin-text-muted); }
+  &--denied {
+    color: var(--ui-label-3);
+  }
 }
 
 .hero-empty {
@@ -895,9 +1489,9 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
-  background: var(--admin-surface);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-body);
+  background: var(--ui-surface);
 }
 
 /* 骨架屏：数据没到也不摆一句「加载中…」 */
@@ -906,14 +1500,14 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: var(--admin-space-2);
-  padding: var(--admin-space-2) 0;
+  gap: 14px;
+  padding: 14px 0;
 
   i {
     display: block;
     height: 10px;
-    border-radius: 4px;
-    background: var(--admin-surface-subtle);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-fill);
     animation: shimmer 1.4s ease-in-out infinite;
   }
 
@@ -922,99 +1516,48 @@ onUnmounted(() => {
   i:nth-child(3) { width: 46%; }
 }
 
-/* 待办卡 */
-.todo-main {
-  display: flex;
-  align-items: center;
-  gap: var(--admin-space-2);
-  padding-bottom: var(--admin-space-2);
-  border-bottom: 1px solid var(--admin-border-soft);
-}
-
-.todo-num {
-  font-size: var(--admin-font-size-display-xl);
-  line-height: 1;
-  font-weight: 700;
-  color: var(--admin-warning-text);
-  font-variant-numeric: var(--admin-font-nums);
-}
-
-.todo-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-secondary);
-  margin-right: auto;
-}
-
-.todo-btn {
-  border-radius: 6px;
-}
-
-.todo-links {
-  display: flex;
-  flex-direction: column;
-  padding-top: var(--admin-space-1);
-}
-
-.todo-link {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--admin-space-1);
-  border: none;
-  background: transparent;
-  padding: 10px 4px;
-  border-radius: 6px;
-  font-family: inherit;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-primary);
-  cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease;
-
-  & + .todo-link { border-top: 1px solid var(--admin-border-soft); }
-
-  :deep(.anticon) { color: var(--admin-text-muted); font-size: 12px; }
-
-  &:hover {
-    background: var(--admin-surface-subtle);
-    color: var(--admin-primary);
-
-    :deep(.anticon) { color: var(--admin-primary); }
-  }
-}
-
 /* ---------- 效果记分板 ---------- */
 
 .stat-row {
   display: grid;
   grid-template-columns: 1.35fr 1fr 1fr 1.15fr 1.15fr;
-  gap: var(--admin-space-2);
-  margin-bottom: var(--admin-space-2);
+  gap: var(--ui-gap);
 }
 
 .stat-tile {
-  --tile-color: var(--admin-text-secondary);
+  --tile-color: var(--ui-label-2);
   position: relative;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-left: 3px solid var(--tile-color);
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
-  padding: 14px var(--admin-space-2) var(--admin-space-2);
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  padding: 12px 14px;
   cursor: pointer;
-  animation: enter 0.4s ease both;
-  transition: border-color 0.18s ease, background 0.18s ease;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-fast) ease;
 
   &:hover {
-    background: var(--admin-surface-subtle);
+    box-shadow: var(--ui-shadow-card-hover);
+    transform: translateY(-2px);
 
-    .st-arrow { opacity: 1; transform: translateX(0); }
+    .st-arrow {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  &:active {
+    transform: scale(0.995);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
   }
 
   .st-head {
@@ -1023,44 +1566,48 @@ onUnmounted(() => {
     gap: 6px;
 
     .st-icon {
+      display: inline-flex;
+      align-items: center;
       font-size: 15px;
       color: var(--tile-color);
-      display: flex;
-      align-items: center;
     }
 
     .st-label {
-      font-size: var(--admin-font-size-caption);
-      font-weight: 600;
-      color: var(--admin-text-secondary);
       flex: 1;
+      font-size: var(--ui-font-caption);
+      font-weight: 600;
+      color: var(--ui-label-2);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
     .st-note {
-      color: var(--admin-text-muted);
-      font-size: var(--admin-font-size-caption);
+      font-size: var(--ui-font-caption);
+      color: var(--ui-label-3);
       cursor: help;
 
-      &:hover { color: var(--tile-color); }
+      &:hover {
+        color: var(--tile-color);
+      }
     }
   }
 
   .st-arrow {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-3);
     opacity: 0;
     transform: translateX(-4px);
-    transition: opacity 0.18s ease, transform 0.18s ease;
+    transition:
+      opacity var(--ui-dur-fast) ease,
+      transform var(--ui-dur-fast) ease;
   }
 
   .live-dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--admin-success-text);
+    background: var(--ui-green-text);
     animation: livePulse 1.8s ease-in-out infinite;
   }
 
@@ -1071,23 +1618,24 @@ onUnmounted(() => {
     min-height: 38px;
 
     .st-num {
-      font-size: var(--admin-font-size-display-lg);
-      font-weight: 700;
-      color: var(--admin-text-primary);
-      line-height: 1.1;
-      font-variant-numeric: var(--admin-font-nums);
+      font-size: var(--ui-font-metric);
+      font-weight: var(--ui-font-metric-weight);
+      line-height: var(--ui-font-metric-line);
+      letter-spacing: -0.02em;
+      color: var(--ui-label);
+      font-variant-numeric: tabular-nums;
     }
 
     .st-unit {
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-secondary);
+      font-size: var(--ui-font-caption);
+      color: var(--ui-label-2);
     }
 
     .st-plain {
-      font-size: var(--admin-font-size-body);
+      font-size: var(--ui-font-body);
       font-weight: 600;
-      color: var(--admin-text-primary);
       line-height: 1.5;
+      color: var(--ui-label);
       overflow: hidden;
       display: -webkit-box;
       -webkit-line-clamp: 2;
@@ -1096,30 +1644,35 @@ onUnmounted(() => {
   }
 
   .st-sub {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
-    line-height: 1.5;
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    color: var(--ui-label-2);
 
     &--scope {
-      color: var(--admin-text-muted);
+      color: var(--ui-label-3);
     }
 
     .inline-link {
-      color: var(--tile-color);
-      font-weight: 600;
-      cursor: pointer;
       margin-left: 4px;
+      font-weight: 600;
+      color: var(--tile-color);
+      cursor: pointer;
       white-space: nowrap;
     }
   }
 
   .st-state {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
     padding: 14px 0;
+    font-size: var(--ui-font-body);
+    color: var(--ui-label-2);
 
-    &--error { color: var(--admin-danger-text); }
-    &--denied { color: var(--admin-text-muted); }
+    &--error {
+      color: var(--ui-danger-text);
+    }
+
+    &--denied {
+      color: var(--ui-label-3);
+    }
   }
 
   .st-loading {
@@ -1131,8 +1684,8 @@ onUnmounted(() => {
     i {
       display: block;
       height: 10px;
-      border-radius: 4px;
-      background: var(--admin-surface-subtle);
+      border-radius: var(--ui-radius-sm);
+      background: var(--ui-fill);
       animation: shimmer 1.4s ease-in-out infinite;
     }
 
@@ -1148,35 +1701,31 @@ onUnmounted(() => {
       width: 12px;
       height: 12px;
       border-radius: 50%;
-      background: var(--admin-text-muted);
-      transition: transform 0.18s ease;
+      background: var(--ui-label-3);
       cursor: help;
+      transition: transform var(--ui-dur-fast) ease;
 
-      &:hover { transform: scale(1.25); }
+      &:hover {
+        transform: scale(1.25);
+      }
 
-      &--pass { background: var(--admin-success-text); }
-      &--warn { background: var(--admin-warning-text); }
-      &--fail { background: var(--admin-danger-text); }
+      &--pass { background: var(--ui-green-text); }
+      &--warn { background: var(--ui-orange-text); }
+      &--fail { background: var(--ui-danger-text); }
     }
   }
 
-  &--citation { --tile-color: var(--admin-ai-text); animation-delay: 0.15s; }
-  &--bot { --tile-color: var(--admin-primary); animation-delay: 0.18s; }
-  &--today { --tile-color: var(--admin-success-text); animation-delay: 0.21s; }
-  &--geo { --tile-color: var(--admin-warning-text); animation-delay: 0.24s; }
-  &--seo { --tile-color: var(--admin-text-secondary); animation-delay: 0.27s; }
+  &--citation { --tile-color: var(--ui-accent-text); }
+  &--bot { --tile-color: var(--ui-accent); }
+  &--today { --tile-color: var(--ui-green-text); }
+  &--geo { --tile-color: var(--ui-orange-text); }
+  &--seo { --tile-color: var(--ui-label-2); }
 }
 
 /* ---------- 内容生产线 ---------- */
 
 .prod-line {
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
-  padding: var(--admin-space-2) var(--admin-space-3);
-  animation: enter 0.4s ease both;
-  animation-delay: 0.3s;
+  padding: 14px 16px;
 }
 
 .pl-body {
@@ -1190,70 +1739,203 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-3);
 }
 
 .pb-seg {
-  border: none;
-  background: transparent;
-  /* 悬浮底色往左多探出去一截，文字仍与卡片标题左对齐，避免底色紧贴文字显得死板 */
-  padding: var(--admin-space-1) var(--admin-space-2) var(--admin-space-1) 12px;
-  margin-left: -12px;
-  text-align: left;
-  cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  /* 悬浮底色往左多探出去一截，文字仍与卡片标题左对齐，避免底色紧贴文字显得死板 */
+  margin-left: -12px;
+  padding: 4px 12px;
+  text-align: left;
   font-family: inherit;
-  border-radius: 10px;
-  transition: background 0.18s ease;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-tile);
+  transition: background var(--ui-dur-fast) ease;
 
-  &:hover { background: var(--admin-surface-subtle); }
+  &:hover {
+    background: var(--ui-fill-hover);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 1px;
+  }
 
   .pb-label {
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
     font-weight: 600;
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-2);
   }
 
   .pb-num {
-    font-size: var(--admin-font-size-display);
-    font-weight: 700;
-    color: var(--admin-text-primary);
-    line-height: 1.2;
-    font-variant-numeric: var(--admin-font-nums);
     display: flex;
     align-items: baseline;
     gap: 3px;
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    letter-spacing: -0.02em;
+    color: var(--ui-label);
+    font-variant-numeric: tabular-nums;
 
     .pb-unit {
-      font-size: var(--admin-font-size-caption);
+      font-size: var(--ui-font-caption);
       font-weight: 400;
-      color: var(--admin-text-secondary);
+      color: var(--ui-label-2);
     }
 
-    .pb-unit + .bad { margin-left: var(--admin-space-1); }
+    .pb-unit + .bad {
+      margin-left: 6px;
+    }
 
-    .ok { color: var(--admin-success-text); }
-    .bad { color: var(--admin-danger-text); }
+    .ok { color: var(--ui-green-text); }
+    .bad { color: var(--ui-danger-text); }
   }
 
   .pb-sub {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-3);
   }
 }
 
-@keyframes enter {
+/* ---------- 今日动态 Sheet 内容 ---------- */
+
+.activity {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.activity-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+
+  &__title {
+    margin: 0;
+    font-size: var(--ui-font-micro);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--ui-label-3);
+  }
+}
+
+.activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__item {
+    padding: 8px 10px;
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    color: var(--ui-label);
+    background: var(--ui-surface-subtle);
+    border-radius: var(--ui-radius-field);
+  }
+}
+
+.activity-empty {
+  margin: 0;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-3);
+}
+
+.activity-defs {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+
+  &__row {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--ui-hairline);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+
+    &:last-child {
+      border-bottom: 0;
+    }
+
+    dt {
+      color: var(--ui-label-3);
+    }
+
+    dd {
+      margin: 0;
+      color: var(--ui-label);
+    }
+  }
+}
+
+.site-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__item {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    background: var(--ui-surface-subtle);
+    border-radius: var(--ui-radius-field);
+  }
+
+  &__name {
+    font-size: var(--ui-font-body);
+    font-weight: 500;
+    color: var(--ui-label);
+  }
+
+  &__meta {
+    font-size: var(--ui-font-micro);
+    color: var(--ui-label-2);
+    text-align: right;
+  }
+}
+
+/* ---------- 进入动效 ---------- */
+
+.focus-grid > *,
+.metric-band,
+.hero-card,
+.stat-tile,
+.prod-line {
+  animation: card-in var(--ui-dur-popover) ease backwards;
+}
+
+.stat-tile:nth-child(2) { animation-delay: 0.03s; }
+.stat-tile:nth-child(3) { animation-delay: 0.06s; }
+.stat-tile:nth-child(4) { animation-delay: 0.09s; }
+.stat-tile:nth-child(5) { animation-delay: 0.12s; }
+
+@keyframes card-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -1263,45 +1945,56 @@ onUnmounted(() => {
 }
 
 @keyframes livePulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(82, 196, 26, 0.4); }
-  55% { box-shadow: 0 0 0 5px rgba(82, 196, 26, 0); }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
 }
 
 @media (max-width: 1280px) {
   .stat-row {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .main-grid {
+  .focus-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .hero-metrics {
     flex-wrap: wrap;
-    gap: var(--admin-space-2);
+    gap: 12px;
 
     .hm {
       flex: 1 1 40%;
       padding-left: 0;
 
-      & + .hm { border-left: none; }
+      & + .hm {
+        border-left: none;
+      }
     }
   }
 }
 
 @media (max-width: 768px) {
   .stat-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .output-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .pl-body {
     grid-template-columns: 1fr;
-    gap: var(--admin-space-1);
+    gap: 6px;
 
-    .pl-arrow { transform: rotate(90deg); }
+    .pl-arrow {
+      transform: rotate(90deg);
+    }
   }
 
-  .hero-metrics .hm b { font-size: var(--admin-font-size-display-lg); }
+  .activity-defs__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1311,6 +2004,13 @@ onUnmounted(() => {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .stat-tile:hover,
+  .stat-tile:active,
+  .todo-row:active,
+  .seo-dot:hover {
+    transform: none;
   }
 }
 </style>

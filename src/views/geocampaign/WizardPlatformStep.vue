@@ -233,7 +233,8 @@ onMounted(async () => {
             <a-input v-model:value="draft.note" :maxlength="200" placeholder="例如：这轮先看牙科三家在 deepseek 上的样子" />
           </a-form-item>
         </div>
-        <a-button type="primary" :loading="saving" :disabled="saving" @click="savePlan">
+        <!-- 同屏唯一的蓝色主按钮是下面 CampaignRunPanel 的「确认并开始诊断」；这一颗只存这一屏的勾选，走 default -->
+        <a-button :loading="saving" :disabled="saving" @click="savePlan">
           {{ campaignId ? '保存这一屏的勾选' : '存为诊断计划' }}
         </a-button>
       </section>
@@ -247,15 +248,17 @@ onMounted(async () => {
               {{ item.questionCount }} 题 × {{ item.platformCount }} 平台 × {{ item.repeatTimes }} 次 ·
               {{ item.confirmStateLabel }} · 预估提问 {{ item.costEstimateCalls }} 次 / {{ item.costEstimateTokens }} Token（判定另算）
             </span>
-            <a-button size="small" type="link" @click="useCampaign(item)">用它</a-button>
-            <a-button v-if="item.latestRun" size="small" type="link" @click="emit('view-report', item.latestRun.id)">
+            <a-button size="small" type="text" @click="useCampaign(item)">用它</a-button>
+            <a-button v-if="item.latestRun" size="small" type="text" @click="emit('view-report', item.latestRun.id)">
               最近一轮报告
             </a-button>
           </li>
         </ul>
         <!-- 上面每一行的「预估 N token」是字数除以 4 这把尺的下界；这句话后端随每一行发回来，这里只念一次 -->
-        <TokenBasisNote :text="campaigns[0]?.tokenBasis" />
-        <a-button size="small" @click="startNewPlan">另建一个计划</a-button>
+        <div class="geo-step-platform__plans-foot">
+          <TokenBasisNote :text="campaigns[0]?.tokenBasis" />
+          <a-button size="small" @click="startNewPlan">另建一个计划</a-button>
+        </div>
       </section>
 
       <CampaignRunPanel
@@ -270,89 +273,255 @@ onMounted(async () => {
 
 <style scoped lang="less">
 .geo-step-platform {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  min-width: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+
+  :deep(.ant-btn) {
+    border-radius: var(--ui-radius-btn);
+    transition:
+      transform var(--ui-dur-press) var(--ui-ease-press),
+      background var(--ui-dur-fast) ease,
+      border-color var(--ui-dur-fast) ease;
+
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+  }
+
+  /* 内容区块：纯白不透明卡（玻璃只留给工具条 / 抽屉 / 浮层，这一屏没有那类东西） */
   &__block {
-    margin-bottom: 20px;
-    padding: 16px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card, 12px);
+    min-width: 0;
+    padding: 16px 18px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
+    animation: geo-step-platform-in var(--ui-dur-popover) var(--ui-ease-spring) both;
   }
 
   &__title {
     margin: 0 0 8px;
-    font-size: var(--admin-font-size-body);
-    font-weight: 600;
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.3;
+    letter-spacing: -0.015em;
   }
 
   &__note {
     margin: 0 0 12px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.7;
+
+    b {
+      color: var(--ui-label);
+      font-weight: 600;
+    }
   }
 
   &__loading {
     margin: 0 0 12px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 12px;
+    gap: 10px;
   }
 
+  /* 平台选项是卡内的小选项块，不是内容卡：浅底 + hairline，选中借主色描边与浅蓝底 */
   &__card {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
-    margin-left: 0;
-    padding: 12px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 8px;
+    margin: 0;
+    padding: 11px 13px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    line-height: var(--ui-font-body-line);
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+    transition:
+      border-color var(--ui-dur-fast) ease,
+      background var(--ui-dur-fast) ease,
+      box-shadow var(--ui-dur-fast) ease;
+
+    &:hover {
+      border-color: var(--ui-accent);
+      box-shadow: var(--ui-shadow-control);
+    }
+
+    &.ant-checkbox-wrapper-checked {
+      background: var(--ui-accent-soft);
+      border-color: var(--ui-accent);
+    }
   }
 
   &__card-model {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__hint {
     margin: 12px 0 0;
-    color: var(--admin-warning-text);
-    font-size: var(--admin-font-size-caption);
+    padding: 8px 12px;
+    color: var(--ui-orange-text);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    background: var(--ui-surface-subtle);
+    border-left: 3px solid var(--ui-orange-text);
+    border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0;
   }
 
   &__fields {
-    margin-bottom: 12px;
+    margin-bottom: 14px;
+
+    :deep(.ant-form-item) {
+      margin-bottom: 14px;
+    }
+
+    :deep(.ant-form-item:last-child) {
+      margin-bottom: 0;
+    }
+
+    :deep(.ant-form-item-label > label) {
+      color: var(--ui-label-2);
+      font-size: var(--ui-font-caption);
+      line-height: var(--ui-font-caption-line);
+    }
+
+    :deep(.ant-input),
+    :deep(.ant-input-number) {
+      border-radius: var(--ui-radius-field);
+    }
   }
 
   &__field-note {
-    margin-left: 8px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    margin-left: 10px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__plans {
-    margin: 0 0 12px;
+    margin: 0 0 4px;
     padding: 0;
     list-style: none;
 
     li {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
-      padding: 6px 0;
-      border-bottom: 1px solid var(--admin-surface-subtle);
+      gap: 4px 10px;
+      margin: 0 -8px;
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--ui-hairline);
+      border-radius: var(--ui-radius-sm);
+      transition: background var(--ui-dur-fast) ease;
+
+      &:hover {
+        background: var(--ui-fill-hover);
+      }
+
+      &:last-child {
+        border-bottom: 0;
+      }
     }
   }
 
   &__plan-name {
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
+    line-height: var(--ui-font-body-line);
+    word-break: break-word;
   }
 
   &__plan-meta {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    flex: 1 1 260px;
+    min-width: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__plans-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin-top: 10px;
+
+    :deep(.token-basis-note) {
+      margin: 0;
+    }
+  }
+}
+
+@keyframes geo-step-platform-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .geo-step-platform {
+    &__block {
+      padding: 14px;
+    }
+
+    &__field-note {
+      display: block;
+      margin: 6px 0 0;
+    }
+
+    &__plan-meta {
+      flex-basis: 100%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .geo-step-platform {
+    :deep(.ant-btn) {
+      transition: none;
+
+      &:active:not(:disabled) {
+        transform: none;
+      }
+    }
+
+    &__block {
+      animation: none;
+    }
+
+    &__card,
+    &__plans li {
+      transition: none;
+    }
+
+    &__card:hover {
+      box-shadow: none;
+    }
   }
 }
 </style>

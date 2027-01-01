@@ -21,14 +21,14 @@ const measured = computed(() => props.value !== null && props.value !== undefine
 </template>
 
 <style scoped>
-/* 数字对齐走令牌（admin-tokens.less §--admin-font-nums）；「没测过」那一档要一眼看出来是
-   「还没量」而不是真值 0：弱化成灰字小一号（§9.6 不许谎报的退化显示纪律） */
+/* 数字对齐与全站读数同一法（等宽数字，令牌见 admin-tokens.less 的 --ui-font-metric 一族）；
+   「没测过」那一档要一眼看出来是「还没量」而不是真值 0：弱化成灰字小一号（§9.6 不许谎报的退化显示纪律） */
 .geobrand-measured {
-  font-variant-numeric: var(--admin-font-nums, tabular-nums);
+  font-variant-numeric: tabular-nums;
 }
 
 .geobrand-measured[data-measured='false'] {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
 }
 </style>

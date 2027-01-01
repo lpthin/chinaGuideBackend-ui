@@ -73,52 +73,71 @@
       </template>
 
       <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'media'">
-          <img v-if="mediaThumb(record.mediaId)" :src="mediaThumb(record.mediaId) as string" class="showcase-thumb" />
-          <span v-else-if="record.mediaId && mediaUrls[record.mediaId] === FAILED" class="media-none">图读不到</span>
-          <span v-else-if="record.mediaId" class="media-none">读取中…</span>
-          <span v-else class="media-none">未配图</span>
-        </template>
-        <template v-if="column.key === 'content'">
-          <div class="showcase-title">
-            {{ (record as any).titleInLocale || record.title }}
-            <a-tag v-if="(record as any).translationState" color="blue">{{ localeStateText((record as any).translationState) }}</a-tag>
-            <!-- 本期核心动机：示意内容必须让客户看得见它是示意的 -->
-            <a-tag v-if="record.isDemo" color="orange">示意</a-tag>
-          </div>
-          <div v-if="record.isDemo" class="demo-hint">请替换为真实资料</div>
-          <div v-if="record.subtitle" class="showcase-subtitle">{{ record.subtitle }}</div>
-          <div v-if="valueText(record)" class="showcase-subtitle">{{ valueText(record) }}</div>
-          <div v-if="record.body" class="showcase-body">{{ record.body }}</div>
-          <div v-if="record.url" class="showcase-subtitle">跳转到 {{ record.url }}</div>
-        </template>
-        <template v-if="column.key === 'industry'">{{ record.industry || '—' }}</template>
-        <template v-if="column.key === 'sort'">{{ record.sortOrder }}</template>
-        <template v-if="column.key === 'status'">
-          <span class="showcase-status" :class="record.enabled ? 'is-on' : 'is-off'">{{ record.enabled ? '展示中' : '已停用' }}</span>
-        </template>
-        <template v-if="column.key === 'actions'">
-          <a-space>
-            <a-button
-              type="link"
-              size="small"
-              :loading="translatingId === record.id"
-              @click="translateShowcase(record)"
-            >翻译</a-button>
-            <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
-            <a-button type="link" size="small" @click="toggleEnabled(record)">{{ record.enabled ? '停用' : '启用' }}</a-button>
-            <a-popconfirm title="确定删除这条展示内容吗？" @confirm="handleDelete(record)">
-              <a-button type="link" size="small" danger>删除</a-button>
-            </a-popconfirm>
-          </a-space>
+        <template v-if="column.key === 'card'">
+          <article
+            class="showcase-card"
+            :class="{ 'is-off': !record.enabled }"
+            tabindex="0"
+            @click="openEdit(record)"
+            @keydown.enter="openEdit(record)"
+          >
+            <div class="showcase-card__media">
+              <img v-if="mediaThumb(record.mediaId)" :src="mediaThumb(record.mediaId) as string" class="showcase-thumb" />
+              <span v-else-if="record.mediaId && mediaUrls[record.mediaId] === FAILED" class="media-none is-error">图读不到</span>
+              <span v-else-if="record.mediaId" class="media-none">读取中…</span>
+              <span v-else class="media-none">未配图</span>
+            </div>
+
+            <div class="showcase-card__body">
+              <div class="showcase-title">
+                <span class="showcase-title__text">{{ (record as any).titleInLocale || record.title }}</span>
+                <span v-if="(record as any).translationState" class="meta-chip meta-chip--accent">{{ localeStateText((record as any).translationState) }}</span>
+                <!-- 本期核心动机：示意内容必须让客户看得见它是示意的 -->
+                <span v-if="record.isDemo" class="meta-chip meta-chip--orange">示意</span>
+              </div>
+              <div v-if="record.isDemo" class="demo-hint">请替换为真实资料</div>
+              <div v-if="record.subtitle" class="showcase-subtitle">{{ record.subtitle }}</div>
+              <div v-if="valueText(record)" class="showcase-subtitle">{{ valueText(record) }}</div>
+              <div v-if="record.body" class="showcase-body">{{ record.body }}</div>
+              <div v-if="record.url" class="showcase-subtitle">跳转到 {{ record.url }}</div>
+
+              <div class="showcase-meta">
+                <span class="showcase-meta__item">行业 {{ record.industry || '—' }}</span>
+                <span class="showcase-meta__dot" aria-hidden="true">·</span>
+                <span class="showcase-meta__item">排序 {{ record.sortOrder }}</span>
+                <span class="showcase-status" :class="record.enabled ? 'is-on' : 'is-off'">{{ record.enabled ? '展示中' : '已停用' }}</span>
+              </div>
+            </div>
+
+            <div class="showcase-card__actions" @click.stop>
+              <a-button
+                type="link"
+                size="small"
+                :loading="translatingId === record.id" :disabled="translatingId === record.id"
+                @click.stop="translateShowcase(record)"
+              >翻译</a-button>
+              <a-button type="link" size="small" @click.stop="openEdit(record)">编辑</a-button>
+              <a-switch
+                :checked="record.enabled"
+                size="small"
+                :aria-label="record.enabled ? '停用这条展示内容' : '启用这条展示内容'"
+                @click.stop
+                @update:checked="toggleEnabled(record)"
+              />
+              <a-popconfirm title="确定删除这条展示内容吗？" @confirm="handleDelete(record)">
+                <a-button type="link" size="small" danger @click.stop>删除</a-button>
+              </a-popconfirm>
+            </div>
+          </article>
         </template>
       </template>
     </record-list-page>
 
     <a-modal
       v-model:open="formVisible"
+      wrap-class-name="showcase-editor-modal"
       :title="editingId ? '编辑展示条目' : `新增「${activeKindLabel}」条目`"
-      width="640px"
+      width="480px"
       :confirm-loading="saving"
       ok-text="保存"
       @ok="submitForm"
@@ -282,13 +301,12 @@ function onTranslationStateChange(value: string) {
 const FAILED = '__failed__'
 const mediaUrls = reactive<Record<number, string>>({})
 
+/**
+ * 一列「卡片」承载整条记录：a-table 仍是同一份 DataTable（加载 / 空 / 错三态不动），
+ * 列壳由样式铺成 3 列纯白卡片（窄屏自动降成 2 列 / 1 列）。
+ */
 const columns = [
-  { title: '图片', key: 'media', width: 120 },
-  { title: '内容', key: 'content', width: 360 },
-  { title: '行业', key: 'industry', width: 120 },
-  { title: '排序', key: 'sort', width: 80, align: 'center' as const },
-  { title: '状态', key: 'status', width: 100 },
-  { title: '操作', key: 'actions', fixed: 'right' as const, width: 200 }
+  { title: '', key: 'card' }
 ]
 
 const activeKindLabel = computed(() => kinds.value.find(kind => kind.key === activeKind.value)?.label || '')
@@ -661,24 +679,40 @@ onMounted(async () => {
 <style scoped lang="less">
 .showcase-manage-page {
   width: 100%;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
 
-  /* 卡片骨架：RecordListPage 的 a-card 收进 .admin-card 的圆角 + 描边（SPEC §3.4） */
-  :deep(.ant-card) {
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card);
+  /* 卡片骨架：RecordListPage 的 a-card 收进纯白内容卡（--ui-surface 不透明、无模糊） */
+  :deep(.record-list-page .ant-card) {
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
   }
 
-  /* 空态彩卡：一句话 + 图标（SPEC §3.3），浅蓝底一块；图标走 ::before，不加 DOM 文字 */
+  :deep(.record-list-page .ant-card-head) {
+    border-bottom-color: var(--ui-hairline);
+  }
+
+  :deep(.admin-filter-bar) {
+    margin-bottom: var(--ui-gap);
+  }
+
+  /* 空态：一句话 + 图标，纯白卡片里的浅底块 */
   :deep(.empty-line) {
-    padding: var(--admin-space-3) var(--admin-space-2);
-    background: var(--admin-info-bg);
-    border: 1px solid var(--admin-info-line);
-    border-radius: var(--admin-radius-card);
+    padding: 16px 12px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-surface-subtle);
+    border: 1px dashed var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
 
     &::before {
       content: '🖼️';
       display: block;
-      margin-bottom: var(--admin-space-1);
+      margin-bottom: 8px;
       font-size: 28px;
       line-height: 1;
     }
@@ -687,90 +721,247 @@ onMounted(async () => {
   /* 读数那行收成指标片（主色系）：条数与随栏目联动口径各占一小片 */
   :deep(.record-list-page__count) {
     display: inline-block;
+    margin: 0 0 var(--ui-gap);
     padding: 4px 10px;
-    background: var(--admin-run-bg);
-    border-left: 3px solid var(--admin-primary);
-    border-radius: 4px;
-    font-variant-numeric: var(--admin-font-nums);
+    color: var(--ui-accent-text);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-accent-soft);
+    border-left: 3px solid var(--ui-accent);
+    border-radius: var(--ui-radius-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 一张表仍由 DataTable 管三态与横向滚动；这里把行铺成 3 列纯白卡片画廊 */
+  :deep(.ant-table) {
+    background: transparent;
+  }
+
+  :deep(.ant-table-container) {
+    border: 0;
+  }
+
+  :deep(.ant-table table) {
+    display: block;
+  }
+
+  :deep(.ant-table-thead) {
+    display: none;
+  }
+
+  :deep(.ant-table-tbody) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ui-gap);
+  }
+
+  :deep(.ant-table-tbody > tr.ant-table-row) {
+    display: block;
+    min-width: 0;
+    background: transparent;
+  }
+
+  :deep(.ant-table-tbody > tr.ant-table-row > td) {
+    display: block;
+    padding: 0;
+    background: transparent;
+    border: 0;
+  }
+
+  :deep(.ant-table-tbody > tr.ant-table-placeholder) {
+    display: block;
+    grid-column: 1 / -1;
   }
 
   &__orphan {
-    color: var(--admin-warning-text);
-    margin-bottom: var(--admin-space-1);
+    margin: 0 0 8px;
+    padding: 6px 10px;
+    color: var(--ui-orange-text);
+    font-size: var(--ui-font-caption);
+    background: color-mix(in srgb, var(--ui-orange-text) 10%, transparent);
+    border-radius: var(--ui-radius-sm);
   }
 }
 
 /**
- * 分类页签（Spec-Q P1 验收那一形）：这七颗原来是裸 <button>，style 块里一行样式都没写，
- * 于是点中哪一颗只剩浏览器默认那一圈灰、字号跟着正文漂。词表来自后端，外观在这里给一份。
- * 圆角 6px 与 theme.ts 的 borderRadius 同值：页签是控件，不是卡片（卡片走 --admin-radius-card）。
- * 批3 分类色片：每一档按序取一支功能色（主/AI/成功/费用循环），色值全走 admin-tokens。
+ * 分类页签：这七颗来自后端词表，外观在这里给一份。
+ * 圆角走 --ui-radius-pill（页签是控件，不是卡片）；批3 分类色片每一档取一支语义色，色值全走 --ui-*。
  */
 .kind-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--admin-space-1);
-  margin-bottom: var(--admin-space-2);
+  gap: 6px;
+  margin-bottom: var(--ui-gap);
 }
 
 .kind-tab {
-  padding: 4px var(--admin-space-1);
-  font-size: var(--admin-font-size-dense);
-  color: var(--chip-color, var(--admin-text-secondary));
-  background: var(--chip-bg, transparent);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 6px;
+  --chip-color: var(--ui-label-2);
+
+  display: inline-flex;
+  align-items: center;
+  height: var(--ui-control-height-md);
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  color: var(--chip-color);
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-pill);
+  box-shadow: var(--ui-shadow-control);
   cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
 
   &.kind-tab--c0 {
-    --chip-color: var(--admin-primary);
-    --chip-bg: var(--admin-run-bg);
+    --chip-color: var(--ui-accent-text);
   }
 
   &.kind-tab--c1 {
-    --chip-color: var(--admin-ai-text);
-    --chip-bg: var(--admin-ai-bg);
+    --chip-color: var(--ui-green-text);
   }
 
   &.kind-tab--c2 {
-    --chip-color: var(--admin-success-text);
-    --chip-bg: var(--admin-success-bg);
+    --chip-color: var(--ui-orange-text);
   }
 
   &.kind-tab--c3 {
-    --chip-color: var(--admin-burn-text);
-    --chip-bg: var(--admin-wait-bg);
+    --chip-color: var(--ui-danger-text);
   }
 
   &:hover {
-    border-color: var(--chip-color, var(--admin-primary));
+    border-color: color-mix(in srgb, var(--chip-color) 45%, transparent);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
   }
 
   &--active {
     font-weight: 600;
-    border-color: var(--chip-color, var(--admin-primary));
-    background: var(--chip-bg, var(--admin-fill-hover));
+    background: color-mix(in srgb, var(--chip-color) 10%, var(--ui-surface));
+    border-color: color-mix(in srgb, var(--chip-color) 40%, transparent);
   }
 }
 
-/* 状态色片：展示中绿 / 已停用灰，语义出处 admin-tokens */
-.showcase-status {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 8px;
-  border-radius: 4px;
-  font-size: var(--admin-font-size-caption);
-  line-height: 20px;
-  white-space: nowrap;
+.showcase-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 232px;
+  padding: 14px 16px 12px;
+  color: var(--ui-label);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+  cursor: pointer;
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring),
+    border-color var(--ui-dur-fast) ease;
+  animation: showcase-fade-in 0.26s var(--ui-ease-spring);
 
-  &.is-on {
-    color: var(--admin-success-text);
-    background: var(--admin-success-bg);
+  &:hover,
+  &:focus-visible {
+    border-color: color-mix(in srgb, var(--ui-accent) 26%, transparent);
+    box-shadow: var(--ui-shadow-card-hover);
+    outline: none;
+    transform: translateY(-2px);
   }
 
   &.is-off {
-    color: var(--admin-text-secondary);
-    background: var(--admin-table-header-bg);
+    background: var(--ui-surface-subtle);
+  }
+
+  &__media {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 108px;
+    overflow: hidden;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-field);
+
+    .showcase-thumb {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border: 0;
+      border-radius: 0;
+    }
+  }
+
+  &__body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    padding-top: 8px;
+    border-top: 1px solid var(--ui-hairline);
+
+    :deep(.ant-btn-link) {
+      height: 26px;
+      padding: 0 6px;
+      color: var(--ui-accent-text);
+      font-size: var(--ui-font-caption);
+    }
+
+    :deep(.ant-btn-link.ant-btn-dangerous) {
+      color: var(--ui-danger-text);
+    }
+  }
+}
+
+@keyframes showcase-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 状态色片：展示中绿 / 已停用灰，语义色全走 --ui-* */
+.showcase-status {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  padding: 1px 8px;
+  font-size: var(--ui-font-micro);
+  line-height: 20px;
+  white-space: nowrap;
+  border-radius: var(--ui-radius-pill);
+
+  &.is-on {
+    color: var(--ui-green-text);
+    background: color-mix(in srgb, var(--ui-green-text) 12%, transparent);
+  }
+
+  &.is-off {
+    color: var(--ui-label-3);
+    background: var(--ui-fill);
   }
 }
 
@@ -778,69 +969,200 @@ onMounted(async () => {
   width: 72px;
   height: 44px;
   object-fit: contain;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 4px;
-  background: var(--admin-table-header-bg);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
 }
 
 .media-none {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-warning-text);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+
+  &.is-error {
+    color: var(--ui-orange-text);
+  }
 }
 
 .showcase-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  line-height: 1.4;
+
+  &__text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}
+
+.meta-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  font-size: var(--ui-font-micro);
   font-weight: 500;
-  color: var(--admin-text-primary);
-  margin-bottom: 4px;
+  line-height: 18px;
+  white-space: nowrap;
+  border-radius: var(--ui-radius-pill);
+
+  &--accent {
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
+  }
+
+  &--orange {
+    color: var(--ui-orange-text);
+    background: color-mix(in srgb, var(--ui-orange-text) 12%, transparent);
+  }
 }
 
 .demo-hint {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-burn-text);
+  color: var(--ui-orange-text);
+  font-size: var(--ui-font-micro);
 }
 
 .showcase-subtitle {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 
 .showcase-body {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-primary);
-  max-width: 420px;
+  max-width: 100%;
   overflow: hidden;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
   text-overflow: ellipsis;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
 
+.showcase-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+
+  &__dot {
+    color: var(--ui-label-3);
+  }
+}
+
 .media-slot {
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-1);
+  gap: 8px;
   align-items: flex-start;
 }
 
 .media-note {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-warning-text);
   margin: 0;
+  color: var(--ui-orange-text);
+  font-size: var(--ui-font-caption);
 }
 
 .slot-hint {
-  color: var(--admin-danger-text);
-  font-size: var(--admin-font-size-caption);
   margin: 0 0 4px;
+  color: var(--ui-danger-text);
+  font-size: var(--ui-font-caption);
 }
 
 .suffix-input {
-  margin-top: var(--admin-space-1);
+  margin-top: 8px;
 }
 
 .demo-explain {
-  margin-left: var(--admin-space-1);
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  margin-left: 8px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+}
+
+@media (max-width: 1180px) {
+  .showcase-manage-page :deep(.ant-table-tbody) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .showcase-manage-page :deep(.ant-table-tbody) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .showcase-card,
+  .kind-tab {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* 编辑表单从右侧滑入（仍是 a-modal：测试与关闭语义不变，外观收成右侧抽屉） */
+:global(.showcase-editor-modal .ant-modal) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding-bottom: 0;
+  max-width: calc(100vw - 12px);
+}
+
+:global(.showcase-editor-modal .ant-modal-content) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 0;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius-card) 0 0 var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-overlay);
+}
+
+:global(.showcase-editor-modal .ant-modal-header) {
+  flex: none;
+  margin: 0;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--ui-hairline);
+  border-radius: 0;
+  background: transparent;
+}
+
+:global(.showcase-editor-modal .ant-modal-title) {
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+:global(.showcase-editor-modal .ant-modal-body) {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 18px;
+  overflow-y: auto;
+}
+
+:global(.showcase-editor-modal .ant-modal-footer) {
+  flex: none;
+  margin: 0;
+  padding: 12px 18px;
+  border-top: 1px solid var(--ui-hairline);
+}
+
+:global(.showcase-editor-modal .ant-form-item-label > label) {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 </style>

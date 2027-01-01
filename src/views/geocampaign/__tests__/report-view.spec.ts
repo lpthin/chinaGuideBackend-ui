@@ -942,7 +942,7 @@ describe('重构后的信息架构：结论 → 指标卡 → 五步诊断 → �
     })
     const integrity = wrapper.find('.geo-report__integrity').text()
     expect(integrity).toContain('有 3 次回答未取到')
-    expect(integrity).toContain('上一轮语义判定失败')
+    expect(integrity).toContain('上一轮语义判定没跑成')
     expect(integrity).toContain('另有 2 条判定没过四道校验')
   })
 

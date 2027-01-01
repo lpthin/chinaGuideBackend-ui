@@ -186,12 +186,12 @@ async function bind() {
 /* 前置条件与操作提醒：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-body);
   line-height: 20px;
 }
 
 .domain-wizard__muted {
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
 }
 </style>

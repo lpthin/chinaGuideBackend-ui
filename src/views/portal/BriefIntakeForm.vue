@@ -37,6 +37,7 @@ import { useRobotNotices } from '@/composables/useRobotNotices'
 import type { SectionState } from '@/api/portalSections'
 import { siteApi, tenantApi } from '@/api/workspace'
 import type { Tenant } from '@/types/workspace'
+import { UiCard, UiDrawer, UiEmpty } from '@/components/ui'
 
 // 首访那一句与页头问号读的是 copy/robot.ts 里的同一张卡（SPEC-UI-11 R-9）
 const robot = useRobotNotices()
@@ -175,6 +176,8 @@ const saving = ref(false)
 /** 2026-11-21 按用户拍板定稿：逐题导航**整排常驻**（栅格一行几个、超长省略、空题着色），
  *  AI 摘录改成按钮 + 弹窗——两块都不再是字墙 */
 const digestOpen = ref(false)
+/** 参考素材抽屉：把已经记下的参考站与补充说明集中列一眼，编辑仍回到对应那一题 */
+const materialOpen = ref(false)
 /** 弹窗分段：后端原文里【…】起头的是小节、换行的是段落——只做排版拆行，一字不拼不改 */
 const summaryLines = computed(() => summary.value
   .split('\n')
@@ -361,6 +364,12 @@ function isStepUnanswered(q: BriefVocabularyQuestion): boolean {
 
 const unansweredSteps = computed(() => stepQuestions.value.filter(question => isStepUnanswered(question)))
 const answeredStepCount = computed(() => stepQuestions.value.length - unansweredSteps.value.length)
+/** 顶部完成度条只读上面那一处读数：界面无第二份口径 */
+const progressPercent = computed(() => {
+  const total = stepQuestions.value.length
+  if (!total) return 0
+  return Math.round((answeredStepCount.value / total) * 100)
+})
 const requiredUnansweredLabels = computed(() =>
   unansweredSteps.value.filter(question => stepRequired(question)).map(question => stepLabel(question))
 )
@@ -987,16 +996,16 @@ onMounted(async () => {
 
 <template>
   <div class="brief-intake">
+    <!-- 独立页的页标题由 BriefIntakeView 的 PageTitle 给（24px）；这里只留状态、单号与两个出口 -->
     <div v-if="!embedded" class="brief-intake__head">
-      <div>
-        <h3>{{ briefId ? '编辑前采需求单' : '新建前采需求单' }}</h3>
-        <!-- 「这条头上定三件事」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
+      <div class="brief-intake__head-context">
+        <a-tag v-if="status" color="blue">当前状态：{{ statusText }}</a-tag>
+        <span v-if="briefId" class="brief-intake__muted">这一单是 #{{ briefId }}</span>
       </div>
-      <a-space wrap>
-        <a-tag v-if="status">当前状态：{{ statusText }}</a-tag>
+      <div class="brief-intake__head-actions">
         <a-button @click="backToList">返回列表</a-button>
         <a-button v-if="briefId" @click="goDetail">看这一单的详情</a-button>
-      </a-space>
+      </div>
     </div>
     <!-- 向导里嵌着一份时：那一格的标题与「返回列表」都是多余的，只留状态这一句和详情入口。
          重设计（2026-11-21）：状态条改成一张卡，左状态右入口，不再三件套挤一行 -->
@@ -1006,60 +1015,6 @@ onMounted(async () => {
         <span v-if="briefId" class="brief-intake__muted">这一单是 #{{ briefId }}</span>
       </div>
       <a-button v-if="briefId" size="small" @click="goDetail">看这一单的详情</a-button>
-    </div>
-
-    <!-- 「这一单头上定三件事」：改成标签在上的字段栅格——一行塞五个控件没人读得清，
-         拆成格子后每个控件有自己的名字；控件与事件一字未动，只挪了位置 -->
-    <div class="brief-intake__profile">
-      <div class="brief-intake__field">
-        <span class="brief-intake__profile-label">客户</span>
-        <div class="brief-intake__field-row">
-          <a-select
-            :value="form.tenantId"
-            :options="tenantOptions"
-            :placeholder="tenantsFailed ? '客户没取到，刷新重试' : '这一单给哪个客户'"
-            show-search
-            option-filter-prop="label"
-            style="width: 220px"
-            @update:value="onTenantChange"
-          />
-          <!-- 租户是建站的前置条件（后端没有租户就直接拒），但这一屏以前只拦「没选租户」、
-               不告诉人去哪儿开一家，一家都没有的人卡死在第一步。开新标签，见 goCreateTenant。 -->
-          <a-button size="small" type="link" @click="goCreateTenant">去新建客户</a-button>
-          <a-button v-if="tenantsFailed || !tenants.length" size="small" type="link" @click="loadTenants">
-            重新取客户列表
-          </a-button>
-        </div>
-      </div>
-      <!-- 站点在这里**没有可选项**：候选站是后链路 AI 建出来之后才回填的（Spec-C §6.2），
-           录入阶段给一个能选、选了又不入库的下拉，等于骗人填一遍。只在单子上确实绑过站时显示。 -->
-      <div v-if="form.siteId" class="brief-intake__field">
-        <span class="brief-intake__profile-label">已绑定站点</span>
-        <span class="brief-intake__bound-site">{{ boundSiteLabel }}</span>
-      </div>
-      <div class="brief-intake__field">
-        <span class="brief-intake__profile-label">候选套数（上限 {{ candidateMax }}）</span>
-        <a-input-number
-          :value="form.candidateCount"
-          :min="1"
-          :max="candidateMax"
-          style="width: 110px"
-          @update:value="onCandidateInput"
-        />
-      </div>
-      <div class="brief-intake__field">
-        <span class="brief-intake__profile-label">演示内容档位</span>
-        <!-- 宽度按内容长，不写死像素：整句档位名（连词表自带的「几篇文章几条案例」）都由后端下发，
-             写死宽度在词表加长时就会裁字（现场量到裁 16px）。下拉面板同理由内容定宽。 -->
-        <a-select
-          :value="form.demoContentMode || undefined"
-          :options="demoModeOptions"
-          :placeholder="vocabularyFailed ? '词表没取到，刷新重试' : '哪一档'"
-          :dropdown-match-select-width="false"
-          class="brief-intake__demo-mode"
-          @update:value="onModeChange"
-        />
-      </div>
     </div>
 
     <!-- 一家租户都没有 / 列表没取到 / 从客户开通带过来的上下文 / 锁单：都是前置条件，
@@ -1084,70 +1039,162 @@ onMounted(async () => {
       <a-button size="small" type="link" @click="goDetail">看详情</a-button>
     </p>
 
-    <a-alert v-if="vocabularyFailed" type="error" show-icon class="brief-intake__alert">
-      <template #message>
-        前采词表没取到：下面的题目是空的，不是没有题可录。
-        <a-button size="small" type="link" @click="loadVocabulary">重新取词表</a-button>
-      </template>
-    </a-alert>
-
-    <!-- 进度条：一格一题（题干只认词表那一份），点哪一格就翻到哪一题——回改不必从头再走一遍。
-         2026-11-21 定稿：整排常驻、栅格一行几个、超长的字省略号隐藏（悬浮看全名）、没答的着色 -->
-    <nav v-if="isStepped" class="brief-intake__rail" aria-label="题目进度">
-      <a-button
-        v-for="(step, index) in stepQuestions"
-        :key="step.key"
-        size="small"
-        class="brief-intake__rail-chip"
-        :class="{ 'is-current': !atReview && index === activeIndex, 'is-blank': isStepUnanswered(step) }"
-        :title="`${index + 1}. ${step.label} · ${railMark(step)}`"
-        @click="goToIndex(index)"
+    <!-- 词表没取到：纯白空态卡，先把「空是因为没取到，不是没有题」念清楚，再给重取那一颗钮 -->
+    <UiCard v-if="vocabularyFailed" class="brief-intake__empty-card" padding="md">
+      <UiEmpty
+        size="md"
+        title="前采词表没取到"
+        description="下面的题目是空的，不是没有题可录。"
       >
-        <span class="brief-intake__rail-chip-text">
-          {{ index + 1 }}. {{ stepLabel(step) }}
+        <a-button size="small" @click="loadVocabulary">重新取词表</a-button>
+      </UiEmpty>
+    </UiCard>
+
+    <!-- 顶部一行完成度 + 一格一题的进度条 + 上一题/下一题：题数与空题数都从走查序列里数，界面无一处写死题数 -->
+    <UiCard v-if="isStepped" class="brief-intake__progress" padding="md">
+      <div class="brief-intake__progress-head">
+        <div class="brief-intake__progress-title">
+          <span class="brief-intake__progress-label">完成度</span>
+          <span class="brief-intake__progress-count">{{ answeredStepCount }} / {{ stepQuestions.length }}</span>
+          <span class="brief-intake__progress-rest">还空 {{ unansweredSteps.length }} 题</span>
+          <span v-if="requiredUnansweredLabels.length" class="brief-intake__progress-required">
+            必填还空 {{ requiredUnansweredLabels.length }} 题
+          </span>
+        </div>
+        <button type="button" class="brief-intake__glass" @click="materialOpen = true">参考素材</button>
+      </div>
+      <div
+        class="brief-intake__progress-bar"
+        role="progressbar"
+        :aria-valuenow="progressPercent"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-label="前采题目完成度"
+      >
+        <i :style="{ width: `${progressPercent}%` }"></i>
+      </div>
+
+      <!-- 进度条：一格一题（题干只认词表那一份），点哪一格就翻到哪一题——回改不必从头再走一遍。
+           2026-11-21 定稿：整排常驻、栅格一行几个、超长的字省略号隐藏（悬浮看全名）、没答的着色 -->
+      <nav class="brief-intake__rail" aria-label="题目进度">
+        <a-button
+          v-for="(step, index) in stepQuestions"
+          :key="step.key"
+          size="small"
+          class="brief-intake__rail-chip"
+          :class="{ 'is-current': !atReview && index === activeIndex, 'is-blank': isStepUnanswered(step) }"
+          :title="`${index + 1}. ${step.label} · ${railMark(step)}`"
+          @click="goToIndex(index)"
+        >
+          <span class="brief-intake__rail-chip-text">
+            {{ index + 1 }}. {{ stepLabel(step) }}
+          </span>
+          <span class="brief-intake__rail-mark">{{ railMark(step) }}</span>
+        </a-button>
+        <a-button
+          size="small"
+          class="brief-intake__rail-review"
+          :class="{ 'is-current': atReview }"
+          @click="goToIndex(stepQuestions.length)"
+        >
+          还空 {{ unansweredSteps.length }} 题
+        </a-button>
+      </nav>
+
+      <!-- 走到哪儿了：题数与空题数都从上面那一份走查序列里数，界面无一处写死题数 -->
+      <div class="brief-intake__stepper">
+        <span class="brief-intake__step-hint">
+          <template v-if="atReview">
+            第 {{ stepQuestions.length + 1 }} / {{ stepQuestions.length + 1 }} 屏（核对）：共 {{ stepQuestions.length }} 题，
+            已答 {{ answeredStepCount }} 题，还空 {{ unansweredSteps.length }} 题
+            <template v-if="requiredUnansweredLabels.length">
+              （其中打星必填的：{{ requiredUnansweredLabels.join('、') }}——保存会被后端要这一题）
+            </template>
+            。
+          </template>
+          <template v-else-if="currentStep">
+            第 {{ activeIndex + 1 }} / {{ stepQuestions.length }} 题「{{ stepLabel(currentStep) }}」：
+            {{ currentStep.required ? '这一题打星必填' : '这一题可跳过' }}，
+            {{ isStepUnanswered(currentStep) ? '现在还是空的' : '已经有答案' }}。
+            全部 {{ stepQuestions.length }} 题里已答 {{ answeredStepCount }} 题、还空 {{ unansweredSteps.length }} 题
+            <template v-if="requiredUnansweredLabels.length">
+              （必填还空的：{{ requiredUnansweredLabels.join('、') }}——保存会被后端要这一题）
+            </template>
+            。
+          </template>
         </span>
-        <span class="brief-intake__rail-mark">{{ railMark(step) }}</span>
-      </a-button>
-      <a-button
-        size="small"
-        class="brief-intake__rail-review"
-        :class="{ 'is-current': atReview }"
-        :type="atReview ? 'primary' : 'default'"
-        @click="goToIndex(stepQuestions.length)"
-      >
-        还空 {{ unansweredSteps.length }} 题
-      </a-button>
-    </nav>
+        <div class="brief-intake__stepper-actions">
+          <a-button size="small" :disabled="activeIndex === 0 && !atReview" @click="stepQuestion(-1)">上一题</a-button>
+          <a-button size="small" :disabled="atReview" @click="stepQuestion(1)">下一题</a-button>
+        </div>
+      </div>
+    </UiCard>
 
-    <!-- 走到哪儿了：题数与空题数都从上面那一份走查序列里数，界面无一处写死题数 -->
-    <div v-if="isStepped" class="brief-intake__stepper">
-      <span class="brief-intake__step-hint">
-        <template v-if="atReview">
-          第 {{ stepQuestions.length + 1 }} / {{ stepQuestions.length + 1 }} 屏（核对）：共 {{ stepQuestions.length }} 题，
-          已答 {{ answeredStepCount }} 题，还空 {{ unansweredSteps.length }} 题
-          <template v-if="requiredUnansweredLabels.length">
-            （其中打星必填的：{{ requiredUnansweredLabels.join('、') }}——保存会被后端要这一题）
-          </template>
-          。
-        </template>
-        <template v-else-if="currentStep">
-          第 {{ activeIndex + 1 }} / {{ stepQuestions.length }} 题「{{ stepLabel(currentStep) }}」：
-          {{ currentStep.required ? '这一题打星必填' : '这一题可跳过' }}，
-          {{ isStepUnanswered(currentStep) ? '现在还是空的' : '已经有答案' }}。
-          全部 {{ stepQuestions.length }} 题里已答 {{ answeredStepCount }} 题、还空 {{ unansweredSteps.length }} 题
-          <template v-if="requiredUnansweredLabels.length">
-            （必填还空的：{{ requiredUnansweredLabels.join('、') }}——保存会被后端要这一题）
-          </template>
-          。
-        </template>
-      </span>
-      <a-space>
-        <a-button size="small" :disabled="activeIndex === 0 && !atReview" @click="stepQuestion(-1)">上一题</a-button>
-        <a-button size="small" :disabled="atReview" @click="stepQuestion(1)">下一题</a-button>
-      </a-space>
-    </div>
+    <!-- 「这一单头上定三件事」：标签在上的字段栅格——每个控件有自己的名字，窄屏自动换列；
+         控件与事件一字未动，只把旧灰底条换成纯白卡片里的一组字段砖 -->
+    <UiCard class="brief-intake__profile-card" padding="md">
+      <template #header>
+        <div class="brief-intake__card-head">
+          <h4 class="brief-intake__card-title">客户与站点</h4>
+          <p class="brief-intake__card-sub">这一单选哪家客户、候选几套、带哪一档演示内容</p>
+        </div>
+      </template>
+      <div class="brief-intake__profile">
+        <div class="brief-intake__field">
+          <span class="brief-intake__profile-label">客户</span>
+          <div class="brief-intake__field-row">
+            <a-select
+              :value="form.tenantId"
+              :options="tenantOptions"
+              :placeholder="tenantsFailed ? '客户没取到，刷新重试' : '这一单给哪个客户'"
+              show-search
+              option-filter-prop="label"
+              style="width: 220px"
+              @update:value="onTenantChange"
+            />
+            <!-- 租户是建站的前置条件（后端没有租户就直接拒），但这一屏以前只拦「没选租户」、
+                 不告诉人去哪儿开一家，一家都没有的人卡死在第一步。开新标签，见 goCreateTenant。 -->
+            <a-button size="small" type="link" @click="goCreateTenant">去新建客户</a-button>
+            <a-button v-if="tenantsFailed || !tenants.length" size="small" type="link" @click="loadTenants">
+              重新取客户列表
+            </a-button>
+          </div>
+        </div>
+        <!-- 站点在这里**没有可选项**：候选站是后链路 AI 建出来之后才回填的（Spec-C §6.2），
+             录入阶段给一个能选、选了又不入库的下拉，等于骗人填一遍。只在单子上确实绑过站时显示。 -->
+        <div v-if="form.siteId" class="brief-intake__field">
+          <span class="brief-intake__profile-label">已绑定站点</span>
+          <span class="brief-intake__bound-site">{{ boundSiteLabel }}</span>
+        </div>
+        <div class="brief-intake__field">
+          <span class="brief-intake__profile-label">候选套数（上限 {{ candidateMax }}）</span>
+          <a-input-number
+            :value="form.candidateCount"
+            :min="1"
+            :max="candidateMax"
+            style="width: 110px"
+            @update:value="onCandidateInput"
+          />
+        </div>
+        <div class="brief-intake__field">
+          <span class="brief-intake__profile-label">演示内容档位</span>
+          <!-- 宽度按内容长，不写死像素：整句档位名（连词表自带的「几篇文章几条案例」）都由后端下发，
+               写死宽度在词表加长时就会裁字（现场量到裁 16px）。下拉面板同理由内容定宽。 -->
+          <a-select
+            :value="form.demoContentMode || undefined"
+            :options="demoModeOptions"
+            :placeholder="vocabularyFailed ? '词表没取到，刷新重试' : '哪一档'"
+            :dropdown-match-select-width="false"
+            class="brief-intake__demo-mode"
+            @update:value="onModeChange"
+          />
+        </div>
+      </div>
+    </UiCard>
 
     <div class="brief-intake__body">
+      <!-- 主卡：单列 ≤720px 纯白卡；一屏一题的那一道题挂在这张卡里，提交形状不变 -->
+      <UiCard class="brief-intake__main-card" padding="lg">
       <div class="brief-intake__form">
         <p v-if="!stepQuestions.length && !vocabularyFailed" class="brief-intake__muted">词表加载中…</p>
 
@@ -1159,6 +1206,7 @@ onMounted(async () => {
         <!-- 一屏一题：这个循环每趟最多一道（分屏只是排版，提交形状没动——保存仍一次交整张表单） -->
         <template v-for="q in loopQuestions" :key="q.key">
           <div class="brief-intake__question">
+            <div class="brief-intake__q-step">第 {{ activeIndex + 1 }} 题</div>
             <!-- 合并组：一屏里摆多道题的格子，每格仍按自己的 key 取值、进同一份 payload -->
             <div v-if="mergedFields(q).length" class="brief-intake__merged">
               <div v-for="member in mergedFields(q)" :key="member.key" class="brief-intake__merged-field">
@@ -1563,46 +1611,217 @@ onMounted(async () => {
           </div>
         </div>
       </div>
+      </UiCard>
     </div>
 
+    <!-- 底部固定操作条（玻璃工具栏）：全屏只有一个蓝色实心主按钮（保存）；
+         保存错误就近摆在按钮旁边，原话一字不改 -->
     <div class="brief-intake__footer">
-      <a-button type="primary" :loading="saving" :disabled="saving" @click="save">保存</a-button>
-      <span class="brief-intake__muted">保存只写需求单本身；这一页不提供出方案/预览，那是生成链路接通后的事。</span>
+      <div class="brief-intake__footer-inner">
+        <div class="brief-intake__footer-meta">
+          <p v-if="saveError" class="brief-intake__save-error">{{ saveError }}</p>
+          <span class="brief-intake__muted">保存只写需求单本身；这一页不提供出方案/预览，那是生成链路接通后的事。</span>
+        </div>
+        <a-button type="primary" :loading="saving" :disabled="saving" @click="save">保存</a-button>
+      </div>
     </div>
-    <div v-if="saveError" class="brief-intake__save-error">{{ saveError }}</div>
+
+    <!-- 参考素材抽屉：只把已经填好的参考站与补充说明集中列一眼；编辑仍回到对应那一题，保存照旧交整张表单 -->
+    <UiDrawer v-model:open="materialOpen" title="参考素材" subtitle="这一单已经记下的参考站与补充说明" :width="420">
+      <div class="brief-intake__material">
+        <section class="brief-intake__material-section">
+          <h4 class="brief-intake__material-title">参考站</h4>
+          <ul v-if="cleanReferenceUrls().length" class="brief-intake__material-list">
+            <li v-for="(url, index) in cleanReferenceUrls()" :key="index">{{ url }}</li>
+          </ul>
+          <UiEmpty
+            v-else
+            size="sm"
+            title="还没有填参考站"
+            description="翻到「参考站」那一题逐条填网址，最多三个。"
+          />
+        </section>
+        <section class="brief-intake__material-section">
+          <h4 class="brief-intake__material-title">补充说明</h4>
+          <p v-if="form.notes.trim()" class="brief-intake__material-note">{{ form.notes }}</p>
+          <UiEmpty
+            v-else
+            size="sm"
+            title="客户未提供"
+            description="翻到「补充说明」那一题写一句客户原话。"
+          />
+        </section>
+        <p class="brief-intake__material-hint">
+          参考素材只在对应的题目里编辑；这一格只把已经填好的内容集中列出来，保存仍交整张表单。
+        </p>
+      </div>
+    </UiDrawer>
   </div>
 </template>
 
 <style scoped>
+/* 整页：单列 ≤720px 居中主卡，全部只引用 --ui-* 令牌（不透明纯白卡；玻璃只给底栏/弹层/玻璃按钮） */
+.brief-intake {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+}
 .brief-intake__head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: var(--ui-gap);
 }
-.brief-intake__head h3 {
-  margin: 0 0 4px;
+.brief-intake__head-context,
+.brief-intake__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .brief-intake__muted {
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
-/* 「这一单头上定三件事」：标签在上的字段栅格——每个控件有自己的名字，窄屏自动换列 */
+/* 空态/加载态的纯白卡片：不透明、不模糊（玻璃只给浮层与工具栏） */
+.brief-intake__empty-card {
+  margin-bottom: var(--ui-gap);
+}
+/* 完成度 + 进度条卡：顶部一行完成度、一格一题的进度、上一题/下一题都在这一张纯白卡里 */
+.brief-intake__progress {
+  margin-bottom: var(--ui-gap);
+}
+.brief-intake__progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.brief-intake__progress-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.brief-intake__progress-label {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+}
+.brief-intake__progress-count {
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.brief-intake__progress-rest {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+}
+.brief-intake__progress-required {
+  padding: 1px 8px;
+  color: var(--ui-orange-text);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-pill);
+}
+.brief-intake__progress-bar {
+  height: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-pill);
+}
+.brief-intake__progress-bar i {
+  display: block;
+  height: 100%;
+  background: var(--ui-accent);
+  border-radius: inherit;
+  transition: width 0.4s var(--ui-ease-spring);
+}
+/* 玻璃工具控件：只用于工具栏/浮层触发器，不用于内容卡片 */
+.brief-intake__glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+}
+.brief-intake__glass:hover {
+  background: var(--ui-control-bg);
+}
+.brief-intake__glass:active {
+  transform: scale(0.97);
+}
+.brief-intake__glass:focus-visible {
+  outline: 3px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+/* 基本信息卡：纯白卡片 + 纯白字段砖，标签在上、控件各自有名字 */
+.brief-intake__profile-card {
+  margin-bottom: var(--ui-gap);
+}
+.brief-intake__card-head {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.brief-intake__card-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+}
+.brief-intake__card-sub {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
 .brief-intake__profile {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 12px 24px;
-  margin-bottom: 16px;
-  padding: 14px 16px;
-  background: var(--admin-surface-subtle);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 10px;
+  gap: 12px var(--ui-gap);
 }
 .brief-intake__field {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  padding: 10px 12px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
 }
 .brief-intake__field-row {
   display: flex;
@@ -1611,47 +1830,40 @@ onMounted(async () => {
   flex-wrap: wrap;
 }
 .brief-intake__profile-label {
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 .brief-intake__bound-site {
-  color: var(--admin-text-primary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
   font-weight: 600;
 }
-/* 档位选择器吃满自己的列宽：文案再长也只在控件内省略，不再越过 profile 面板右边框 */
+/* 档位选择器吃满自己的列宽：文案再长也只在控件内省略，不再越过字段砖右边框 */
 .brief-intake__demo-mode {
   width: 100%;
   min-width: 0;
   max-width: 100%;
 }
 .brief-intake__alert {
-  margin-bottom: 16px;
+  margin: 0 0 10px;
 }
 /* 前置条件与上下文说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  padding-left: 10px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  border-left: 2px solid var(--ui-hairline);
 }
-/* 题目进度条（2026-11-21 定稿）：整排常驻，栅格一行几个自动适配宽度；
-   一格一题、点格子即翻题，所以它同时是「回改」的入口——不必从第一题再走一遍 */
+/* 题目进度条：一格一题、点格子即翻题，所以它同时是「回改」的入口——不必从第一题再走一遍 */
 .brief-intake__rail {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-  gap: 8px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 10px;
-  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+  gap: 6px;
+  margin-top: 12px;
 }
 .brief-intake__stale-inline {
-  color: var(--admin-burn-text);
+  color: var(--ui-orange-text);
   font-weight: 400;
 }
 .brief-intake__rail-chip {
@@ -1664,8 +1876,19 @@ onMounted(async () => {
   max-width: 100%;
   height: 30px;
   padding: 0 10px;
-  border-radius: 8px;
+  color: var(--ui-label);
+  background: var(--ui-surface);
+  border-color: var(--ui-hairline);
+  border-radius: var(--ui-radius-btn);
   text-align: left;
+  transition:
+    background var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease;
+}
+.brief-intake__rail-chip:hover {
+  background: var(--ui-control-bg-hover);
+  border-color: var(--ui-separator);
 }
 .brief-intake__rail-chip-text {
   flex: 1;
@@ -1677,42 +1900,51 @@ onMounted(async () => {
   line-height: 28px;
 }
 .brief-intake__rail-chip.is-blank {
-  /* 没答的做颜色标记：橙底描边，和已答的白格一眼分开 */
-  border-color: #f59e0b;
-  background: var(--admin-wait-bg);
-  color: #92400e;
+  /* 没答的做颜色标记：橙字描边，和已答的白格一眼分开 */
+  border-color: var(--ui-orange-text);
+  background: var(--ui-surface-subtle);
+  color: var(--ui-orange-text);
 }
 .brief-intake__rail-chip.is-blank .brief-intake__rail-mark {
-  color: var(--admin-burn-text);
+  color: var(--ui-orange-text);
 }
-/* 当前题：不再借 antd 的 primary（它和「未答」的橙底/深字互相压，出现蓝底深字）。
-   选中态用一个自有 class 压住 is-blank，白字、主色底。 */
+/* 当前题：用柔蓝底 + 主色字压住 is-blank，避免「蓝底深字」；全屏唯一的蓝色实心主按钮留给底栏的保存 */
 .brief-intake__rail-chip.is-current {
-  border-color: var(--admin-primary);
-  background: var(--admin-primary);
-  color: #fff;
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
   font-weight: 600;
 }
 .brief-intake__rail-chip.is-current .brief-intake__rail-mark {
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--ui-accent-text);
 }
 .brief-intake__rail-mark {
   flex: 0 0 auto;
   margin-left: 0;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
   white-space: nowrap;
 }
 .brief-intake__rail-review {
   width: 100%;
   height: 30px;
   padding: 0 10px;
-  border-radius: 8px;
+  color: var(--ui-label);
+  background: var(--ui-surface);
+  border-color: var(--ui-hairline);
+  border-radius: var(--ui-radius-btn);
   font-weight: 600;
 }
-/* AI 摘录：按钮 + 自绘弹窗（2026-11-21 定稿） */
+.brief-intake__rail-review.is-current {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+}
+/* AI 摘录：按钮 + 自绘弹窗（2026-11-21 定稿）；弹窗是浮层，允许玻璃，文字仍只来自 summary-preview */
 .brief-intake__digest-row {
-  margin-top: 16px;
+  margin-top: var(--ui-gap);
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-hairline);
 }
 .brief-intake__digest-btn {
   border-style: dashed;
@@ -1725,7 +1957,9 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: var(--admin-text-muted);
+  background: var(--ui-backdrop);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
 }
 .brief-intake__digest-modal {
   display: flex;
@@ -1733,10 +1967,14 @@ onMounted(async () => {
   width: 680px;
   max-width: 100%;
   max-height: 80vh;
-  padding: 20px 24px;
-  background: var(--admin-surface);
-  border-radius: 12px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+  padding: 20px 22px;
+  color: var(--ui-label);
+  background: var(--ui-glass-sheet-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-sheet);
+  box-shadow: var(--ui-shadow-overlay);
+  -webkit-backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
+  backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
 }
 .brief-intake__digest-head {
   display: flex;
@@ -1746,9 +1984,10 @@ onMounted(async () => {
   margin-bottom: 12px;
 }
 .brief-intake__digest-title {
-  color: var(--admin-text-primary);
-  font-size: var(--admin-font-size-title);
-  font-weight: 700;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
 }
 .brief-intake__digest {
   overflow-y: auto;
@@ -1756,14 +1995,14 @@ onMounted(async () => {
 }
 .brief-intake__digest-line {
   margin: 0 0 10px;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-body);
-  line-height: 22px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-body);
+  line-height: 1.6;
 }
 .brief-intake__digest-line.is-head {
   margin: 14px 0 6px;
-  color: var(--admin-text-primary);
-  font-weight: 700;
+  color: var(--ui-label);
+  font-weight: 600;
 }
 /* 分步那一行的进度与翻页：题数从上面那一份走查序列里数，界面无一处写死 */
 .brief-intake__stepper {
@@ -1772,27 +2011,30 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
-  padding: 8px 12px;
-  background: #f9fafb;
-  border-radius: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-hairline);
 }
 .brief-intake__step-hint {
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  flex: 1;
+  min-width: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
-/* 嵌入向导时的状态条：一张卡，左状态右入口（2026-11-21 重设计，不再三件套挤一行） */
-.brief-intake__head--embedded {
+.brief-intake__stepper-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex: none;
+}
+/* 嵌入向导时的状态条：一张纯白卡，左状态右入口（2026-11-21 重设计，不再三件套挤一行） */
+.brief-intake__head--embedded {
   padding: 10px 14px;
-  margin-bottom: 12px;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 10px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
 }
 .brief-intake__status {
   display: flex;
@@ -1800,51 +2042,63 @@ onMounted(async () => {
   gap: 8px;
   flex-wrap: wrap;
 }
+/* 分组页眉：词表 `groups` 里那一整句就是这一屏的小标题（界面不编一段名） */
 .brief-intake__section-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 0 6px;
-  margin-top: 8px;
-  font-weight: 700;
-  font-size: var(--admin-font-size-title);
-  color: var(--admin-text-primary);
+  padding: 0 0 4px;
+  font-weight: var(--ui-font-section-title-weight);
+  font-size: var(--ui-font-section-title);
+  line-height: 1.35;
+  color: var(--ui-label);
   scroll-margin-top: 64px;
 }
 /* 段名前的品牌竖条：分组页眉不再是一条孤零零的下划线 */
 .brief-intake__section-head::before {
   content: '';
-  width: 4px;
+  width: 3px;
   height: 16px;
-  border-radius: 2px;
-  background: var(--admin-primary);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-accent);
 }
 /* 最后一屏「还空哪几题」：点名只列词表题干，每一行给一条回到那一题的路 */
 .brief-intake__review {
-  padding: 12px;
-  margin-top: 8px;
-  background: var(--admin-surface-subtle);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 6px;
+  padding: 14px;
+  margin-top: 12px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  animation: briefIntakeFadeIn var(--ui-dur-fast) ease both;
 }
 .brief-intake__review-head {
   margin-bottom: 8px;
-  font-weight: 700;
-  color: var(--admin-text-primary);
+  font-weight: 600;
+  color: var(--ui-label);
 }
 .brief-intake__review-list {
   margin: 0 0 8px;
-  padding-left: 18px;
+  padding: 0;
+  list-style: none;
 }
 .brief-intake__review-row {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 4px 0;
+  min-height: var(--ui-row-height);
+  padding: 4px 2px;
+  border-top: 1px solid var(--ui-hairline);
+}
+.brief-intake__review-row:first-child {
+  border-top: 0;
 }
 .brief-intake__review-label {
   font-weight: 600;
+  color: var(--ui-label);
+}
+.brief-intake__review-row :deep(.ant-btn) {
+  margin-left: auto;
 }
 .brief-intake__body {
   display: flex;
@@ -1858,8 +2112,8 @@ onMounted(async () => {
 .brief-intake__question {
   padding: 16px;
   margin-top: 12px;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
   border-radius: 10px;
 }
 /* 一屏多题：组内每题仍是一块自己的格子，题与题之间用虚线分开 */
@@ -1882,7 +2136,7 @@ onMounted(async () => {
 }
 .brief-intake__merged-field + .brief-intake__merged-field {
   padding-top: 16px;
-  border-top: 1px dashed var(--admin-border-soft);
+  border-top: 1px dashed var(--ui-hairline);
 }
 .brief-intake__q-label {
   font-weight: 600;
@@ -1890,17 +2144,17 @@ onMounted(async () => {
 }
 .brief-intake__req {
   margin-left: 8px;
-  color: var(--admin-danger-text);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-danger-text);
+  font-size: var(--ui-font-caption);
 }
 .brief-intake__opt {
   margin-left: 8px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
 }
 .brief-intake__q-hint {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
   margin-bottom: 8px;
 }
 /* 选项一律竖排：横排时五六个长标签会挤成一条、换行后读不出「有哪几项」。
@@ -1921,11 +2175,11 @@ onMounted(async () => {
 /* 「客户未提供」：可跳过题的显式空态；必填还空着的那一句用红色，两样都不许看着像填好了 */
 .brief-intake__skip {
   margin: 8px 0 0;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-burn-text);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-orange-text);
 }
 .brief-intake__skip--required {
-  color: var(--admin-danger-text);
+  color: var(--ui-danger-text);
 }
 .brief-intake__pages {
   display: flex;
@@ -1934,9 +2188,9 @@ onMounted(async () => {
 }
 .brief-intake__page-row {
   padding: 12px;
-  border: 1px solid var(--admin-border-soft);
+  border: 1px solid var(--ui-hairline);
   border-radius: 6px;
-  background: var(--admin-surface-subtle);
+  background: var(--ui-surface-subtle);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1948,8 +2202,8 @@ onMounted(async () => {
   flex-wrap: wrap;
 }
 .brief-intake__page-no {
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 .brief-intake__page-key,
 .brief-intake__page-slug {
@@ -1972,22 +2226,22 @@ onMounted(async () => {
   min-width: 140px;
   padding: 8px 10px;
   text-align: left;
-  background: var(--admin-surface);
+  background: var(--ui-surface);
   border: 1px solid #d1d5db;
   border-radius: 6px;
   cursor: pointer;
 }
 .brief-intake__section-card.is-active {
-  border-color: var(--admin-primary);
+  border-color: var(--ui-accent);
   box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.12);
 }
 .brief-intake__section-name {
   font-weight: 600;
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-body);
 }
 .brief-intake__section-desc {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
 }
 .brief-intake__block-row {
   display: flex;
@@ -2003,19 +2257,19 @@ onMounted(async () => {
   margin-bottom: 8px !important;
 }
 .brief-intake__page-priority .is-active {
-  border-color: var(--admin-primary);
-  color: var(--admin-primary);
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
 }
 .brief-intake__page-hints {
   margin: 0;
   padding-left: 18px;
-  color: var(--admin-burn-text);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-orange-text);
+  font-size: var(--ui-font-caption);
 }
 .brief-intake__catalog-fail {
   margin: 4px 0 0;
-  color: var(--admin-danger-text);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-danger-text);
+  font-size: var(--ui-font-caption);
 }
 .brief-intake__color {
   display: flex;
@@ -2026,9 +2280,9 @@ onMounted(async () => {
   width: 36px;
   height: 30px;
   padding: 0;
-  border: 1px solid var(--admin-border-soft);
+  border: 1px solid var(--ui-hairline);
   border-radius: 6px;
-  background: var(--admin-surface);
+  background: var(--ui-surface);
   cursor: pointer;
 }
 .brief-intake__swatch:disabled {
@@ -2045,13 +2299,13 @@ onMounted(async () => {
   margin-bottom: 8px;
 }
 .brief-intake__stale {
-  color: var(--admin-burn-text);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-orange-text);
+  font-size: var(--ui-font-body);
 }
 .brief-intake__side-note {
   margin-top: 12px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
 }
 .brief-intake__footer {
   margin-top: 24px;
@@ -2061,7 +2315,7 @@ onMounted(async () => {
 }
 .brief-intake__save-error {
   margin-top: 8px;
-  color: var(--admin-danger-text);
+  color: var(--ui-danger-text);
   white-space: pre-wrap;
   word-break: break-word;
 }

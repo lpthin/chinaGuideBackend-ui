@@ -1,45 +1,111 @@
 <template>
   <div class="portal-citation-page">
-    <PageTitle v-if="!embedded" />
-    <a-form layout="inline" class="filter-bar">
-      <a-form-item label="站点">
-        <a-select v-model:value="siteId" style="width: 220px" :options="siteOptions" @change="loadAll" />
-      </a-form-item>
-      <a-form-item label="语言">
-        <a-select v-model:value="localeFilter" style="width: 140px" :options="localeOptions" @change="loadAll" />
-      </a-form-item>
-      <a-form-item label="区间">
-        <a-range-picker v-model:value="dateRange" :allow-clear="false" @change="loadAll" />
-      </a-form-item>
-      <a-form-item class="toolbar-actions">
-        <a-button type="primary" :loading="loading" :disabled="loading" @click="loadAll">刷新</a-button>
-      </a-form-item>
-    </a-form>
+    <PageTitle v-if="!embedded" summary="流量来源与 AI 引用明细" />
+
+    <!-- 玻璃工具条：站点 / 语言 / 区间 + 刷新；玻璃只出现在工具条、抽屉与弹层，下面的内容卡仍是纯白 -->
+    <div class="citation-toolbar filter-bar">
+      <div class="citation-toolbar__fields">
+        <div class="toolbar-field">
+          <span class="toolbar-field__label">站点</span>
+          <a-select
+            v-model:value="siteId"
+            class="toolbar-select"
+            style="width: 220px"
+            :options="siteOptions"
+            @change="loadAll"
+          />
+        </div>
+        <div class="toolbar-field">
+          <span class="toolbar-field__label">语言</span>
+          <a-select
+            v-model:value="localeFilter"
+            class="toolbar-select"
+            style="width: 140px"
+            :options="localeOptions"
+            @change="loadAll"
+          />
+        </div>
+        <div class="toolbar-field">
+          <span class="toolbar-field__label">区间</span>
+          <a-range-picker v-model:value="dateRange" class="toolbar-range" :allow-clear="false" @change="loadAll" />
+        </div>
+      </div>
+      <div class="toolbar-actions">
+        <a-button :loading="loading" :disabled="loading" @click="loadAll">刷新</a-button>
+      </div>
+    </div>
 
     <!-- 「没查过」不等于「没人提」：空区间口径只占一行灰字，不占色块（SPEC-UI-11 B 类） -->
     <p v-if="summary && summary.probeCount === 0" class="scope-hint">
       {{ summary.lastProbeNotice || '这个区间还没有跑过 GEO 诊断：引用数为 0 表示「没查过」，不是「没人提」。' }}
     </p>
 
+    <!-- 引用明细第一行：4 张纯白指标卡（不透明、不模糊），汇总口径紧跟在下面 -->
+    <div v-if="!loadError && view === 'citation' && summary" class="summary">
+      <div class="summary-grid">
+        <div class="summary-tile">
+          <span class="summary-tile__label">诊断轮数</span>
+          <span class="summary-tile__value">{{ summary.probeCount }}</span>
+        </div>
+        <div class="summary-tile">
+          <span class="summary-tile__label">外呼 / 提到我们</span>
+          <span class="summary-tile__value">
+            {{ summary.callCount }}<i>/</i>{{ summary.citedCallCount }}
+          </span>
+          <span class="summary-tile__sub">GEO 诊断</span>
+        </div>
+        <div class="summary-tile">
+          <span class="summary-tile__label">问过几家模型</span>
+          <span class="summary-tile__value">{{ summary.distinctModels }}</span>
+        </div>
+        <div class="summary-tile">
+          <span class="summary-tile__label">最近一轮</span>
+          <span class="summary-tile__value summary-tile__value--time">
+            {{ summary.lastProbedAt ? formatDateTime(summary.lastProbedAt) : PH_NOT_RUN }}
+          </span>
+          <span v-if="summary.lastProbeStatus" class="summary-tile__sub">
+            {{ statusLabel(summary.lastProbeStatus) }}
+          </span>
+        </div>
+      </div>
+
+      <div class="summary-meta">
+        <span class="summary-meta__item">
+          被引用的页面 <b>{{ summary.citedPageCount }} / 已发布页 {{ typeCount('page') }}</b>
+        </span>
+        <span class="summary-meta__item">
+          被引用的文章 <b>{{ summary.citedArticleCount }} / 已发布文 {{ typeCount('article') }}</b>
+        </span>
+        <span class="summary-meta__item">
+          被引用的案例 <b>{{ summary.citedCaseCount }} / 已发布案例 {{ typeCount('case') }}</b>
+        </span>
+        <span class="summary-meta__item">
+          问过 / 应判定 <b>{{ summary.coveredTargets }} / {{ summary.totalTargets }}</b>
+          <span class="summary-meta__hint">（差值是发布得比最后一轮晚、还没进过诊断的对象）</span>
+        </span>
+      </div>
+
+      <p class="summary-note">最近一轮说明：{{ summary.lastProbeNotice || PH_DASH }}</p>
+    </div>
+
     <!--
       2026-12-19 重构：流量来源与引用明细收进同一块展示区，靠顶部分段切换。
       流量来源排在首位（默认），回答「人从哪来」；引用明细排在其后，回答「AI 有没有提到我」。
-      现在只有一张卡：头部切换口径，卡内按所选口径只展示一套内容。
+      现在只有一张纯白卡片：头部切换口径，卡内按所选口径只展示一套内容。
     -->
-    <section class="cite-panel">
-      <header class="cite-panel__head">
-        <a-radio-group v-model:value="view" button-style="solid" class="view-switch">
-          <a-radio-button value="traffic">流量来源</a-radio-button>
-          <a-radio-button value="citation">引用明细</a-radio-button>
-        </a-radio-group>
-        <span class="cite-panel__caption">
-          {{
-            view === 'traffic'
-              ? '人工浏览，与爬虫抓取不相加'
-              : '按已发布对象统计；「查过，没提到」与「未覆盖」分开记'
-          }}
-        </span>
-      </header>
+    <UiCard class="cite-panel" padding="none">
+      <template #header>
+        <div class="cite-panel__head">
+          <UiSegmented v-model="view" :options="viewOptions" size="md" class="view-switch" aria-label="流量来源与引用明细" />
+          <span class="cite-panel__caption">
+            {{
+              view === 'traffic'
+                ? '人工浏览，与爬虫抓取不相加'
+                : '按已发布对象统计；「查过，没提到」与「未覆盖」分开记'
+            }}
+          </span>
+        </div>
+      </template>
 
       <div class="cite-panel__body">
         <state-block v-if="loadError" state="error" :detail="loadError">
@@ -47,95 +113,44 @@
         </state-block>
 
         <template v-else-if="view === 'citation'">
-          <!-- 汇总：4 格主数字 + 一行覆盖明细；窄屏按 auto-fit 自动折行，不再写死 4 列 -->
-          <div v-if="summary" class="summary">
-            <div class="summary-grid">
-              <div class="summary-tile">
-                <span class="summary-tile__label">诊断轮数</span>
-                <span class="summary-tile__value">{{ summary.probeCount }}</span>
-              </div>
-              <div class="summary-tile">
-                <span class="summary-tile__label">外呼 / 提到我们</span>
-                <span class="summary-tile__value">
-                  {{ summary.callCount }}<i>/</i>{{ summary.citedCallCount }}
-                </span>
-                <span class="summary-tile__sub">GEO 诊断</span>
-              </div>
-              <div class="summary-tile">
-                <span class="summary-tile__label">问过几家模型</span>
-                <span class="summary-tile__value">{{ summary.distinctModels }}</span>
-              </div>
-              <div class="summary-tile">
-                <span class="summary-tile__label">最近一轮</span>
-                <span class="summary-tile__value summary-tile__value--time">
-                  {{ summary.lastProbedAt ? formatDateTime(summary.lastProbedAt) : PH_NOT_RUN }}
-                </span>
-                <span v-if="summary.lastProbeStatus" class="summary-tile__sub">
-                  {{ statusLabel(summary.lastProbeStatus) }}
-                </span>
-              </div>
-            </div>
-
-            <div class="summary-meta">
-              <span class="summary-meta__item">
-                被引用的页面 <b>{{ summary.citedPageCount }} / 已发布页 {{ typeCount('page') }}</b>
-              </span>
-              <span class="summary-meta__item">
-                被引用的文章 <b>{{ summary.citedArticleCount }} / 已发布文 {{ typeCount('article') }}</b>
-              </span>
-              <span class="summary-meta__item">
-                被引用的案例 <b>{{ summary.citedCaseCount }} / 已发布案例 {{ typeCount('case') }}</b>
-              </span>
-              <span class="summary-meta__item">
-                问过 / 应判定 <b>{{ summary.coveredTargets }} / {{ summary.totalTargets }}</b>
-                <span class="summary-meta__hint">（差值是发布得比最后一轮晚、还没进过诊断的对象）</span>
-              </span>
-            </div>
-
-            <p class="summary-note">最近一轮说明：{{ summary.lastProbeNotice || PH_DASH }}</p>
-          </div>
-
           <div class="type-bar">
-            <a-radio-group v-model:value="tab" button-style="solid">
-              <a-radio-button v-for="key in targetTabs" :key="key" :value="key">
-                {{ typeLabel(key) }}（{{ typeCount(key) }}）
-              </a-radio-button>
-            </a-radio-group>
+            <UiSegmented v-model="tab" :options="typeTabOptions" aria-label="对象类型" />
           </div>
 
           <state-block v-if="!loading && visibleTargets.length === 0" state="empty" :title="targetEmptyTitle" />
-          <data-table
-            v-else
-            :data-source="visibleTargets"
-            :columns="targetColumns"
-            :loading="loading"
-            :pagination="{ pageSize: 20 }"
-            row-key="rowKey"
-            size="middle"
-          >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'label'">
-                <div>{{ record.label || PH_DASH }}</div>
-                <div class="portal-citation-page__muted">{{ record.url || PH_DASH }}</div>
+          <div v-else class="citation-table-wrap">
+            <data-table
+              :data-source="visibleTargets"
+              :columns="targetColumns"
+              :loading="loading"
+              :pagination="{ pageSize: 20 }"
+              row-key="rowKey"
+              size="middle"
+            >
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'label'">
+                  <div class="portal-citation-page__name">{{ record.label || PH_DASH }}</div>
+                  <div class="portal-citation-page__muted">{{ record.url || PH_DASH }}</div>
+                </template>
+                <template v-else-if="column.key === 'citeCount'">
+                  <a-tag v-if="record.citeCount > 0" color="green">{{ record.citeCount }} 次</a-tag>
+                  <a-tag v-else-if="record.probeCount > 0">查过，没提到</a-tag>
+                  <a-tag v-else>{{ PH_NOT_COVERED }}</a-tag>
+                </template>
+                <template v-else-if="column.key === 'strength'">
+                  <div>{{ record.lastMatchLabel || matchKindLabel(record.lastMatchKind) || PH_DASH }}</div>
+                  <div class="portal-citation-page__muted">
+                    {{ record.lastProbedAt ? formatDateTime(record.lastProbedAt) : '这个区间内没有查过它' }}
+                  </div>
+                </template>
+                <template v-else-if="column.key === 'op'">
+                  <a-button size="small" type="link" :disabled="!record.citeCount" @click="openEvidence(record)">
+                    看证据
+                  </a-button>
+                </template>
               </template>
-              <template v-else-if="column.key === 'citeCount'">
-                <a-tag v-if="record.citeCount > 0" color="green">{{ record.citeCount }} 次</a-tag>
-                <a-tag v-else-if="record.probeCount > 0">查过，没提到</a-tag>
-                <a-tag v-else>{{ PH_NOT_COVERED }}</a-tag>
-              </template>
-              <template v-else-if="column.key === 'strength'">
-                <div>{{ record.lastMatchLabel || matchKindLabel(record.lastMatchKind) || PH_DASH }}</div>
-                <div class="portal-citation-page__muted">
-                  {{ record.lastProbedAt ? formatDateTime(record.lastProbedAt) : '这个区间内没有查过它' }}
-                </div>
-              </template>
-              <template v-else-if="column.key === 'op'">
-                <a-button size="small" type="link" :disabled="!record.citeCount" @click="openEvidence(record)">
-                  看证据
-                </a-button>
-              </template>
-            </template>
-          </data-table>
+            </data-table>
+          </div>
         </template>
 
         <template v-else>
@@ -151,23 +166,25 @@
               :style="{ height: trafficChartHeight + 'px' }"
             ></div>
           </div>
-          <data-table
-            :data-source="traffic.buckets || []"
-            :columns="trafficColumns"
-            :loading="trafficLoading"
-            :error="trafficError"
-            :retry="loadTraffic"
-            row-key="key"
-            size="middle"
-          >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'domains'">
-                <a-space wrap>
-                  <a-tag v-for="domain in record.topDomains" :key="domain">{{ domain }}</a-tag>
-                </a-space>
+          <div class="citation-table-wrap">
+            <data-table
+              :data-source="traffic.buckets || []"
+              :columns="trafficColumns"
+              :loading="trafficLoading"
+              :error="trafficError"
+              :retry="loadTraffic"
+              row-key="key"
+              size="middle"
+            >
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'domains'">
+                  <a-space wrap>
+                    <a-tag v-for="domain in record.topDomains" :key="domain">{{ domain }}</a-tag>
+                  </a-space>
+                </template>
               </template>
-            </template>
-          </data-table>
+            </data-table>
+          </div>
           <a-alert v-if="traffic.notice" type="warning" show-icon :message="traffic.notice" />
           <div v-if="traffic.totalViews" class="traffic-foot">
             {{ traffic.from }} ~ {{ traffic.to }} 合计 {{ traffic.totalViews }} 次浏览。
@@ -175,9 +192,10 @@
           </div>
         </template>
       </div>
-    </section>
+    </UiCard>
 
-    <a-drawer v-model:open="evidenceOpen" :title="evidenceTitle" width="820" placement="right">
+    <!-- 证据详情：右侧玻璃抽屉；每条证据是一张纯白小卡，问 / 答 / 命中字面串照旧 -->
+    <UiDrawer v-model:open="evidenceOpen" :title="evidenceTitle" :width="480">
       <a-spin :spinning="evidenceLoading">
         <state-block v-if="evidenceError" state="error" :detail="evidenceError" />
         <state-block
@@ -185,20 +203,22 @@
           state="empty"
           title="这条对象当前没有可展示的命中记录"
         />
-        <div v-for="item in evidence" :key="item.hitId" class="portal-citation-page__evidence">
-          <div class="portal-citation-page__head">
-            <a-tag color="green">{{ item.matchLabel || matchKindLabel(item.matchKind) }}</a-tag>
-            <span>{{ item.provider }} / {{ item.modelName }}</span>
-            <span class="portal-citation-page__muted">{{ item.probedAt ? formatDateTime(item.probedAt) : '' }}</span>
+        <div v-else class="evidence-list">
+          <div v-for="item in evidence" :key="item.hitId" class="portal-citation-page__evidence">
+            <div class="portal-citation-page__head">
+              <a-tag color="green">{{ item.matchLabel || matchKindLabel(item.matchKind) }}</a-tag>
+              <span class="portal-citation-page__provider">{{ item.provider }} / {{ item.modelName }}</span>
+              <span class="portal-citation-page__muted">{{ item.probedAt ? formatDateTime(item.probedAt) : '' }}</span>
+            </div>
+            <div class="portal-citation-page__question">问：{{ item.questionText }}</div>
+            <div class="portal-citation-page__snippet">
+              答：……{{ item.snippet || '（没有可展示的上下文）' }}……
+            </div>
+            <div class="portal-citation-page__muted">命中的字面串：{{ item.matchedText }}</div>
           </div>
-          <div class="portal-citation-page__question">问：{{ item.questionText }}</div>
-          <div class="portal-citation-page__snippet">
-            答：……{{ item.snippet || '（没有可展示的上下文）' }}……
-          </div>
-          <div class="portal-citation-page__muted">命中的字面串：{{ item.matchedText }}</div>
         </div>
       </a-spin>
-    </a-drawer>
+    </UiDrawer>
   </div>
 </template>
 
@@ -225,6 +245,7 @@ import {
   type TrafficSourceResult
 } from '../../api/citation'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiDrawer, UiSegmented } from '../../components/ui'
 
 /**
  * 租户侧的「我被 AI 引用了几次、人是从哪来的」（问题三 + 问题七）。
@@ -254,6 +275,10 @@ const localeOptions = [
 ]
 /** 展示区口径：流量来源（首位默认）/ 引用明细，同一张卡里切换，不再分成两块 */
 const view = ref<'citation' | 'traffic'>('traffic')
+const viewOptions = [
+  { label: '流量来源', value: 'traffic' },
+  { label: '引用明细', value: 'citation' }
+]
 const tab = ref('page')
 const loading = ref(false)
 const trafficLoading = ref(false)
@@ -317,6 +342,13 @@ function withAlpha(hex: string, alpha: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
 }
 
+/** 系统开了「减少动态效果」时图表不做入场动画（Apple HIG） */
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
 async function renderTrafficChart(): Promise<void> {
   const el = trafficChartRef.value
   const rows = trafficChartRows.value
@@ -337,13 +369,13 @@ async function renderTrafficChart(): Promise<void> {
       trafficObserver.observe(el)
     }
   }
-  const cPrimary = cssVar('--admin-primary', '#245bff')
-  const cText = cssVar('--admin-text-secondary', '#8c8c8c')
-  const cTextPrimary = cssVar('--admin-text-primary', '#1a1a1a')
-  const cLine = cssVar('--admin-border-soft', '#f0f0f0')
-  const cSurface = cssVar('--admin-surface', '#ffffff')
+  const cPrimary = cssVar('--ui-accent', '#0071ec')
+  const cText = cssVar('--ui-label-2', 'rgba(60, 60, 67, 0.73)')
+  const cTextPrimary = cssVar('--ui-label', '#1d1d1f')
+  const cLine = cssVar('--ui-hairline', 'rgba(60, 60, 67, 0.14)')
+  const cSurface = cssVar('--ui-surface', '#ffffff')
   const option: EChartsOption = {
-    animationDuration: 500,
+    animationDuration: prefersReducedMotion() ? 0 : 500,
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow', shadowStyle: { color: withAlpha(cPrimary, 0.06) } },
@@ -352,7 +384,7 @@ async function renderTrafficChart(): Promise<void> {
       borderWidth: 1,
       textStyle: { color: cTextPrimary, fontSize: 12 },
       padding: [10, 14],
-      extraCssText: 'box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08); border-radius: 8px;'
+      extraCssText: 'box-shadow: var(--ui-shadow-card); border-radius: var(--ui-radius-popper);'
     },
     legend: {
       data: ['浏览量', '访客'],
@@ -432,6 +464,13 @@ function typeLabel(key: string): string {
 function typeCount(key: string): number {
   return targets.value.filter((row) => row.targetType === key).length
 }
+/** 对象类型分段：文案与原单选按钮一致（中文名 +（数量）） */
+const typeTabOptions = computed(() =>
+  targetTabs.value.map((key) => ({
+    label: `${typeLabel(key)}（${typeCount(key)}）`,
+    value: key
+  }))
+)
 const visibleTargets = computed(() => {
   const active = targetTabs.value.includes(tab.value) ? tab.value : targetTabs.value[0]
   return targets.value.filter((row) => row.targetType === active)
@@ -553,71 +592,127 @@ async function initPage(): Promise<void> {
 }
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .portal-citation-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--ui-gap);
+  min-width: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
 }
 
-.filter-bar {
-  row-gap: 12px;
+/* ── 玻璃工具条：站点 / 语言 / 区间 + 刷新；玻璃只出现在工具条、抽屉与弹层 ── */
+.citation-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 7px 10px;
+  background: var(--ui-glass-popover-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-popper);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+
+  :deep(.ant-btn) {
+    border-radius: var(--ui-radius-btn);
+  }
+}
+
+.citation-toolbar__fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.toolbar-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+
+  &__label {
+    flex: none;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    white-space: nowrap;
+  }
+}
+
+:deep(.toolbar-select .ant-select-selector) {
+  height: var(--ui-control-height-md) !important;
+  padding: 0 26px 0 10px !important;
+  border-radius: var(--ui-radius-btn) !important;
+  border-color: var(--ui-control-border) !important;
+  background: var(--ui-control-bg) !important;
+  font-size: var(--ui-font-caption);
+  box-shadow: none !important;
+}
+
+:deep(.toolbar-select .ant-select-selection-item) {
+  line-height: 30px !important;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+}
+
+:deep(.toolbar-select .ant-select-arrow) {
+  color: var(--ui-label-3);
+}
+
+.toolbar-range {
+  width: 244px;
+  height: var(--ui-control-height-md);
+  padding: 0 8px;
+  border-radius: var(--ui-radius-btn);
+  border-color: var(--ui-control-border);
+  background: var(--ui-control-bg);
+  box-shadow: none;
+  font-size: var(--ui-font-caption);
+}
+
+:deep(.toolbar-range .ant-picker-input > input) {
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+}
+
+:deep(.toolbar-range .ant-picker-separator),
+:deep(.toolbar-range .ant-picker-suffix) {
+  color: var(--ui-label-3);
 }
 
 .toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
 }
 
 /* 空区间口径：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin: 0;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  padding: 0 2px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
-/* 唯一展示区：一张卡里装下概览与两套明细，口径靠头部切换 */
-.cite-panel {
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
-  overflow: hidden;
-}
-
-.cite-panel__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--admin-border-soft);
-}
-
-.cite-panel__caption {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
-  line-height: 20px;
-  text-align: right;
-}
-
-.cite-panel__body {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 16px 20px 20px;
-}
-
+/* ── 引用明细读数：4 张纯白指标卡，不透明、不模糊 ── */
 .summary {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-gap);
 }
 
 .summary-tile {
@@ -625,24 +720,26 @@ async function initPage(): Promise<void> {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: 12px 14px;
-  background: var(--admin-surface-subtle);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
+  padding: 14px 16px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
 }
 
 .summary-tile__label {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
-  line-height: 18px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  line-height: 1.4;
 }
 
 .summary-tile__value {
-  color: var(--admin-text-primary);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 30px;
-  letter-spacing: -0.01em;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
+  line-height: var(--ui-font-metric-line);
+  letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -650,64 +747,155 @@ async function initPage(): Promise<void> {
   margin: 0 4px;
   font-style: normal;
   font-weight: 400;
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
 }
 
 .summary-tile__value--time {
-  font-size: 16px;
-  line-height: 30px;
+  font-size: var(--ui-font-section-title);
+  line-height: var(--ui-font-metric-line);
   white-space: nowrap;
 }
 
 .summary-tile__sub {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
-  line-height: 18px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  line-height: 1.4;
 }
 
 .summary-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 20px;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  padding: 0 2px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
 .summary-meta__item b {
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .summary-meta__hint {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
 }
 
 .summary-note {
   margin: 0;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
-  line-height: 20px;
+  padding: 0 2px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+/* ── 唯一展示区：一张纯白卡片装下两套明细，口径靠头部段控切换 ── */
+.cite-panel {
+  min-width: 0;
+  overflow: hidden;
+
+  :deep(.ui-card__header) {
+    align-items: center;
+    margin-bottom: 0;
+  }
+}
+
+.cite-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  width: 100%;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.cite-panel__caption {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  text-align: right;
+}
+
+.cite-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px 18px 18px;
 }
 
 .type-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
-  padding-top: 14px;
-  border-top: 1px dashed var(--admin-border-soft);
+}
+
+/* 表格化：纯白表体 + 细描边，表头浅灰，行 hover 跟令牌走 */
+.citation-table-wrap {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  animation: citation-fade-in var(--ui-dur-popover) ease both;
+
+  :deep(.ant-table) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    background: var(--ui-surface);
+  }
+
+  :deep(.ant-table-thead > tr > th) {
+    padding: 9px 14px;
+    color: var(--ui-label-2) !important;
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+    background: var(--ui-surface-subtle) !important;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    padding: 10px 14px;
+    font-size: var(--ui-font-body);
+    vertical-align: middle;
+    background: var(--ui-surface);
+    border-bottom: 1px solid var(--ui-hairline);
+    transition: background var(--ui-dur-fast) ease;
+  }
+
+  :deep(.ant-table-tbody > tr:hover > td) {
+    background: var(--ui-fill-hover) !important;
+  }
+
+  :deep(.ant-table-tbody > tr:last-child > td) {
+    border-bottom: none;
+  }
+
+  :deep(.ant-pagination) {
+    padding: 0 12px;
+  }
+
+  :deep(.admin-data-table__stale) {
+    margin: 12px 12px 0;
+  }
 }
 
 .traffic-chart {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
   padding: 14px 16px 10px;
-  background: var(--admin-surface-subtle);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+  animation: citation-fade-in var(--ui-dur-popover) ease both;
 }
 
 .traffic-chart__head {
@@ -719,14 +907,14 @@ async function initPage(): Promise<void> {
 }
 
 .traffic-chart__title {
-  color: var(--admin-text-primary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
   font-weight: 600;
 }
 
 .traffic-chart__hint {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
 }
 
 .traffic-chart__canvas {
@@ -735,41 +923,119 @@ async function initPage(): Promise<void> {
 }
 
 .traffic-foot {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
-  line-height: 20px;
+  padding: 0 2px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.portal-citation-page__name {
+  color: var(--ui-label);
+  overflow-wrap: anywhere;
 }
 
 .portal-citation-page__muted {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  overflow-wrap: anywhere;
+}
+
+/* ── 证据抽屉内容：每条证据一张纯白小卡 ── */
+.evidence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .portal-citation-page__evidence {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--admin-border-soft);
+  padding: 12px 14px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
 }
 
 .portal-citation-page__head {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
+}
+
+.portal-citation-page__provider {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
 .portal-citation-page__question {
   margin-bottom: 6px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 500;
+  line-height: var(--ui-font-body-line);
 }
 
 .portal-citation-page__snippet {
   margin-bottom: 6px;
   padding: 8px 10px;
-  background: var(--admin-surface-subtle);
-  border-radius: 4px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-body);
   line-height: 1.7;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
+}
+
+@keyframes citation-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 1024px) {
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 640px) {
+  .citation-toolbar {
+    padding: 8px;
+  }
+
+  .citation-toolbar__fields {
+    width: 100%;
+  }
+
+  .toolbar-field {
+    flex: 1 1 100%;
+  }
+
+  .toolbar-field :deep(.ant-select) {
+    flex: 1;
+    width: auto !important;
+    min-width: 0;
+  }
+
+  .toolbar-range {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .toolbar-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
   .cite-panel__head {
     flex-direction: column;
     align-items: flex-start;
@@ -781,11 +1047,31 @@ async function initPage(): Promise<void> {
   }
 
   .cite-panel__body {
-    padding: 12px 14px 16px;
+    padding: 14px;
+  }
+
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .summary-tile {
+    padding: 12px 14px;
   }
 
   .summary-tile__value {
     font-size: 20px;
+  }
+
+  .summary-tile__value--time {
+    font-size: var(--ui-font-body);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .citation-table-wrap,
+  .traffic-chart {
+    animation: none;
   }
 }
 </style>

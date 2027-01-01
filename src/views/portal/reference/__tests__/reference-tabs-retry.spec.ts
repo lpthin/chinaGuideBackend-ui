@@ -39,7 +39,8 @@ const COMMON_STUBS = {
   'a-tag': PASS_THROUGH('ATag'),
   'a-tooltip': PASS_THROUGH('ATooltip'),
   'a-progress': { template: '<div class="progress-stub" />' },
-  'a-modal': PASS_THROUGH('AModal'),
+  // 弹窗只在 open 时渲内容：与真实 a-modal 一致，关着的弹窗不往 DOM 里塞空态
+  'a-modal': { name: 'AModal', props: ['open'], template: '<div class="AModal-stub"><slot v-if="open" /></div>' },
   'a-form': PASS_THROUGH('AForm'),
   'a-form-item': PASS_THROUGH('AFormItem'),
   'a-input': { template: '<input class="input-stub" />' },

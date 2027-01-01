@@ -1,58 +1,116 @@
 <template>
   <div class="model-usage-page">
-    <PageTitle />
-    <a-spin :spinning="loading">
-      <a-card :bordered="false" style="margin-bottom: 16px">
-        <a-row :gutter="16" align="middle">
-          <a-col :span="18">
-            <a-space size="middle">
-              <span class="filter-label">日期范围：</span>
+    <PageTitle>
+      <template #extra>
+        <div class="header-tools">
+          <UiPopover v-model:open="rangeOpen" placement="bottom-end" :width="320" aria-label="时间范围">
+            <template #trigger="{ open: isOpen }">
+              <button
+                type="button"
+                class="glass-control"
+                :class="{ 'is-active': isOpen }"
+                :aria-expanded="isOpen"
+                aria-haspopup="dialog"
+              >
+                <span>时间范围 · {{ rangeLabel }}</span>
+                <DownOutlined class="glass-control__chev" />
+              </button>
+            </template>
+            <div class="popover-panel">
+              <div class="popover-panel__head">
+                <strong>时间范围</strong>
+                <small>只作用于这一屏的取数区间，卡片标题跟着一起变</small>
+              </div>
               <a-range-picker
                 v-model:value="dateRange"
                 :presets="dateRanges"
-                style="width: 380px"
                 @change="handleDateChange"
               />
-              <a-space>
-                <a-button
-                  :type="quickDate === 'today' ? 'primary' : 'default'"
-                  size="small"
-                  @click="setQuickDate('today')"
-                >
-                  今日
-                </a-button>
-                <a-button
-                  :type="quickDate === 'week' ? 'primary' : 'default'"
-                  size="small"
-                  @click="setQuickDate('week')"
-                >
-                  本周
-                </a-button>
-                <a-button
-                  :type="quickDate === 'month' ? 'primary' : 'default'"
-                  size="small"
-                  @click="setQuickDate('month')"
-                >
-                  本月
-                </a-button>
-                <a-button
-                  :type="quickDate === '7d' ? 'primary' : 'default'"
-                  size="small"
-                  @click="setQuickDate('7d')"
-                >
-                  近7天
-                </a-button>
-                <a-button
-                  :type="quickDate === '30d' ? 'primary' : 'default'"
-                  size="small"
-                  @click="setQuickDate('30d')"
-                >
-                  近30天
-                </a-button>
-              </a-space>
+              <p class="popover-note">
+                选完区间后点下面那一排的「查询」重新取数；今日 / 本周 / 本月 / 近7天 / 近30天 五个快捷档也在那一排。
+              </p>
+              <div class="popover-panel__foot">
+                <button type="button" class="ghost-control" @click="rangeOpen = false">收起</button>
+              </div>
+            </div>
+          </UiPopover>
+
+          <button
+            type="button"
+            class="glass-control glass-control--icon"
+            :class="{ 'is-spinning': loading }"
+            aria-label="刷新"
+            title="刷新"
+            @click="handleSearch"
+          >
+            <ReloadOutlined />
+          </button>
+
+          <button type="button" class="glass-control" @click="detailDrawerOpen = true">
+            <span>用量明细</span>
+          </button>
+
+          <button type="button" class="glass-control" @click="basisSheetOpen = true">
+            <span>计费口径</span>
+          </button>
+        </div>
+      </template>
+    </PageTitle>
+
+    <!-- 这一屏所有「总数」取的是哪一段，由后端随响应说回来，界面照念（不写死「本月」） -->
+    <div v-if="windowText" class="usage-window">{{ windowText }}</div>
+    <!-- 平台档（超管没选客户）这四格与调用日志按全部客户合计；额度那两块按客户分账，读不到 -->
+    <div v-if="isPlatformMode" class="usage-window usage-window--platform">
+      当前：全部客户合计。上方四格、趋势与调用日志是各家相加；
+      右栏「本月额度（两池分账）」和 GEO 池水位按客户分账，请先在右上角选择客户再读、再设。
+    </div>
+
+    <a-spin :spinning="loading">
+      <div class="usage-body">
+        <!-- 范围工具条：录旧的五个快捷档仍是按钮（文案与点击后的取数口径一字未改），
+             自定义区间收进右上角的「时间范围」Popover；主按钮全屏只有「查询」这一颗 -->
+        <div class="scope-bar">
+          <div class="scope-bar__left">
+            <span class="filter-label">日期范围：</span>
+            <a-space>
+              <a-button
+                size="small"
+                :class="{ 'preset-btn--active': quickDate === 'today' }"
+                @click="setQuickDate('today')"
+              >
+                今日
+              </a-button>
+              <a-button
+                size="small"
+                :class="{ 'preset-btn--active': quickDate === 'week' }"
+                @click="setQuickDate('week')"
+              >
+                本周
+              </a-button>
+              <a-button
+                size="small"
+                :class="{ 'preset-btn--active': quickDate === 'month' }"
+                @click="setQuickDate('month')"
+              >
+                本月
+              </a-button>
+              <a-button
+                size="small"
+                :class="{ 'preset-btn--active': quickDate === '7d' }"
+                @click="setQuickDate('7d')"
+              >
+                近7天
+              </a-button>
+              <a-button
+                size="small"
+                :class="{ 'preset-btn--active': quickDate === '30d' }"
+                @click="setQuickDate('30d')"
+              >
+                近30天
+              </a-button>
             </a-space>
-          </a-col>
-          <a-col :span="6" style="text-align: right">
+          </div>
+          <div class="scope-bar__actions">
             <a-space>
               <a-button @click="resetFilter">
                 <template #icon><ReloadOutlined /></template>
@@ -63,24 +121,15 @@
                 查询
               </a-button>
             </a-space>
-          </a-col>
-        </a-row>
-        <!-- 这一屏所有「总数」取的是哪一段，由后端随响应说回来，界面照念（不写死「本月」） -->
-        <div v-if="windowText" class="usage-window">{{ windowText }}</div>
-        <!-- 平台档（超管没选客户）这四格与调用日志按全部客户合计；额度那两块按客户分账，读不到 -->
-        <div v-if="isPlatformMode" class="usage-window usage-window--platform">
-          当前：全部客户合计。上方四格、趋势与调用日志是各家相加；
-          右栏「本月额度（两池分账）」和 GEO 池水位按客户分账，请先在右上角选择客户再读、再设。
+          </div>
         </div>
-      </a-card>
 
-      <!-- 统计口读失败时整排退化成一句「读取失败」：四格 ¥0.00 / 0 / 0 / 0.0% 读起来像「这个月一次都没调用」，
-           而真相是那一次请求没回来。三态语义不许互换，所以这里走 StateBlock 的 error 态。 -->
-      <a-row v-if="!statsError" :gutter="16" style="margin-bottom: 16px">
-        <a-col :span="6">
-          <a-card class="stat-card main-stat" hoverable>
+        <!-- 统计口读失败时整排退化成一句「读取失败」：四格 ¥0.00 / 0 / 0 / 0.0% 读起来像「这个月一次都没调用」，
+             而真相是那一次请求没回来。三态语义不许互换，所以这里走 StateBlock 的 error 态。 -->
+        <div v-if="!statsError" class="kpi-grid">
+          <div class="stat-tile stat-card main-stat">
             <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-ai-bg); color: var(--admin-ai-text)">
+              <div class="stat-icon stat-icon--cost">
                 <DollarOutlined />
               </div>
               <div class="stat-info">
@@ -109,12 +158,11 @@
                 />
               </div>
             </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
+          </div>
+
+          <div class="stat-tile stat-card">
             <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
+              <div class="stat-icon stat-icon--token">
                 <BlockOutlined />
               </div>
               <div class="stat-info">
@@ -125,12 +173,11 @@
                 </div>
               </div>
             </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
+          </div>
+
+          <div class="stat-tile stat-card">
             <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
+              <div class="stat-icon stat-icon--calls">
                 <ApiOutlined />
               </div>
               <div class="stat-info">
@@ -141,12 +188,11 @@
                 </div>
               </div>
             </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
+          </div>
+
+          <div class="stat-tile stat-card">
             <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-burn-text)">
+              <div class="stat-icon stat-icon--success">
                 <CheckCircleOutlined />
               </div>
               <div class="stat-info">
@@ -159,62 +205,49 @@
                 </div>
               </div>
             </div>
-          </a-card>
-        </a-col>
-      </a-row>
-      <a-row v-else style="margin-bottom: 16px">
-        <a-col :span="24">
-          <a-card :bordered="false">
-            <StateBlock
-              state="error"
-              title="这屏的统计没读到"
-              detail="总费用、Token、调用次数、成功率这四格要的是 /ai/model/stats 那一条聚合，它这一次没回来。"
-              next="点右上角「查询」重试；持续失败把本页右下角的 traceId 连同时间点提交工单。"
-            />
-          </a-card>
-        </a-col>
-      </a-row>
+          </div>
+        </div>
+        <UiCard v-else class="state-card" padding="md">
+          <StateBlock
+            state="error"
+            title="这屏的统计没读到"
+            detail="总费用、Token、调用次数、成功率这四格要的是 /ai/model/stats 那一条聚合，它这一次没回来。"
+            next="点右上角「查询」重试；持续失败把本页右下角的 traceId 连同时间点提交工单。"
+          />
+        </UiCard>
 
-      <!-- M-P27-B：这一屏的 Token 数加的是流水表的字数尺估算（提示词字数除以 4），不是网关实报。
-           这句话由 /ai/model/stats 随数发回来，界面不抄第二份。 -->
-      <TokenBasisNote v-if="!statsError" :text="statsTokenBasis" />
-
-      <a-row v-if="!statsError" :gutter="16" style="margin-bottom: 16px">
-        <a-col :span="12">
-          <a-card title="今日用量" :bordered="false">
+        <!-- M-P27-B：这一屏的 Token 数加的是流水表的字数尺估算（提示词字数除以 4），不是网关实报。
+             这句话由 /ai/model/stats 随数发回来，界面不抄第二份。 -->
+        <TokenBasisNote v-if="!statsError" :text="statsTokenBasis" />
+        <div v-if="!statsError" class="split-grid">
+          <a-card title="今日用量" :bordered="false" class="panel-card">
             <!--
               接口没给「今日」这一档（它给的是所选区间的合计），所以这里不许再拿初始值 0 顶上去。
               同一个卡片的三个数一起退化成一块说明，比三格「0 / 0 / ¥0.00」诚实。
             -->
-            <a-row v-if="hasStat('todayTokens')" :gutter="16">
-              <a-col :span="8">
-                <div class="mini-stat">
-                  <div class="mini-value">{{ todayStats.tokens.toLocaleString() }}</div>
-                  <div class="mini-label">今日 Token</div>
-                  <div class="mini-diff" :class="todayStats.tokenGrowth >= 0 ? 'up' : 'down'">
-                    {{ todayStats.tokenGrowth >= 0 ? '+' : '' }}{{ todayStats.tokenGrowth.toFixed(1) }}%
-                  </div>
+            <div v-if="hasStat('todayTokens')" class="mini-stat-row">
+              <div class="mini-stat">
+                <div class="mini-value">{{ todayStats.tokens.toLocaleString() }}</div>
+                <div class="mini-label">今日 Token</div>
+                <div class="mini-diff" :class="todayStats.tokenGrowth >= 0 ? 'up' : 'down'">
+                  {{ todayStats.tokenGrowth >= 0 ? '+' : '' }}{{ todayStats.tokenGrowth.toFixed(1) }}%
                 </div>
-              </a-col>
-              <a-col :span="8">
-                <div class="mini-stat">
-                  <div class="mini-value">{{ todayStats.calls.toLocaleString() }}</div>
-                  <div class="mini-label">今日调用</div>
-                  <div class="mini-diff" :class="todayStats.callGrowth >= 0 ? 'up' : 'down'">
-                    {{ todayStats.callGrowth >= 0 ? '+' : '' }}{{ todayStats.callGrowth.toFixed(1) }}%
-                  </div>
+              </div>
+              <div class="mini-stat">
+                <div class="mini-value">{{ todayStats.calls.toLocaleString() }}</div>
+                <div class="mini-label">今日调用</div>
+                <div class="mini-diff" :class="todayStats.callGrowth >= 0 ? 'up' : 'down'">
+                  {{ todayStats.callGrowth >= 0 ? '+' : '' }}{{ todayStats.callGrowth.toFixed(1) }}%
                 </div>
-              </a-col>
-              <a-col :span="8">
-                <div class="mini-stat">
-                  <div class="mini-value">{{ formatYuan(todayStats.cost) }}</div>
-                  <div class="mini-label">今日费用</div>
-                  <div class="mini-diff" :class="todayStats.costGrowth >= 0 ? 'up' : 'down'">
-                    {{ todayStats.costGrowth >= 0 ? '+' : '' }}{{ todayStats.costGrowth.toFixed(1) }}%
-                  </div>
+              </div>
+              <div class="mini-stat">
+                <div class="mini-value">{{ formatYuan(todayStats.cost) }}</div>
+                <div class="mini-label">今日费用</div>
+                <div class="mini-diff" :class="todayStats.costGrowth >= 0 ? 'up' : 'down'">
+                  {{ todayStats.costGrowth >= 0 ? '+' : '' }}{{ todayStats.costGrowth.toFixed(1) }}%
                 </div>
-              </a-col>
-            </a-row>
+              </div>
+            </div>
             <StateBlock
               v-else
               state="not-measured"
@@ -223,9 +256,8 @@
               next="把上面的日期切到「今日」，这一屏的数就是今天的；要一格常驻的今日数，得后端补一条按日聚合的口径。"
             />
           </a-card>
-        </a-col>
-        <a-col :span="12">
-          <a-card :title="pools.length ? '本月额度（两池分账）' : `${rangeLabel}预算`" :bordered="false">
+
+          <a-card :title="pools.length ? '本月额度（两池分账）' : `${rangeLabel}预算`" :bordered="false" class="panel-card">
             <!--
               两条路各有各的出处，界面不许把它们混成一句：
               1. 下面这块「本月额度」读的是 /billing/stats/overview 的 pools（G4 拆池之后两池各有一个
@@ -338,20 +370,24 @@
               next="右上角选一个客户 ⇒ 这一屏变成「本月额度（两池分账）」，读的是 /billing/stats/overview 的 pools（G4）；¥那一格仍等 budgetTotal 回来。"
             />
           </a-card>
-        </a-col>
-      </a-row>
-
-      <a-row :gutter="16">
-        <a-col :span="16">
-          <a-card title="用量趋势" :bordered="false">
-            <template #extra>
-              <a-radio-group v-model:value="timeRange" button-style size="small">
-                <a-radio-button value="7d">近7天</a-radio-button>
-                <a-radio-button value="30d">近30天</a-radio-button>
-                <a-radio-button value="90d">近90天</a-radio-button>
-              </a-radio-group>
+        </div>
+        <!-- 主区：左 2/3 用量趋势，右 1/3 模型分布（Top 行列表）+ 性能指标 -->
+        <div class="main-grid">
+          <UiCard class="trend-card" padding="md">
+            <template #header>
+              <div class="panel-head">
+                <div class="panel-title-group">
+                  <h3 class="panel-title">用量趋势</h3>
+                  <p class="panel-sub">按天 Token 消耗，右上角切换近 7 / 30 / 90 天会重新取数</p>
+                </div>
+                <a-radio-group v-model:value="timeRange" button-style size="small" aria-label="趋势时间范围">
+                  <a-radio-button value="7d">近7天</a-radio-button>
+                  <a-radio-button value="30d">近30天</a-radio-button>
+                  <a-radio-button value="90d">近90天</a-radio-button>
+                </a-radio-group>
+              </div>
             </template>
-            <div class="chart-container">
+            <div class="chart-container" :class="{ 'is-fading': trendFading }">
               <div class="chart-legend">
                 <span class="legend-item">
                   <span class="legend-dot token-dot"></span>
@@ -384,167 +420,323 @@
                 </div>
               </div>
             </div>
-          </a-card>
-        </a-col>
+          </UiCard>
 
-        <a-col :span="8">
-          <a-card title="模型用量分布" :bordered="false">
-            <div class="pie-chart-placeholder">
-              <div class="pie-visual">
-                <div class="pie-ring" :style="{ background: getPieGradient() }"></div>
-                <div class="pie-center">
-                  <div class="pie-total">{{ pieTotalTokens.toLocaleString() }}</div>
-                  <div class="pie-label">总 Token</div>
-                </div>
-              </div>
-              <div class="pie-legend">
-                <div
-                  v-for="(model, index) in modelUsageList"
-                  :key="index"
-                  class="legend-row"
-                >
-                  <span
-                    class="legend-color-block"
-                    :style="{ background: modelColors[index] }"
-                  ></span>
-                  <span class="legend-model-name">{{ model.name }}</span>
-                  <span class="legend-percent">{{ Number(model.percent ?? 0).toFixed(1) }}%</span>
-                </div>
-              </div>
-            </div>
-          </a-card>
-
-          <a-card title="性能指标" :bordered="false" style="margin-top: 16px">
-            <div class="performance-list">
-              <div class="performance-item">
-                <span class="perf-label">平均响应时间</span>
-                <span v-if="hasStat('avgResponseTime')" class="perf-value">{{ Math.round(avgResponseTime) }}ms</span>
-                <span v-else class="perf-value perf-value--none">未统计</span>
-              </div>
-              <div class="performance-item">
-                <span class="perf-label">P50 响应时间</span>
-                <span v-if="hasStat('p50ResponseTime')" class="perf-value">{{ Math.round(p50ResponseTime) }}ms</span>
-                <span v-else class="perf-value perf-value--none">未统计</span>
-              </div>
-              <div class="performance-item">
-                <span class="perf-label">P90 响应时间</span>
-                <span v-if="hasStat('p90ResponseTime')" class="perf-value">{{ Math.round(p90ResponseTime) }}ms</span>
-                <span v-else class="perf-value perf-value--none">未统计</span>
-              </div>
-              <!-- 这两率后端没有统计口径（GEO 那段还明确「一次超时即计入失败、不自动重试」），
-                   所以不许念 0%：0% 读起来像「一次都没重试」，而真相是「没数」。 -->
-              <div class="performance-item">
-                <span class="perf-label">失败重试率</span>
-                <span v-if="hasStat('retryRate')" class="perf-value">{{ retryRate }}%</span>
-                <span v-else class="perf-value perf-value--none">未统计</span>
-              </div>
-              <div class="performance-item">
-                <span class="perf-label">限流触发率</span>
-                <span v-if="hasStat('limitRate')" class="perf-value">{{ limitRate }}%</span>
-                <span v-else class="perf-value perf-value--none">未统计</span>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-      </a-row>
-
-      <a-row style="margin-top: 16px">
-        <a-col :span="24">
-          <a-card title="调用日志" :bordered="false">
-            <!-- 日志表的筛选/导出从卡片 #extra 移入 FilterBar，与全站一行式工具条对齐 -->
-            <filter-bar>
-              <a-select
-                v-model:value="logFilter.type"
-                style="width: 220px"
-                placeholder="按类型筛选"
-                allowClear
-                show-search
-                :options="logTypeOptions"
-                :filter-option="matchesPurposeOption"
-              />
-              <a-input-search
-                v-model:value="logFilter.keyword"
-                placeholder="搜索日志内容"
-                style="width: 240px"
-                enter-button
-              />
-              <template #actions>
-                <a-space>
-                  <a-button type="primary" :disabled="!paginatedLogs.length" @click="exportLogs">
-                    <template #icon><DownloadOutlined /></template>
-                    导出本页
-                  </a-button>
-                </a-space>
-              </template>
-            </filter-bar>
-
-            <!-- 表里「Token」那一列取的是每行的字数尺估算（token_estimate），同样不是网关实报 -->
-            <TokenBasisNote :text="logsTokenBasis" />
-
-            <DataTable
-              :scroll="{ x: 'max-content' }"
-              :columns="logColumns"
-              :data-source="paginatedLogs"
-              :pagination="false"
-              :row-key="(record: any) => record.id"
-            >
-              <template #emptyText>
-                <div class="logs-empty">
-                  <!-- 这一格为什么没行，后端答得出就逐字念它那一句；答不出用组件那句兜底，
-                       不替它挑一种成因。「有行、本地筛选没命中」是界面这一侧的过滤，
-                       不该记在后端的成因账上，所以另说一句。 -->
-                  <empty-list-hint
-                    v-if="!logList.length"
-                    :loading="loading"
-                    :read-failed="logsReadFailed"
-                    :retry="loadLogs"
-                    :empty-line="logsEmptyLine"
-                    :empty-reason="logsEmptyReason"
-                  />
-                  <p v-else-if="!paginatedLogs.length" class="filter-miss">
-                    这一页读到 {{ logList.length }} 条，按现在的筛选（{{ logFilterLabel }}）没有匹配的行——不是这一档没有调用日志。
-                  </p>
+          <div class="side-column">
+            <UiCard class="model-card" padding="md">
+              <template #header>
+                <div class="panel-title-group">
+                  <h3 class="panel-title">模型用量分布</h3>
+                  <p class="panel-sub">按 Token 占比排出前几行，完整清单在右侧「用量明细」抽屉</p>
                 </div>
               </template>
-              <template #bodyCell="{ column, record }">
-                <template v-if="column.key === 'status'">
-                  <a-tag :color="record.status === 'success' ? 'green' : 'red'">
-                    {{ record.status === 'success' ? '成功' : '失败' }}
-                  </a-tag>
-                </template>
-                <template v-if="column.key === 'tokens'">
-                  <div class="tokens-badge">{{ record.tokens ? record.tokens.toLocaleString() : '-' }}</div>
-                </template>
-                <template v-if="column.key === 'cost'">
-                  <!-- 0 与 null 是两个答案：「定过价、真免费」和「这一台模型没配价，所以不报钱」。`record.cost ? …` 会把它们并成一个「-」 -->
-                  <span class="cost-value">{{ formatYuan(record.cost) }}</span>
-                </template>
-                <template v-if="column.key === 'duration'">
-                  {{ record.duration }}ms
-                </template>
-              </template>
-            </DataTable>
+              <div class="pie-chart-placeholder">
+                <div class="pie-visual">
+                  <div class="pie-ring" :style="{ background: getPieGradient() }"></div>
+                  <div class="pie-center">
+                    <div class="pie-total">{{ pieTotalTokens.toLocaleString() }}</div>
+                    <div class="pie-label">总 Token</div>
+                  </div>
+                </div>
+                <div class="pie-legend">
+                  <div
+                    v-for="(model, index) in modelUsageList"
+                    :key="index"
+                    class="legend-row"
+                  >
+                    <span
+                      class="legend-color-block"
+                      :style="{ background: modelColors[index] }"
+                    ></span>
+                    <span class="legend-model-name">{{ model.name }}</span>
+                    <span class="legend-bar" aria-hidden="true">
+                      <i :style="{ width: `${Math.min(100, Math.max(0, Number(model.percent ?? 0)))}%` }"></i>
+                    </span>
+                    <span class="legend-percent">{{ Number(model.percent ?? 0).toFixed(1) }}%</span>
+                  </div>
+                </div>
+              </div>
+            </UiCard>
 
-            <div class="pagination-wrapper">
-              <a-pagination
-                v-model:current="logPagination.current"
-                v-model:pageSize="logPagination.pageSize"
-                :total="logTotal"
-                show-size-changer
-                :page-size-options="['20', '50', '100']"
-                show-quick-jumper
-                :show-total="(total: number) => localFilterActive ? `本页匹配 ${total} 条` : `共 ${total} 条`"
-              />
+            <UiCard class="perf-card" padding="md">
+              <template #header>
+                <div class="panel-title-group">
+                  <h3 class="panel-title">性能指标</h3>
+                  <p class="panel-sub">响应时间取均值与分位；两率后端没有口径就念「未统计」</p>
+                </div>
+              </template>
+              <div class="performance-list">
+                <div class="performance-item">
+                  <span class="perf-label">平均响应时间</span>
+                  <span v-if="hasStat('avgResponseTime')" class="perf-value">{{ Math.round(avgResponseTime) }}ms</span>
+                  <span v-else class="perf-value perf-value--none">未统计</span>
+                </div>
+                <div class="performance-item">
+                  <span class="perf-label">P50 响应时间</span>
+                  <span v-if="hasStat('p50ResponseTime')" class="perf-value">{{ Math.round(p50ResponseTime) }}ms</span>
+                  <span v-else class="perf-value perf-value--none">未统计</span>
+                </div>
+                <div class="performance-item">
+                  <span class="perf-label">P90 响应时间</span>
+                  <span v-if="hasStat('p90ResponseTime')" class="perf-value">{{ Math.round(p90ResponseTime) }}ms</span>
+                  <span v-else class="perf-value perf-value--none">未统计</span>
+                </div>
+                <!-- 这两率后端没有统计口径（GEO 那段还明确「一次超时即计入失败、不自动重试」），
+                     所以不许念 0%：0% 读起来像「一次都没重试」，而真相是「没数」。 -->
+                <div class="performance-item">
+                  <span class="perf-label">失败重试率</span>
+                  <span v-if="hasStat('retryRate')" class="perf-value">{{ retryRate }}%</span>
+                  <span v-else class="perf-value perf-value--none">未统计</span>
+                </div>
+                <div class="performance-item">
+                  <span class="perf-label">限流触发率</span>
+                  <span v-if="hasStat('limitRate')" class="perf-value">{{ limitRate }}%</span>
+                  <span v-else class="perf-value perf-value--none">未统计</span>
+                </div>
+              </div>
+            </UiCard>
+          </div>
+        </div>
+        <!-- 最近调用：这一页已加载的最新几条摘要；完整明细与分页仍在下面「调用日志」那张表 -->
+        <UiCard class="recent-card" padding="md">
+          <template #header>
+            <div class="panel-head">
+              <div class="panel-title-group">
+                <h3 class="panel-title">最近调用</h3>
+                <p class="panel-sub">这一页已加载的最新 {{ recentCalls.length }} 条，完整明细进右侧抽屉或下方表格</p>
+              </div>
+              <button
+                type="button"
+                class="ghost-control"
+                :disabled="!logList.length"
+                @click="detailDrawerOpen = true"
+              >
+                查看全部
+              </button>
             </div>
-          </a-card>
-        </a-col>
-      </a-row>
+          </template>
+          <ul v-if="recentCalls.length" class="recent-list">
+            <li v-for="row in recentCalls" :key="row.id" class="recent-row">
+              <span class="recent-time">{{ formatDateTime(row.createdAt) }}</span>
+              <span class="recent-model">{{ row.model }}</span>
+              <span class="recent-type">{{ aiCallPurposeLabel(row.type) }}</span>
+              <span class="recent-tokens">{{ row.tokens ? row.tokens.toLocaleString() : '-' }}</span>
+              <span class="recent-status" :class="row.status === 'success' ? 'is-ok' : 'is-bad'">
+                {{ row.status === 'success' ? '成功' : '失败' }}
+              </span>
+            </li>
+          </ul>
+          <UiEmpty
+            v-else
+            size="sm"
+            title="还没有可摆的调用"
+            description="选一个更大的时间范围，或确认右上角已经选定客户。"
+          />
+        </UiCard>
+
+        <UiCard class="logs-card" padding="md">
+          <template #header>
+            <div class="panel-title-group">
+              <h3 class="panel-title">调用日志</h3>
+              <p class="panel-sub">类型与关键词只在当前这一页已加载的数据里筛；分页由后端给</p>
+            </div>
+          </template>
+          <!-- 日志表的筛选/导出从卡片 #extra 移入 FilterBar，与全站一行式工具条对齐 -->
+          <filter-bar>
+            <a-select
+              v-model:value="logFilter.type"
+              style="width: 220px"
+              placeholder="按类型筛选"
+              allowClear
+              show-search
+              :options="logTypeOptions"
+              :filter-option="matchesPurposeOption"
+            />
+            <a-input-search
+              v-model:value="logFilter.keyword"
+              placeholder="搜索日志内容"
+              style="width: 240px"
+              enter-button
+            />
+            <template #actions>
+              <a-space>
+                <a-button :disabled="!paginatedLogs.length" @click="exportLogs">
+                  <template #icon><DownloadOutlined /></template>
+                  导出本页
+                </a-button>
+              </a-space>
+            </template>
+          </filter-bar>
+
+          <!-- 表里「Token」那一列取的是每行的字数尺估算（token_estimate），同样不是网关实报 -->
+          <TokenBasisNote :text="logsTokenBasis" />
+
+          <DataTable
+            :scroll="{ x: 'max-content' }"
+            :columns="logColumns"
+            :data-source="paginatedLogs"
+            :pagination="false"
+            :row-key="(record: any) => record.id"
+          >
+            <template #emptyText>
+              <div class="logs-empty">
+                <!-- 这一格为什么没行，后端答得出就逐字念它那一句；答不出用组件那句兜底，
+                     不替它挑一种成因。「有行、本地筛选没命中」是界面这一侧的过滤，
+                     不该记在后端的成因账上，所以另说一句。 -->
+                <empty-list-hint
+                  v-if="!logList.length"
+                  :loading="loading"
+                  :read-failed="logsReadFailed"
+                  :retry="loadLogs"
+                  :empty-line="logsEmptyLine"
+                  :empty-reason="logsEmptyReason"
+                />
+                <p v-else-if="!paginatedLogs.length" class="filter-miss">
+                  这一页读到 {{ logList.length }} 条，按现在的筛选（{{ logFilterLabel }}）没有匹配的行——不是这一档没有调用日志。
+                </p>
+              </div>
+            </template>
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'status'">
+                <a-tag :color="record.status === 'success' ? 'green' : 'red'">
+                  {{ record.status === 'success' ? '成功' : '失败' }}
+                </a-tag>
+              </template>
+              <template v-if="column.key === 'tokens'">
+                <div class="tokens-badge">{{ record.tokens ? record.tokens.toLocaleString() : '-' }}</div>
+              </template>
+              <template v-if="column.key === 'cost'">
+                <!-- 0 与 null 是两个答案：「定过价、真免费」和「这一台模型没配价，所以不报钱」。`record.cost ? …` 会把它们并成一个「-」 -->
+                <span class="cost-value">{{ formatYuan(record.cost) }}</span>
+              </template>
+              <template v-if="column.key === 'duration'">
+                {{ record.duration }}ms
+              </template>
+            </template>
+          </DataTable>
+
+          <div class="pagination-wrapper">
+            <a-pagination
+              v-model:current="logPagination.current"
+              v-model:pageSize="logPagination.pageSize"
+              :total="logTotal"
+              show-size-changer
+              :page-size-options="['20', '50', '100']"
+              show-quick-jumper
+              :show-total="(total: number) => localFilterActive ? `本页匹配 ${total} 条` : `共 ${total} 条`"
+            />
+          </div>
+        </UiCard>
+      </div>
     </a-spin>
+
+    <!-- 完整用量明细进抽屉：只念这一屏已经取到的真数据（按模型 / 按天），不另发请求 -->
+    <UiDrawer
+      v-model:open="detailDrawerOpen"
+      title="完整用量明细"
+      :subtitle="detailDrawerSubtitle"
+      :width="460"
+    >
+      <div class="detail-body">
+        <div class="detail-summary">
+          <div class="detail-cell">
+            <small>{{ rangeLabel }} Token 消耗</small>
+            <strong>{{ totalTokens.toLocaleString() }}</strong>
+          </div>
+          <div class="detail-cell">
+            <small>{{ rangeLabel }}调用次数</small>
+            <strong>{{ totalCalls.toLocaleString() }}</strong>
+          </div>
+          <div class="detail-cell">
+            <small>{{ rangeLabel }}总费用</small>
+            <strong>{{ formatYuan(totalCost) }}</strong>
+          </div>
+        </div>
+
+        <section class="detail-section">
+          <h4 class="detail-heading">按模型（{{ modelUsageList.length }} 条）</h4>
+          <ul v-if="modelUsageList.length" class="detail-list">
+            <li v-for="(model, index) in modelUsageList" :key="index" class="detail-row">
+              <span class="detail-row__name">{{ model.name }}</span>
+              <span class="detail-row__num">{{ Number(model.tokens ?? 0).toLocaleString() }} Token</span>
+              <span class="detail-row__pct">{{ Number(model.percent ?? 0).toFixed(1) }}%</span>
+            </li>
+          </ul>
+          <UiEmpty
+            v-else
+            size="sm"
+            title="这一段还没有按模型的用量"
+            description="换一个时间范围，或等有调用之后再来看。"
+          />
+        </section>
+
+        <section class="detail-section">
+          <h4 class="detail-heading">按天（{{ usageChartData.length }} 条）</h4>
+          <ul v-if="usageChartData.length" class="detail-list">
+            <li v-for="(item, index) in usageChartData" :key="index" class="detail-row">
+              <span class="detail-row__name">{{ item.date }}</span>
+              <span class="detail-row__num">{{ Number(item.tokens ?? 0).toLocaleString() }} Token</span>
+            </li>
+          </ul>
+          <UiEmpty
+            v-else
+            size="sm"
+            title="这段趋势区间还没有按天数据"
+            description="趋势图右上角可以切近 7 / 30 / 90 天。"
+          />
+        </section>
+      </div>
+    </UiDrawer>
+
+    <!-- 计费口径进 Sheet：费用 / Token 尺 / 两池额度 / 未统计 / 取数区间五段，口径与页面上的注释同源 -->
+    <UiSheet v-model:open="basisSheetOpen" title="计费口径" :width="480">
+      <div class="basis-body">
+        <section class="basis-block">
+          <h4>费用（¥）</h4>
+          <p>
+            按每一次出网逐笔记账：模型配了单价，就按「这一笔当时那台模型的单价」把 cost_estimate 算死再落库。
+            三种读法不许互换：有数 = 是真账；¥0.00 = 这段窗口里定价模型真免费；未配价 = 窗口里全是没定价的模型，
+            这一格没有数。单价到「模型配置」页填，改价不回填已经落库的历史账。
+          </p>
+        </section>
+        <section class="basis-block">
+          <h4>Token 数</h4>
+          <p>
+            这一屏的 Token 加的是调用流水里的字数尺估算（提示词字数除以 4），不是网关实报；
+            这把尺由统计口与日志口随数发回，界面只原样念。
+          </p>
+        </section>
+        <section class="basis-block">
+          <h4>额度（两池分账）</h4>
+          <p>
+            选定客户才读得到：通用 AI 额度池跟着这个客户的计费套餐，GEO 诊断专用池由超级管理员在本页设，
+            没设 = 不限制（不是「额度为 0」）。额度按 Token 记，与上方「总费用」不是同一本账：
+            费用每一次出网都涨，额度只由真正扣它的流水线写，两块对不上是口径不同，不是漏记。
+          </p>
+        </section>
+        <section class="basis-block">
+          <h4>环比与那两率</h4>
+          <p>
+            较上月 / 较昨日、失败重试率、限流触发率、平均与 P50 / P90 响应时间都由后端统计口回；
+            接口没回这一项就念「未统计」，不拿 0 顶替。费用这一路没配价时叫「未配价」，与「未统计」是两个词。
+          </p>
+        </section>
+        <section class="basis-block">
+          <h4>趋势与取数区间</h4>
+          <p>
+            趋势图独立按最近 7 / 30 / 90 天向趋势接口取数；四张指标卡与调用日志按页面上选的日期范围取数，
+            实际区间由后端随响应说回来（含末日整天）。调用日志的类型与关键词筛选只在当前这一页已加载的数据里做。
+          </p>
+        </section>
+      </div>
+      <template #footer="{ close }">
+        <button type="button" class="ghost-control" @click="close">知道了</button>
+      </template>
+    </UiSheet>
   </div>
 </template>
-
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, watch, h } from 'vue'
+import { ref, reactive, computed, onMounted, watch, nextTick, h } from 'vue'
 import message from 'ant-design-vue/es/message'
 import dayjs, { type Dayjs } from 'dayjs'
 import {
@@ -557,6 +749,7 @@ import {
   DownloadOutlined,
   SearchOutlined,
   ReloadOutlined,
+  DownOutlined,
 } from '@ant-design/icons-vue'
 import { aiModelApi } from '../../api/ai-model'
 import FilterBar from '../../components/FilterBar.vue'
@@ -580,6 +773,7 @@ import {
 } from '../../utils/emptyPage'
 import PageTitle from '../../components/PageTitle.vue'
 import ExplainHint from '../../components/ExplainHint.vue'
+import { UiCard, UiPopover, UiDrawer, UiSheet, UiEmpty } from '../../components/ui'
 
 const authStore = useAuthStore()
 
@@ -780,6 +974,11 @@ const p90ResponseTime = ref(0)
 const retryRate = ref<number | null>(null)
 const limitRate = ref<number | null>(null)
 
+// 纯展示态：时间范围 Popover / 明细抽屉 / 计费口径 Sheet 的开合，以及趋势图切换范围时的淡入
+const rangeOpen = ref(false)
+const detailDrawerOpen = ref(false)
+const basisSheetOpen = ref(false)
+const trendFading = ref(false)
 const modelColors = ['#722ed1', '#1890ff', '#52c41a', '#fa8c16', '#eb2f96']
 
 const modelUsageList = ref<any[]>([])
@@ -839,6 +1038,14 @@ const logPagination = reactive({
 })
 
 const logList = ref<any[]>([])
+
+/** 纯展示：最近调用摘要取这一页已加载的最新几条，完整明细仍在下方表格与右侧抽屉里 */
+const recentCalls = computed(() => logList.value.slice(0, 5))
+
+/** 纯展示：明细抽屉的副标题，念的是这一屏已经拿到的条数 */
+const detailDrawerSubtitle = computed(
+  () => `${rangeLabel.value} · 按模型 ${modelUsageList.value.length} 条 · 按天 ${usageChartData.value.length} 条`
+)
 
 /**
  * 下拉真正摆的那些组：词表里登记过的，加上「这一页读到但词表没登记」的原码。
@@ -991,7 +1198,6 @@ const getCommonParams = () => {
     endDate: dateRange.value?.[1]?.format('YYYY-MM-DD'),
   }
 }
-
 /**
  * 接口回来的是什么，界面就只念什么（Spec-G P2 现场挖出的那条，同 §9.6 的纪律）。
  *
@@ -1134,6 +1340,8 @@ const loadUsageByModel = async () => {
 const TREND_DAYS: Record<string, number> = { '7d': 7, '30d': 30, '90d': 90 }
 
 const loadUsageTrend = async () => {
+  // 范围切换时让图表淡入一次（纯展示，不参与取数）
+  trendFading.value = true
   try {
     const days = TREND_DAYS[timeRange.value] ?? 7
     const end = dayjs()
@@ -1148,12 +1356,13 @@ const loadUsageTrend = async () => {
     logError('ai/model-usage-view', 'Failed to load usage trend:', error)
     usageChartData.value = []
   }
+  await nextTick()
+  trendFading.value = false
 }
 
 watch(timeRange, () => {
   loadUsageTrend()
 })
-
 const loadLogs = async () => {
   logsEmptyLine.value = ''
   logsEmptyReason.value = null
@@ -1282,51 +1491,285 @@ onMounted(() => {
   fetchData()
 })
 </script>
-
 <style scoped lang="less">
 .model-usage-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
   width: 100%;
+  min-width: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+
+  :deep(.page-title) {
+    margin-bottom: 0;
+  }
 }
 
-.filter-label {
-  font-size: var(--admin-font-size-body);
-  color: var(--admin-text-secondary);
-  font-weight: 500;
+.header-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.glass-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover:not(:disabled) {
+    background: var(--ui-control-bg);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  &.is-active {
+    color: var(--ui-accent-text);
+    border-color: var(--ui-accent);
+  }
+
+  &--icon {
+    width: 28px;
+    padding: 0;
+  }
+
+  &__chev {
+    flex: none;
+    font-size: 10px;
+    color: var(--ui-label-3);
+  }
+}
+
+.glass-control--icon.is-spinning :deep(.anticon) {
+  animation: usage-spin 0.8s linear infinite;
+}
+
+@keyframes usage-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ghost-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  color: var(--ui-label-2);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-btn);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease;
+
+  &:hover:not(:disabled) {
+    color: var(--ui-label);
+    background: var(--ui-fill-hover);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+}
+
+.popover-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 4px 2px;
+
+  &__head {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+
+    strong {
+      color: var(--ui-label);
+      font-size: var(--ui-font-body);
+      font-weight: 600;
+    }
+
+    small {
+      color: var(--ui-label-2);
+      font-size: var(--ui-font-micro);
+    }
+  }
+
+  &__foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--ui-hairline);
+  }
+}
+
+.popover-note {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  line-height: 1.55;
 }
 
 /* 取数区间那一行：数本身没说错，说的是「这是哪一段的数」 */
 .usage-window {
-  margin-top: 8px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
+  padding: 0 2px;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-3);
 }
 
 /* 平台档那一句是「这屏按什么范围读」的交代，别和取数区间一样淡 */
 .usage-window--platform {
-  color: var(--admin-primary);
+  color: var(--ui-accent-text);
 }
 
-.perf-value--none {
-  color: var(--admin-text-muted);
-  font-weight: 400;
+.usage-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  min-width: 0;
+}
+
+.scope-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+
+  &__left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+}
+
+.filter-label {
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  color: var(--ui-label-2);
+}
+
+.scope-bar__left .preset-btn--active {
+  color: var(--ui-accent-text);
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-gap);
+}
+
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring);
+
+  &:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--ui-shadow-card-hover);
+  }
 }
 
 .stat-card {
   .stat-content {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
+    min-width: 0;
   }
 
   .stat-icon {
-    width: 56px;
-    height: 56px;
-    border-radius: 12px;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--ui-radius-pill);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 24px;
-    color: #fff;
+    font-size: 20px;
+    background: var(--ui-fill);
+    color: var(--ui-label-2);
+
+    &--cost {
+      background: var(--ui-fill);
+      color: var(--ui-orange-text);
+    }
+
+    &--token {
+      background: var(--ui-accent-soft);
+      color: var(--ui-accent-text);
+    }
+
+    &--success {
+      background: var(--ui-fill);
+      color: var(--ui-green-text);
+    }
   }
 
   .stat-info {
@@ -1337,71 +1780,138 @@ onMounted(() => {
   }
 
   .stat-value {
-    font-size: var(--admin-font-size-display);
-    font-weight: 600;
-    color: var(--admin-text-primary);
-    line-height: 1.2;
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-label);
   }
 
   // 「未配价」不是一个数，不许长得像读数：褪成灰、不加重，免得这一眼扫过去仍当成 ¥ 的额度
   .stat-value--none {
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3);
     font-weight: 400;
   }
 
   .stat-note {
+    display: block;
     margin: 6px 0 0;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-micro);
     line-height: 1.5;
-    color: var(--admin-text-muted);
+    color: var(--ui-label-2);
   }
 
   .stat-title {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
-    margin-top: 4px;
+    font-size: var(--ui-font-micro);
+    color: var(--ui-label-2);
+    margin-top: 2px;
   }
 
   .stat-trend {
-    font-size: var(--admin-font-size-caption);
-    margin-top: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: var(--ui-font-micro);
+    font-weight: 500;
+    margin-top: 6px;
 
     &.up {
-      color: var(--admin-success-text);
+      color: var(--ui-green-text);
     }
 
     &.down {
-      color: var(--admin-danger-text);
+      color: var(--ui-danger-text);
     }
   }
 }
 
+.state-card {
+  min-width: 0;
+}
+/* 仍用 a-card 的两块（今日用量 / 本月额度）：标题要留在 a-card 上（守卫测试按 title 戳 .st-title），
+   外观在这一层收成纯白内容卡：不透明、1px 细线、轻阴影，不用毛玻璃 */
+.panel-card {
+  min-width: 0;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+  transition: box-shadow var(--ui-dur-fast) ease;
+
+  &:hover {
+    box-shadow: var(--ui-shadow-card-hover);
+  }
+
+  :deep(.ant-card-head) {
+    min-height: 0;
+    padding: 16px 18px 0;
+    background: transparent;
+    border-bottom: 0;
+  }
+
+  :deep(.ant-card-head-title) {
+    padding: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+  }
+
+  :deep(.ant-card-extra) {
+    padding: 0;
+  }
+
+  :deep(.ant-card-body) {
+    padding: 12px 18px 16px;
+    color: var(--ui-label);
+  }
+}
+
+.split-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-gap);
+  align-items: start;
+}
+
+.mini-stat-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
 .mini-stat {
   text-align: center;
-  padding: 8px 0;
+  padding: 8px 6px;
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
 
   .mini-value {
-    font-size: var(--admin-font-size-display);
-    font-weight: 600;
-    color: var(--admin-text-primary);
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-label);
   }
 
   .mini-label {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
-    margin-top: 4px;
+    font-size: var(--ui-font-micro);
+    color: var(--ui-label-2);
+    margin-top: 2px;
   }
 
   .mini-diff {
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-micro);
     margin-top: 4px;
+    color: var(--ui-label-3);
 
     &.up {
-      color: var(--admin-success-text);
+      color: var(--ui-green-text);
     }
 
     &.down {
-      color: var(--admin-danger-text);
+      color: var(--ui-danger-text);
     }
   }
 }
@@ -1414,27 +1924,28 @@ onMounted(() => {
   }
 
   .budget-label {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-2);
   }
 
   .budget-value {
-    font-size: var(--admin-font-size-display);
-    font-weight: 600;
-    color: var(--admin-text-primary);
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    color: var(--ui-label);
   }
 
   .budget-remaining {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-2);
     margin-top: 8px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
   }
 
   .budget-days {
-    color: var(--admin-ai-text);
+    color: var(--ui-accent-text);
     font-weight: 500;
   }
 }
@@ -1447,7 +1958,7 @@ onMounted(() => {
   .pool-row + .pool-row {
     margin-top: 16px;
     padding-top: 16px;
-    border-top: 1px solid var(--admin-border-soft);
+    border-top: 1px solid var(--ui-hairline);
   }
 
   .pool-head {
@@ -1459,33 +1970,34 @@ onMounted(() => {
   }
 
   .pool-name {
-    font-size: var(--admin-font-size-body);
+    font-size: var(--ui-font-body);
     font-weight: 600;
-    color: var(--admin-text-primary);
+    color: var(--ui-label);
   }
 
   .pool-nums {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-2);
   }
 
   .pool-ledger {
     margin-top: 8px;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-2);
   }
 
   .pool-note {
     margin-top: 16px;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
+    font-size: var(--ui-font-caption);
+    line-height: 1.55;
+    color: var(--ui-label-2);
   }
 
   /* 「不限制」那一行替代进度条的位置：没有分母就没有百分比，这里留一句解释而不是画一条 0% 的条子 */
   .pool-unlimited {
     margin-top: 8px;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-success-text);
+    font-size: var(--ui-font-caption);
+    color: var(--ui-green-text);
   }
 
   /*
@@ -1495,70 +2007,126 @@ onMounted(() => {
   .geo-quota-setter {
     margin-top: 16px;
     padding-top: 16px;
-    border-top: 1px dashed var(--admin-border-soft);
+    border-top: 1px dashed var(--ui-hairline);
 
     .geo-quota-setter__title {
       margin-bottom: 8px;
-      font-size: var(--admin-font-size-dense);
+      font-size: var(--ui-font-caption);
       font-weight: 600;
-      color: var(--admin-text-primary);
+      color: var(--ui-label);
     }
 
     .geo-quota-setter__now {
       margin-top: 8px;
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-primary);
+      font-size: var(--ui-font-caption);
+      color: var(--ui-label);
     }
 
     .geo-quota-setter__note {
       margin-top: 4px;
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-secondary);
+      font-size: var(--ui-font-caption);
+      color: var(--ui-label-2);
     }
 
     .geo-quota-setter__who {
       margin-top: 4px;
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-muted);
+      font-size: var(--ui-font-micro);
+      color: var(--ui-label-3);
     }
   }
 }
 
+.main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--ui-gap);
+  align-items: start;
+}
+
+.side-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  min-width: 0;
+}
+
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+  width: 100%;
+}
+
+.panel-title-group {
+  min-width: 0;
+}
+
+.panel-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.panel-sub {
+  margin: 2px 0 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  line-height: var(--ui-font-caption-line);
+}
+
+.trend-card,
+.model-card,
+.perf-card,
+.recent-card,
+.logs-card {
+  min-width: 0;
+}
+
 .chart-container {
   height: 280px;
-  padding: 16px 0;
+  padding: 8px 0 0;
+  opacity: 1;
+  transition: opacity var(--ui-dur-popover) var(--ui-ease-spring);
+
+  &.is-fading {
+    opacity: 0.35;
+  }
 
   .chart-legend {
     display: flex;
-    gap: 24px;
-    margin-bottom: 16px;
-    padding: 0 16px;
+    gap: 20px;
+    margin-bottom: 12px;
 
     .legend-item {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: var(--admin-font-size-dense);
-      color: var(--admin-text-secondary);
+      gap: 6px;
+      font-size: var(--ui-font-caption);
+      color: var(--ui-label-2);
     }
 
     .legend-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
+      width: 9px;
+      height: 9px;
+      border-radius: var(--ui-radius-pill);
 
       &.token-dot {
-        background: var(--admin-primary);
+        background: var(--ui-accent);
       }
 
       &.cost-dot {
-        background: var(--admin-ai-text);
+        background: var(--ui-orange-text);
       }
     }
   }
 
   .chart-area {
-    height: 200px;
+    height: 212px;
     display: flex;
     flex-direction: column;
   }
@@ -1567,8 +2135,8 @@ onMounted(() => {
     flex: 1;
     display: flex;
     align-items: flex-end;
-    gap: 12px;
-    padding: 0 16px;
+    gap: 10px;
+    min-height: 0;
   }
 
   .bar-group {
@@ -1581,13 +2149,13 @@ onMounted(() => {
 
   .bar {
     width: 100%;
-    max-width: 40px;
-    border-radius: 4px 4px 0 0;
+    max-width: 36px;
+    border-radius: var(--ui-radius-sm) var(--ui-radius-sm) 0 0;
     position: relative;
-    transition: height 0.3s ease;
+    transition: height var(--ui-dur-popover) var(--ui-ease-spring);
 
     &.bar-token {
-      background: linear-gradient(180deg, var(--admin-primary) 0%, var(--admin-primary-2) 100%);
+      background: linear-gradient(180deg, var(--ui-accent) 0%, var(--ui-accent-hover) 100%);
     }
 
     .bar-tooltip {
@@ -1595,11 +2163,12 @@ onMounted(() => {
       top: -24px;
       left: 50%;
       transform: translateX(-50%);
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-secondary);
+      font-size: var(--ui-font-micro);
+      font-variant-numeric: tabular-nums;
+      color: var(--ui-label-2);
       white-space: nowrap;
       opacity: 0;
-      transition: opacity 0.2s;
+      transition: opacity var(--ui-dur-fast) ease;
     }
 
     &:hover .bar-tooltip {
@@ -1609,29 +2178,53 @@ onMounted(() => {
 
   .chart-labels {
     display: flex;
-    padding: 8px 16px 0;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--ui-hairline);
 
     .chart-label {
       flex: 1;
       text-align: center;
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-muted);
+      font-size: var(--ui-font-micro);
+      color: var(--ui-label-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
   }
+}
+
+.trend-card :deep(.ant-radio-button-wrapper) {
+  color: var(--ui-label-2);
+  background: var(--ui-surface);
+  border-color: var(--ui-hairline);
+
+  &:hover {
+    color: var(--ui-accent-text);
+  }
+}
+
+.trend-card :deep(.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled)) {
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-soft);
+  border-color: var(--ui-accent);
+}
+
+.trend-card :deep(.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled)::before) {
+  background: var(--ui-accent);
 }
 
 .pie-chart-placeholder {
   .pie-visual {
     position: relative;
-    width: 160px;
-    height: 160px;
+    width: 152px;
+    height: 152px;
     margin: 0 auto;
   }
 
   .pie-ring {
     width: 100%;
     height: 100%;
-    border-radius: 50%;
+    border-radius: var(--ui-radius-pill);
     mask: radial-gradient(transparent 55%, #000 55%);
   }
 
@@ -1643,43 +2236,77 @@ onMounted(() => {
     text-align: center;
 
     .pie-total {
-      font-size: var(--admin-font-size-display);
-      font-weight: 600;
-      color: var(--admin-text-primary);
+      font-size: var(--ui-font-metric);
+      font-weight: var(--ui-font-metric-weight);
+      line-height: var(--ui-font-metric-line);
+      font-variant-numeric: tabular-nums;
+      color: var(--ui-label);
     }
 
     .pie-label {
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-secondary);
+      font-size: var(--ui-font-micro);
+      color: var(--ui-label-2);
     }
   }
 
   .pie-legend {
-    margin-top: 20px;
-    padding: 0 8px;
+    margin-top: 16px;
 
     .legend-row {
       display: flex;
       align-items: center;
       gap: 8px;
-      margin-bottom: 8px;
-      font-size: var(--admin-font-size-dense);
+      min-height: 30px;
+      padding: 0 2px;
+      font-size: var(--ui-font-caption);
+      border-radius: var(--ui-radius-sm);
+      transition: background var(--ui-dur-fast) ease;
+
+      &:hover {
+        background: var(--ui-fill-hover);
+      }
     }
 
     .legend-color-block {
-      width: 10px;
-      height: 10px;
-      border-radius: 2px;
+      flex: none;
+      width: 9px;
+      height: 9px;
+      border-radius: var(--ui-radius-sm);
     }
 
     .legend-model-name {
+      flex: 0 1 auto;
+      max-width: 45%;
+      color: var(--ui-label);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .legend-bar {
       flex: 1;
-      color: var(--admin-text-secondary);
+      height: 5px;
+      min-width: 24px;
+      border-radius: var(--ui-radius-pill);
+      background: var(--ui-fill);
+      overflow: hidden;
+
+      i {
+        display: block;
+        height: 100%;
+        border-radius: var(--ui-radius-pill);
+        background: var(--ui-accent);
+        transition: width var(--ui-dur-popover) var(--ui-ease-spring);
+      }
     }
 
     .legend-percent {
-      color: var(--admin-ai-text);
-      font-weight: 500;
+      flex: none;
+      min-width: 48px;
+      text-align: right;
+      color: var(--ui-label);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
     }
   }
 }
@@ -1689,42 +2316,124 @@ onMounted(() => {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--admin-surface-subtle);
+    min-height: var(--ui-row-height-compact);
+    border-bottom: 1px solid var(--ui-hairline);
 
     &:last-child {
       border-bottom: none;
     }
 
     .perf-label {
-      font-size: var(--admin-font-size-dense);
-      color: var(--admin-text-secondary);
+      font-size: var(--ui-font-caption);
+      color: var(--ui-label-2);
     }
 
     .perf-value {
-      font-size: var(--admin-font-size-body);
+      font-size: var(--ui-font-body);
       font-weight: 600;
-      color: var(--admin-text-primary);
+      font-variant-numeric: tabular-nums;
+      color: var(--ui-label);
     }
+  }
+}
+
+.perf-value--none {
+  color: var(--ui-label-3);
+  font-weight: 400;
+}
+
+.recent-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent-row {
+  display: grid;
+  grid-template-columns: 150px 110px minmax(0, 1fr) 90px 60px;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--ui-row-height);
+  padding: 0 4px;
+  border-bottom: 1px solid var(--ui-hairline);
+  font-size: var(--ui-font-caption);
+  border-radius: var(--ui-radius-sm);
+  transition: background var(--ui-dur-fast) ease;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &:hover {
+    background: var(--ui-fill-hover);
+  }
+}
+
+.recent-time {
+  color: var(--ui-label-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.recent-model {
+  color: var(--ui-label);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recent-type {
+  color: var(--ui-label-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recent-tokens {
+  color: var(--ui-label);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.recent-status {
+  justify-self: end;
+  padding: 1px 8px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-font-micro);
+  white-space: nowrap;
+
+  &.is-ok {
+    color: var(--ui-green-text);
+    background: var(--ui-fill);
+  }
+
+  &.is-bad {
+    color: var(--ui-danger-text);
+    background: var(--ui-fill);
   }
 }
 
 .tokens-badge {
   display: inline-block;
   padding: 2px 8px;
-  background: var(--admin-primary-soft);
-  color: var(--admin-primary);
-  border-radius: 4px;
-  font-size: var(--admin-font-size-caption);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-font-micro);
+  font-variant-numeric: tabular-nums;
 }
 
 .cost-value {
-  color: var(--admin-ai-text);
+  color: var(--ui-orange-text);
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .pagination-wrapper {
-  margin-top: 16px;
+  margin-top: 14px;
   display: flex;
   justify-content: flex-end;
 }
@@ -1738,7 +2447,169 @@ onMounted(() => {
 .filter-miss {
   margin: 0;
   text-align: center;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+}
+
+/* ---- 右侧「完整用量明细」抽屉 ---- */
+.detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.detail-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.detail-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
+
+  small {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-micro);
+  }
+
+  strong {
+    color: var(--ui-label);
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.detail-heading {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
+}
+
+.detail-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.detail-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--ui-row-height-compact);
+  border-bottom: 1px solid var(--ui-hairline);
+  font-size: var(--ui-font-caption);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.detail-row__name {
+  flex: 1;
+  min-width: 0;
+  color: var(--ui-label);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.detail-row__num {
+  color: var(--ui-label-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.detail-row__pct {
+  min-width: 52px;
+  text-align: right;
+  color: var(--ui-label);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 「计费口径」Sheet ---- */
+.basis-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.basis-block {
+  h4 {
+    margin: 0 0 4px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+  }
+
+  p {
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.65;
+  }
+}
+
+@media (max-width: 1280px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .main-grid,
+  .split-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .kpi-grid,
+  .mini-stat-row,
+  .detail-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .recent-row {
+    grid-template-columns: 120px minmax(0, 1fr) 70px 48px;
+  }
+
+  .recent-type {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-container,
+  .chart-container .bar,
+  .chart-container .bar .bar-tooltip,
+  .stat-tile,
+  .panel-card,
+  .recent-row,
+  .pie-chart-placeholder .pie-legend .legend-row,
+  .pie-chart-placeholder .pie-legend .legend-bar i {
+    transition: none;
+  }
+
+  .stat-tile:hover {
+    transform: none;
+  }
+
+  .glass-control--icon.is-spinning :deep(.anticon) {
+    animation: none;
+  }
 }
 </style>

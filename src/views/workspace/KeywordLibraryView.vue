@@ -38,6 +38,7 @@ import EmptyListHint from '../../components/EmptyListHint.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import { useAuthStore } from '../../stores/auth'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard } from '../../components/ui'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
@@ -536,16 +537,20 @@ async function renderFunnelChart() {
   ].filter(d => d.value > 0)
   funnelChart.setOption({
     tooltip: { trigger: 'item', formatter: '{b}: {c} 个 ({d}%)' },
-    // 图例移到顶部，给底部留白，避免文字贴边或被裁切
-    legend: { top: 0, left: 'center', textStyle: { fontSize: 12, color: '#595959' } },
-    color: ['#ff4d4f', '#fa8c16', '#faad14', '#52c41a', '#13c2c2', '#1890ff', '#722ed1'],
+    // 侧栏只有 320px：图例置底并可滚动，避免分类多时挤成一团
+    legend: {
+      bottom: 0, left: 'center', type: 'scroll', icon: 'circle',
+      itemWidth: 8, itemHeight: 8, itemGap: 10,
+      textStyle: { fontSize: 11, color: '#6e6e73' },
+    },
+    color: ['#d70015', '#b76300', '#c98a00', '#1f7a36', '#0a84a8', '#0071ec', '#5856d6'],
     series: [{
       name: '转化漏斗分布',
       type: 'pie',
-      radius: ['34%', '56%'],
-      center: ['50%', '58%'],
+      radius: ['32%', '50%'],
+      center: ['50%', '42%'],
       avoidLabelOverlap: true,
-      label: { show: true, fontSize: 12, formatter: '{b}\n{c}' },
+      label: { show: true, fontSize: 11, color: '#1d1d1f', formatter: '{b}\n{c}' },
       data,
     }],
   })
@@ -557,27 +562,27 @@ async function renderStageChart() {
   if (!stageChartRef.value) return
   if (!stageChart) stageChart = echarts.init(stageChartRef.value as HTMLElement)
   const stages = [
-    { name: '新词库（未生产）', value: libraryStats.stage_new, color: '#bfbfbf' },
-    { name: '已有内容建议', value: libraryStats.stage_suggested, color: '#faad14' },
-    { name: '已生成文章', value: libraryStats.stage_articled, color: '#52c41a' },
+    { name: '新词库（未生产）', value: libraryStats.stage_new, color: '#b0b3b8' },
+    { name: '已有内容建议', value: libraryStats.stage_suggested, color: '#ff9f0a' },
+    { name: '已生成文章', value: libraryStats.stage_articled, color: '#1f7a36' },
   ]
   const maxV = Math.max(1, ...stages.map(s => s.value))
   stageChart.setOption({
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    grid: { left: 16, right: 16, top: 16, bottom: 32, containLabel: true },
+    grid: { left: 8, right: 12, top: 20, bottom: 8, containLabel: true },
     xAxis: {
       type: 'category', data: stages.map(s => s.name),
-      axisLabel: { color: '#595959', fontSize: 12, interval: 0 },
+      axisLabel: { color: '#6e6e73', fontSize: 11, interval: 0 },
     },
     yAxis: {
       type: 'value', max: maxV,
-      axisLabel: { color: '#bfbfbf', fontSize: 12 },
-      splitLine: { lineStyle: { color: '#f5f5f5', type: 'dashed' } },
+      axisLabel: { color: '#8e8e93', fontSize: 11 },
+      splitLine: { lineStyle: { color: '#ececf0', type: 'dashed' } },
     },
     series: [{
-      type: 'bar', barWidth: '48%',
+      type: 'bar', barWidth: '42%',
       data: stages.map(s => ({ value: s.value, itemStyle: { color: s.color, borderRadius: [6, 6, 0, 0] } })),
-      label: { show: true, position: 'top', color: '#262626', fontSize: 12, fontWeight: 600 },
+      label: { show: true, position: 'top', color: '#1d1d1f', fontSize: 11, fontWeight: 600 },
     }],
   })
 }
@@ -595,14 +600,14 @@ function stageKey(row: KW) {
 
 function categoryClassColor(cat: string): string {
   switch (cat) {
-    case '价格': return '#ff4d4f'
-    case '选择': return '#fa8c16'
-    case '效果': return '#faad14'
-    case '攻略': return '#52c41a'
-    case '基础': return '#1890ff'
-    case '本地服务': return '#13c2c2'
-    case '行业动态': return '#722ed1'
-    default: return '#bfbfbf'
+    case '价格': return '#d70015'
+    case '选择': return '#b76300'
+    case '效果': return '#c98a00'
+    case '攻略': return '#1f7a36'
+    case '基础': return '#0071ec'
+    case '本地服务': return '#0a84a8'
+    case '行业动态': return '#5856d6'
+    default: return '#8e8e93'
   }
 }
 
@@ -626,174 +631,114 @@ watch(requestedTenantId, () => {
 </script>
 
 <template>
-  <div class="keyword-library-page admin-page">
+  <div class="keyword-library-page">
     <PageTitle :embedded="embedded" />
     <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
     <a-spin :spinning="loading">
-      <!-- 顶部标题区 -->
-      <div class="page-header">
-        <div class="header-content">
-          <div class="header-icon">
-            <DatabaseOutlined />
+      <!-- 顶部工具条：下次扩展 + 写入口（全屏唯一蓝色实心主按钮＝立即扩展） -->
+      <UiCard class="topic-toolbar" padding="sm">
+        <div class="toolbar-row">
+          <div class="toolbar-info">
+            <span class="toolbar-icon"><DatabaseOutlined /></span>
+            <span class="toolbar-badge">
+              <CalendarOutlined />
+              下次扩展：{{ nextRunText }}
+            </span>
           </div>
-          <div class="header-info">
-            <!-- 上面那条屏名已经写着「热词库」，这里再摆一遍是同一屏两个标题；
-                 「这里的词来自采集」那两句解释已搬进引导机器人（SPEC-UI-11 R-9），这一格只留动态的下次扩展 -->
-            <p class="page-subtitle">
-              <span class="header-badge">
-                <CalendarOutlined />
-                下次扩展：{{ nextRunText }}
-              </span>
-            </p>
-          </div>
-        </div>
-        <div class="header-actions">
-          <a-button :disabled="requestedTenantId === null" @click="fetchAll">
-            <template #icon><ReloadOutlined /></template>
-            刷新
-          </a-button>
-          <a-button v-if="canManageKeywords" :disabled="requestedTenantId === null" @click="openConfig">
-            <template #icon><SettingOutlined /></template>
-            扩展配置
-          </a-button>
-          <a-button v-if="canManageKeywords" type="primary" :loading="expanding" :disabled="requestedTenantId === null" @click="triggerExpand">
-            <template #icon><PlayCircleOutlined /></template>
-            立即扩展（3源白名单）
-          </a-button>
-          <a-button v-if="canManageKeywords" color="primary" variant="outlined" :disabled="requestedTenantId === null" @click="showImportModal = true">
-            <template #icon><UploadOutlined /></template>
-            导入关键词
-          </a-button>
-        </div>
-      </div>
-
-      <!-- 指标卡 -->
-      <div class="stat-cards">
-        <div class="stat-card stat-card--indigo">
-          <div class="stat-card__icon"><FundOutlined /></div>
-          <div class="stat-card__content">
-            <div class="stat-card__label">关键词总量</div>
-            <div class="stat-card__value">{{ requestedTenantId === null ? '—' : libraryStats.total }}</div>
-            <div class="stat-card__hint">全部客户词库（唯一真实源）</div>
+          <div class="toolbar-actions">
+            <a-button :disabled="requestedTenantId === null" @click="fetchAll">
+              <template #icon><ReloadOutlined /></template>
+              刷新
+            </a-button>
+            <a-button v-if="canManageKeywords" :disabled="requestedTenantId === null" @click="openConfig">
+              <template #icon><SettingOutlined /></template>
+              扩展配置
+            </a-button>
+            <a-button
+              v-if="canManageKeywords"
+              type="primary"
+              class="primary-action"
+              :loading="expanding"
+              :disabled="requestedTenantId === null"
+              @click="triggerExpand"
+            >
+              <template #icon><PlayCircleOutlined /></template>
+              立即扩展（3源白名单）
+            </a-button>
+            <a-button v-if="canManageKeywords" :disabled="requestedTenantId === null" @click="showImportModal = true">
+              <template #icon><UploadOutlined /></template>
+              导入关键词
+            </a-button>
           </div>
         </div>
-        <div class="stat-card stat-card--rose">
-          <div class="stat-card__icon"><AimOutlined /></div>
-          <div class="stat-card__content">
-            <div class="stat-card__label">高转化漏斗（价格+选择+效果+本地）</div>
-            <div class="stat-card__value">
-              {{
-                requestedTenantId === null
-                  ? '—'
-                  : libraryStats.cat_price + libraryStats.cat_choice + libraryStats.cat_effect + libraryStats.cat_local
-              }}
-            </div>
-            <div class="stat-card__hint">最贴近企业成交链路的词</div>
-          </div>
-        </div>
-        <div class="stat-card stat-card--amber">
-          <div class="stat-card__icon"><FileSearchOutlined /></div>
-          <div class="stat-card__content">
-            <div class="stat-card__label">已有内容建议（未生成文章）</div>
-            <div class="stat-card__value">{{ requestedTenantId === null ? '—' : libraryStats.stage_suggested }}</div>
-            <div class="stat-card__hint">可直接进入 AI 生成页</div>
-          </div>
-        </div>
-        <div class="stat-card stat-card--emerald">
-          <div class="stat-card__icon"><RiseOutlined /></div>
-          <div class="stat-card__content">
-            <div class="stat-card__label">已生成文章（生产进度）</div>
-            <div class="stat-card__value">{{ requestedTenantId === null ? '—' : libraryStats.stage_articled }}</div>
-            <div class="stat-card__hint">
-              覆盖率：{{
-                requestedTenantId === null || libraryStats.total === 0
-                  ? '—'
-                  : Math.round(libraryStats.stage_articled * 100 / libraryStats.total) + '%'
-              }}
-            </div>
-          </div>
-        </div>
-      </div>
+      </UiCard>
 
-      <!-- 图表两行：漏斗分布 + 生产进度 -->
-      <div class="chart-row">
-        <a-card class="chart-card" size="small" :bordered="false">
-          <template #title>
-            <div class="card-title">
-              <ThunderboltOutlined style="color:var(--admin-primary)" />
-              <span>转化漏斗分类分布</span>
-            </div>
-          </template>
-          <div ref="funnelChartRef" class="chart-box"></div>
-        </a-card>
-        <a-card class="chart-card" size="small" :bordered="false">
-          <template #title>
-            <div class="card-title">
-              <DatabaseOutlined style="color:var(--admin-success-text)" />
-              <span>生产进度（新词 / 建议 / 文章）</span>
-            </div>
-          </template>
-          <div ref="stageChartRef" class="chart-box"></div>
-        </a-card>
-      </div>
+      <div class="topic-layout">
+        <!-- 左 320px：种子词/筛选 + 统计/分布（可滚动） -->
+        <aside class="topic-side">
+          <UiCard class="side-card" padding="none">
+            <div class="side-scroll">
+              <section class="side-section">
+                <div class="side-section__head">
+                  <h3 class="side-title">找选题</h3>
+                  <span class="side-sub">搜索种子词、筛选与排序</span>
+                </div>
+                <filter-bar class="side-filters">
+                  <a-input
+                    v-model:value="searchText"
+                    placeholder="搜索关键词（按回车查询）"
+                    allow-clear
+                    class="side-field"
+                    @press-enter="loadKeywords"
+                  >
+                    <template #prefix><FilterOutlined /></template>
+                  </a-input>
 
-      <!-- 关键词库列表 -->
-      <a-card class="list-card" size="small" :bordered="false">
-        <filter-bar>
-          <a-select
-            v-if="siteOptions.length"
-            v-model:value="siteFilter"
-            placeholder="全部站点"
-            allow-clear
-            style="width:180px"
-            @change="onSiteChange"
-          >
-            <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">
-              {{ s.name }}{{ s.archived ? '（已归档）' : '' }}
-            </a-select-option>
-          </a-select>
+                  <a-select
+                    v-if="siteOptions.length"
+                    v-model:value="siteFilter"
+                    placeholder="全部站点"
+                    allow-clear
+                    class="side-field"
+                    @change="onSiteChange"
+                  >
+                    <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">
+                      {{ s.name }}{{ s.archived ? '（已归档）' : '' }}
+                    </a-select-option>
+                  </a-select>
 
-          <a-input
-            v-model:value="searchText"
-            placeholder="搜索关键词（按回车查询）"
-            allow-clear
-            style="width:240px"
-            @press-enter="loadKeywords"
-          >
-            <template #prefix><FilterOutlined /></template>
-          </a-input>
+                  <a-select v-model:value="stageFilter" class="side-field" @change="loadKeywords">
+                    <a-select-option value="all">全部生产阶段</a-select-option>
+                    <a-select-option value="new">新词库（未生产）</a-select-option>
+                    <a-select-option value="suggested">已有内容建议</a-select-option>
+                    <a-select-option value="articled">已生成文章</a-select-option>
+                  </a-select>
 
-          <a-select v-model:value="stageFilter" style="width:180px" @change="loadKeywords">
-            <a-select-option value="all">全部生产阶段</a-select-option>
-            <a-select-option value="new">新词库（未生产）</a-select-option>
-            <a-select-option value="suggested">已有内容建议</a-select-option>
-            <a-select-option value="articled">已生成文章</a-select-option>
-          </a-select>
+                  <a-select v-model:value="statusFilter" class="side-field" @change="onStatusFilterChange">
+                    <a-select-option value="all">全部相关性状态</a-select-option>
+                    <a-select-option value="pending_relevance">相关性待确认</a-select-option>
+                  </a-select>
 
-          <a-select v-model:value="statusFilter" style="width:180px" @change="onStatusFilterChange">
-            <a-select-option value="all">全部相关性状态</a-select-option>
-            <a-select-option value="pending_relevance">相关性待确认</a-select-option>
-          </a-select>
+                  <a-select v-model:value="categoryFilter" class="side-field" @change="loadKeywords">
+                    <a-select-option v-for="c in CATEGORY_OPTIONS" :key="c.value" :value="c.value">
+                      {{ c.label }}
+                    </a-select-option>
+                  </a-select>
 
-          <a-select v-model:value="categoryFilter" style="width:160px" @change="loadKeywords">
-            <a-select-option v-for="c in CATEGORY_OPTIONS" :key="c.value" :value="c.value">
-              {{ c.label }}
-            </a-select-option>
-          </a-select>
+                  <div class="sort-row">
+                    <a-select v-model:value="sortKey" class="side-field sort-key" @change="loadKeywords">
+                      <a-select-option value="suggestionCount">按建议数</a-select-option>
+                      <a-select-option value="articleCount">按文章数</a-select-option>
+                    </a-select>
+                    <a-button @click="sortOrder = sortOrder === 'desc' ? 'asc' : 'desc'" :aria-label="'toggle sort'">
+                      {{ sortOrder === 'desc' ? '↓ 倒序' : '↑ 正序' }}
+                    </a-button>
+                  </div>
 
-          <a-select v-model:value="sortKey" style="width:150px" @change="loadKeywords">
-            <a-select-option value="suggestionCount">按建议数</a-select-option>
-            <a-select-option value="articleCount">按文章数</a-select-option>
-          </a-select>
-
-          <a-button @click="sortOrder = sortOrder === 'desc' ? 'asc' : 'desc'" :aria-label="'toggle sort'">
-            {{ sortOrder === 'desc' ? '↓ 倒序' : '↑ 正序' }}
-          </a-button>
-
-          <a-button type="text" @click="loadKeywords">
-            <ReloadOutlined /> 查询
-          </a-button>
+                  <a-button class="query-btn" @click="loadKeywords">
+                    <ReloadOutlined /> 查询
+                  </a-button>
 
           <template v-if="canManageKeywords" #actions>
             <a-tooltip title="把选中词从「相关性待确认」放回日更排产池（只影响该状态的词）">
@@ -815,15 +760,97 @@ watch(requestedTenantId, () => {
               </a-button>
             </a-tooltip>
           </template>
-        </filter-bar>
+                </filter-bar>
+              </section>
 
-        <data-table
-          :scroll="{ x: 'max-content' }"
-          :data-source="keywords"
-          :pagination="tablePagination"
-          :row-selection="canManageKeywords ? rowSelection : undefined"
-          class="kw-table"
-        >
+              <section class="side-section">
+                <div class="side-section__head">
+                  <h3 class="side-title">词库概览</h3>
+                </div>
+                <div class="stat-list">
+                  <div class="stat-card stat-card--accent">
+                    <div class="stat-card__icon"><FundOutlined /></div>
+                    <div class="stat-card__content">
+                      <div class="stat-card__label">关键词总量</div>
+                      <div class="stat-card__hint">全部客户词库（唯一真实源）</div>
+                    </div>
+                    <div class="stat-card__value">{{ requestedTenantId === null ? '—' : libraryStats.total }}</div>
+                  </div>
+                  <div class="stat-card stat-card--danger">
+                    <div class="stat-card__icon"><AimOutlined /></div>
+                    <div class="stat-card__content">
+                      <div class="stat-card__label">高转化漏斗（价格+选择+效果+本地）</div>
+                      <div class="stat-card__hint">最贴近企业成交链路的词</div>
+                    </div>
+                    <div class="stat-card__value">{{ requestedTenantId === null ? '—' : libraryStats.cat_price + libraryStats.cat_choice + libraryStats.cat_effect + libraryStats.cat_local }}</div>
+                  </div>
+                  <div class="stat-card stat-card--orange">
+                    <div class="stat-card__icon"><FileSearchOutlined /></div>
+                    <div class="stat-card__content">
+                      <div class="stat-card__label">已有内容建议（未生成文章）</div>
+                      <div class="stat-card__hint">可直接进入 AI 生成页</div>
+                    </div>
+                    <div class="stat-card__value">{{ requestedTenantId === null ? '—' : libraryStats.stage_suggested }}</div>
+                  </div>
+                  <div class="stat-card stat-card--green">
+                    <div class="stat-card__icon"><RiseOutlined /></div>
+                    <div class="stat-card__content">
+                      <div class="stat-card__label">已生成文章（生产进度）</div>
+                      <div class="stat-card__hint">
+                        覆盖率：{{
+                          requestedTenantId === null || libraryStats.total === 0
+                            ? '—'
+                            : Math.round(libraryStats.stage_articled * 100 / libraryStats.total) + '%'
+                        }}
+                      </div>
+                    </div>
+                    <div class="stat-card__value">{{ requestedTenantId === null ? '—' : libraryStats.stage_articled }}</div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="side-section">
+                <div class="side-section__head">
+                  <h3 class="side-title">分类与生产分布</h3>
+                </div>
+                <div class="chart-block">
+                  <div class="chart-title">
+                    <ThunderboltOutlined class="chart-title__icon chart-title__icon--accent" />
+                    <span>转化漏斗分类分布</span>
+                  </div>
+                  <div ref="funnelChartRef" class="chart-box"></div>
+                </div>
+                <div class="chart-block">
+                  <div class="chart-title">
+                    <DatabaseOutlined class="chart-title__icon chart-title__icon--green" />
+                    <span>生产进度（新词 / 建议 / 文章）</span>
+                  </div>
+                  <div ref="stageChartRef" class="chart-box"></div>
+                </div>
+              </section>
+            </div>
+          </UiCard>
+        </aside>
+
+        <!-- 右：选题列表 -->
+        <section class="topic-main">
+          <UiCard class="list-card" padding="none">
+            <template #header>
+              <div class="list-head">
+                <div class="list-head__titles">
+                  <h3 class="list-title">选题列表</h3>
+                  <p v-if="requestedTenantId !== null" class="list-sub">{{ scopeNotice }}</p>
+                </div>
+              </div>
+            </template>
+            <div class="list-body">
+              <data-table
+                :scroll="{ x: 'max-content' }"
+                :data-source="keywords"
+                :pagination="tablePagination"
+                :row-selection="canManageKeywords ? rowSelection : undefined"
+                class="kw-table"
+              >
           <!-- 这一页没行的那一句只认后端（M-P76）：空会被读成「这一家一个关键词都没导过」，
                「读不到」「翻过头」与「真的没有」必须由后端答，界面不改写、不合并。 -->
           <template #emptyText>
@@ -930,8 +957,11 @@ watch(requestedTenantId, () => {
               <span v-else class="no-source">{{ PH_DASH }}</span>
             </template>
           </a-table-column>
-        </data-table>
-      </a-card>
+              </data-table>
+            </div>
+          </UiCard>
+        </section>
+      </div>
     </a-spin>
 
     <!-- 扩展配置抽屉 -->
@@ -1011,132 +1041,445 @@ watch(requestedTenantId, () => {
 </template>
 
 <style lang="less" scoped>
-@primary-color: #245bff; // 与 styles/theme.ts 的 colorPrimary 同值（2026-11-25 换成品牌蓝）：两处漂开就是又一次「一屏两支蓝」
-@card-bg: var(--admin-surface);
-@slate-50: #f6f8fc;
-@slate-100: #e4e9f2;
-@slate-500: #56647c;
-@slate-700: #3c4a61;
-@slate-900: #101b2d;
-
 .keyword-library-page {
-  /* 页面不自加外边距：上下留白归布局（WorkspaceView 的 content 区），
-     Spec-F §9.2 的底座就是「一页一份 padding」不再出现（原这里是 padding: 20px 0 48px）。
-     admin-page 在这里只负责页底色，同样不再叠第二层 padding（同 components/PageShell.vue 的做法） */
-  &.admin-page {
-    padding: 0;
-  }
-
-  background: var(--admin-page-bg);
-  min-height: 100vh;
-  color: @slate-900;
+  width: 100%;
+  padding: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
 }
 
 .scope-hint {
-  margin-bottom: 16px;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  margin: 0 0 var(--ui-gap);
+  padding: 8px 12px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
-.page-header {
-  display: flex; justify-content: space-between; align-items: center; gap: 16px;
+.topic-toolbar {
+  margin-bottom: var(--ui-gap);
+}
+
+.toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  padding: 20px 24px;
-  background: linear-gradient(135deg, var(--admin-surface) 0%, var(--admin-primary-soft) 100%);
-  border: 1px solid var(--admin-primary-line);
-  border-radius: var(--admin-radius-card);
-  margin-bottom: 18px;
-  box-shadow: 0 14px 30px -24px var(--admin-primary-glow);
-  // 窄屏验收（移动 375）：这一排原来是单行 space-between，标题那一侧撑到 569px，
-  // 于是「刷新 / 扩展配置 / 立即扩展 / 导入关键词」四颗按钮整排跑到视口右边、手机上点不到。
-  // 页头改成可换行，并把标题一侧的弹性宽度收回 100%（min-width:0 才允许 flex 子项缩到内容以下）。
-  .header-content { min-width: 0; }
-  .page-subtitle { flex-wrap: wrap; row-gap: 6px; }
-  @media (max-width: 768px) {
-    padding: 14px 16px;
-    .header-content { flex: 1 1 100%; align-items: flex-start; }
-    .header-actions { flex: 1 1 100%; }
-    .header-icon { width: 36px; height: 36px; font-size: 18px; }
-    .header-info .page-title { font-size: var(--admin-font-size-page); }
+  gap: 10px 12px;
+}
+
+.toolbar-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.toolbar-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--ui-radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  font-size: 15px;
+}
+
+.toolbar-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 全屏唯一蓝色实心主按钮：立即扩展 */
+.primary-action.ant-btn-primary {
+  background: var(--ui-accent);
+  border-color: transparent;
+  box-shadow: var(--ui-shadow-control);
+
+  &:hover,
+  &:focus {
+    background: var(--ui-accent-hover);
+    border-color: transparent;
+  }
+
+  &:active {
+    background: var(--ui-accent-pressed);
   }
 }
-.header-content { display: flex; align-items: center; gap: 16px; }
-.header-icon {
-  width: 48px; height: 48px; border-radius: 12px;
-  background: linear-gradient(135deg, var(--admin-primary-2) 0%, var(--admin-primary) 100%);
-  color: #fff; display: flex; align-items: center; justify-content: center;
-  font-size: 22px;
-  box-shadow: 0 10px 22px -10px var(--admin-primary-glow), inset 0 1px 0 rgba(255, 255, 255, 0.24);
-}
-.header-info .page-title { margin: 0; font-size: var(--admin-font-size-page); font-weight: 700; color: @slate-900; letter-spacing: 0.2px; }
-.page-subtitle { margin: 4px 0 0; color: @slate-500; font-size: var(--admin-font-size-dense); display: flex; align-items: center; gap: 12px; }
-.header-badge {
-  display: inline-flex; align-items: center; gap: 6px;
-  color: var(--admin-primary); font-weight: 500;
-  padding: 2px 10px; border-radius: 999px; background: var(--admin-primary-soft);
-}
-.header-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
-.stat-cards {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 18px;
-  @media (max-width: 1200px) { grid-template-columns: repeat(2, 1fr); }
-  @media (max-width: 600px)  { grid-template-columns: 1fr; }
+.topic-layout {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: var(--ui-gap);
+  align-items: start;
 }
+
+.topic-side,
+.topic-main {
+  min-width: 0;
+}
+
+.side-card,
+.list-card {
+  overflow: hidden;
+}
+
+.side-scroll {
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-fill-strong) transparent;
+}
+
+.side-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--ui-gap);
+}
+
+.side-section + .side-section {
+  border-top: 1px solid var(--ui-hairline);
+}
+
+.side-section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.side-title {
+  margin: 0;
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ui-label);
+}
+
+.side-sub {
+  font-size: var(--ui-font-micro);
+  color: var(--ui-label-3);
+}
+
+.side-filters {
+  :deep(.admin-filter-bar) {
+    flex-direction: column;
+    align-items: stretch;
+    margin-bottom: 0;
+  }
+
+  :deep(.admin-filter-bar__fields) {
+    flex: none !important;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    gap: 8px;
+  }
+
+  :deep(.admin-filter-bar__fields > *) {
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    min-width: 0;
+  }
+
+  :deep(.admin-filter-bar__actions) {
+    margin-left: 0;
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+.sort-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+
+  .sort-key {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.query-btn {
+  width: 100%;
+}
+
+.stat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .stat-card {
-  position: relative; overflow: hidden;
-  padding: 18px 20px; border-radius: var(--admin-radius-card); background: var(--admin-surface);
-  display: flex; align-items: center; gap: 14px;
-  border: 1px solid var(--admin-border-soft);
-  box-shadow: var(--admin-shadow-soft);
-  transition: box-shadow 0.18s ease, transform 0.18s ease;
-  &:hover { box-shadow: var(--admin-shadow-hover); transform: translateY(-1px); }
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring);
+
+  &:hover {
+    box-shadow: var(--ui-shadow-card);
+    transform: translateY(-1px);
+  }
 }
+
 .stat-card__icon {
-  width: 44px; height: 44px; border-radius: 12px; display:flex; align-items:center; justify-content:center;
-  font-size: 20px; flex-shrink: 0;
-  /* 2026-11-25：实心渐变块改成「浅色块 + 彩色笔画」——前者是模板感的来源，后者才像产品 */
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ui-radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  font-size: 15px;
+  background: var(--ui-fill);
+  color: var(--ui-label-2);
 }
-.stat-card--indigo .stat-card__icon { background: var(--admin-primary-soft); color: var(--admin-primary); }
-.stat-card--rose   .stat-card__icon { background: var(--admin-fail-bg); color: var(--admin-danger-text); }
-.stat-card--amber  .stat-card__icon { background: var(--admin-wait-bg); color: var(--admin-burn-text); }
-.stat-card--emerald .stat-card__icon { background: var(--admin-success-bg); color: var(--admin-success-text); }
 
-.stat-card__content { flex: 1; min-width: 0; }
-.stat-card__label   { color: @slate-500; font-size: var(--admin-font-size-caption); }
-.stat-card__value   { font-size: var(--admin-font-size-display); font-weight: 700; color: @slate-900; margin-top: 4px; }
-.stat-card__hint    { color: @slate-500; font-size: var(--admin-font-size-caption); margin-top: 2px; }
-
-.chart-row {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px;
-  @media (max-width: 960px) { grid-template-columns: 1fr; }
+.stat-card--accent .stat-card__icon {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
 }
-.chart-card { border-radius: 14px; }
-.card-title { display: flex; align-items: center; gap: 8px; font-weight: 600; color: @slate-700; }
-.chart-box { width: 100%; height: 300px; }
 
-.list-card { border-radius: 14px; }
-/* 筛选栏与右侧动作组的布局交给 components/FilterBar.vue（它沿用 .toolbar-fields/.toolbar-actions 那套命名），
-   页面里那份 .list-toolbar/.filters/.actions 已删——同一件事的排版不留两处 */
+.stat-card--danger .stat-card__icon {
+  color: var(--ui-danger-text);
+}
 
-.kw-table { padding-top: 6px; }
-.kw-cell .kw-name { font-weight: 600; color: @slate-900; }
-.kw-cell .kw-sub  { color: @slate-500; font-size: var(--admin-font-size-caption); margin-top: 2px; }
+.stat-card--orange .stat-card__icon {
+  color: var(--ui-orange-text);
+}
 
-.no-source { color: @slate-500; font-size: var(--admin-font-size-caption); }
+.stat-card--green .stat-card__icon {
+  color: var(--ui-green-text);
+}
+
+.stat-card__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.stat-card__label {
+  font-size: var(--ui-font-caption);
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--ui-label);
+}
+
+.stat-card__hint {
+  margin-top: 2px;
+  font-size: var(--ui-font-micro);
+  line-height: 1.4;
+  color: var(--ui-label-3);
+}
+
+.stat-card__value {
+  flex: none;
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
+  line-height: var(--ui-font-metric-line);
+  letter-spacing: -0.02em;
+  color: var(--ui-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-block {
+  padding: 8px 6px 4px;
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+
+  + .chart-block {
+    margin-top: 8px;
+  }
+}
+
+.chart-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 2px;
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
+  color: var(--ui-label-2);
+}
+
+.chart-title__icon {
+  font-size: 13px;
+}
+
+.chart-title__icon--accent {
+  color: var(--ui-accent-text);
+}
+
+.chart-title__icon--green {
+  color: var(--ui-green-text);
+}
+
+.chart-box {
+  width: 100%;
+  height: 220px;
+}
+
+.list-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px 10px;
+}
+
+.list-head__titles {
+  min-width: 0;
+}
+
+.list-title {
+  margin: 0;
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  letter-spacing: -0.01em;
+  color: var(--ui-label);
+}
+
+.list-sub {
+  margin: 2px 0 0;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
+}
+
+.list-body {
+  padding: 0 10px 10px;
+
+  :deep(.ant-table) {
+    background: transparent;
+  }
+
+  :deep(.ant-table-thead > tr > th) {
+    background: var(--ui-surface-subtle);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+}
+
+.kw-table {
+  padding-top: 0;
+}
+
+.kw-cell .kw-name {
+  font-weight: 600;
+  color: var(--ui-label);
+}
+
+.kw-cell .kw-sub {
+  margin-top: 2px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+}
+
+.no-source {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+}
 
 .count-cell {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 4px 10px; border-radius: var(--admin-radius-control); background: var(--admin-table-header-bg);
-  border: 1px solid var(--admin-border-soft);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
 }
-.count-item { font-size: var(--admin-font-size-caption); font-weight: 500; }
-.count-item--sug { color: #ad6800; }
-.count-item--art { color: var(--admin-success-text); }
-.count-divider { width: 1px; height: 12px; background: var(--admin-border-soft); }
+
+.count-item {
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+}
+
+.count-item--sug {
+  color: var(--ui-orange-text);
+}
+
+.count-item--art {
+  color: var(--ui-green-text);
+}
+
+.count-divider {
+  width: 1px;
+  height: 12px;
+  background: var(--ui-hairline);
+}
 
 .source-tag {
-  font-size: var(--admin-font-size-caption); color: var(--admin-text-secondary); padding: 2px 8px;
-  background: var(--admin-primary-soft); border-radius: 6px; border: 1px solid var(--admin-primary-line);
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+}
+
+@media (max-width: 1024px) {
+  .topic-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .side-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-card {
+    transition: none;
+
+    &:hover {
+      transform: none;
+    }
+  }
 }
 </style>

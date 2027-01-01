@@ -216,8 +216,8 @@ watch(() => props.open, (opened) => {
 }
 .media-library__count {
   margin-left: auto;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  font-size: var(--ui-font-caption, 12.5px);
 }
 .media-library__grid {
   display: grid;
@@ -230,14 +230,14 @@ watch(() => props.open, (opened) => {
   flex-direction: column;
   gap: 4px;
   padding: 6px;
-  border: 1px solid var(--admin-border-soft);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 6px;
-  background: var(--admin-surface);
+  background: var(--ui-surface, #ffffff);
   cursor: pointer;
   text-align: left;
 }
 .media-library__cell:hover {
-  border-color: var(--ant-color-primary, var(--admin-primary));
+  border-color: var(--ant-color-primary, var(--ui-accent, #0071ec));
 }
 .media-library__cell img,
 .media-library__video {
@@ -245,16 +245,16 @@ watch(() => props.open, (opened) => {
   height: 92px;
   object-fit: cover;
   border-radius: 4px;
-  background: var(--admin-surface-subtle);
+  background: var(--ui-surface-subtle, #f7f8fb);
 }
 .media-library__name,
 .media-library__meta {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption, 12.5px);
 }
 .media-library__meta {
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
 }
 </style>

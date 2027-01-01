@@ -134,20 +134,20 @@ function jump(key: string) {
 
 <style scoped>
 .checklist-page {
-  padding-bottom: var(--admin-space-3);
+  padding-bottom: 24px;
 }
 
 .checklist-page__summary {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--admin-space-1);
-  margin-bottom: var(--admin-space-2);
+  gap: 8px;
+  margin-bottom: 16px;
 }
 
 .checklist-page__summary-num {
-  font-size: var(--admin-font-size-title);
-  font-variant-numeric: var(--admin-font-nums);
+  font-size: var(--ui-font-section-title, 16px);
+  font-variant-numeric: tabular-nums;
 }
 
 .checklist-page__chip {
@@ -155,17 +155,17 @@ function jump(key: string) {
   align-items: center;
   gap: 6px;
   padding: 2px 10px;
-  border: 1px solid var(--admin-border-soft);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 999px;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption, 12.5px);
   line-height: 18px;
-  color: var(--admin-text-primary);
-  background: var(--admin-fill-hover);
+  color: var(--ui-label, #1d1d1f);
+  background: var(--ui-fill-hover, rgba(120, 120, 128, 0.08));
 }
 
 .checklist-page__chip em {
   font-style: normal;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .checklist-page__chip-index {
@@ -173,11 +173,11 @@ function jump(key: string) {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--admin-text-muted);
+  background: var(--ui-label-3, rgba(60, 60, 67, 0.5));
   color: #fff;
   text-align: center;
   line-height: 16px;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption, 12.5px);
 }
 
 /* 那一排圆点不按档位上色：档位已经由卡片右上角的角标（a-tag）说过一遍，
@@ -185,47 +185,47 @@ function jump(key: string) {
 
 .checklist-page__pending,
 .checklist-page__unknown {
-  margin: 0 0 var(--admin-space-2);
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-secondary);
+  margin: 0 0 16px;
+  font-size: var(--ui-font-body, 13px);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .checklist-page__unknown {
-  color: var(--admin-warning-text);
+  color: var(--ui-orange-text, #b76300);
 }
 
 .checklist-page__step {
-  margin-bottom: var(--admin-space-2);
-  border-radius: var(--admin-radius-card);
+  margin-bottom: 16px;
+  border-radius: var(--ui-radius-card, 16px);
 }
 
 .checklist-page__index {
   display: inline-block;
   width: 22px;
   height: 22px;
-  margin-right: var(--admin-space-1);
+  margin-right: 8px;
   border-radius: 50%;
-  background: var(--admin-primary);
+  background: var(--ui-accent, #0071ec);
   color: #fff;
   text-align: center;
   line-height: 22px;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption, 12.5px);
 }
 
 .checklist-page__gap {
-  margin: var(--admin-space-1) 0 0;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-warning-text);
+  margin: 8px 0 0;
+  font-size: var(--ui-font-body, 13px);
+  color: var(--ui-orange-text, #b76300);
 }
 
 .checklist-page__links {
-  margin: var(--admin-space-1) 0 0;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-secondary);
+  margin: 8px 0 0;
+  font-size: var(--ui-font-body, 13px);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .checklist-page__link {
-  margin-right: var(--admin-space-1);
+  margin-right: 8px;
 }
 
 .checklist-page__links-label {

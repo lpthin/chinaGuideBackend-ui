@@ -17,6 +17,7 @@ import { formatDateTime } from '@/utils/format'
 import type { Site } from '../../types'
 import type { Tenant } from '../../types/workspace'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiDrawer, UiEmpty } from '../../components/ui'
 import ExplainHint from '../../components/ExplainHint.vue'
 import SiteDomainWizard from '../../components/SiteDomainWizard.vue'
 import DataTable from '../../components/DataTable.vue'
@@ -272,6 +273,118 @@ const emptyText = computed(() => {
   if (hasSiteFilters.value) return '当前筛选条件下没有站点：清空关键词 / 归属客户 / 状态 / 行业，或调整「归档候选」范围再看'
   return '当前筛选下没有站点：把上面的「归档候选」切回默认再看'
 })
+
+/** 页头一句状态摘要：站点总数 / 正式站 / 候选站，不读列表也知道这一屏是什么状态 */
+const pageSummary = computed(() => {
+  if (loading.value) return '正在读取站点清单…'
+  if (sitesError.value) return '站点清单没读上来，可点工具栏「刷新站点」重试'
+  if (!sites.value.length) return '平台还没有站点：可以「新建站点」建一座，或从「新建站点」向导录一份前采需求单'
+  const enabledCount = sites.value.filter(site => site.status === 'enabled' || site.status === 'active').length
+  const candidateCount = sites.value.filter(site => site.status === 'candidate').length
+  return `共 ${sites.value.length} 个站点 · 正式站 ${enabledCount} · 候选站 ${candidateCount}`
+})
+
+/** 列表卡头那句说明：当前列了几个，以及默认视图收起了多少归档候选 */
+const listSummary = computed(() => {
+  if (loading.value) return '正在读取站点清单…'
+  if (sitesError.value) return '这一发没读到站点，下面不是「一个站点都没有」。'
+  const parts = [`当前列出 ${visibleSites.value.length} 个站点`]
+  if (archivedHiddenCount.value) parts.push(`另有 ${archivedHiddenCount.value} 个归档候选未列出`)
+  return parts.join(' · ')
+})
+
+/** —— 站点概览抽屉：点击行打开，站点详情 / 访问链接 / 归档等操作都收进抽屉 —— */
+const rowDrawerOpen = ref(false)
+const selectedSiteId = ref<number | null>(null)
+const selectedSite = computed<Site | null>(() =>
+  selectedSiteId.value === null ? null : sites.value.find(site => site.id === selectedSiteId.value) ?? null
+)
+
+const selectedSiteHref = computed(() => {
+  const domain = (selectedSite.value?.domain || '').trim()
+  if (!domain) return ''
+  return /^https?:\/\//i.test(domain) ? domain : `https://${domain}`
+})
+
+function openSiteDrawer(record: Site) {
+  if (!record?.id) return
+  selectedSiteId.value = record.id
+  rowDrawerOpen.value = true
+}
+
+/** 整行点击打开概览抽屉；行内按钮 / 链接 / 输入自己处理点击，不重复触发 */
+function onTableRow(record: Site) {
+  return {
+    class: 'sites-row',
+    onClick: (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target?.closest('button, a, input, textarea, select, .ant-popover, .ant-tooltip')) return
+      openSiteDrawer(record)
+    }
+  }
+}
+
+/** 抽屉里把状态那一句说清楚：与列表状态列同一口径，不另编结论 */
+function statusNote(record: Site): string {
+  if (record.status === 'candidate' && fromBrief(record)) return '等客户选中，选中才转正'
+  if (record.status === 'candidate') return '手建的站，点这一行的「启用」才对外'
+  if (record.status === 'archived') return '旧方案，留着备查'
+  if (record.promotedAt) return `转正于 ${formatDateTime(record.promotedAt)}`
+  return ''
+}
+
+function drawerContentState(record: Site): string {
+  if (record.status === 'enabled' || record.status === 'active') {
+    return '这一站已对外：访客读得到它的页面与栏目内容；要改配置可在下面点「编辑」。'
+  }
+  if (record.status === 'candidate') {
+    return fromBrief(record)
+      ? '这一站是需求单建出来的候选站：现在还读不到，等客户在候选对比里选中它才转正。'
+      : '这一站是手建的候选站：现在还读不到，点下面「启用」就上线。'
+  }
+  if (record.status === 'archived') {
+    return '这一站已归档：客户后台不再列出它，一行都没有删；只超级管理员可查。'
+  }
+  return '这一站当前是停用状态：访客读不到它；没有交付时刻的占位站可以归档，带转正时刻的交付站只能走禁用。'
+}
+
+function drawerDomain() {
+  const site = selectedSite.value
+  if (site) openDomainWizard(site)
+}
+
+function drawerEdit() {
+  const site = selectedSite.value
+  if (!site) return
+  rowDrawerOpen.value = false
+  resetForm(site)
+  modalVisible.value = true
+}
+
+function drawerEnable() {
+  const site = selectedSite.value
+  if (site) void enableSite(site)
+}
+
+function drawerArchive() {
+  const site = selectedSite.value
+  if (site) void archiveSite(site)
+}
+
+function drawerRestore() {
+  const site = selectedSite.value
+  if (site) void restoreArchivedPlaceholder(site)
+}
+
+function drawerTranslate() {
+  const site = selectedSite.value
+  if (site) void translateMissing(site)
+}
+
+function drawerBrief() {
+  const site = selectedSite.value
+  if (site) openBrief(site)
+}
 
 /**
  * 状态色片（SPEC 批3：状态 tag 色对齐 tokens）：语义与 api/siteBriefs 的 SITE_STATUS_COLORS
@@ -645,9 +758,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="sites-view admin-page">
+  <div class="sites-view">
     <!-- 「这一页管什么」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
-    <PageTitle>
+    <PageTitle :summary="pageSummary">
       <template #extra>
         <a-button type="primary" @click="resetForm(); modalVisible = true">
           <template #icon><PlusOutlined /></template>
@@ -656,69 +769,72 @@ onMounted(() => {
       </template>
     </PageTitle>
 
-    <FilterBar class="sites-view__toolbar">
-      <a-form-item label="关键词">
-        <a-input
-          v-model:value="keyword"
-          placeholder="站点名称 / 编码 / 域名 / 客户"
-          style="width: 220px"
-          allowClear
-        />
-      </a-form-item>
-      <a-form-item label="归属客户">
-        <a-select
-          v-model:value="filterTenantId"
-          :options="tenantFilterOptions"
-          placeholder="全部客户"
-          style="width: 170px"
-          allowClear
-          showSearch
-          option-filter-prop="label"
-        />
-      </a-form-item>
-      <a-form-item label="站点状态">
-        <a-select
-          v-model:value="filterStatus"
-          :options="statusFilterOptions"
-          placeholder="全部状态"
-          style="width: 140px"
-          allowClear
-        />
-      </a-form-item>
-      <a-form-item label="行业">
-        <a-select
-          v-model:value="filterIndustry"
-          :options="industryFilterOptions"
-          placeholder="全部行业"
-          style="width: 150px"
-          allowClear
-          showSearch
-          option-filter-prop="label"
-          :not-found-content="profileLoading ? '词表加载中…' : profileFailed ? '词表没取到，刷新重试' : '没有可选项'"
-        />
-      </a-form-item>
-      <a-form-item label="归档候选">
-        <a-select
-          :value="archiveScope"
-          :options="archiveScopeOptions"
-          style="width: 200px"
-          @update:value="onArchiveScopeChange"
-        />
-        <!-- 那条「有 N 个归档候选没列在表里」的口径收成感叹号（SPEC 批3）：原话随组件常挂，悬浮展开 -->
-        <ExplainHint
-          v-if="briefFilter === null && archiveScope === 'hide' && archivedHiddenCount"
-          class="sites-view__notice"
-          label="口径"
-          :text="archivedHiddenNotice"
-        />
-      </a-form-item>
-      <template #actions>
-        <a-space wrap>
-          <a-button :disabled="!hasSiteFilters && archiveScope === 'hide'" @click="resetSiteFilters">重置筛选</a-button>
-          <a-button @click="load">刷新站点</a-button>
-        </a-space>
-      </template>
-    </FilterBar>
+    <!-- 玻璃工具栏：只承载筛选控件，不用于内容卡片 -->
+    <div class="sites-view__toolbar-shell">
+      <FilterBar class="sites-view__toolbar">
+        <a-form-item label="关键词">
+          <a-input
+            v-model:value="keyword"
+            placeholder="站点名称 / 编码 / 域名 / 客户"
+            style="width: 220px"
+            allowClear
+          />
+        </a-form-item>
+        <a-form-item label="归属客户">
+          <a-select
+            v-model:value="filterTenantId"
+            :options="tenantFilterOptions"
+            placeholder="全部客户"
+            style="width: 170px"
+            allowClear
+            showSearch
+            option-filter-prop="label"
+          />
+        </a-form-item>
+        <a-form-item label="站点状态">
+          <a-select
+            v-model:value="filterStatus"
+            :options="statusFilterOptions"
+            placeholder="全部状态"
+            style="width: 140px"
+            allowClear
+          />
+        </a-form-item>
+        <a-form-item label="行业">
+          <a-select
+            v-model:value="filterIndustry"
+            :options="industryFilterOptions"
+            placeholder="全部行业"
+            style="width: 150px"
+            allowClear
+            showSearch
+            option-filter-prop="label"
+            :not-found-content="profileLoading ? '词表加载中…' : profileFailed ? '词表没取到，刷新重试' : '没有可选项'"
+          />
+        </a-form-item>
+        <a-form-item label="归档候选">
+          <a-select
+            :value="archiveScope"
+            :options="archiveScopeOptions"
+            style="width: 200px"
+            @update:value="onArchiveScopeChange"
+          />
+          <!-- 那条「有 N 个归档候选没列在表里」的口径收成感叹号（SPEC 批3）：原话随组件常挂，悬浮展开 -->
+          <ExplainHint
+            v-if="briefFilter === null && archiveScope === 'hide' && archivedHiddenCount"
+            class="sites-view__notice"
+            label="口径"
+            :text="archivedHiddenNotice"
+          />
+        </a-form-item>
+        <template #actions>
+          <a-space wrap>
+            <a-button :disabled="!hasSiteFilters && archiveScope === 'hide'" @click="resetSiteFilters">重置筛选</a-button>
+            <a-button @click="load">刷新站点</a-button>
+          </a-space>
+        </template>
+      </FilterBar>
+    </div>
 
     <!-- 从需求单过来的那一发过滤要一直挂在脸上：不然人会把「只列出 2 个站」读成「一共只有 2 个站」 -->
     <a-alert v-if="briefFilter !== null" type="info" show-icon class="sites-view__filter-alert">
@@ -738,111 +854,214 @@ onMounted(() => {
       </template>
     </a-alert>
 
-    <!-- 表格宽度固定撑满容器：列宽按百分比摊定，不随内容伸缩；文本放不下统一单行省略截字 -->
-    <div class="sites-view__table-wrap">
-      <DataTable
-        :data-source="visibleSites"
-        :loading="loading"
-        :error="sitesError"
-        :retry="load"
-        :pagination="false"
-        row-key="id"
-        bordered
-        :scroll="false"
-        table-layout="fixed"
-      >
-        <a-table-column title="ID" data-index="id" width="6%" align="center">
-          <template #default="{ text }">{{ text || '-' }}</template>
-        </a-table-column>
-        <a-table-column title="名称" data-index="name" width="12%" ellipsis show-overflow-tooltip>
-          <template #default="{ text }">{{ text || '-' }}</template>
-        </a-table-column>
-        <a-table-column title="归属客户" width="9%" ellipsis show-overflow-tooltip>
-          <template #default="{ record }">{{ tenantLabel(record) }}</template>
-        </a-table-column>
-        <!-- 语言方案一眼可见（2026-11-19）：新建客户时选了中文/英文/双语，这里要能对上那一句话 -->
-        <a-table-column title="语言" width="9%" ellipsis show-overflow-tooltip>
-          <template #default="{ record }">
-            {{ localePlanLabel(record.defaultLocale, record.enabledLocales) }}
+    <!-- 纯白列表卡：行高 44px，点击行打开右侧站点概览抽屉；列宽按百分比摊定，文本放不下统一单行省略 -->
+    <UiCard class="sites-list-card" padding="none">
+      <template #header>
+        <div class="sites-list-card__head">
+          <div class="panel-title-group">
+            <h3 class="panel-title">站点清单</h3>
+            <p class="panel-sub">{{ listSummary }}</p>
+          </div>
+          <span class="sites-list-card__count">{{ visibleSites.length }} 个站点</span>
+        </div>
+      </template>
+
+      <div class="sites-view__table-wrap">
+        <DataTable
+          :data-source="visibleSites"
+          :loading="loading"
+          :error="sitesError"
+          :retry="load"
+          :pagination="false"
+          row-key="id"
+          bordered
+          :scroll="false"
+          table-layout="fixed"
+          :custom-row="onTableRow"
+        >
+          <a-table-column title="站点" width="25%">
+            <template #default="{ record }">
+              <div class="sites-cell-site">
+                <span class="sites-cell-site__name">{{ record.name || '-' }}</span>
+                <span class="sites-cell-site__meta">{{ record.code || '-' }} · #{{ record.id ?? '-' }}</span>
+              </div>
+            </template>
+          </a-table-column>
+          <a-table-column title="域名" data-index="domain" width="15%" ellipsis show-overflow-tooltip>
+            <template #default="{ text }">{{ text || '-' }}</template>
+          </a-table-column>
+          <a-table-column title="归属客户" width="16%" ellipsis show-overflow-tooltip>
+            <template #default="{ record }">
+              <div class="sites-cell-stack">
+                <span>{{ tenantLabel(record) }}</span>
+                <!-- 语言方案一眼可见（2026-11-19）：新建客户时选了中文/英文/双语，这里要能对上那一句话 -->
+                <span class="sites-view__muted">{{ localePlanLabel(record.defaultLocale, record.enabledLocales) }}</span>
+              </div>
+            </template>
+          </a-table-column>
+          <a-table-column title="状态" width="17%">
+            <template #default="{ record }">
+              <span class="sites-view__status" :class="statusChipClass(record.status)">{{ siteStatusText(record.status) }}</span>
+              <div v-if="record.status === 'candidate' && fromBrief(record)" class="sites-view__muted" title="等客户选中，选中才转正">等客户选中，选中才转正</div>
+              <div v-else-if="record.status === 'candidate'" class="sites-view__muted" title="手建的站，点这一行的「启用」才对外">手建的站，点这一行的「启用」才对外</div>
+              <div v-else-if="record.status === 'archived'" class="sites-view__muted" title="旧方案，留着备查">旧方案，留着备查</div>
+              <div v-else-if="record.promotedAt" class="sites-view__muted" :title="`转正于 ${formatDateTime(record.promotedAt)}`">转正于 {{ formatDateTime(record.promotedAt) }}</div>
+            </template>
+          </a-table-column>
+          <a-table-column title="上线时间" width="12%">
+            <template #default="{ record }">
+              <span class="sites-view__time">{{ record.promotedAt ? formatDateTime(record.promotedAt) : '-' }}</span>
+            </template>
+          </a-table-column>
+          <a-table-column title="操作" width="15%">
+            <template #default="{ record }">
+              <div class="sites-row-ops">
+                <a-button v-if="canEnable(record)" type="link" size="small" @click="enableSite(record)">
+                  启用
+                </a-button>
+                <a-popconfirm
+                  v-if="canArchive(record)"
+                  title="归档后这一站从客户后台消失（只超级管理员可查），一行都不会删；点错了可以放回「已停用」。确认归档？"
+                  ok-text="归档"
+                  cancel-text="先不"
+                  @confirm="archiveSite(record)"
+                >
+                  <a-button type="link" size="small" :loading="archiveGuard.pending.value">归档</a-button>
+                </a-popconfirm>
+                <a-popconfirm
+                  v-if="canRestoreArchivedPlaceholder(record)"
+                  title="把这一站放回「已停用」：客户后台会重新列出它。确认？"
+                  ok-text="放回已停用"
+                  cancel-text="先不"
+                  @confirm="restoreArchivedPlaceholder(record)"
+                >
+                  <a-button type="link" size="small">放回已停用</a-button>
+                </a-popconfirm>
+                <a-button v-if="record.id" type="link" size="small" @click="openDomainWizard(record)">
+                  绑定域名
+                </a-button>
+                <a-button v-if="record.id" type="link" size="small" @click="resetForm(record); modalVisible = true">
+                  编辑
+                </a-button>
+                <!-- 双语站把缺的第二语言一次性补齐（2026-11-20）：单页翻译做不完 20+ 页 -->
+                <a-button v-if="canTranslateMissing(record)" type="link" size="small"
+                          :loading="translatingSiteId === record.id" :disabled="translatingSiteId === record.id" @click="translateMissing(record)">
+                  翻译缺失页
+                </a-button>
+                <span v-if="!record.id">-</span>
+              </div>
+            </template>
+          </a-table-column>
+          <template #emptyText>
+            <!-- 筛完为空不等于一站都没有：把「当前过滤下没有」和「一个站都没有」分开说 -->
+            <UiEmpty :title="emptyText" size="sm" />
           </template>
-        </a-table-column>
-        <a-table-column title="来源需求单" width="10%" ellipsis>
-          <template #default="{ record }">
-            <!-- 有单号才给链接：没这一列（后端 P2 之前）时这里说的是实话，不是一个点了没反应的号。
-                 链接文字压成单行省略 + 悬浮提示全文：a-button 自带的 padding 会把
-                 「需求单 #1690 · 第 2 套」挤出列宽，折行裁切比省略更难认（2026-11-21 用户反馈） -->
-            <a-tooltip v-if="fromBrief(record)" :content="sourceText(record)" placement="top">
-              <a-button class="sites-view__brief-link" type="link" size="small" @click="openBrief(record)">
-                {{ sourceText(record) }}
-              </a-button>
-            </a-tooltip>
-            <span v-else class="sites-view__muted" :title="sourceText(record)">{{ sourceText(record) }}</span>
-          </template>
-        </a-table-column>
-        <a-table-column title="域名" data-index="domain" width="12%" ellipsis show-overflow-tooltip>
-          <template #default="{ text }">{{ text || '-' }}</template>
-        </a-table-column>
-        <a-table-column title="行业" data-index="industry" width="7%" ellipsis show-overflow-tooltip>
-          <template #default="{ text }">{{ text || '-' }}</template>
-        </a-table-column>
-        <a-table-column title="目标市场" data-index="targetRegions" width="8%" ellipsis show-overflow-tooltip>
-          <template #default="{ text }">{{ text || '-' }}</template>
-        </a-table-column>
-        <a-table-column title="种子词" data-index="seedKeywords" width="8%" ellipsis show-overflow-tooltip>
-          <template #default="{ text }">{{ text || '-' }}</template>
-        </a-table-column>
-        <a-table-column title="状态" width="8%" align="center">
-          <template #default="{ record }">
-            <span class="sites-view__status" :class="statusChipClass(record.status)">{{ siteStatusText(record.status) }}</span>
-            <div v-if="record.status === 'candidate' && fromBrief(record)" class="sites-view__muted" title="等客户选中，选中才转正">等客户选中，选中才转正</div>
-            <div v-else-if="record.status === 'candidate'" class="sites-view__muted" title="手建的站，点这一行的「启用」才对外">手建的站，点这一行的「启用」才对外</div>
-            <div v-else-if="record.status === 'archived'" class="sites-view__muted" title="旧方案，留着备查">旧方案，留着备查</div>
-            <div v-else-if="record.promotedAt" class="sites-view__muted" :title="`转正于 ${formatDateTime(record.promotedAt)}`">转正于 {{ formatDateTime(record.promotedAt) }}</div>
-          </template>
-        </a-table-column>
-        <a-table-column title="操作" width="11%" align="center">
-          <template #default="{ record }">
-            <a-button v-if="canEnable(record)" type="link" size="small" @click="enableSite(record)">
-              启用
-            </a-button>
+        </DataTable>
+      </div>
+    </UiCard>
+
+    <!-- 站点概览抽屉：点击行打开，站点详情 / 访问链接 / 归档等动作都收在这里 -->
+    <UiDrawer
+      v-model:open="rowDrawerOpen"
+      :title="selectedSite?.name || '站点概览'"
+      :subtitle="selectedSite ? `${selectedSite.code || '-'} · #${selectedSite.id ?? '-'}` : ''"
+      :width="440"
+    >
+      <div v-if="selectedSite" class="site-drawer">
+        <p class="site-drawer__guide">
+          新建站点：点右上角「新建站点」填基础信息与归属客户，新建的站先落「候选」；要对外在下面点「启用」，
+          或在「新建站点」向导里录前采需求单，由流水线出候选站、客户选中才转正。
+        </p>
+
+        <section class="site-drawer__section">
+          <h4 class="site-drawer__title">站点概况</h4>
+          <dl class="site-drawer__kv">
+            <div class="site-drawer__item">
+              <dt>当前状态</dt>
+              <dd>
+                <span class="sites-view__status" :class="statusChipClass(selectedSite.status)">{{ siteStatusText(selectedSite.status) }}</span>
+                <span v-if="statusNote(selectedSite)" class="site-drawer__note">{{ statusNote(selectedSite) }}</span>
+              </dd>
+            </div>
+            <div class="site-drawer__item">
+              <dt>访问地址</dt>
+              <dd>
+                <a v-if="selectedSiteHref" class="site-drawer__link" :href="selectedSiteHref" target="_blank" rel="noopener">{{ selectedSite.domain }}</a>
+                <span v-else class="site-drawer__note">还没绑定域名：点下面「绑定域名」用向导配一条</span>
+              </dd>
+            </div>
+            <div class="site-drawer__item">
+              <dt>归属客户</dt>
+              <dd>{{ tenantLabel(selectedSite) }}</dd>
+            </div>
+            <div class="site-drawer__item">
+              <dt>语言方案</dt>
+              <dd>{{ localePlanLabel(selectedSite.defaultLocale, selectedSite.enabledLocales) }}</dd>
+            </div>
+            <div class="site-drawer__item">
+              <dt>来源需求单</dt>
+              <dd>
+                <a-button v-if="fromBrief(selectedSite)" type="link" size="small" class="sites-view__brief-link" @click="drawerBrief">
+                  {{ sourceText(selectedSite) }}
+                </a-button>
+                <span v-else class="site-drawer__note">{{ sourceText(selectedSite) }}</span>
+              </dd>
+            </div>
+            <div class="site-drawer__item">
+              <dt>上线时间</dt>
+              <dd>{{ selectedSite.promotedAt ? formatDateTime(selectedSite.promotedAt) : '-' }}</dd>
+            </div>
+            <div class="site-drawer__item">
+              <dt>行业</dt>
+              <dd>{{ selectedSite.industry || '-' }}</dd>
+            </div>
+            <div class="site-drawer__item">
+              <dt>目标市场</dt>
+              <dd>{{ selectedSite.targetRegions || '-' }}</dd>
+            </div>
+            <div class="site-drawer__item site-drawer__item--full">
+              <dt>种子词</dt>
+              <dd>{{ selectedSite.seedKeywords || '-' }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="site-drawer__section">
+          <h4 class="site-drawer__title">内容状态</h4>
+          <p class="site-drawer__text">{{ drawerContentState(selectedSite) }}</p>
+        </section>
+
+        <section class="site-drawer__section">
+          <h4 class="site-drawer__title">快捷操作</h4>
+          <div class="site-drawer__actions">
+            <a-button v-if="selectedSite.id" @click="drawerDomain">绑定域名</a-button>
+            <a-button v-if="selectedSite.id" @click="drawerEdit">编辑</a-button>
+            <a-button v-if="canEnable(selectedSite)" @click="drawerEnable">启用</a-button>
             <a-popconfirm
-              v-if="canArchive(record)"
+              v-if="canArchive(selectedSite)"
               title="归档后这一站从客户后台消失（只超级管理员可查），一行都不会删；点错了可以放回「已停用」。确认归档？"
               ok-text="归档"
               cancel-text="先不"
-              @confirm="archiveSite(record)"
+              @confirm="drawerArchive"
             >
-              <a-button type="link" size="small" :loading="archiveGuard.pending.value">归档</a-button>
+              <a-button :loading="archiveGuard.pending.value">归档</a-button>
             </a-popconfirm>
             <a-popconfirm
-              v-if="canRestoreArchivedPlaceholder(record)"
+              v-if="canRestoreArchivedPlaceholder(selectedSite)"
               title="把这一站放回「已停用」：客户后台会重新列出它。确认？"
               ok-text="放回已停用"
               cancel-text="先不"
-              @confirm="restoreArchivedPlaceholder(record)"
+              @confirm="drawerRestore"
             >
-              <a-button type="link" size="small">放回已停用</a-button>
+              <a-button>放回已停用</a-button>
             </a-popconfirm>
-            <a-button v-if="record.id" type="link" size="small" @click="openDomainWizard(record)">
-              绑定域名
-            </a-button>
-            <a-button v-if="record.id" type="link" size="small" @click="resetForm(record); modalVisible = true">
-              编辑
-            </a-button>
-            <!-- 双语站把缺的第二语言一次性补齐（2026-11-20）：单页翻译做不完 20+ 页 -->
-            <a-button v-if="canTranslateMissing(record)" type="link" size="small"
-                      :loading="translatingSiteId === record.id" @click="translateMissing(record)">
+            <a-button v-if="canTranslateMissing(selectedSite)" :loading="translatingSiteId === selectedSite.id" :disabled="translatingSiteId === selectedSite.id" @click="drawerTranslate">
               翻译缺失页
             </a-button>
-            <span v-if="!record.id">-</span>
-          </template>
-        </a-table-column>
-        <template #emptyText>
-          <!-- 筛完为空不等于一站都没有：把「当前过滤下没有」和「一个站都没有」分开说 -->
-          <a-empty :description="emptyText" />
-        </template>
-      </DataTable>
-    </div>
+          </div>
+        </section>
+      </div>
+    </UiDrawer>
 
     <SiteDomainWizard v-model:open="wizardOpen" :site="wizardSite" @saved="onWizardSaved" />
 
@@ -944,7 +1163,7 @@ onMounted(() => {
               <div class="list-editor">
                 <div v-for="(_, index) in form.competitorDomainsList" :key="`competitor-${index}`" class="list-editor-row">
                   <a-input v-model:value="form.competitorDomainsList[index]" placeholder="如 travelchinaguide.com" style="flex:1" />
-                  <a-button type="primary" ghost @click="addListItem(form.competitorDomainsList)">添加</a-button>
+                  <a-button @click="addListItem(form.competitorDomainsList)">添加</a-button>
                   <a-button @click="removeListItem(form.competitorDomainsList, index)">删除</a-button>
                 </div>
               </div>
@@ -955,7 +1174,7 @@ onMounted(() => {
               <div class="list-editor">
                 <div v-for="(_, index) in form.seedKeywordsList" :key="`seed-${index}`" class="list-editor-row">
                   <a-input v-model:value="form.seedKeywordsList[index]" placeholder="用于启动行业热词收集" style="flex:1" />
-                  <a-button type="primary" ghost @click="addListItem(form.seedKeywordsList)">添加</a-button>
+                  <a-button @click="addListItem(form.seedKeywordsList)">添加</a-button>
                   <a-button @click="removeListItem(form.seedKeywordsList, index)">删除</a-button>
                 </div>
               </div>
@@ -966,7 +1185,7 @@ onMounted(() => {
               <div class="list-editor">
                 <div v-for="(_, index) in form.excludedKeywordsList" :key="`excluded-${index}`" class="list-editor-row">
                   <a-input v-model:value="form.excludedKeywordsList[index]" placeholder="不希望采集/生成的词，如无关品牌、成人、灰产词" style="flex:1" />
-                  <a-button type="primary" ghost @click="addListItem(form.excludedKeywordsList)">添加</a-button>
+                  <a-button @click="addListItem(form.excludedKeywordsList)">添加</a-button>
                   <a-button @click="removeListItem(form.excludedKeywordsList, index)">删除</a-button>
                 </div>
               </div>
@@ -1014,28 +1233,124 @@ onMounted(() => {
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .sites-view {
+  width: 100%;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
 }
+
 .list-editor {
   width: 100%;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
+
 .list-editor-row {
   display: flex;
   gap: 8px;
   align-items: center;
 }
-.sites-view__toolbar {
+
+/* 玻璃工具栏：只承载筛选控件，不用于内容卡片（Spec v1.1 决策） */
+.sites-view__toolbar-shell {
   margin-bottom: 12px;
+  padding: 8px 10px;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+
+  :deep(.admin-filter-bar) {
+    margin-bottom: 0;
+  }
+
+  :deep(.ant-form-item) {
+    margin-bottom: 0;
+  }
+
+  :deep(.ant-form-item-label > label) {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+
+  :deep(.ant-input),
+  :deep(.ant-select-selector) {
+    color: var(--ui-label) !important;
+    font-size: var(--ui-font-body);
+    background: var(--ui-control-bg) !important;
+    border-color: var(--ui-control-border) !important;
+    border-radius: var(--ui-radius-field) !important;
+  }
+
+  :deep(.ant-input::placeholder) {
+    color: var(--ui-placeholder);
+  }
 }
+
+/* 纯白列表卡（Spec v1.1：内容卡片一律纯白、不透明、无模糊） */
+.sites-list-card {
+  overflow: hidden;
+
+  :deep(.ui-card__header) {
+    margin-bottom: 0;
+    padding: 14px 16px 10px;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ui-card__body) {
+    padding: 0;
+  }
+}
+
+.sites-list-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.panel-title-group {
+  min-width: 0;
+}
+
+.panel-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.panel-sub {
+  margin: 2px 0 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+}
+
+.sites-list-card__count {
+  flex: none;
+  padding: 2px 9px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  white-space: nowrap;
+  background: var(--ui-fill-hover);
+  border-radius: var(--ui-radius-pill);
+}
+
 /* 列表整体宽度固定撑满容器，不横向滚动；列宽均匀收紧，内容超长一律单行省略 */
 .sites-view__table-wrap {
   width: 100%;
   overflow: hidden;
 }
+
 .sites-view__table-wrap :deep(.ant-table-wrapper),
 .sites-view__table-wrap :deep(.ant-table),
 .sites-view__table-wrap :deep(.ant-table-container),
@@ -1043,25 +1358,66 @@ onMounted(() => {
   width: 100%;
   max-width: 100%;
 }
+
+.sites-view__table-wrap :deep(.ant-table) {
+  color: var(--ui-label);
+  background: var(--ui-surface);
+  border-radius: 0;
+}
+
+.sites-view__table-wrap :deep(.ant-table-container) {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
 .sites-view__table-wrap :deep(.ant-table-content) {
   overflow-x: hidden !important;
 }
+
 .sites-view__table-wrap :deep(.ant-table table) {
   width: 100% !important;
   table-layout: fixed !important;
 }
-.sites-view__table-wrap :deep(.ant-table-thead > tr > th),
-.sites-view__table-wrap :deep(.ant-table-tbody > tr > td) {
+
+.sites-view__table-wrap :deep(.ant-table-thead > tr > th) {
+  padding: 10px 12px;
+  color: var(--ui-label-2) !important;
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  background: var(--ui-surface-subtle) !important;
+  border-bottom: 1px solid var(--ui-hairline);
 }
+
+.sites-view__table-wrap :deep(.ant-table-tbody > tr > td) {
+  height: var(--ui-row-height);
+  padding: 6px 12px;
+  font-size: var(--ui-font-body);
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.sites-view__table-wrap :deep(.ant-table-tbody > tr.sites-row) {
+  cursor: pointer;
+  transition: background var(--ui-dur-fast) ease;
+}
+
+.sites-view__table-wrap :deep(.ant-table-tbody > tr.sites-row:hover > td) {
+  background: var(--ui-fill-hover) !important;
+}
+
 /* 操作列是一列链接按钮，放不下时折行，不裁成半个按钮 */
 .sites-view__table-wrap :deep(.ant-table-tbody > tr > td:last-child) {
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
 }
+
 .sites-view__table-wrap :deep(.sites-view__muted) {
   display: block;
   max-width: 100%;
@@ -1069,17 +1425,65 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.sites-cell-site,
+.sites-cell-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sites-cell-site__name {
+  overflow: hidden;
+  color: var(--ui-label);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sites-cell-site__meta {
+  overflow: hidden;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sites-row-ops {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 2px;
+
+  :deep(.ant-btn-link) {
+    height: auto;
+    padding: 0 4px;
+    font-size: var(--ui-font-caption);
+    line-height: 1.6;
+  }
+}
+
+.sites-view__time {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  font-variant-numeric: tabular-nums;
+}
+
 .sites-view__filter-alert {
   margin-bottom: 12px;
 }
+
 /* 口径感叹号与下拉之间留一档呼吸 */
 .sites-view__notice {
   margin-left: 8px;
 }
+
 .sites-view__muted {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
 }
+
 /* 来源需求单的链接文字：去按钮 padding、压单行省略——列宽 230 里放不下整句时缩号不裁边 */
 .sites-view__brief-link {
   display: inline-block;
@@ -1091,34 +1495,150 @@ onMounted(() => {
   text-overflow: ellipsis;
   vertical-align: bottom;
 }
+
 .sites-view__locked-status {
   font-weight: 600;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
 }
-/* 状态色片（SPEC 批3）：语义沿 api/siteBriefs 的 SITE_STATUS_COLORS，色值走 admin-tokens */
+
+/* 状态色片（SPEC 批3）：语义沿 api/siteBriefs 的 SITE_STATUS_COLORS，色值只读 --ui-* 令牌 */
 .sites-view__status {
   display: inline-flex;
   align-items: center;
   padding: 1px 8px;
-  border-radius: 4px;
-  font-size: var(--admin-font-size-caption);
-  line-height: 20px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  line-height: 18px;
   white-space: nowrap;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-sm);
+
+  &.is-success {
+    color: var(--ui-green-text);
+    background: var(--ui-fill-hover);
+  }
+
+  &.is-ai {
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
+  }
+
+  &.is-wait {
+    color: var(--ui-orange-text);
+    background: var(--ui-fill-hover);
+  }
+
+  &.is-off {
+    color: var(--ui-label-3);
+    background: var(--ui-fill-hover);
+  }
 }
-.sites-view__status.is-success {
-  color: var(--admin-success-text);
-  background: var(--admin-success-bg);
+
+/* 站点概览抽屉（右侧 440px 玻璃抽屉）：内容区块沿用纯白浅底分组，不再叠一层玻璃 */
+.site-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
-.sites-view__status.is-ai {
-  color: var(--admin-ai-text);
-  background: var(--admin-ai-bg);
+
+.site-drawer__guide {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.6;
+  background: var(--ui-fill-hover);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
 }
-.sites-view__status.is-wait {
-  color: var(--admin-warning-text);
-  background: var(--admin-wait-bg);
+
+.site-drawer__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
-.sites-view__status.is-off {
-  color: var(--admin-text-secondary);
-  background: var(--admin-table-header-bg);
+
+.site-drawer__title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+}
+
+.site-drawer__kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  overflow: hidden;
+  background: var(--ui-fill-hover);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.site-drawer__item {
+  min-width: 0;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--ui-hairline);
+
+  &:nth-child(odd) {
+    border-right: 1px solid var(--ui-hairline);
+  }
+
+  dt {
+    margin-bottom: 2px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    line-height: 1.4;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    line-height: 1.5;
+    word-break: break-word;
+  }
+}
+
+.site-drawer__item--full {
+  grid-column: 1 / -1;
+  border-right: 0 !important;
+}
+
+.site-drawer__note {
+  display: block;
+  margin-top: 3px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+}
+
+.site-drawer__link {
+  color: var(--ui-accent-text);
+  text-decoration: none;
+  word-break: break-all;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.site-drawer__text {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.6;
+}
+
+.site-drawer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sites-view__table-wrap :deep(.ant-table-tbody > tr.sites-row) {
+    transition: none;
+  }
 }
 </style>

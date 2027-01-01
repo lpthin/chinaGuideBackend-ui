@@ -1,15 +1,74 @@
 <template>
-  <div class="theme-preset-page">
+  <div class="theme-preset-page" :class="{ 'is-embedded': embedded }">
     <PageTitle :embedded="embedded" />
-    <FilterBar class="theme-preset-page__filter">
-      <template #actions>
-        <a-space>
-          <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
-          <a-button v-if="canPreset" @click="openSaveSkin">把页面样式沉淀为皮肤</a-button>
-          <a-button v-if="canPromote" type="primary" @click="openPromote">沉淀为平台模板</a-button>
-        </a-space>
-      </template>
-    </FilterBar>
+
+    <!-- 统一工具条：搜索 + 类型筛选 Popover + 唯一主操作 -->
+    <div class="theme-preset-toolbar">
+      <label class="theme-preset-toolbar__search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <input
+          v-model="searchText"
+          type="search"
+          class="theme-preset-toolbar__input"
+          placeholder="搜索名称、创建人或来源说明"
+          aria-label="搜索风格与模板"
+        />
+      </label>
+
+      <UiFilterPopover
+        label="筛选"
+        title="筛选风格与模板"
+        :active-count="activeFilterCount"
+        :width="280"
+        @reset="resetFilters"
+      >
+        <div class="theme-preset-filter">
+          <span class="theme-preset-filter__label">类型</span>
+          <div class="theme-preset-filter__options" role="radiogroup" aria-label="类型">
+            <button
+              v-for="option in kindOptions"
+              :key="option.value"
+              type="button"
+              role="radio"
+              class="theme-preset-filter__chip"
+              :class="{ 'is-active': kindFilter === option.value }"
+              :aria-checked="kindFilter === option.value"
+              @click="kindFilter = option.value"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+        </div>
+        <div class="theme-preset-filter">
+          <span class="theme-preset-filter__label">审核</span>
+          <div class="theme-preset-filter__options" role="radiogroup" aria-label="审核">
+            <button
+              v-for="option in approvalOptions"
+              :key="option.value"
+              type="button"
+              role="radio"
+              class="theme-preset-filter__chip"
+              :class="{ 'is-active': approvalFilter === option.value }"
+              :aria-checked="approvalFilter === option.value"
+              @click="approvalFilter = option.value"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+        </div>
+      </UiFilterPopover>
+
+      <div class="theme-preset-toolbar__spacer" />
+
+      <div class="theme-preset-toolbar__actions">
+        <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
+        <a-button v-if="canPreset" @click="openSaveSkin">把页面样式沉淀为皮肤</a-button>
+        <a-button v-if="canPromote" type="primary" @click="openPromote">沉淀为平台模板</a-button>
+      </div>
+    </div>
 
     <!-- 「皮肤只是样式变量、平台模板已脱敏」的口径已搬进引导机器人（SPEC-UI-11 R-6）：
          首访说一句，全文留在页头问号里。 -->
@@ -17,109 +76,246 @@
     <!-- 页面清单读不到只说明一行，不占色块（B 类） -->
     <p v-if="pagesNote" class="scope-hint">{{ pagesNote }}</p>
 
-    <DataTable
-      :data-source="presets"
-      :columns="columns"
-      :loading="loading"
-      :error="presetsError"
-      :retry="load"
-      row-key="id"
-      size="middle"
-      :scroll="{ x: 1240 }"
-      :pagination="{ pageSize: 10, showTotal: (total: number) => `共 ${total} 条` }"
-    >
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'kind'">
-          <a-tag :color="record.isPlatform ? 'purple' : 'blue'">
+    <!-- 读失败：挂在页面上红着，能重试就重试 -->
+    <a-alert v-if="presetsError" type="error" show-icon class="theme-preset-page__alert">
+      <template #message>
+        {{ presetsError }}
+        <a-button size="small" type="link" @click="load">重试</a-button>
+      </template>
+    </a-alert>
+
+    <!-- 加载态：纯白占位卡，不直接空屏 -->
+    <div v-if="loading && presets.length === 0" class="theme-preset-grid" aria-hidden="true">
+      <div v-for="n in 3" :key="n" class="theme-preset-skeleton">
+        <span class="theme-preset-skeleton__cover" />
+        <span class="theme-preset-skeleton__line" />
+        <span class="theme-preset-skeleton__line theme-preset-skeleton__line--short" />
+      </div>
+    </div>
+
+    <!-- 空态：没有沉淀记录，或筛选后没有命中 -->
+    <UiCard v-else-if="presets.length === 0 && !presetsError" padding="lg">
+      <UiEmpty
+        title="还没有沉淀记录"
+        :description="'还没有沉淀记录：先在「页面搭建」里调好样式变量，再回来点「沉淀为皮肤」'"
+      />
+    </UiCard>
+
+    <UiCard v-else-if="filteredPresets.length === 0" padding="lg">
+      <UiEmpty
+        title="没有符合条件的风格与模板"
+        description="换个关键词，或清空筛选后再看"
+      >
+        <a-button size="small" @click="clearSearchAndFilters">清空搜索与筛选</a-button>
+      </UiEmpty>
+    </UiCard>
+
+    <!-- 主体：3 列纯白卡片（封面 16:10、名称、来源、状态） -->
+    <div v-else class="theme-preset-grid">
+      <UiCard
+        v-for="record in filteredPresets"
+        :key="record.id"
+        class="preset-card"
+        padding="none"
+        radius="card"
+        hoverable
+        role="button"
+        tabindex="0"
+        :aria-label="`查看 ${record.name}`"
+        @click="openPreview(record)"
+        @keydown.enter.prevent="openPreview(record)"
+        @keydown.space.prevent="openPreview(record)"
+      >
+        <div class="preset-cover">
+          <div class="preset-cover__mock" aria-hidden="true">
+            <div class="preset-cover__bar">
+              <span
+                class="preset-cover__mark"
+                :style="primaryMarkStyle(record)"
+              />
+              <span class="preset-cover__line" />
+              <span class="preset-cover__line preset-cover__line--short" />
+            </div>
+            <div class="preset-cover__panel">
+              <span class="preset-cover__headline" :style="primaryTextStyle(record)" />
+              <span class="preset-cover__line" />
+              <span class="preset-cover__line preset-cover__line--short" />
+            </div>
+            <div class="preset-cover__swatches">
+              <span
+                v-for="color in colorSwatches(record.tokensJson)"
+                :key="color.key"
+                class="preset-cover__swatch"
+                :style="{ background: color.value }"
+              />
+              <span v-if="!colorSwatches(record.tokensJson).length" class="preset-cover__swatch" />
+            </div>
+          </div>
+          <a-tag class="preset-cover__kind" :color="record.isPlatform ? 'purple' : 'blue'">
             {{ record.isPlatform ? '平台模板' : '皮肤' }}
           </a-tag>
-        </template>
-        <template v-else-if="column.key === 'tokens'">
-          <a-space size="4">
-            <span
-              v-for="color in colorSwatches(record.tokensJson)"
-              :key="color.key"
-              class="theme-preset-page__swatch"
-              :title="`${color.key}: ${color.value}`"
-              :style="{ background: color.value }"
-            />
-            <span class="theme-preset-page__muted">{{ tokenCount(record.tokensJson) }} 项样式变量</span>
-          </a-space>
-        </template>
-        <template v-else-if="column.key === 'blocks'">
-          <span v-if="record.layoutJson">{{ blockCount(record.layoutJson) }} 个区块</span>
-          <span v-else class="theme-preset-page__muted">—（皮肤不含结构）</span>
-        </template>
-        <template v-else-if="column.key === 'source'">
-          <a v-if="record.provenanceUrl" :href="record.provenanceUrl" target="_blank" rel="noopener noreferrer">
-            查看来源
-          </a>
-          <span v-else-if="record.sourcePageId" class="theme-preset-page__muted">页面 #{{ record.sourcePageId }}</span>
-          <span v-else class="theme-preset-page__muted">—</span>
-        </template>
-        <template v-else-if="column.key === 'approved'">
-          <span v-if="record.approvedBy">
-            {{ record.approvedBy }}
-            <span class="theme-preset-page__muted">{{ formatDateTime(record.approvedAt) }}</span>
-          </span>
-          <span v-else class="theme-preset-page__muted">—</span>
-        </template>
-        <template v-else-if="column.key === 'createdAt'">{{ formatDateTime(record.createdAt) }}</template>
-        <template v-else-if="column.key === 'op'">
-          <a-space size="4">
-            <a-button v-if="canPreset" size="small" type="link" @click="openApply(record)">应用到页面</a-button>
-            <a-button
-              v-if="canPreset && record.isPlatform"
-              size="small"
-              type="link"
-              @click="openInstantiate(record)"
-            >
-              用此模板建页
-            </a-button>
-            <a-popconfirm
-              v-if="canPreset"
-              :title="record.isPlatform ? '删除平台模板会影响所有客户，确认删除？' : '确认删除这份沉淀？'"
-              @confirm="removePreset(record.id)"
-            >
-              <a-button size="small" type="link" danger>删除</a-button>
-            </a-popconfirm>
-          </a-space>
-        </template>
-      </template>
+        </div>
 
-      <template #expandedRowRender="{ record }">
-        <div class="theme-preset-page__detail">
-          <div>
-            <span class="theme-preset-page__muted">名称：</span>{{ record.name }}
-            <span v-if="record.createdBy" class="theme-preset-page__muted">　由 {{ record.createdBy }} 创建</span>
+        <div class="preset-card__body">
+          <div class="preset-card__title-row">
+            <h3 class="preset-card__name" :title="record.name">{{ record.name }}</h3>
+            <span class="preset-card__status" :class="record.approvedBy ? 'is-ok' : 'is-pending'">
+              {{ record.approvedBy ? '已审核' : '待审核' }}
+            </span>
           </div>
-          <div>
-            <span class="theme-preset-page__muted">样式变量：</span>
-            <span v-if="!tokenEntries(record.tokensJson).length">（空）</span>
-            <a-space v-else size="4" wrap>
-              <a-tag v-for="entry in tokenEntries(record.tokensJson)" :key="entry.key">
-                {{ designTokenLabel(entry.key) }}：{{ entry.value }}
-              </a-tag>
-            </a-space>
+
+          <div class="preset-card__meta">
+            <span class="preset-card__meta-item">
+              {{ tokenCount(record.tokensJson) }} 项样式变量
+            </span>
+            <span class="preset-card__meta-item">
+              <template v-if="record.layoutJson">{{ blockCount(record.layoutJson) }} 个区块</template>
+              <template v-else>—（皮肤不含结构）</template>
+            </span>
           </div>
-          <div v-if="record.provenanceNote">
-            <span class="theme-preset-page__muted">来源说明：</span>{{ record.provenanceNote }}
-          </div>
-          <div v-if="strippedItems(record.strippedJson).length">
-            <span class="theme-preset-page__muted">沉淀时剥离/替换了：</span>
-            <ul class="theme-preset-page__strip">
-              <li v-for="(line, index) in strippedItems(record.strippedJson)" :key="index">{{ line }}</li>
-            </ul>
+
+          <div class="preset-card__source">
+            <span class="preset-card__muted">来源：</span>
+            <a v-if="record.provenanceUrl" :href="record.provenanceUrl" target="_blank" rel="noopener noreferrer" @click.stop>
+              查看来源
+            </a>
+            <span v-else-if="record.sourcePageId" class="theme-preset-page__muted">页面 #{{ record.sourcePageId }}</span>
+            <span v-else class="theme-preset-page__muted">—</span>
+            <span class="theme-preset-page__muted">· {{ formatDateTime(record.createdAt) }}</span>
           </div>
         </div>
-      </template>
 
-      <template #emptyText>
-        <a-empty description="还没有沉淀记录：先在「页面搭建」里调好样式变量，再回来点「沉淀为皮肤」">
-          <template #image><span /></template>
-        </a-empty>
+        <footer class="preset-card__actions">
+          <a-button v-if="canPreset" size="small" @click.stop="openApply(record)">应用到页面</a-button>
+          <a-button v-if="canPreset && record.isPlatform" size="small" @click.stop="openInstantiate(record)">用此模板建页</a-button>
+          <a-button v-if="canPreset" size="small" danger @click.stop="askRemove(record)">删除</a-button>
+        </footer>
+      </UiCard>
+    </div>
+    <!-- 右侧预览抽屉：封面预览、配色色卡、结构摘要与元数据都收进这里 -->
+    <UiDrawer
+      v-model:open="previewOpen"
+      :title="previewPreset?.name || '风格预览'"
+      :subtitle="previewPreset ? (previewPreset.isPlatform ? '平台模板 · 可复用版式' : '皮肤 · 只是一组样式变量') : ''"
+      :width="460"
+    >
+      <div v-if="previewPreset" class="preset-preview">
+        <div class="preset-cover preset-cover--drawer">
+          <div class="preset-cover__mock" aria-hidden="true">
+            <div class="preset-cover__bar">
+              <span class="preset-cover__mark" :style="primaryMarkStyle(previewPreset)" />
+              <span class="preset-cover__line" />
+              <span class="preset-cover__line preset-cover__line--short" />
+            </div>
+            <div class="preset-cover__panel">
+              <span class="preset-cover__headline" :style="primaryTextStyle(previewPreset)" />
+              <span class="preset-cover__line" />
+              <span class="preset-cover__line preset-cover__line--short" />
+            </div>
+            <div class="preset-cover__swatches">
+              <span
+                v-for="color in colorSwatches(previewPreset.tokensJson)"
+                :key="color.key"
+                class="preset-cover__swatch"
+                :style="{ background: color.value }"
+              />
+            </div>
+          </div>
+        </div>
+
+        <section class="preset-preview__section">
+          <h4 class="preset-preview__title">配色与样式变量</h4>
+          <div v-if="!tokenEntries(previewPreset.tokensJson).length" class="preset-preview__muted">（空）</div>
+          <div v-else class="preset-preview__tokens">
+            <span
+              v-for="entry in tokenEntries(previewPreset.tokensJson)"
+              :key="entry.key"
+              class="preset-token"
+              :title="`${entry.key}: ${entry.value}`"
+            >
+              <i
+                v-if="entry.value.startsWith('#')"
+                class="preset-token__dot"
+                :style="{ background: entry.value }"
+              />
+              {{ designTokenLabel(entry.key) }}：{{ entry.value }}
+            </span>
+          </div>
+        </section>
+
+        <section class="preset-preview__section">
+          <h4 class="preset-preview__title">结构摘要</h4>
+          <dl class="preset-preview__list">
+            <div>
+              <dt>种类</dt>
+              <dd>
+                <a-tag :color="previewPreset.isPlatform ? 'purple' : 'blue'">
+                  {{ previewPreset.isPlatform ? '平台模板' : '皮肤' }}
+                </a-tag>
+              </dd>
+            </div>
+            <div>
+              <dt>结构</dt>
+              <dd>
+                <template v-if="previewPreset.layoutJson">{{ blockCount(previewPreset.layoutJson) }} 个区块</template>
+                <template v-else>—（皮肤不含结构）</template>
+              </dd>
+            </div>
+            <div>
+              <dt>编号</dt>
+              <dd>#{{ previewPreset.id }}</dd>
+            </div>
+            <div>
+              <dt>来源</dt>
+              <dd>
+                <a v-if="previewPreset.provenanceUrl" :href="previewPreset.provenanceUrl" target="_blank" rel="noopener noreferrer">
+                  查看来源
+                </a>
+                <span v-else-if="previewPreset.sourcePageId">页面 #{{ previewPreset.sourcePageId }}</span>
+                <span v-else class="preset-preview__muted">—</span>
+              </dd>
+            </div>
+            <div>
+              <dt>审核</dt>
+              <dd>
+                <template v-if="previewPreset.approvedBy">
+                  {{ previewPreset.approvedBy }}
+                  <span class="preset-preview__muted">{{ formatDateTime(previewPreset.approvedAt) }}</span>
+                </template>
+                <span v-else class="preset-preview__muted">—</span>
+              </dd>
+            </div>
+            <div>
+              <dt>创建</dt>
+              <dd>
+                <template v-if="previewPreset.createdBy">{{ previewPreset.createdBy }} · </template>
+                {{ formatDateTime(previewPreset.createdAt) }}
+              </dd>
+            </div>
+          </dl>
+          <p v-if="previewPreset.provenanceNote" class="preset-preview__note">
+            <span class="preset-preview__muted">来源说明：</span>{{ previewPreset.provenanceNote }}
+          </p>
+          <div v-if="strippedItems(previewPreset.strippedJson).length" class="preset-preview__note">
+            <span class="preset-preview__muted">沉淀时剥离/替换了：</span>
+            <ul class="theme-preset-page__strip">
+              <li v-for="(line, index) in strippedItems(previewPreset.strippedJson)" :key="index">{{ line }}</li>
+            </ul>
+          </div>
+        </section>
+      </div>
+
+      <template #footer="{ close }">
+        <template v-if="previewPreset">
+          <a-button @click="close">关闭</a-button>
+          <a-button v-if="canPreset" @click="applyFromPreview(previewPreset)">应用到页面</a-button>
+          <a-button v-if="canPreset && previewPreset.isPlatform" @click="instantiateFromPreview(previewPreset)">
+            用此模板建页
+          </a-button>
+          <a-button v-if="canPreset" danger @click="removeFromPreview(previewPreset)">删除</a-button>
+        </template>
       </template>
-    </DataTable>
+    </UiDrawer>
 
     <a-modal v-model:open="saveSkinOpen" title="把页面样式沉淀为皮肤" :confirm-loading="saving" @ok="submitSaveSkin">
       <a-form layout="vertical">
@@ -230,6 +426,22 @@
         </a-form-item>
       </a-form>
     </a-modal>
+
+    <!-- 删除确认：居中玻璃 Sheet（Spec v1.1 危险操作确认） -->
+    <UiSheet
+      v-model:open="removeOpen"
+      :title="removeTarget?.isPlatform ? '删除平台模板' : '删除这份沉淀'"
+      confirm-text="删除"
+      cancel-text="取消"
+      :loading="removing"
+      @confirm="confirmRemove"
+    >
+      <p class="remove-sheet__question">
+        {{ removeTarget?.isPlatform ? '删除平台模板会影响所有客户，确认删除？' : '确认删除这份沉淀？' }}
+      </p>
+      <p v-if="removeTarget" class="remove-sheet__target">{{ removeTarget.name }}</p>
+      <p class="remove-sheet__hint">删除后不可恢复；已应用到页面的样式不会自动回滚。</p>
+    </UiSheet>
   </div>
 </template>
 
@@ -238,12 +450,11 @@ defineProps<{ embedded?: boolean }>()
 import { computed, onMounted, reactive, ref } from 'vue'
 import message from 'ant-design-vue/es/message'
 import PageTitle from '../../components/PageTitle.vue'
-import DataTable from '../../components/DataTable.vue'
-import FilterBar from '../../components/FilterBar.vue'
+import { UiCard, UiDrawer, UiEmpty, UiFilterPopover, UiSheet } from '../../components/ui'
 import { themePresetsApi, type ThemePreset } from '../../api/themePresets'
 import { portalPagesApi, type PortalPage } from '../../api/portalPages'
 import { siteApi } from '../../api/workspace'
-import { designTokenLabel } from '../../portal/designTokens'
+import { designTokenLabel, themePrimaryFromJson } from '../../portal/designTokens'
 import { formatDateTime } from '../../utils/format'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import { useAuthStore } from '../../stores/auth'
@@ -254,21 +465,23 @@ import { useRobotNotices } from '../../composables/useRobotNotices'
 const robot = useRobotNotices()
 
 /**
- * 沉淀资产视图（Spec §8.1）。
+ * 沉淀资产视图（Spec §8.1 / 全站 UI 升级 Spec v1.1 §13 G 资产画廊）。
  *
  * 三条刻意：
  * 1. 「沉淀为平台模板」只对持有 portal:template:promote 的超管显示，且来源网址与人工确认勾选
- *    少一个都提交不了——服务端同样判，界面不负责兜底，但也不能让人漏看；
+ *    少一个都提交不了——服务端同样判，界面不负责兜底；
  * 2. 样式变量的中文名走 portal/designTokens.ts 那一份声明，值域一律由后端判，
  *    界面上出现的是接口回传的中文原因；
  * 3. 应用皮肤不写「成功」两个字之外的结论：它走的是页面结构的正常写入口，会占一个新版本号，
  *    所以成功后顺带把页面列表的版本号刷出来。
+ *
+ * 视觉改法：工具栏（搜索 + 类型/审核筛选 Popover + 唯一主操作）→ 3 列纯白卡片画廊 →
+ * 点卡片打开右侧预览抽屉；删除/停用类确认收进居中 Sheet。表单类弹层仍用 a-modal（既有交互契约）。
  */
 
 const auth = useAuthStore()
 /**
- * 四枚码各管一件事，名字一律跟着码走（原来这一枚叫 canManage，而 manage 在这一族里是另一枚码的名字，
- * 读的人只能靠猜）。这一页的路由守卫就是下面这一枚，所以缺它的人根本进不来：
+ * 四枚码各管一件事，名字一律跟着码走：
  * - `portal:build:preset`：套皮肤、存皮肤、平台模板的删除与停用（与路由守卫同码）
  * - `portal:template:promote`：沉淀成平台资产，独立一枚，V81 起就是它
  * - `portal:build:manage`：站点清单那一个下拉
@@ -288,17 +501,52 @@ const sites = ref<Array<{ id: number; name: string }>>([])
 const loading = ref(false)
 const saving = ref(false)
 
-const columns = [
-  { title: '编号', dataIndex: 'id', key: 'id', width: 72 },
-  { title: '名称', dataIndex: 'name', key: 'name', width: 200 },
-  { title: '种类', key: 'kind', width: 110 },
-  { title: '样式变量', key: 'tokens', width: 200 },
-  { title: '结构', key: 'blocks', width: 140 },
-  { title: '来源', key: 'source', width: 140 },
-  { title: '审核', key: 'approved', width: 170 },
-  { title: '创建时间', key: 'createdAt', width: 170 },
-  { title: '操作', key: 'op', width: 230, fixed: 'right' as const }
+// ---------------- 画廊：搜索 / 筛选 ----------------
+type RadioFilter = 'all' | 'skin' | 'platform'
+type ApprovalFilter = 'all' | 'approved' | 'pending'
+
+const searchText = ref('')
+const kindFilter = ref<RadioFilter>('all')
+const approvalFilter = ref<ApprovalFilter>('all')
+
+const kindOptions: Array<{ value: RadioFilter; label: string }> = [
+  { value: 'all', label: '全部' },
+  { value: 'skin', label: '皮肤' },
+  { value: 'platform', label: '平台模板' }
 ]
+
+const approvalOptions: Array<{ value: ApprovalFilter; label: string }> = [
+  { value: 'all', label: '全部' },
+  { value: 'approved', label: '已审核' },
+  { value: 'pending', label: '待审核' }
+]
+
+const activeFilterCount = computed(() => (kindFilter.value !== 'all' ? 1 : 0) + (approvalFilter.value !== 'all' ? 1 : 0))
+
+function resetFilters() {
+  kindFilter.value = 'all'
+  approvalFilter.value = 'all'
+}
+
+function clearSearchAndFilters() {
+  searchText.value = ''
+  resetFilters()
+}
+
+const filteredPresets = computed(() => {
+  const keyword = searchText.value.trim().toLowerCase()
+  return presets.value.filter(record => {
+    if (kindFilter.value === 'skin' && record.isPlatform) return false
+    if (kindFilter.value === 'platform' && !record.isPlatform) return false
+    if (approvalFilter.value === 'approved' && !record.approvedBy) return false
+    if (approvalFilter.value === 'pending' && record.approvedBy) return false
+    if (!keyword) return true
+    const haystack = [record.name, record.createdBy || '', record.provenanceNote || '', record.provenanceUrl || '']
+      .join(' ')
+      .toLowerCase()
+    return haystack.includes(keyword)
+  })
+})
 
 const pageOptions = computed(() =>
   pages.value.map(page => ({
@@ -332,6 +580,24 @@ function colorSwatches(raw: string | null) {
   return tokenEntries(raw)
     .filter(entry => entry.key.startsWith('color') && entry.value.startsWith('#'))
     .slice(0, 4)
+}
+
+/** 封面预览用到的两处取色：都来自该条记录的真实样式变量，不写死色值 */
+function primaryColor(raw: string | null): string | null {
+  const primary = themePrimaryFromJson(raw)
+  if (primary) return primary
+  const first = colorSwatches(raw)[0]
+  return first ? first.value : null
+}
+
+function primaryMarkStyle(record: ThemePreset): Record<string, string> {
+  const color = primaryColor(record.tokensJson)
+  return color ? { background: color } : {}
+}
+
+function primaryTextStyle(record: ThemePreset): Record<string, string> {
+  const color = primaryColor(record.tokensJson)
+  return color ? { background: color } : {}
 }
 
 function blockCount(layoutJson: string | null): number {
@@ -406,6 +672,30 @@ function versionOf(pageId: number | null | undefined): number | null {
 }
 
 const activePreset = ref<ThemePreset | null>(null)
+
+// ---------------- 预览抽屉 ----------------
+const previewOpen = ref(false)
+const previewPreset = ref<ThemePreset | null>(null)
+
+function openPreview(record: ThemePreset) {
+  previewPreset.value = record
+  previewOpen.value = true
+}
+
+function applyFromPreview(record: ThemePreset) {
+  previewOpen.value = false
+  openApply(record)
+}
+
+function instantiateFromPreview(record: ThemePreset) {
+  previewOpen.value = false
+  openInstantiate(record)
+}
+
+function removeFromPreview(record: ThemePreset) {
+  previewOpen.value = false
+  askRemove(record)
+}
 
 // ---------------- 沉淀皮肤 ----------------
 const saveSkinOpen = ref(false)
@@ -551,61 +841,585 @@ async function submitPromote() {
   }
 }
 
+// ---------------- 删除确认 Sheet ----------------
+const removeOpen = ref(false)
+const removeTarget = ref<ThemePreset | null>(null)
+const removing = ref(false)
+
+function askRemove(record: ThemePreset) {
+  removeTarget.value = record
+  removeOpen.value = true
+}
+
 // 删除是不可逆写入（SPEC-UI-10 G-2）：同一拍连点两次只发一次请求
 const deleteGuard = createSubmitGuard()
 
-async function removePreset(id: number) {
-  if (deleteGuard.pending.value) return
-  void deleteGuard.run(async () => {
-    try {
-      await themePresetsApi.remove(id)
-      message.success('已删除')
-      await load()
-    } catch (error) {
-      message.error((error as Error).message || '删除失败')
-    }
-  })
+async function confirmRemove() {
+  const target = removeTarget.value
+  if (!target || deleteGuard.pending.value) return
+  removing.value = true
+  try {
+    await deleteGuard.run(async () => {
+      try {
+        await themePresetsApi.remove(target.id)
+        removeOpen.value = false
+        message.success('已删除')
+        await load()
+      } catch (error) {
+        message.error((error as Error).message || '删除失败')
+      }
+    })
+  } finally {
+    removing.value = false
+  }
 }
 </script>
 
-<style scoped>
+<style scoped lang="less">
+.theme-preset-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+}
+
 /* 前置条件与清单说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
-  margin-bottom: 16px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
-.theme-preset-page__filter {
-  margin-bottom: 12px;
+/* 统一工具条：玻璃材质只给工具栏，内容卡片一律纯白 */
+.theme-preset-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--ui-toolbar-height);
+  padding: 8px 12px;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+
+  &__search {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex: 1 1 240px;
+    max-width: 360px;
+    height: var(--ui-control-height-md);
+    padding: 0 11px;
+    color: var(--ui-label-2);
+    background: var(--ui-control-bg);
+    border: 1px solid var(--ui-control-border);
+    border-radius: var(--ui-radius-field);
+    box-shadow: var(--ui-shadow-control);
+    transition: box-shadow var(--ui-dur-fast) ease, border-color var(--ui-dur-fast) ease;
+
+    &:focus-within {
+      border-color: var(--ui-accent);
+      box-shadow: var(--ui-shadow-focus);
+    }
+  }
+
+  &__input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    color: var(--ui-label);
+    font-family: inherit;
+    font-size: var(--ui-font-body);
+    line-height: 1;
+    background: transparent;
+    border: 0;
+    outline: none;
+
+    &::placeholder {
+      color: var(--ui-placeholder);
+    }
+
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+  }
+
+  &__spacer {
+    flex: 1 1 auto;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
 }
 
-.theme-preset-page__notice {
-  margin-bottom: 12px;
-}
-
-.theme-preset-page__muted {
-  color: var(--admin-text-muted);
-  margin-left: 4px;
-}
-
-.theme-preset-page__swatch {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-}
-
-.theme-preset-page__detail {
+.theme-preset-filter {
   display: flex;
   flex-direction: column;
   gap: 6px;
+
+  &__label {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    font-weight: 500;
+    line-height: 1.4;
+  }
+
+  &__options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  &__chip {
+    height: 28px;
+    padding: 0 11px;
+    color: var(--ui-label);
+    font-family: inherit;
+    font-size: var(--ui-font-caption);
+    line-height: 1;
+    background: var(--ui-control-bg);
+    border: 1px solid var(--ui-control-border);
+    border-radius: var(--ui-radius-pill);
+    cursor: pointer;
+    transition:
+      background var(--ui-dur-fast) ease,
+      border-color var(--ui-dur-fast) ease,
+      color var(--ui-dur-fast) ease;
+
+    &:hover {
+      background: var(--ui-control-bg-hover);
+    }
+
+    &.is-active {
+      color: var(--ui-accent-text);
+      background: var(--ui-accent-soft);
+      border-color: var(--ui-accent);
+      font-weight: 500;
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--ui-accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.theme-preset-page__alert {
+  margin: 0;
+}
+
+.theme-preset-page__muted {
+  color: var(--ui-label-2);
+  margin-left: 4px;
+}
+
+/* 3 列纯白卡片画廊 */
+.theme-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ui-gap);
+  align-items: stretch;
+}
+
+.preset-card.ui-card {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  padding: 0;
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  :deep(.ui-card__body) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+}
+
+.preset-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px 4px;
+}
+
+.preset-card__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.preset-card__name {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-card__status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  font-size: var(--ui-font-micro);
+  font-weight: 500;
+  line-height: 1;
+  border-radius: var(--ui-radius-pill);
+
+  &.is-ok {
+    color: var(--ui-green-text);
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+  }
+
+  &.is-pending {
+    color: var(--ui-orange-text);
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+  }
+}
+
+.preset-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.preset-card__source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  word-break: break-word;
+
+  a {
+    color: var(--ui-accent-text);
+  }
+}
+
+.preset-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--ui-hairline);
+}
+
+/* 封面预览：固定 16:10，内容全部来自该条记录的样式变量 */
+.preset-cover {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--ui-surface-subtle);
+  border-bottom: 1px solid var(--ui-hairline);
+
+  &--drawer {
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+  }
+
+  &__mock {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    height: 100%;
+    padding: 12px 14px;
+  }
+
+  &__bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__mark {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-fill-strong);
+  }
+
+  &__line {
+    display: block;
+    height: 5px;
+    flex: 1;
+    border-radius: var(--ui-radius-pill);
+    background: var(--ui-fill);
+
+    &--short {
+      flex: 0 0 32%;
+    }
+  }
+
+  &__panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+  }
+
+  &__headline {
+    display: block;
+    width: 58%;
+    height: 9px;
+    border-radius: var(--ui-radius-pill);
+    background: var(--ui-fill-strong);
+  }
+
+  &__swatches {
+    display: flex;
+    gap: 5px;
+  }
+
+  &__swatch {
+    display: block;
+    width: 18px;
+    height: 10px;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-fill);
+    border: 1px solid var(--ui-hairline);
+  }
+
+  &__kind {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    margin: 0;
+  }
+}
+
+/* 预览抽屉内容 */
+.preset-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+
+  &__section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 13px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+  }
+
+  &__title {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  &__tokens {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+
+    > div {
+      display: grid;
+      grid-template-columns: 64px minmax(0, 1fr);
+      gap: 8px;
+      align-items: start;
+    }
+
+    dt {
+      color: var(--ui-label-3);
+      font-size: var(--ui-font-micro);
+      line-height: 1.5;
+    }
+
+    dd {
+      margin: 0;
+      color: var(--ui-label);
+      font-size: var(--ui-font-caption);
+      line-height: var(--ui-font-caption-line);
+      word-break: break-word;
+    }
+
+    a {
+      color: var(--ui-accent-text);
+    }
+  }
+
+  &__note {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    word-break: break-word;
+  }
+
+  &__muted {
+    color: var(--ui-label-2);
+  }
+}
+
+.preset-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 8px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  line-height: 1.4;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-pill);
+  word-break: break-word;
+
+  &__dot {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1px solid var(--ui-hairline);
+  }
 }
 
 .theme-preset-page__strip {
   margin: 4px 0 0;
   padding-left: 20px;
+}
+
+/* 加载态：纯白占位卡 */
+.theme-preset-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 220px;
+  padding: 12px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+
+  &__cover {
+    display: block;
+    flex: 1;
+    min-height: 130px;
+    border-radius: var(--ui-radius-tile);
+    background: var(--ui-fill);
+    animation: preset-pulse 1.4s ease-in-out infinite;
+  }
+
+  &__line {
+    display: block;
+    height: 10px;
+    border-radius: var(--ui-radius-pill);
+    background: var(--ui-fill);
+
+    &--short {
+      width: 55%;
+    }
+  }
+}
+
+@keyframes preset-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* 删除确认 Sheet 内容 */
+.remove-sheet__question {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  line-height: 1.5;
+}
+
+.remove-sheet__target {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.remove-sheet__hint {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+}
+
+@media (max-width: 1180px) {
+  .theme-preset-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .theme-preset-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .theme-preset-toolbar__actions {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-preset-skeleton__cover {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .theme-preset-toolbar {
+    background: var(--ui-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 </style>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { PlusOutlined } from '@ant-design/icons-vue'
+import { PlusOutlined, SearchOutlined } from '@ant-design/icons-vue'
 import { briefStatusLabel, siteBriefsApi, vocabularyApi, type SiteBrief, type SiteBriefVocabulary } from '@/api/siteBriefs'
 import { tenantApi } from '@/api/workspace'
 import EmptyListHint from '@/components/EmptyListHint.vue'
@@ -10,6 +10,7 @@ import FilterBar from '@/components/FilterBar.vue'
 import { asEmptyReason, type EmptyReason } from '@/utils/emptyPage'
 import type { Tenant } from '@/types/workspace'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiDrawer } from '../../components/ui'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
@@ -45,6 +46,13 @@ const vocabulary = ref<SiteBriefVocabulary | null>(null)
 const filterTenantId = ref<number | undefined>(undefined)
 const filterStatus = ref('')
 
+/** 本页搜索：列表口只按客户/状态取数，这里只在已取回的行里收窄，不另发请求、不编筛选参数 */
+const keyword = ref('')
+
+/** 行摘要抽屉：点一行打开，抽屉里给「查看详情 / 继续向导」两个入口 */
+const summaryOpen = ref(false)
+const activeBriefId = ref<number | null>(null)
+
 const tenantNames = computed(() => {
   const map: Record<number, string> = {}
   tenants.value.forEach(tenant => {
@@ -74,6 +82,10 @@ function tenantLabel(brief: SiteBrief): string {
   return tenantNames.value[brief.tenantId] || `客户 #${brief.tenantId}`
 }
 
+function tenantInitial(brief: SiteBrief): string {
+  return tenantLabel(brief).trim().slice(0, 1) || '#'
+}
+
 function demoModeLabel(value: string | null | undefined): string {
   if (!value) return '-'
   const mode = vocabulary.value?.demoContentModes?.find(entry => entry.value === value)
@@ -92,6 +104,14 @@ function formatDateTime(value: string | null | undefined): string {
   if (!value) return '-'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('zh-CN', { hour12: false })
+}
+
+/**
+ * 绑定站点这一列是纯文本：站是后链路建出来再回填 `site_id` 的（转正动作在流水线里），
+ * 在列表里给一个能改的下拉就是撒谎——选了也不会有任何后端收到这件事。
+ */
+function boundSiteText(brief: SiteBrief): string {
+  return brief.siteId ? `站点 #${brief.siteId}` : '还没有站点（后链路回填）'
 }
 
 async function load() {
@@ -141,6 +161,34 @@ function onStatusFilterChange(value: unknown) {
   load()
 }
 
+const visibleBriefs = computed(() => {
+  const query = keyword.value.trim().toLowerCase()
+  if (!query) return briefs.value
+  return briefs.value.filter(brief => {
+    const haystack = [
+      `#${brief.id}`,
+      String(brief.id),
+      tenantLabel(brief),
+      statusLabel(brief.status),
+      demoModeLabel(brief.demoContentMode),
+      boundSiteText(brief),
+      brief.createdBy || ''
+    ]
+      .join(' ')
+      .toLowerCase()
+    return haystack.includes(query)
+  })
+})
+
+const hasKeyword = computed(() => keyword.value.trim().length > 0)
+const noMatch = computed(
+  () => hasKeyword.value && briefs.value.length > 0 && visibleBriefs.value.length === 0
+)
+
+const summaryBrief = computed(
+  () => briefs.value.find(brief => brief.id === activeBriefId.value) ?? null
+)
+
 function createBrief() {
   router.push({ name: 'workspace-portal-brief-new' })
 }
@@ -154,24 +202,33 @@ function editBrief(brief: SiteBrief) {
   router.push({ name: 'workspace-portal-brief-intake', params: { id: String(brief.id) } })
 }
 
+function openSummary(brief: SiteBrief) {
+  activeBriefId.value = brief.id
+  summaryOpen.value = true
+}
+
+/** 点击整行打开右侧摘要抽屉；行内按钮/链接自己处理点击，不冒泡开抽屉 */
+function rowAttrs(record: SiteBrief) {
+  return {
+    class: 'site-briefs-row',
+    onClick: (event?: MouseEvent) => {
+      const target = event?.target as HTMLElement | null
+      if (target?.closest?.('button, a, input, .ant-select, .ant-tag')) return
+      openSummary(record)
+    }
+  }
+}
+
 const columns = [
-  { title: 'ID', dataIndex: 'id', key: 'id', width: 80 },
-  { title: '客户', key: 'tenant', width: 180 },
+  { title: '单号', key: 'id', width: 90 },
+  { title: '客户 / 站点', key: 'tenant', width: 240 },
   { title: '状态', key: 'status', width: 140 },
   { title: '候选套数', dataIndex: 'candidateCount', key: 'candidateCount', width: 100 },
   { title: '演示内容', key: 'demoMode', width: 140 },
-  { title: '绑定站点', key: 'site', width: 170 },
-  { title: '创建时间', key: 'createdAt', width: 180 },
+  { title: '更新时间', key: 'updatedAt', width: 180 },
+  { title: '负责人', key: 'owner', width: 120 },
   { title: '操作', key: 'op', width: 190 }
 ]
-
-/**
- * 绑定站点这一列是纯文本：站是后链路建出来再回填 `site_id` 的（转正动作在流水线里），
- * 在列表里给一个能改的下拉就是撒谎——选了也不会有任何后端收到这件事。
- */
-function boundSiteText(brief: SiteBrief): string {
-  return brief.siteId ? `站点 #${brief.siteId}` : '还没有站点（后链路回填）'
-}
 
 onMounted(() => {
   // 这一页做什么与这一屏的数据无关，挂载说一句；同会话只说一次
@@ -192,6 +249,16 @@ onMounted(() => {
 
     <!-- 筛选靠左、动作靠右由 FilterBar 一处定（Spec-UI-2 规则 3） -->
     <FilterBar class="site-briefs__toolbar">
+      <label class="site-briefs__search">
+        <SearchOutlined class="site-briefs__search-icon" aria-hidden="true" />
+        <input
+          v-model.trim="keyword"
+          type="search"
+          class="site-briefs__search-input"
+          placeholder="搜索客户 / 单号 / 状态"
+          aria-label="搜索需求单"
+        />
+      </label>
       <a-select
         :value="filterTenantId"
         :options="tenantFilterOptions"
@@ -224,68 +291,444 @@ onMounted(() => {
       </template>
     </FilterBar>
 
-    <DataTable
-      :data-source="briefs"
-      :columns="columns"
-      :loading="loading"
-      :pagination="{ pageSize: 10, showTotal: (total: number) => `共 ${total} 条` }"
-      row-key="id"
-      bordered
-      size="middle"
-      :scroll="{ x: 1120 }"
-    >
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'id'">
-          <!-- 单号本身就是入口：一行代表一次交付，先看它的详情，不是只能扑进表单 -->
-          <a-button size="small" type="link" @click="openDetail(record)">#{{ record.id }}</a-button>
-        </template>
-        <template v-else-if="column.key === 'tenant'">{{ tenantLabel(record) }}</template>
-        <template v-else-if="column.key === 'status'">
-          <a-tag>{{ statusLabel(record.status) }}</a-tag>
-        </template>
-        <template v-else-if="column.key === 'candidateCount'">{{ record.candidateCount ?? '-' }}</template>
-        <template v-else-if="column.key === 'demoMode'">{{ demoModeLabel(record.demoContentMode) }}</template>
-        <template v-else-if="column.key === 'createdAt'">{{ formatDateTime(record.createdAt) }}</template>
-        <template v-else-if="column.key === 'site'">{{ boundSiteText(record) }}</template>
-        <template v-else-if="column.key === 'op'">
-          <a-space wrap>
-            <a-button size="small" type="link" @click="openDetail(record)">详情</a-button>
-            <a-button size="small" type="link" @click="editBrief(record)">录入/编辑</a-button>
-          </a-space>
-        </template>
+    <!-- 纯白列表卡：行高 44px、行 hover、点击行开右侧摘要抽屉 -->
+    <UiCard class="site-briefs__card" padding="none">
+      <template #header>
+        <div class="site-briefs__card-head">
+          <div class="site-briefs__card-title">
+            <h3>需求单列表</h3>
+            <p>点击任意一行查看需求单摘要与入口</p>
+          </div>
+          <span class="site-briefs__count">共 {{ briefs.length }} 条</span>
+        </div>
       </template>
 
-      <template #emptyText>
-        <!-- 读失败不冒充「一单都没有」：空态那句话只留给真的没有单。
-             同一把刀也砍「还没取到」：第一次加载在飞时 dataSource 天然是空的，
-             那时候摆「还没有需求单」等于在列表明明有 20 单的机器上闪一句假空态（2026-10-16 走查现场看到）。
-             「这一档读不到」与「真的没有」现在是两句不同的话，都由后端那一份成因说了算。 -->
-        <empty-list-hint
-          :loading="loading"
-          :read-failed="listError"
-          :retry="load"
-          :empty-line="emptyLine"
-          :empty-reason="emptyReason"
-          :can-create="true"
-          create-label="现在就去录一份"
-          @create="createBrief"
-        />
-        <p v-if="!loading && !listError && emptyReason === 'NONE'" class="site-briefs__empty-next">
-          下一步是录一份前采需求单（13 题，以勾选为主）——这份需求就是 AI 出候选站的输入。<br />
-          出方案、预览这些要等生成链路接通后才有，那时它们有自己的入口；今天这里不摆点了没反应的按钮。
-        </p>
+      <DataTable
+        :data-source="visibleBriefs"
+        :columns="columns"
+        :loading="loading"
+        :pagination="{ pageSize: 10, showTotal: (total: number) => `共 ${total} 条` }"
+        row-key="id"
+        bordered
+        size="middle"
+        :scroll="{ x: 1120 }"
+        :custom-row="rowAttrs"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'id'">
+            <!-- 单号本身就是入口：一行代表一次交付，先看它的详情，不是只能扑进表单 -->
+            <a-button size="small" type="link" @click.stop="openDetail(record)">#{{ record.id }}</a-button>
+          </template>
+          <template v-else-if="column.key === 'tenant'">
+            <div class="site-briefs__tenant">
+              <span class="site-briefs__tenant-name">{{ tenantLabel(record) }}</span>
+              <span class="site-briefs__tenant-sub">{{ boundSiteText(record) }}</span>
+            </div>
+          </template>
+          <template v-else-if="column.key === 'status'">
+            <a-tag>{{ statusLabel(record.status) }}</a-tag>
+          </template>
+          <template v-else-if="column.key === 'candidateCount'">{{ record.candidateCount ?? '-' }}</template>
+          <template v-else-if="column.key === 'demoMode'">{{ demoModeLabel(record.demoContentMode) }}</template>
+          <template v-else-if="column.key === 'updatedAt'">{{ formatDateTime(record.updatedAt || record.createdAt) }}</template>
+          <template v-else-if="column.key === 'owner'">{{ record.createdBy || '-' }}</template>
+          <template v-else-if="column.key === 'op'">
+            <a-space wrap>
+              <a-button size="small" type="link" @click.stop="openDetail(record)">详情</a-button>
+              <a-button size="small" type="link" @click.stop="editBrief(record)">录入/编辑</a-button>
+            </a-space>
+          </template>
+        </template>
+
+        <template #emptyText>
+          <div v-if="noMatch" class="site-briefs__no-match">
+            没有匹配「{{ keyword }}」的需求单，换个关键词或清空搜索再看。
+          </div>
+          <template v-else>
+            <!-- 读失败不冒充「一单都没有」：空态那句话只留给真的没有单。
+                 同一把刀也砍「还没取到」：第一次加载在飞时 dataSource 天然是空的，
+                 那时候摆「还没有需求单」等于在列表明明有 20 单的机器上闪一句假空态（2026-10-16 走查现场看到）。
+                 「这一档读不到」与「真的没有」现在是两句不同的话，都由后端那一份成因说了算。 -->
+            <empty-list-hint
+              :loading="loading"
+              :read-failed="listError"
+              :retry="load"
+              :empty-line="emptyLine"
+              :empty-reason="emptyReason"
+              :can-create="true"
+              create-label="现在就去录一份"
+              @create="createBrief"
+            />
+            <p v-if="!loading && !listError && emptyReason === 'NONE'" class="site-briefs__empty-next">
+              下一步是录一份前采需求单（13 题，以勾选为主）——这份需求就是 AI 出候选站的输入。<br />
+              出方案、预览这些要等生成链路接通后才有，那时它们有自己的入口；今天这里不摆点了没反应的按钮。
+            </p>
+          </template>
+        </template>
+      </DataTable>
+    </UiCard>
+
+    <!-- 右侧摘要抽屉：一行摘要 + 「查看详情」「继续向导」两个去处 -->
+    <UiDrawer
+      v-model:open="summaryOpen"
+      :title="summaryBrief ? `需求单 #${summaryBrief.id}` : '需求单摘要'"
+      :subtitle="summaryBrief ? tenantLabel(summaryBrief) : ''"
+      :width="440"
+    >
+      <div v-if="summaryBrief" class="brief-detail">
+        <div class="brief-detail__hero">
+          <span class="brief-detail__avatar" aria-hidden="true">{{ tenantInitial(summaryBrief) }}</span>
+          <div class="brief-detail__hero-info">
+            <strong class="brief-detail__hero-name">{{ tenantLabel(summaryBrief) }}</strong>
+            <div class="brief-detail__hero-tags">
+              <a-tag>{{ statusLabel(summaryBrief.status) }}</a-tag>
+              <span class="brief-detail__hero-sub">{{ boundSiteText(summaryBrief) }}</span>
+            </div>
+          </div>
+        </div>
+
+        <dl class="brief-detail__list">
+          <div class="brief-detail__item">
+            <dt>单号</dt>
+            <dd>#{{ summaryBrief.id }}</dd>
+          </div>
+          <div class="brief-detail__item">
+            <dt>状态</dt>
+            <dd>{{ statusLabel(summaryBrief.status) }}</dd>
+          </div>
+          <div class="brief-detail__item">
+            <dt>候选套数</dt>
+            <dd>{{ summaryBrief.candidateCount ?? '-' }}</dd>
+          </div>
+          <div class="brief-detail__item">
+            <dt>演示内容</dt>
+            <dd>{{ demoModeLabel(summaryBrief.demoContentMode) }}</dd>
+          </div>
+          <div class="brief-detail__item">
+            <dt>负责人</dt>
+            <dd>{{ summaryBrief.createdBy || '-' }}</dd>
+          </div>
+          <div class="brief-detail__item">
+            <dt>更新时间</dt>
+            <dd>{{ formatDateTime(summaryBrief.updatedAt || summaryBrief.createdAt) }}</dd>
+          </div>
+          <div class="brief-detail__item brief-detail__item--full">
+            <dt>创建时间</dt>
+            <dd>{{ formatDateTime(summaryBrief.createdAt) }}</dd>
+          </div>
+          <div class="brief-detail__item brief-detail__item--full">
+            <dt>绑定站点</dt>
+            <dd>{{ boundSiteText(summaryBrief) }}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <template v-if="summaryBrief" #footer>
+        <a-button @click="editBrief(summaryBrief)">继续向导</a-button>
+        <a-button @click="openDetail(summaryBrief)">查看详情</a-button>
       </template>
-    </DataTable>
+    </UiDrawer>
   </div>
 </template>
 
-<style scoped>
-.site-briefs__toolbar {
-  margin-bottom: 16px;
+<style scoped lang="less">
+.site-briefs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
 }
+
+.site-briefs__toolbar {
+  margin-bottom: 0;
+}
+
+/* 页内搜索：轻玻璃工具控件，只在工具栏上 */
+.site-briefs__search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--ui-control-height-md);
+  width: 220px;
+  max-width: 100%;
+  padding: 0 10px;
+  color: var(--ui-label-2);
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  transition:
+    background var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease;
+}
+
+.site-briefs__search:focus-within {
+  border-color: var(--ui-accent);
+  box-shadow: var(--ui-shadow-focus);
+}
+
+.site-briefs__search-icon {
+  flex: none;
+  font-size: 12px;
+  color: var(--ui-label-3);
+}
+
+.site-briefs__search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.site-briefs__search-input::placeholder {
+  color: var(--ui-placeholder);
+}
+
+/* 纯白列表卡 */
+.site-briefs__card {
+  overflow: hidden;
+}
+
+.site-briefs__card :deep(.ui-card__header) {
+  margin-bottom: 0;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.site-briefs__card :deep(.ui-card__body) {
+  padding: 0;
+}
+
+.site-briefs__card-head {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+}
+
+.site-briefs__card-title {
+  min-width: 0;
+
+  h3 {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.35;
+    letter-spacing: -0.015em;
+  }
+
+  p {
+    margin: 2px 0 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.5;
+  }
+}
+
+.site-briefs__count {
+  flex: none;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.site-briefs__card :deep(.ant-table) {
+  color: var(--ui-label);
+  background: var(--ui-surface);
+  border-radius: 0;
+}
+
+.site-briefs__card :deep(.ant-table-thead > tr > th) {
+  padding: 10px 12px;
+  color: var(--ui-label-2) !important;
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
+  background: var(--ui-surface-subtle) !important;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.site-briefs__card :deep(.ant-table-tbody > tr > td) {
+  height: var(--ui-row-height);
+  padding: 6px 12px;
+  font-size: var(--ui-font-body);
+  vertical-align: middle;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.site-briefs__card :deep(.ant-table-tbody > tr.site-briefs-row) {
+  cursor: pointer;
+  transition: background var(--ui-dur-fast) ease;
+}
+
+.site-briefs__card :deep(.ant-table-tbody > tr.site-briefs-row:hover > td) {
+  background: var(--ui-fill-hover) !important;
+}
+
+.site-briefs__card :deep(.ant-table-tbody > tr.site-briefs-row:focus-visible) {
+  outline: 3px solid var(--ui-accent);
+  outline-offset: -3px;
+}
+
+.site-briefs__tenant {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.site-briefs__tenant-name {
+  overflow: hidden;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-briefs__tenant-sub {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: 1.4;
+}
+
 .site-briefs__empty-next {
   margin: 8px 0 0;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
   text-align: center;
+}
+
+.site-briefs__no-match {
+  padding: 18px 12px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+  text-align: center;
+}
+
+/* 摘要抽屉 */
+.brief-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+}
+
+.brief-detail__hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 13px;
+  background: var(--ui-fill-hover);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.brief-detail__avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-section-title);
+  font-weight: 600;
+  background: var(--ui-accent-soft);
+  border-radius: 50%;
+}
+
+.brief-detail__hero-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.brief-detail__hero-name {
+  overflow: hidden;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brief-detail__hero-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.brief-detail__hero-sub {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+}
+
+.brief-detail__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.brief-detail__item {
+  min-width: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ui-hairline);
+
+  &:nth-child(odd) {
+    border-right: 1px solid var(--ui-hairline);
+  }
+
+  dt {
+    margin-bottom: 2px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    line-height: 1.4;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    line-height: var(--ui-font-body-line);
+    word-break: break-word;
+  }
+}
+
+.brief-detail__item--full {
+  grid-column: 1 / -1;
+  border-right: 0 !important;
+}
+
+@media (max-width: 640px) {
+  .site-briefs__search {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-briefs__search,
+  .site-briefs__card :deep(.ant-table-tbody > tr.site-briefs-row) {
+    transition: none;
+  }
 }
 </style>

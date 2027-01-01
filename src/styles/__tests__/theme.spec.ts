@@ -40,12 +40,18 @@ describe('后台主题单源（styles/theme.ts）', () => {
     expect(ADMIN_THEME_TOKEN.colorInfo).toBe(ADMIN_THEME_TOKEN.colorPrimary)
   })
 
-  it('控件尺寸不变；圆角按 2026-11-25 墨蓝仪表台方向定在 8', () => {
-    // 圆角 6 → 8 是视觉方向拍板后的有意改动（配合 --admin-radius-card=14）。
-    // 字号与控件高度仍钉死：这两支决定「33 颗按钮排一行会不会错位」，不跟换肤一起动。
-    expect(ADMIN_THEME_TOKEN.borderRadius).toBe(8)
-    expect(ADMIN_THEME_TOKEN.fontSize).toBe(14)
+  it('控件尺寸与圆角按全站 UI 升级 Spec v1.1 定在 7 / 13 / 32', () => {
+    // Spec v1.1：桌面 HIG 密度，正文/控件 13px、按钮与控件圆角 7px、控件高度保持 32px。
+    expect(ADMIN_THEME_TOKEN.borderRadius).toBe(7)
+    expect(ADMIN_THEME_TOKEN.fontSize).toBe(13)
     expect(ADMIN_THEME_TOKEN.controlHeight).toBe(32)
+  })
+
+  it('主色按 Spec v1.1 收成品牌蓝 #0071ec，less 与 antd 同值', () => {
+    expect(ADMIN_THEME_TOKEN.colorPrimary).toBe('#0071ec')
+    expect(ADMIN_THEME_TOKEN.colorInfo).toBe(ADMIN_THEME_TOKEN.colorPrimary)
+    const less = sourceOf('src/styles/admin-tokens.less').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(less).toContain('--admin-primary: #0071ec;')
   })
 
   it('语义色的令牌自己得指着 theme.ts，且站点内容那四页不再抄十六进制（Spec-Q P1）', () => {
@@ -157,9 +163,9 @@ describe('后台主题单源（styles/theme.ts）', () => {
       .slice(from, panel.indexOf('}', from))
       .replace(/\/\*[\s\S]*?\*\//g, '')
     expect(block).not.toMatch(/#e6f4ff|#91caff|#1677ff/)
-    // 2026-11-25 墨蓝仪表台收口后这两格也走令牌：底色 --admin-primary-soft、描边 --admin-primary-line
-    expect(block).toMatch(/background:\s*var\(--admin-primary-soft\)/)
-    expect(block).toMatch(/border-color:\s*var\(--admin-primary-line\)/)
+    // 全站 UI 升级迁移到 --ui-* 令牌后：选中态底色 --ui-accent-soft、描边 --ui-accent（仍走主色令牌）
+    expect(block).toMatch(/background:\s*var\(--ui-accent-soft/)
+    expect(block).toMatch(/border-color:\s*var\(--ui-accent/)
   })
 
   it('折叠轨靠 SubMenu 自己收，不再给分组标题打 height:0 的补丁', () => {

@@ -22,7 +22,7 @@
         <a-space :size="8">
           <a-button @click="loadPages">刷新</a-button>
           <a-button v-if="canManagePages" @click="openBatchColumns">批量新建栏目页</a-button>
-          <a-button v-if="canBuild" type="primary" @click="openCreatePage">新建页面</a-button>
+          <a-button v-if="canBuild" @click="openCreatePage">新建页面</a-button>
         </a-space>
       </template>
     </filter-bar>
@@ -49,6 +49,58 @@
       description="新建页面、加区块、改区块内容与样式、结构检查、保存布局、回滚版本都要 portal:build:manage（建站那半）。缺这一码时上面几个入口一律不出现，下面几项照常能用。"
     />
 
+    <header class="page-builder__toolbar">
+      <div class="page-builder__toolbar-left">
+        <span class="page-builder__toolbar-title">
+          {{ currentPage ? (currentPage.title || currentPage.slug || '未命名页面') : '未选择页面' }}
+        </span>
+        <span class="page-builder__muted">
+          {{ dirty ? '有未保存的修改' : pageId ? `当前版本 v${baseVersion}` : '未选择页面' }}
+        </span>
+      </div>
+      <div class="page-builder__toolbar-actions">
+        <template v-if="canBuild">
+          <a-button :disabled="!pageId" @click="check">检查结构</a-button>
+          <a-button :disabled="saving || !pageId" :loading="saving" @click="save">保存</a-button>
+        </template>
+        <a-button :disabled="!pageId" @click="loadPreview">预览</a-button>
+        <a-button
+          type="primary"
+          :disabled="!pageId"
+          :loading="reviewLoading || publishing"
+          @click="openPublishReview"
+        >
+          <CheckOutlined v-if="publishOk" />
+          发布
+        </a-button>
+        <a-dropdown :trigger="['click']">
+          <a-button>更多</a-button>
+          <template #overlay>
+            <div class="page-builder__more-panel">
+              <a-button type="text" block :disabled="!pageId" @click="openVersions">版本历史</a-button>
+              <a-button type="text" block :disabled="!pageId" @click="offline">下线</a-button>
+              <a-button
+                type="text"
+                block
+                :disabled="!pageId || translating"
+                :loading="translating"
+                @click="translateCurrentPage"
+              >翻译此页</a-button>
+            </div>
+          </template>
+        </a-dropdown>
+      </div>
+    </header>
+
+    <a-alert
+      v-if="staleHint"
+      class="page-builder__stale"
+      type="warning"
+      show-icon
+      :message="staleHint"
+      description="页面内容更新后，这些语言的访客仍会看到上一次的译文；发布前请先点「翻译此页」重译，否则发布会带上旧译文。"
+    />
+
     <a-spin :spinning="loadingPages">
       <!-- 这一页没行的那一句只认后端（M-P74）：空会被读成「这个站没有页面」，
            「读不到」与「真的没有」必须由后端答，界面不改写。
@@ -64,9 +116,17 @@
         create-label="新建页面"
         @create="openCreatePage"
       />
-      <a-row v-else :gutter="12">
-        <a-col :id="SECTION_IDS.pages" :xs="24" :lg="6">
-          <a-card size="small" title="页面" :body-style="{ padding: '8px' }">
+      <a-row
+        v-else
+        :gutter="12"
+        class="page-builder__grid"
+        :class="{ 'page-builder__grid--workbench': canBuild, 'is-inspector-collapsed': !inspectorOpen }"
+      >
+        <a-col :id="SECTION_IDS.pages" :xs="24" :lg="6" class="builder-col builder-col--pages">
+          <a-card size="small" title="页面" class="builder-card builder-card--pages" :body-style="{ padding: '8px' }">
+            <template v-if="canBuild" #extra>
+              <a-button size="small" type="link" @click="openCreatePage">新建</a-button>
+            </template>
             <a-list :data-source="pages" size="small">
               <template #renderItem="{ item }">
                 <a-list-item
@@ -98,8 +158,8 @@
           （Q-P7-3 拆码之后这一页本来就只给租户「读页、改页面信息、发布/下线」这半）。
           所以不是删页，是按码分档：有建设码的人下面三栏原样都在，缺码的人只看到自己真会改的那几格。
         -->
-        <a-col v-if="!canBuild" :xs="24" :lg="18">
-          <a-card size="small" title="页面信息" data-tenant-meta>
+        <a-col v-if="!canBuild" :xs="24" :lg="18" class="builder-col builder-col--tenant-meta">
+          <a-card size="small" title="页面信息" class="builder-card builder-card--tenant-meta" data-tenant-meta>
             <template #extra>
               <a-button size="small" type="link" :disabled="!previewPath" @click="openLivePage">看线上</a-button>
             </template>
@@ -123,36 +183,31 @@
               <a-form-item label="SEO 关键词"><a-input v-model:value="metaForm.seoKeywords" /></a-form-item>
             </a-form>
             <a-space>
-              <a-button type="primary" :loading="savingMeta" :disabled="savingMeta || !pageId" @click="saveMeta">保存页面信息</a-button>
+              <a-button :loading="savingMeta" :disabled="savingMeta || !pageId" @click="saveMeta">保存页面信息</a-button>
             </a-space>
           </a-card>
         </a-col>
 
-        <a-col v-if="canBuild" :id="SECTION_IDS.blocks" :xs="24" :lg="6">
-          <a-card size="small" title="区块序列" :body-style="{ padding: '8px' }">
+        <a-col v-if="canBuild" :id="SECTION_IDS.blocks" :xs="24" :lg="6" class="builder-col builder-col--blocks">
+          <a-card size="small" title="区块序列" class="builder-card builder-card--blocks" :body-style="{ padding: '8px' }">
             <template #extra>
-              <a-dropdown v-if="canBuild" :trigger="['click']">
-                <a-button size="small" type="link">添加区块</a-button>
-                <template #overlay>
-                  <a-menu @click="addBlock">
-                    <a-menu-item v-for="group in blockGroups" :key="group.category" disabled>
-                      {{ group.category }}
-                    </a-menu-item>
-                    <template v-for="group in blockGroups" :key="group.category">
-                      <a-menu-item
-                        v-for="block in group.blocks"
-                        :key="block.blockKey"
-                        :disabled="!canAdd(block)"
-                      >
-                        {{ block.name }}
-                        <span class="page-builder__muted">（{{ block.blockKey }}）</span>
-                      </a-menu-item>
-                    </template>
-                  </a-menu>
-                </template>
-              </a-dropdown>
+              <a-space size="4">
+                <a-button size="small" type="link" @click="blockPanelOpen = true">添加区块</a-button>
+                <button
+                  type="button"
+                  class="icon-btn icon-btn--sm"
+                  :aria-label="blocksCollapsed ? '展开区块库' : '收起区块库'"
+                  :title="blocksCollapsed ? '展开区块库' : '收起区块库'"
+                  @click="blocksCollapsed = !blocksCollapsed"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path :d="blocksCollapsed ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'" />
+                  </svg>
+                </button>
+              </a-space>
             </template>
 
+            <div v-show="!blocksCollapsed" class="builder-blocks__body">
             <p class="page-builder__muted page-builder__shell-hint">
               页头与页脚由站点统一渲染，不在下面的区块序列里；改一次全站生效。
             </p>
@@ -183,13 +238,31 @@
               show-icon
               message="已达到区块数量上限，添加按钮会一直禁用（单页最多 30 个区块）"
             />
+            </div>
           </a-card>
         </a-col>
 
-        <a-col v-if="canBuild" :id="SECTION_IDS.content" :xs="24" :lg="6">
-          <a-card size="small" :title="activeBlock ? `内容：${nameOf(activeBlock.blockKey)}` : '内容'">
+        <a-col v-if="canBuild" :id="SECTION_IDS.content" :xs="24" :lg="6" class="builder-col builder-col--content">
+          <a-card
+            size="small"
+            class="builder-card builder-inspector"
+            :title="activeBlock ? `内容：${nameOf(activeBlock.blockKey)}` : '内容'"
+          >
             <template #extra>
-              <a-button size="small" type="link" @click="openMeta">页面信息</a-button>
+              <a-space size="4">
+                <a-button size="small" type="link" @click="openMeta">页面信息</a-button>
+                <button
+                  type="button"
+                  class="icon-btn icon-btn--sm"
+                  aria-label="收起检查器"
+                  title="收起检查器"
+                  @click="inspectorOpen = false"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 6l6 6-6 6" />
+                  </svg>
+                </button>
+              </a-space>
             </template>
             <p v-if="!activeBlock" class="page-builder__muted">左边选一个区块来编辑它的内容</p>
             <BlockPropsForm
@@ -218,22 +291,39 @@
           <SiteThemePanel v-if="canBuild" class="page-builder__site-theme" :site-id="siteId" :fields="tokenFields" @updated="loadPreview" />
         </a-col>
 
-        <a-col v-if="canBuild" :id="SECTION_IDS.preview" :xs="24" :lg="6">
-          <a-card size="small" title="预览">
+        <a-col v-if="canBuild" :id="SECTION_IDS.preview" :xs="24" :lg="6" class="builder-col builder-col--preview">
+          <a-card size="small" title="预览" class="builder-card builder-canvas">
             <template #extra>
               <a-space size="4">
                 <a-button size="small" type="link" :disabled="!pageId" @click="loadPreview">重新取</a-button>
                 <a-button size="small" type="link" :disabled="!previewPath" @click="openLivePage">看线上</a-button>
               </a-space>
             </template>
+            <div class="builder-canvas__head">
+              <UiSegmented
+                :model-value="previewDevice"
+                :options="previewDeviceOptions"
+                size="sm"
+                aria-label="预览设备"
+                @update:model-value="setPreviewDevice"
+              />
+              <button
+                v-if="!inspectorOpen"
+                type="button"
+                class="tool-btn"
+                @click="inspectorOpen = true"
+              >显示检查器</button>
+            </div>
             <!-- 预览口径（只认已保存那一版）已搬进引导机器人：首访说一句，全文留在页头问号里 -->
-            <PortalViewportPreview
-              class="page-builder__preview"
-              v-model:device="previewDevice"
-              :blocks="preview?.blocks ?? null"
-              :theme="preview?.theme ?? null"
-              :shell="null"
-            />
+            <div :key="previewDevice" class="builder-canvas__stage" :data-device="previewDevice">
+              <PortalViewportPreview
+                class="page-builder__preview"
+                v-model:device="previewDevice"
+                :blocks="preview?.blocks ?? null"
+                :theme="preview?.theme ?? null"
+                :shell="null"
+              />
+            </div>
             <p v-if="preview?.skippedBlocks?.length" class="page-builder__muted">
               有 {{ preview.skippedBlocks.length }} 个区块当前不可显示：{{ preview.skippedBlocks.join('、') }}
             </p>
@@ -242,49 +332,47 @@
       </a-row>
     </a-spin>
 
-    <a-alert
-      v-if="staleHint"
-      class="page-builder__stale"
-      type="warning"
-      show-icon
-      :message="staleHint"
-      description="页面内容更新后，这些语言的访客仍会看到上一次的译文；发布前请先点「翻译此页」重译，否则发布会带上旧译文。"
-    />
-
-    <div class="page-builder__footer">
-      <a-space>
-        <!-- 检查结构与保存布局是建站动作：缺建设码的人这一条整颗不摆，而不是留一颗永远点不动的灰按钮 -->
-        <template v-if="canBuild">
-          <a-button :disabled="!pageId" @click="check">检查结构</a-button>
-          <a-button :disabled="saving || !pageId" :loading="saving" type="primary" @click="save">保存</a-button>
-        </template>
-        <a-button :disabled="!pageId" @click="openPublishReview">发布</a-button>
-        <a-button :disabled="!pageId" @click="offline">下线</a-button>
-        <a-button :disabled="!pageId || translating" :loading="translating" @click="translateCurrentPage">
-          翻译此页
-        </a-button>
-        <a-button :disabled="!pageId" @click="openVersions">版本历史</a-button>
-      </a-space>
-      <span class="page-builder__muted">
-        {{ dirty ? '有未保存的修改' : pageId ? `当前版本 v${baseVersion}` : '未选择页面' }}
-      </span>
+    <!-- 添加区块：从左下角滑出的玻璃面板按分类选区块 -->
+    <div v-if="blockPanelOpen" class="block-library-panel" role="dialog" aria-label="添加区块">
+      <div class="block-library-panel__head">
+        <span>添加区块</span>
+        <button type="button" class="icon-btn icon-btn--sm" aria-label="关闭区块面板" title="关闭" @click="blockPanelOpen = false">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <p v-if="!blockGroups.length" class="page-builder__muted">区块库还没有加载出来</p>
+      <div v-for="group in blockGroups" :key="group.category" class="block-library-panel__group">
+        <span class="block-library-panel__category">{{ group.category }}</span>
+        <button
+          v-for="block in group.blocks"
+          :key="block.blockKey"
+          type="button"
+          class="block-library-panel__item"
+          :disabled="!canAdd(block)"
+          @click="addBlockFromPanel(block)"
+        >
+          <span>{{ block.name }}</span>
+          <span class="page-builder__muted">{{ block.blockKey }}</span>
+        </button>
+      </div>
     </div>
 
-    <a-alert
-      v-if="validateErrors.length"
-      type="error"
-      show-icon
-      :message="`结构检查未通过（${validateErrors.length} 条）`"
-      :description="`${validateErrors.join('；')}。改完对应区块后点「重新检查」；找不到问题区块可直接回滚历史版本。`"
-      style="margin-top: 12px"
-    >
-      <template #action>
-        <a-space>
-          <a-button size="small" @click="check">重新检查</a-button>
-          <a-button size="small" @click="openVersions">回滚历史版本</a-button>
-        </a-space>
+    <UiSheet v-model:open="validateSheetOpen" title="结构检查结果" :width="520">
+      <p class="page-builder__muted">结构检查未通过（{{ validateErrors.length }} 条）</p>
+      <ul class="page-builder__check-list">
+        <li v-for="(error, index) in validateErrors" :key="index">{{ error }}</li>
+      </ul>
+      <p class="page-builder__muted">
+        改完对应区块后点「重新检查」；找不到问题区块可直接回滚历史版本。
+      </p>
+      <template #footer>
+        <button type="button" class="tool-btn" @click="validateSheetOpen = false">关闭</button>
+        <button type="button" class="tool-btn" @click="openVersions">回滚历史版本</button>
+        <a-button size="small" @click="check">重新检查</a-button>
       </template>
-    </a-alert>
+    </UiSheet>
 
     <!-- 发布前审核（P0）：点发布先审这一份草稿，真实缺陷没有人工放行口 -->
     <a-drawer v-model:open="reviewOpen" title="发布前审核" width="560" @close="closeReview">
@@ -295,7 +383,7 @@
               {{ reviewServiceLabel(reviewServiceState) }}
             </a-tag>
             <span class="review-service-meta">{{ reviewServiceMeta }}</span>
-            <a-button size="small" :loading="reviewServiceStatusLoading" @click="recheckReviewService">
+            <a-button size="small" :loading="reviewServiceStatusLoading" :disabled="reviewServiceStatusLoading" @click="recheckReviewService">
               重新检测
             </a-button>
           </div>
@@ -502,7 +590,7 @@
       </a-form>
     </a-modal>
 
-    <a-drawer v-model:open="metaOpen" title="页面信息" width="480">
+    <UiDrawer v-model:open="metaOpen" title="页面信息" :width="440">
       <a-form layout="vertical">
         <a-form-item label="标题"><a-input v-model:value="metaForm.title" /></a-form-item>
         <a-form-item label="slug"><a-input v-model:value="metaForm.slug" /></a-form-item>
@@ -520,12 +608,10 @@
         <a-form-item label="SEO 关键词"><a-input v-model:value="metaForm.seoKeywords" /></a-form-item>
       </a-form>
       <template #footer>
-        <a-space>
-          <a-button @click="metaOpen = false">取消</a-button>
-          <a-button type="primary" :loading="savingMeta" :disabled="savingMeta" @click="saveMeta">保存页面信息</a-button>
-        </a-space>
+        <button type="button" class="tool-btn" @click="metaOpen = false">取消</button>
+        <a-button :loading="savingMeta" :disabled="savingMeta" @click="saveMeta">保存页面信息</a-button>
       </template>
-    </a-drawer>
+    </UiDrawer>
 
     <a-drawer v-model:open="versionsOpen" title="版本历史" width="880">
       <DataTable
@@ -568,6 +654,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import message from 'ant-design-vue/es/message'
+import { CheckOutlined } from '@ant-design/icons-vue'
 import { useRoute } from 'vue-router'
 import {
   portalPagesApi,
@@ -606,6 +693,7 @@ import FilterBar from '../../components/FilterBar.vue'
 import DataTable from '../../components/DataTable.vue'
 import { asEmptyReason, type EmptyReason } from '../../utils/emptyPage'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiDrawer, UiSegmented, UiSheet } from '../../components/ui'
 
 /**
  * 门户页面搭建器：区块白名单 + design token 白名单，没有任何「写 HTML / 写 CSS」的入口。
@@ -709,6 +797,8 @@ const reviewOpen = ref(false)
 const reviewLoading = ref(false)
 const reviewBusy = ref(false)
 const publishing = ref(false)
+/** 发布成功的对勾反馈（文案不变，只多一枚图标） */
+const publishOk = ref(false)
 /** PUB-02：第一次点发布撞上审核 RUNNING 时进入等待态，按钮上显示已等秒数 */
 const waitingReview = ref(false)
 const publishWaitSeconds = ref(0)
@@ -727,8 +817,18 @@ const tokenFields = ref<ThemeTokenField[]>([])
 const activeIndex = ref(-1)
 const dirty = ref(false)
 const validateErrors = ref<string[]>([])
+const validateSheetOpen = ref(false)
 const preview = ref<PreviewPage | null>(null)
 const previewDevice = ref<'desktop' | 'tablet' | 'mobile'>('desktop')
+const previewDeviceOptions = [
+  { label: '桌面', value: 'desktop' },
+  { label: '平板', value: 'tablet' },
+  { label: '手机', value: 'mobile' }
+]
+/** 工作台：右侧属性检查器可收起、左侧区块库可折叠、添加区块面板从左侧滑出 */
+const inspectorOpen = ref(true)
+const blocksCollapsed = ref(false)
+const blockPanelOpen = ref(false)
 
 const createOpen = ref(false)
 const createForm = reactive<{ title: string; slug: string; siteId: number | null; pageKind: string }>({
@@ -754,6 +854,12 @@ const statusOptions = computed(() =>
 )
 
 const siteOptions = computed(() => sites.value.map(site => ({ value: site.id, label: site.name })))
+
+const currentPage = computed(() => pages.value.find(page => page.id === pageId.value) || null)
+
+function setPreviewDevice(value: string | number) {
+  previewDevice.value = value as 'desktop' | 'tablet' | 'mobile'
+}
 
 /**
  * 「全部站点」那一档必须说出每一行属于哪一家。
@@ -1040,6 +1146,11 @@ function addBlock({ key }: { key: string }) {
   dirty.value = true
 }
 
+function addBlockFromPanel(block: PortalBlockMeta) {
+  addBlock({ key: block.blockKey })
+  blockPanelOpen.value = false
+}
+
 /** 后端 instanceId 限长 40 且只允许字母数字与 _.- ：随机后缀防同页同键撞 id */
 function newInstanceId(blockKey: string) {
   const safe = blockKey.replace(/[^A-Za-z0-9_.-]/g, '-').slice(0, 20)
@@ -1098,11 +1209,14 @@ function layoutPayload() {
 
 async function check() {
   validateErrors.value = []
+  validateSheetOpen.value = false
   try {
     const result = await portalPagesApi.validate(layoutPayload())
     validateErrors.value = result.errors || []
     if (!validateErrors.value.length) {
       message.success('结构检查通过')
+    } else {
+      validateSheetOpen.value = true
     }
   } catch (error) {
     message.error((error as Error).message || '结构检查失败')
@@ -1219,6 +1333,7 @@ async function openPublishReview() {
   // 页面改过、另一语言还没重译时不静默发布旧译文：先问，确认后才继续
   if (!(await confirmStalePageBeforePublish(pageId.value))) return
   reviewOpen.value = true
+  publishOk.value = false
   reviewLoading.value = true
   reviewBusy.value = false
   review.value = null
@@ -1281,6 +1396,7 @@ async function publishNow() {
   } else {
     message.success('已发布')
   }
+  publishOk.value = true
   reviewOpen.value = false
   closeReview()
   loadPages()
@@ -1615,62 +1731,176 @@ onMounted(async () => {
 
 <style scoped lang="less">
 .page-builder {
-  /* 区块行正文相对卡片外沿的左内缩，实测 18px（526 与 375 两个窄屏都是这个数）：
-     卡片边框 1 + 卡体 padding 8 + 行自己的边框 1 + 行左 padding 8。
-     下面动作条要与之对齐，只认这一支，不写第二个数。 */
+  /* 区块行正文相对卡片外沿的左内缩：卡片边框 1 + 卡体 padding 8 + 行自己的边框 1 + 行左 padding 8 */
   --pb-row-left: 18px;
 
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   padding: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
 
   &__anchors {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--admin-space-1) var(--admin-space-2);
-    margin-bottom: var(--admin-space-2);
+    gap: 6px 8px;
+    margin-bottom: var(--ui-gap);
   }
 
   &__anchor {
-    font-size: var(--admin-font-size-dense);
+    display: inline-flex;
+    align-items: center;
+    height: 26px;
+    padding: 0 10px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    text-decoration: none;
+    background: var(--ui-control-bg);
+    border: 1px solid var(--ui-control-border);
+    border-radius: var(--ui-radius-pill);
+    box-shadow: var(--ui-shadow-control);
+    transition: color var(--ui-dur-fast) ease, background var(--ui-dur-fast) ease;
+
+    &:hover {
+      color: var(--ui-accent-text);
+      background: var(--ui-accent-soft);
+      border-color: transparent;
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--ui-accent);
+      outline-offset: 2px;
+    }
   }
 
   &__notice {
-    margin-bottom: 12px;
+    margin-bottom: var(--ui-gap);
   }
 
   &__muted {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: 1.5;
   }
 
   &__shell-hint {
-    margin-bottom: 8px;
+    margin: 0 0 8px;
   }
 
   &__active {
-    background: var(--admin-primary-soft);
+    background: var(--ui-accent-soft);
+  }
+
+  &__page-title {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 500;
+  }
+
+  &__toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ui-gap);
+    flex-wrap: wrap;
+    margin-bottom: var(--ui-gap);
+    padding: 10px 14px;
+    background: var(--ui-glass-nav-bg);
+    border: 1px solid var(--ui-glass-border);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-control);
+    -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+    backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  }
+
+  &__toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  &__toolbar-title {
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__toolbar-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  &__more-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 140px;
+    padding: 5px;
+    background: var(--ui-glass-popover-bg);
+    border: 1px solid var(--ui-glass-border);
+    border-radius: var(--ui-radius-popper);
+    box-shadow: var(--ui-shadow-popover);
+    -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+    backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+
+    :deep(.ant-btn) {
+      justify-content: flex-start;
+      color: var(--ui-label);
+      font-size: var(--ui-font-caption);
+      border-radius: var(--ui-radius-btn);
+    }
+  }
+
+  &__stale {
+    margin-bottom: var(--ui-gap);
   }
 
   &__block {
-    // 定列而不是靠内容撑：改之前这一行是 flex，名称几个字列就几个字宽（实测 39～52px 漂移），
-    // 后面那串编号与三个动作跟着左右跳，一屏区块看不出是同一列
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 8px;
-    padding: 6px 8px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 6px;
+    padding: 7px 8px 7px 10px;
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-field);
+    background: var(--ui-surface);
     margin-bottom: 6px;
     cursor: pointer;
+    transition:
+      border-color var(--ui-dur-fast) ease,
+      background var(--ui-dur-fast) ease,
+      transform var(--ui-dur-press) var(--ui-ease-press);
+
+    &:hover {
+      background: var(--ui-fill-hover);
+    }
+
+    &:active {
+      transform: scale(0.995);
+    }
 
     &--active {
-      border-color: var(--admin-primary);
-      background: #f0f7ff;
+      border-color: var(--ui-accent);
+      background: var(--ui-accent-soft);
     }
   }
 
   &__block-name {
-    font-size: var(--admin-font-size-dense);
+    font-size: var(--ui-font-body);
+    color: var(--ui-label);
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1678,65 +1908,516 @@ onMounted(async () => {
   }
 
   &__block-id {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-    font-variant-numeric: var(--admin-font-nums);
+    font-size: var(--ui-font-micro);
+    color: var(--ui-label-3);
+    font-variant-numeric: tabular-nums;
   }
 
   &__block-ops {
-    // 栅格最后一列自己贴右，不再需要 margin-left:auto
     justify-self: end;
   }
 
   &__site-theme {
-    margin-top: 12px;
+    margin-top: 0;
+
+    :deep(.ant-card) {
+      background: var(--ui-surface);
+      border-color: var(--ui-hairline);
+      border-radius: var(--ui-radius-tile);
+      box-shadow: none;
+    }
+
+    :deep(.ant-card-head) {
+      border-bottom-color: var(--ui-hairline);
+    }
+
+    /* 每屏只留「发布」一颗蓝色实心主按钮：站级主题面板里的保存降为默认按钮 */
+    :deep(.ant-btn-primary:not(.ant-btn-dangerous)) {
+      color: var(--ui-label);
+      background: var(--ui-control-bg);
+      border: 1px solid var(--ui-control-border);
+      box-shadow: var(--ui-shadow-control);
+
+      &:hover:not(:disabled) {
+        color: var(--ui-label);
+        background: var(--ui-control-bg-hover);
+      }
+    }
   }
 
   &__preview {
-    margin-top: 8px;
-  }
+    margin-top: 0;
 
-  /* 译文过期提示紧贴动作条上方：发布按钮就在下面，提示和动作必须在同一眼范围内 */
-  &__stale {
-    margin-top: 12px;
-  }
-
-  &__footer {
-    // 这一页折到窄屏是 6113px 长：动作条跟着走到底再滚回来，等于每存一次先爬一遍页面
-    position: sticky;
-    bottom: 0;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--admin-space-1) var(--admin-space-2);
-    margin-top: var(--admin-space-2);
-    padding: var(--admin-space-1) 0 var(--admin-space-1) var(--pb-row-left);
-    background: var(--admin-surface);
-    border-top: 1px solid var(--admin-border-soft);
-
-    /* 窄屏（实测 375 这一档动作条容器只有 239px）五个按钮加版本号一行放不下：
-       a-space 内部默认不折行，整条会被顶出容器变成横向滚动，这里让它自己折。 */
-    :deep(.ant-space) {
-      flex-wrap: wrap;
-      row-gap: var(--admin-space-1);
+    :deep(.pbv__toolbar) {
+      display: none;
     }
+
+    :deep(.pbv__frame) {
+      border-radius: var(--ui-radius-tile);
+    }
+  }
+
+  &__check-list {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--ui-danger-text);
+    font-size: var(--ui-font-caption);
+    line-height: 1.7;
   }
 
   &__diff {
     max-height: 360px;
     overflow: auto;
-    background: var(--admin-surface-subtle);
     padding: 12px;
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label);
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: var(--ui-font-caption);
     white-space: pre-wrap;
     word-break: break-all;
+  }
+
+  :deep(.ant-card) {
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
+  }
+
+  :deep(.ant-card-head) {
+    min-height: 44px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--ui-hairline);
+    color: var(--ui-label);
+  }
+
+  :deep(.ant-card-head-title) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  :deep(.ant-card-body) {
+    color: var(--ui-label);
   }
 
   :deep(.ant-list-item) {
     cursor: pointer;
     padding: 8px;
+    margin-bottom: 4px;
+    border-block-end: 0;
+    border-radius: var(--ui-radius-field);
+    transition: background var(--ui-dur-fast) ease;
+
+    &:hover {
+      background: var(--ui-fill-hover);
+    }
+  }
+
+  :deep(.page-builder__active) {
+    background: var(--ui-accent-soft);
+  }
+
+  :deep(.ant-form-item) {
+    margin-bottom: 12px;
+  }
+
+  :deep(.ant-form-item-label > label) {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+
+  :deep(.ant-input),
+  :deep(.ant-input-affix-wrapper),
+  :deep(.ant-select-selector),
+  :deep(.ant-input-number) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: var(--ui-radius-field);
+  }
+}
+
+.page-builder__grid {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: var(--ui-gap);
+  align-items: start;
+  margin: 0 !important;
+
+  > :deep(.ant-col) {
+    flex: none !important;
+    width: auto !important;
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  &--workbench {
+    grid-template-columns: 228px minmax(0, 1fr) 300px;
+    grid-template-rows: auto 1fr;
+    min-height: calc(100vh - 260px);
+  }
+
+  &.is-inspector-collapsed {
+    grid-template-columns: 228px minmax(0, 1fr) 0;
+
+    > .builder-col--content {
+      opacity: 0;
+      transform: translateX(12px);
+      pointer-events: none;
+      overflow: hidden;
+    }
+  }
+}
+
+.builder-col {
+  min-width: 0;
+  transition:
+    opacity var(--ui-dur-fast) ease,
+    transform var(--ui-dur-fast) var(--ui-ease-spring);
+
+  &--pages {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  &--tenant-meta {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  &--blocks {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  &--preview {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  &--content {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+}
+
+.builder-card {
+  min-width: 0;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  &__title {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+  }
+
+  &__meta {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+}
+
+.builder-blocks__body {
+  min-width: 0;
+}
+
+.page-builder__grid--workbench > .builder-col--preview,
+.page-builder__grid--workbench > .builder-col--content {
+  align-self: stretch;
+  height: 100%;
+}
+
+.builder-col--content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+}
+
+.builder-col--preview .builder-canvas {
+  height: 100%;
+}
+
+.builder-canvas {
+  :deep(.ant-card-body) {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: calc(100vh - 340px);
+  }
+}
+
+.builder-canvas__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.builder-canvas__stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
+  animation: pb-canvas-in var(--ui-dur-popover) var(--ui-ease-spring);
+
+  &[data-device='desktop'] {
+    background: var(--ui-surface);
+  }
+}
+
+.builder-inspector {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+
+  :deep(.ant-card-body) {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1;
+    min-height: 0;
+    max-height: calc(100vh - 340px);
+    padding: 12px 14px 16px;
+    overflow-y: auto;
+  }
+}
+
+.icon-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--ui-label-2);
+  font-size: 12px;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover {
+    color: var(--ui-label);
+    background: var(--ui-control-bg-hover);
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  &--sm {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--ui-control-height-sm);
+  padding: 0 10px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover:not(:disabled) {
+    background: var(--ui-control-bg-hover);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.block-library-panel {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  z-index: 1800;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(440px, 62vh);
+  padding: 12px;
+  overflow-y: auto;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  background: var(--ui-glass-sheet-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-sheet);
+  box-shadow: var(--ui-shadow-overlay);
+  -webkit-backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
+  backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
+  animation: pb-panel-in var(--ui-dur-sheet) var(--ui-ease-spring);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+  }
+
+  &__group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__category {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+  }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    color: var(--ui-label);
+    font-family: inherit;
+    font-size: var(--ui-font-caption);
+    text-align: left;
+    background: var(--ui-control-bg);
+    border: 1px solid var(--ui-control-border);
+    border-radius: var(--ui-radius-btn);
+    cursor: pointer;
+    transition:
+      background var(--ui-dur-fast) ease,
+      transform var(--ui-dur-press) var(--ui-ease-press);
+
+    &:hover:not(:disabled) {
+      background: var(--ui-control-bg-hover);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.985);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--ui-accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+@keyframes pb-canvas-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pb-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 1080px) {
+  .page-builder__grid {
+    grid-template-columns: 1fr !important;
+
+    &--workbench {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto;
+    }
+
+    > .builder-col {
+      grid-column: 1 !important;
+      grid-row: auto !important;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .builder-canvas__stage,
+  .block-library-panel {
+    animation: none;
+  }
+
+  .page-builder__grid,
+  .builder-col {
+    transition: none;
   }
 }
 
@@ -1744,46 +2425,48 @@ onMounted(async () => {
 .review-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-3, 12px);
+  gap: var(--ui-gap);
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
 }
 
 .review-service {
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-2, 8px);
-  padding-bottom: var(--admin-space-3, 12px);
-  border-bottom: 1px solid var(--admin-border-soft, #e5e6eb);
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ui-hairline);
 }
 
 .review-service-head {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-2, 8px);
+  gap: 8px;
 }
 
 .review-service-meta {
   flex: 1;
   min-width: 0;
-  color: var(--admin-text-muted, #86909c);
-  font-size: var(--admin-font-size-caption, 12px);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
   line-height: 1.5;
   word-break: break-all;
 }
 
 .review-service-time {
-  color: var(--admin-text-muted, #86909c);
-  font-size: var(--admin-font-size-caption, 12px);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
 }
 
 .review-section-title {
-  margin-top: var(--admin-space-1, 4px);
+  margin-top: 4px;
   font-weight: 600;
-  color: var(--admin-text, #1f2329);
+  color: var(--ui-label);
 }
 
 .review-checks {
-  border: 1px solid var(--admin-border-soft, #e5e6eb);
-  border-radius: var(--admin-radius-md, 8px);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
   overflow: hidden;
 }
 
@@ -1791,9 +2474,9 @@ onMounted(async () => {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--admin-space-3, 12px);
+  gap: 12px;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--admin-border-soft, #e5e6eb);
+  border-bottom: 1px solid var(--ui-hairline);
 
   &:last-child {
     border-bottom: 0;
@@ -1806,19 +2489,19 @@ onMounted(async () => {
 
 .review-check-label {
   font-weight: 500;
-  color: var(--admin-text, #1f2329);
+  color: var(--ui-label);
 }
 
 .review-check-code {
   margin-right: 6px;
-  color: var(--admin-text-muted, #86909c);
-  font-size: var(--admin-font-size-caption, 12px);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
 }
 
 .review-check-detail {
   margin-top: 2px;
-  color: var(--admin-text-muted, #86909c);
-  font-size: var(--admin-font-size-caption, 12px);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
   line-height: 1.5;
 }
 
@@ -1828,45 +2511,45 @@ onMounted(async () => {
 
 .review-issue-detail {
   margin: 0 0 8px;
-  color: var(--admin-text-muted, #86909c);
+  color: var(--ui-label-3);
   line-height: 1.6;
 }
 
 .review-metrics {
   margin-bottom: 8px;
   padding: 8px 10px;
-  border-radius: 6px;
-  background: var(--admin-surface-subtle, #f7f8fa);
-  color: var(--admin-text, #1f2329);
-  font-size: var(--admin-font-size-caption, 12px);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-subtle);
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
   line-height: 1.6;
 }
 
 .review-shot {
   display: block;
   width: 100%;
-  border: 1px solid var(--admin-border-soft, #e5e6eb);
-  border-radius: 6px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-sm);
 }
 
 .review-actions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--admin-space-2, 8px);
-  margin-top: var(--admin-space-1, 4px);
-  padding-top: var(--admin-space-3, 12px);
-  border-top: 1px solid var(--admin-border-soft, #e5e6eb);
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-hairline);
 }
 
 .review-override {
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-2, 8px);
-  margin-top: var(--admin-space-3, 12px);
-  padding: var(--admin-space-3, 12px);
-  border: 1px dashed #ff7d00;
-  border-radius: 6px;
-  background: #fff7e8;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px dashed var(--ui-orange-text);
+  border-radius: var(--ui-radius-tile);
+  background: color-mix(in srgb, var(--ui-orange-text) 10%, transparent);
 }
 
 .review-override > .ant-btn {

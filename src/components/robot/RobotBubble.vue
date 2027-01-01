@@ -107,7 +107,7 @@ const actions = computed(() => (props.notice.actions ?? []).slice(0, 2))
   padding: 12px 14px;
   border-radius: 12px;
   background: #fff;
-  border: 1px solid var(--admin-border-soft, #f0f0f0);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   box-shadow: 0 8px 28px rgba(0, 21, 41, 0.16);
   text-align: left;
 
@@ -120,7 +120,7 @@ const actions = computed(() => (props.notice.actions ?? []).slice(0, 2))
 
   &__eyebrow {
     font-size: 12px;
-    color: var(--admin-text-secondary, #8c8c8c);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 
   &__close {
@@ -130,22 +130,22 @@ const actions = computed(() => (props.notice.actions ?? []).slice(0, 2))
     border: none;
     border-radius: 4px;
     background: transparent;
-    color: var(--admin-text-secondary, #8c8c8c);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
     font-size: 18px;
     line-height: 20px;
     cursor: pointer;
   }
 
   &__close:hover {
-    background: var(--admin-fill-hover, #fafafa);
-    color: var(--admin-text-primary, #1a1a1a);
+    background: var(--ui-fill-hover, rgba(120, 120, 128, 0.08));
+    color: var(--ui-label, #1d1d1f);
   }
 
   &__text {
     margin: 6px 0 0;
     font-size: 14px;
     line-height: 22px;
-    color: var(--admin-text-primary, #1a1a1a);
+    color: var(--ui-label, #1d1d1f);
   }
 
   &__detail-toggle {
@@ -153,7 +153,7 @@ const actions = computed(() => (props.notice.actions ?? []).slice(0, 2))
     padding: 0;
     border: none;
     background: transparent;
-    color: var(--admin-primary, #1890ff);
+    color: var(--ui-accent-text, #0062ce);
     font-size: 12px;
     cursor: pointer;
   }
@@ -162,7 +162,7 @@ const actions = computed(() => (props.notice.actions ?? []).slice(0, 2))
     display: inline-block;
     margin-top: 4px;
     font-size: 12px;
-    color: var(--admin-primary, #1677ff);
+    color: var(--ui-accent-text, #0062ce);
     text-decoration: underline;
   }
 
@@ -170,10 +170,10 @@ const actions = computed(() => (props.notice.actions ?? []).slice(0, 2))
     margin: 6px 0 0;
     padding: 8px 10px;
     border-radius: 8px;
-    background: var(--admin-table-header-bg, #fafafa);
+    background: var(--ui-surface-subtle, #f7f8fb);
     font-size: 12px;
     line-height: 20px;
-    color: var(--admin-text-secondary, #8c8c8c);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 
   &__foot {
@@ -192,16 +192,16 @@ const actions = computed(() => (props.notice.actions ?? []).slice(0, 2))
     height: 28px;
     padding: 0 12px;
     border-radius: 6px;
-    border: 1px solid var(--admin-border-soft, #f0f0f0);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
     background: #fff;
-    color: var(--admin-text-primary, #1a1a1a);
+    color: var(--ui-label, #1d1d1f);
     font-size: 13px;
     cursor: pointer;
   }
 
   &__action--primary {
-    border-color: var(--admin-primary, #1890ff);
-    background: var(--admin-primary, #1890ff);
+    border-color: var(--ui-accent, #0071ec);
+    background: var(--ui-accent, #0071ec);
     color: #fff;
   }
 
@@ -209,7 +209,7 @@ const actions = computed(() => (props.notice.actions ?? []).slice(0, 2))
   &__mute:focus-visible,
   &__close:focus-visible,
   &__detail-toggle:focus-visible {
-    outline: 2px solid var(--admin-primary, #1890ff);
+    outline: 2px solid var(--ui-accent, #0071ec);
     outline-offset: 2px;
   }
 
@@ -223,17 +223,17 @@ const actions = computed(() => (props.notice.actions ?? []).slice(0, 2))
     padding: 0;
     border: none;
     background: transparent;
-    color: var(--admin-text-secondary, #8c8c8c);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
     font-size: 12px;
     cursor: pointer;
   }
 
   &__mute:hover {
-    color: var(--admin-primary, #1890ff);
+    color: var(--ui-accent-text, #0062ce);
   }
 
   &__mute--active {
-    color: var(--admin-primary, #1890ff);
+    color: var(--ui-accent-text, #0062ce);
   }
 }
 

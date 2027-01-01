@@ -243,28 +243,28 @@ async function discard() {
 
 <style scoped>
 .draft-card__muted {
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
 }
 
 .draft-card__mono {
   font-family: Consolas, Monaco, monospace;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
 }
 
 .draft-card__warnings {
   margin: 8px 0;
   padding: 8px 12px;
-  background: var(--admin-wait-bg);
-  border: 1px solid var(--admin-warning-text);
+  background: color-mix(in srgb, var(--ui-orange-text) 14%, transparent);
+  border: 1px solid var(--ui-orange-text);
   border-radius: 4px;
 }
 
 .draft-card__del {
-  color: var(--admin-danger-text);
+  color: var(--ui-danger-text);
   text-decoration: line-through;
 }
 
 .draft-card__ins {
-  color: var(--admin-success-text);
+  color: var(--ui-green-text);
 }
 </style>

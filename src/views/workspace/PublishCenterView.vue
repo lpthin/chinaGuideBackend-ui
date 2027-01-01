@@ -1,55 +1,89 @@
 <template>
   <div class="publish-center-page">
-    <PageTitle />
+    <PageTitle :summary="pageSummary">
+      <template #extra>
+        <div class="header-tools">
+          <button
+            type="button"
+            class="glass-control refresh-control"
+            :disabled="refreshBusy"
+            aria-label="刷新发布中心数据"
+            @click="refreshAll"
+          >
+            <SyncOutlined :spin="refreshBusy" />
+            刷新
+          </button>
+        </div>
+      </template>
+    </PageTitle>
     <!-- 发布候选 / 队列 / 记录都按客户分开存：平台档（超管没选客户）不发请求、写口全灰。
          这是前置条件，按 B 类改内联（SPEC-UI-11）。 -->
     <p v-if="isPlatformMode" class="scope-hint">
       发布候选、待发布队列与发布记录都按客户分开：请先在右上角切到「客户」并选一家，再读、再发。平台档这里不发业务请求。
     </p>
-    <a-row :gutter="16" class="stat-row">
+    <div class="stat-row" role="group" aria-label="发布中心概览">
       <!-- 统计那一发没答回来时摆 `—` 不摆 0：0 说的是「查过了，结果就是空」，而那一发根本没答
            （M-P79，与 M-P77 聚类那一屏同一个缺陷形状）。 -->
-      <a-col :xs="12" :sm="8" :md="4">
-        <a-card class="stat-card stat-card--wait" hoverable @click="filterQueue('pending')">
-          <a-statistic title="队列待发布" :value="queueCardsUnreadable ? '—' : queueStats.pending" />
-        </a-card>
-      </a-col>
-      <a-col :xs="12" :sm="8" :md="4">
-        <a-card class="stat-card stat-card--info" hoverable @click="filterQueue('publishing')">
-          <a-statistic title="发布中" :value="queueCardsUnreadable ? '—' : queueStats.publishing" />
-        </a-card>
-      </a-col>
-      <a-col :xs="12" :sm="8" :md="4">
-        <a-card class="stat-card stat-card--fail" hoverable @click="filterQueue('failed')">
-          <a-statistic title="发布失败" :value="queueCardsUnreadable ? '—' : queueStats.failed" />
-        </a-card>
-      </a-col>
-      <a-col :xs="12" :sm="8" :md="4">
-        <a-card class="stat-card">
-          <a-statistic title="今日队列完成" :value="queueCardsUnreadable ? '—' : queueStats.todayPublished" />
-        </a-card>
-      </a-col>
-      <a-col :xs="12" :sm="8" :md="4">
-        <a-card class="stat-card stat-card--success" hoverable @click="filterRecords('success')">
-          <a-statistic title="发布记录成功" :value="recordCardsUnreadable ? '—' : recordStats.successCount" />
-        </a-card>
-      </a-col>
-      <a-col :xs="12" :sm="8" :md="4">
-        <a-card class="stat-card stat-card--success">
-          <a-statistic
-            title="成功率"
-            :value="recordCardsUnreadable ? '—' : recordStats.successRate"
-            :suffix="recordCardsUnreadable ? '' : '%'"
-            :precision="2"
-          />
-        </a-card>
-      </a-col>
-    </a-row>
+      <div
+        class="stat-tile stat-tile--wait is-clickable"
+        role="button"
+        tabindex="0"
+        aria-label="查看待发布的队列任务"
+        @click="filterQueue('pending')"
+        @keydown.enter="filterQueue('pending')"
+      >
+        <a-statistic title="队列待发布" :value="queueCardsUnreadable ? '—' : queueStats.pending" />
+      </div>
+      <div
+        class="stat-tile stat-tile--info is-clickable"
+        role="button"
+        tabindex="0"
+        aria-label="查看发布中的队列任务"
+        @click="filterQueue('publishing')"
+        @keydown.enter="filterQueue('publishing')"
+      >
+        <a-statistic title="发布中" :value="queueCardsUnreadable ? '—' : queueStats.publishing" />
+      </div>
+      <div
+        class="stat-tile stat-tile--fail is-clickable"
+        role="button"
+        tabindex="0"
+        aria-label="查看发布失败的队列任务"
+        @click="filterQueue('failed')"
+        @keydown.enter="filterQueue('failed')"
+      >
+        <a-statistic title="发布失败" :value="queueCardsUnreadable ? '—' : queueStats.failed" />
+      </div>
+      <div class="stat-tile stat-tile--neutral">
+        <a-statistic title="今日队列完成" :value="queueCardsUnreadable ? '—' : queueStats.todayPublished" />
+      </div>
+      <div
+        class="stat-tile stat-tile--success is-clickable"
+        role="button"
+        tabindex="0"
+        aria-label="查看发布成功的发布记录"
+        @click="filterRecords('success')"
+        @keydown.enter="filterRecords('success')"
+      >
+        <a-statistic title="发布记录成功" :value="recordCardsUnreadable ? '—' : recordStats.successCount" />
+      </div>
+      <div class="stat-tile stat-tile--success">
+        <a-statistic
+          title="成功率"
+          :value="recordCardsUnreadable ? '—' : recordStats.successRate"
+          :suffix="recordCardsUnreadable ? '' : '%'"
+          :precision="2"
+        />
+      </div>
+    </div>
 
-    <a-card :bordered="false">
-      <a-tabs v-model:activeKey="activeTab" @change="handleTabChange">
+    <UiCard class="center-card" padding="none">
+      <a-tabs v-model:activeKey="activeTab" class="center-tabs" @change="handleTabChange">
         <!-- ===================== 发布候选 ===================== -->
         <a-tab-pane key="candidates" tab="发布候选">
+          <div class="pane-head">
+            <p class="pane-summary">{{ candidateSummary }}</p>
+          </div>
           <FilterBar class="toolbar">
             <!-- 发布口径（哪些能发、排期怎么执行）已搬进引导机器人：首访说一句，全文留在页头问号里 -->
             <template #actions>
@@ -84,7 +118,7 @@
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'title'">
-                <a @click="viewArticle(record.id)">{{ record.title || '(无标题)' }}</a>
+                <a class="row-title-link" @click="viewArticle(record.id)">{{ record.title || '(无标题)' }}</a>
               </template>
               <template v-else-if="column.key === 'status'">
                 <a-tag :color="articleStatusMeta(record.status).color">
@@ -124,6 +158,9 @@
 
         <!-- ===================== 待发布队列 ===================== -->
         <a-tab-pane key="queue" tab="待发布队列">
+          <div class="pane-head">
+            <p class="pane-summary">{{ queueSummary }}</p>
+          </div>
           <FilterBar class="toolbar">
             <a-form-item label="状态">
               <a-select
@@ -173,7 +210,22 @@
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'title'">
-                <a @click="viewArticle(record.articleId)">{{ record.title || `文章 #${record.articleId}` }}</a>
+                <div class="row-title">
+                  <a class="row-title-link" @click="viewArticle(record.articleId)">{{ record.title || `文章 #${record.articleId}` }}</a>
+                  <div v-if="record.status === 'failed' || record.status === 'validation_failed'" class="row-failure">
+                    <span v-if="record.errorMessage" class="error-text" :title="record.errorMessage">{{ record.errorMessage }}</span>
+                    <span v-else class="muted">未返回失败原因</span>
+                    <a-popconfirm
+                      title="立即执行这条队列任务？"
+                      :disabled="isPlatformMode"
+                      @confirm="runQueueItem(record)"
+                    >
+                      <a-button type="link" size="small" class="retry-inline" :disabled="isPlatformMode" :loading="publishGuard.pending.value">
+                        重试
+                      </a-button>
+                    </a-popconfirm>
+                  </div>
+                </div>
               </template>
               <template v-else-if="column.key === 'platform'">
                 <a-tag v-if="record.platform" color="blue">{{ record.platform }}</a-tag>
@@ -193,19 +245,10 @@
               <template v-else-if="column.key === 'scheduledTime'">
                 {{ formatDateTime(record.scheduledTime) }}
               </template>
-              <template v-else-if="column.key === 'publishTime'">
-                {{ formatDateTime(record.publishTime) }}
-              </template>
-              <template v-else-if="column.key === 'errorMessage'">
-                <a-tooltip v-if="record.errorMessage" :title="record.errorMessage">
-                  <span class="error-text">{{ record.errorMessage }}</span>
-                </a-tooltip>
-                <span v-else class="muted">-</span>
-              </template>
               <template v-else-if="column.key === 'actions'">
                 <a-space size="small">
                   <a-popconfirm
-                    v-if="isQueueRetryable(record.status)"
+                    v-if="record.status === 'pending'"
                     title="立即执行这条队列任务？"
                     :disabled="isPlatformMode"
                     @confirm="runQueueItem(record)"
@@ -237,6 +280,9 @@
                   >
                     <a-button type="link" size="small" danger :disabled="isPlatformMode" :loading="publishGuard.pending.value">删除</a-button>
                   </a-popconfirm>
+                  <a-button v-if="record.errorMessage" type="link" size="small" @click="openQueueLog(record)">
+                    失败日志
+                  </a-button>
                 </a-space>
               </template>
             </template>
@@ -258,6 +304,9 @@
 
         <!-- ===================== 发布记录 ===================== -->
         <a-tab-pane key="records" tab="发布记录">
+          <div class="pane-head">
+            <p class="pane-summary">{{ recordSummary }}</p>
+          </div>
           <FilterBar class="toolbar">
             <a-form-item label="结果">
               <a-select
@@ -294,7 +343,7 @@
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'title'">
-                <a @click="viewArticle(record.articleId)">{{ record.title || `文章 #${record.articleId}` }}</a>
+                <a class="row-title-link" @click="viewArticle(record.articleId)">{{ record.title || `文章 #${record.articleId}` }}</a>
               </template>
               <template v-else-if="column.key === 'status'">
                 <a-tag :color="jobStatusMeta(record.status).color">
@@ -321,6 +370,12 @@
               <template v-else-if="column.key === 'finishedAt'">
                 {{ formatDateTime(record.finishedAt) }}
               </template>
+              <template v-else-if="column.key === 'actions'">
+                <a-button v-if="record.errorMessage" type="link" size="small" @click="openRecordLog(record)">
+                  失败日志
+                </a-button>
+                <span v-else class="muted">-</span>
+              </template>
             </template>
             <template #emptyText>
               <!-- 这一页没行的那一句只认后端（M-P74）：空会被读成「这一家没发过东西」，
@@ -339,16 +394,16 @@
 
         <!-- 发布设置已下线：它写的 publish_config 没有任何消费方，真实发布走队列定时与自动写稿配置 -->
       </a-tabs>
-    </a-card>
+    </UiCard>
 
     <!-- 定时发布（单条 / 批量共用） -->
-    <a-modal
+    <UiSheet
       v-model:open="scheduleModalVisible"
       title="定时发布"
-      :confirm-loading="submitting"
-      :mask-closable="false"
-      ok-text="加入队列"
-      @ok="confirmSchedule"
+      confirm-text="加入队列"
+      :loading="submitting"
+      :close-on-backdrop="false"
+      @confirm="confirmSchedule"
     >
       <a-form layout="vertical">
         <a-form-item :label="`将 ${scheduleArticleIds.length} 篇文章加入队列`">
@@ -365,25 +420,42 @@
           <a-input-number v-model:value="scheduleForm.priority" :min="1" :max="10" style="width: 160px" />
         </a-form-item>
       </a-form>
-    </a-modal>
+    </UiSheet>
 
     <!-- 队列优先级 -->
-    <a-modal
+    <UiSheet
       v-model:open="priorityModalVisible"
       title="调整优先级"
-      :confirm-loading="prioritySaving"
-      :mask-closable="false"
-      @ok="confirmPriority"
+      confirm-text="保存"
+      :loading="prioritySaving"
+      :close-on-backdrop="false"
+      @confirm="confirmPriority"
     >
-      <div v-if="currentQueueRecord" class="priority-modal">
-        <div class="priority-modal-title">{{ currentQueueRecord.title }}</div>
+      <div v-if="currentQueueRecord" class="priority-sheet">
+        <div class="priority-sheet__title">{{ currentQueueRecord.title }}</div>
         <a-slider v-model:value="priorityValue" :min="1" :max="10" :marks="priorityMarks" />
-        <div class="priority-modal-input">
+        <div class="priority-sheet__input">
           <span>直接输入：</span>
           <a-input-number v-model:value="priorityValue" :min="1" :max="10" style="width: 120px" />
         </div>
       </div>
-    </a-modal>
+    </UiSheet>
+
+    <!-- 失败日志（发布队列 / 发布记录共用右侧抽屉） -->
+    <UiDrawer v-model:open="logDrawerOpen" :title="logTitle" subtitle="失败日志" :width="440">
+      <div v-if="logTarget" class="log-drawer">
+        <dl class="log-meta">
+          <div v-for="item in logMeta" :key="item.label" class="log-meta__row">
+            <dt>{{ item.label }}</dt>
+            <dd>{{ item.value }}</dd>
+          </div>
+        </dl>
+        <section class="log-block">
+          <h4 class="log-block__title">失败原因</h4>
+          <p class="log-block__text">{{ logErrorMessage }}</p>
+        </section>
+      </div>
+    </UiDrawer>
   </div>
 </template>
 
@@ -404,6 +476,7 @@ import { confirmStaleBeforePublish } from '../../composables/confirmStalePublish
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'
+import { UiCard, UiDrawer, UiSheet } from '../../components/ui'
 import {
   JUMP_BACK_NOTICE,
   asEmptyReason,
@@ -457,6 +530,46 @@ const identityUnreadable = computed(() => candidateEmptyReason.value === 'NOT_VI
 // 平台档没有「这一家」：六张卡一起摆 `—`，与「读回来是 0」分开
 const queueCardsUnreadable = computed(() => isPlatformMode.value || queueStatsUnreadable.value || identityUnreadable.value)
 const recordCardsUnreadable = computed(() => isPlatformMode.value || recordStatsUnreadable.value || identityUnreadable.value)
+
+// ---------------- 页头与各页签摘要一句 ----------------
+const refreshBusy = computed(() => {
+  if (activeTab.value === 'candidates') return candidateLoading.value
+  if (activeTab.value === 'queue') return queueLoading.value
+  return recordLoading.value
+})
+
+const pageSummary = computed(() => {
+  if (isPlatformMode.value) return '发布候选、待发布队列与发布记录按客户分开，平台档暂不读取数据。'
+  const queuePart = queueCardsUnreadable.value
+    ? '队列计数暂不可读'
+    : `待发布 ${queueStats.pending} 条 · 发布中 ${queueStats.publishing} 条 · 失败 ${queueStats.failed} 条`
+  const recordPart = recordCardsUnreadable.value
+    ? '记录计数暂不可读'
+    : `发布记录成功 ${recordStats.successCount} 条 · 成功率 ${recordStats.successRate}%`
+  return `${queuePart}；${recordPart}。`
+})
+
+const candidateSummary = computed(() => {
+  if (isPlatformMode.value) return '发布候选按客户分开，请先在右上角选择客户。'
+  if (candidateReadFailed.value) return '发布候选这一次没读上来，下面写着原因，可点重试再读。'
+  if (identityUnreadable.value) return '发布候选这一档读不到，暂不展示条数。'
+  if (candidateEmptyReason.value === 'OUT_OF_RANGE') return '这一页翻过了头，已翻回第一页重新读取。'
+  return `已通过审核、可以安排发布的文章共 ${candidateTotal.value} 篇；勾选后可批量定时发布或立即发布。`
+})
+
+const queueSummary = computed(() => {
+  if (isPlatformMode.value) return '待发布队列按客户分开，请先在右上角选择客户。'
+  if (queueReadFailed.value) return '待发布队列这一次没读上来，下面写着原因，可点重试再读。'
+  if (queueCardsUnreadable.value) return '队列计数暂不可读，下面只显示当前筛选项读回的任务。'
+  return `待发布 ${queueStats.pending} 条 · 发布中 ${queueStats.publishing} 条 · 失败 ${queueStats.failed} 条；失败任务在行内显示原因，可直接重试。`
+})
+
+const recordSummary = computed(() => {
+  if (isPlatformMode.value) return '发布记录按客户分开，请先在右上角选择客户。'
+  if (recordReadFailed.value) return '发布记录这一次没读上来，下面写着原因，可点重试再读。'
+  if (recordCardsUnreadable.value) return '发布记录计数暂不可读，下面只显示当前筛选项读回的结果。'
+  return `发布记录共 ${recordTotal.value} 条；成功 ${recordStats.successCount} 条，成功率 ${recordStats.successRate}%。`
+})
 
 const candidateColumns = [
   { title: 'ID', dataIndex: 'id', key: 'id', width: 90 },
@@ -681,15 +794,12 @@ const queueStatusOptions = [
 ]
 
 const queueColumns = [
-  { title: 'ID', dataIndex: 'id', key: 'id', width: 80 },
-  { title: '文章标题', key: 'title', ellipsis: true },
-  { title: '发布站点', key: 'platform', width: 140 },
+  { title: '标题', key: 'title', ellipsis: true },
+  { title: '站点', key: 'platform', width: 140 },
   { title: '状态', key: 'status', width: 110 },
-  { title: '优先级', key: 'priority', width: 200 },
-  { title: '计划发布时间', key: 'scheduledTime', width: 180 },
-  { title: '实际发布时间', key: 'publishTime', width: 180 },
-  { title: '失败原因', key: 'errorMessage', width: 180 },
-  { title: '操作', key: 'actions', width: 220, fixed: 'right' as const },
+  { title: '优先级', key: 'priority', width: 190 },
+  { title: '计划时间', key: 'scheduledTime', width: 180 },
+  { title: '操作', key: 'actions', width: 240, fixed: 'right' as const },
 ]
 
 const queuePagination = computed(() => ({
@@ -877,6 +987,7 @@ const recordColumns = [
   { title: '失败原因', key: 'errorMessage', width: 180 },
   { title: '创建时间', key: 'createdAt', width: 180 },
   { title: '完成时间', key: 'finishedAt', width: 180 },
+  { title: '操作', key: 'actions', width: 120, fixed: 'right' as const },
 ]
 
 const recordPagination = computed(() => ({
@@ -939,6 +1050,51 @@ async function loadRecords() {
     recordLoading.value = false
   }
 }
+
+// ---------------- 失败日志抽屉 ----------------
+type LogTarget = { kind: 'queue'; record: PublishTask } | { kind: 'record'; record: PublishRecord }
+
+const logDrawerOpen = ref(false)
+const logTarget = ref<LogTarget | null>(null)
+
+function openQueueLog(record: PublishTask) {
+  logTarget.value = { kind: 'queue', record }
+  logDrawerOpen.value = true
+}
+
+function openRecordLog(record: PublishRecord) {
+  logTarget.value = { kind: 'record', record }
+  logDrawerOpen.value = true
+}
+
+const logTitle = computed(() => {
+  const target = logTarget.value
+  if (!target) return '失败日志'
+  return target.record.title || `文章 #${target.record.articleId}`
+})
+
+const logMeta = computed<Array<{ label: string; value: string }>>(() => {
+  const target = logTarget.value
+  if (!target) return []
+  if (target.kind === 'queue') {
+    const record = target.record
+    return [
+      { label: '状态', value: queueStatusMeta(record.status).label },
+      { label: '站点', value: record.platform || '未配置站点' },
+      { label: '计划时间', value: formatDateTime(record.scheduledTime) },
+      { label: '优先级', value: String(record.priority ?? '-') },
+    ]
+  }
+  const record = target.record
+  return [
+    { label: '结果', value: jobStatusMeta(record.status).label },
+    { label: '创建时间', value: formatDateTime(record.createdAt) },
+    { label: '完成时间', value: formatDateTime(record.finishedAt) },
+    { label: '输出路径', value: record.outputPath || '-' },
+  ]
+})
+
+const logErrorMessage = computed(() => logTarget.value?.record.errorMessage || '后端没有返回失败原因')
 
 // ---------------- 统计 ----------------
 async function loadStats() {
@@ -1037,82 +1193,290 @@ watch(requestedTenantId, () => {
 <style scoped lang="less">
 .publish-center-page {
   width: 100%;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
 
   .scope-hint {
-    margin-bottom: 16px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-dense);
-    line-height: 20px;
+    margin: 0 0 var(--ui-gap);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+  }
+}
+
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 玻璃只用在工具控件上：内容卡片保持纯白不透明 */
+.glass-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--ui-control-height-sm, 28px);
+  padding: 0 10px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover:not(:disabled) {
+    background: var(--ui-control-bg);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
   }
 }
 
 .stat-row {
-  margin-bottom: 16px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--ui-gap);
+  margin-bottom: var(--ui-gap);
 
-  .stat-card {
-    cursor: default;
-    min-height: 92px;
-    border-left: 3px solid transparent;
-    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  @media (max-width: 1200px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 
-    &.ant-card-hoverable {
-      cursor: pointer;
-    }
+  @media (max-width: 640px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 
-    :deep(.ant-card-body) {
-      padding: 18px 20px;
-    }
+.stat-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 84px;
+  padding: 14px 16px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+  overflow: hidden;
+  transition:
+    transform var(--ui-dur-fast) ease,
+    box-shadow var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease;
 
-    :deep(.ant-statistic-title) {
-      font-size: var(--admin-font-size-caption);
-      letter-spacing: 0.02em;
-      color: var(--admin-text-secondary);
-      margin-bottom: 6px;
-    }
+  &::before {
+    content: '';
+    position: absolute;
+    top: 17px;
+    right: 15px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--tile-dot, transparent);
+  }
 
-    :deep(.ant-statistic-content) {
-      font-size: var(--admin-font-size-display);
-      font-weight: 700;
-      line-height: 1.2;
-      font-variant-numeric: var(--admin-font-nums);
-      color: var(--admin-text-primary);
-    }
+  :deep(.ant-statistic-title) {
+    margin-bottom: 6px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-micro);
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+  }
+
+  :deep(.ant-statistic-content) {
+    color: var(--ui-label);
+    font-family: var(--ui-font-family);
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &.is-clickable {
+    cursor: pointer;
 
     &:hover {
-      transform: translateY(-2px);
-      border-color: var(--admin-primary-line);
-      box-shadow: var(--admin-shadow-hover);
+      transform: translateY(-1px);
+      box-shadow: var(--ui-shadow-card-hover);
     }
 
-    &--wait {
-      border-left-color: var(--admin-warning-text);
-
-      :deep(.ant-statistic-content) { color: var(--admin-warning-text); }
-    }
-
-    &--info {
-      border-left-color: var(--admin-primary);
-
-      :deep(.ant-statistic-content) { color: var(--admin-primary); }
-    }
-
-    &--fail {
-      border-left-color: var(--admin-danger-text);
-
-      :deep(.ant-statistic-content) { color: var(--admin-danger-text); }
-    }
-
-    &--success {
-      border-left-color: var(--admin-success-text);
-
-      :deep(.ant-statistic-content) { color: var(--admin-success-text); }
+    &:focus-visible {
+      outline: 3px solid var(--ui-accent);
+      outline-offset: 2px;
     }
   }
+
+  &--wait {
+    --tile-dot: var(--ui-orange-text);
+
+    :deep(.ant-statistic-content) {
+      color: var(--ui-orange-text);
+    }
+  }
+
+  &--info {
+    --tile-dot: var(--ui-accent);
+
+    :deep(.ant-statistic-content) {
+      color: var(--ui-accent-text);
+    }
+  }
+
+  &--fail {
+    --tile-dot: var(--ui-danger-text);
+
+    :deep(.ant-statistic-content) {
+      color: var(--ui-danger-text);
+    }
+  }
+
+  &--success {
+    --tile-dot: var(--ui-green-text);
+
+    :deep(.ant-statistic-content) {
+      color: var(--ui-green-text);
+    }
+  }
+}
+
+.center-card {
+  overflow: hidden;
+
+  :deep(.ant-tabs-nav) {
+    margin: 0;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-tabs-tab) {
+    padding: 13px 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-body);
+    transition: color var(--ui-dur-fast) ease;
+  }
+
+  :deep(.ant-tabs-tab:hover) {
+    color: var(--ui-label);
+  }
+
+  :deep(.ant-tabs-tab-active .ant-tabs-tab-btn) {
+    color: var(--ui-label);
+    font-weight: 600;
+  }
+
+  :deep(.ant-tabs-ink-bar) {
+    height: 2px;
+    border-radius: 2px;
+    background: var(--ui-accent);
+  }
+
+  :deep(.ant-tabs-content-holder) {
+    padding: 16px 18px 18px;
+  }
+
+  :deep(.ant-table) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    background: transparent;
+  }
+
+  :deep(.ant-table-thead > tr > th) {
+    padding: 10px 12px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    font-weight: 500;
+    background: var(--ui-surface-subtle);
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    padding: 10px 12px;
+    color: var(--ui-label);
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-table-tbody > tr:hover > td) {
+    background: var(--ui-fill-hover);
+  }
+}
+
+.pane-head {
+  margin-bottom: 12px;
+}
+
+.pane-summary {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
 .toolbar {
   width: 100%;
   margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+
+  :deep(.ant-form-item) {
+    margin-bottom: 0;
+  }
+}
+
+.row-title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.row-title-link {
+  color: var(--ui-label);
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color var(--ui-dur-fast) ease;
+
+  &:hover {
+    color: var(--ui-accent-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-accent);
+    outline-offset: 2px;
+    border-radius: var(--ui-radius-sm);
+  }
+}
+
+.row-failure {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
 }
 
 .priority-display {
@@ -1121,29 +1485,104 @@ watch(requestedTenantId, () => {
   gap: 8px;
 
   .priority-value {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    font-variant-numeric: tabular-nums;
   }
 }
 
-.priority-modal {
-  .priority-modal-title {
-    margin-bottom: 8px;
-    font-weight: 500;
+.priority-sheet {
+  .priority-sheet__title {
+    margin-bottom: 10px;
+    color: var(--ui-label);
+    font-weight: 600;
   }
 
-  .priority-modal-input {
+  .priority-sheet__input {
     margin-top: 24px;
     display: flex;
     align-items: center;
     gap: 12px;
+    color: var(--ui-label-2);
+  }
+}
+
+.log-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+}
+
+.log-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0 12px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+
+  &__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--ui-hairline);
+
+    &:last-child {
+      border-bottom: 0;
+    }
+
+    dt {
+      flex: none;
+      color: var(--ui-label-2);
+      font-size: var(--ui-font-caption);
+    }
+
+    dd {
+      min-width: 0;
+      margin: 0;
+      color: var(--ui-label);
+      font-size: var(--ui-font-caption);
+      text-align: right;
+      word-break: break-all;
+    }
+  }
+}
+
+.log-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &__title {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+  }
+
+  &__text {
+    margin: 0;
+    padding: 10px 12px;
+    color: var(--ui-danger-text);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    background: color-mix(in srgb, var(--ui-danger-text) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ui-danger-text) 22%, transparent);
+    border-radius: var(--ui-radius-tile);
+    white-space: pre-wrap;
+    word-break: break-word;
   }
 }
 
 .error-text {
   display: inline-block;
-  max-width: 160px;
-  color: var(--admin-danger-text);
+  max-width: 100%;
+  color: var(--ui-danger-text);
+  font-size: var(--ui-font-caption);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1151,11 +1590,24 @@ watch(requestedTenantId, () => {
 }
 
 .muted {
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
 }
 
 .mono {
-  font-family: Consolas, Monaco, 'Courier New', monospace;
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-2);
+  font-family: ui-monospace, SFMono-Regular, Consolas, Monaco, 'Courier New', monospace;
+  font-size: var(--ui-font-caption);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-tile,
+  .row-title-link,
+  .glass-control {
+    transition: none;
+  }
+
+  .stat-tile.is-clickable:hover {
+    transform: none;
+  }
 }
 </style>

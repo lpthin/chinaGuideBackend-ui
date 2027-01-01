@@ -127,22 +127,22 @@ watch(() => props.config, cfg => {
 <style scoped lang="less">
 .field-hint {
   margin-top: 4px;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
 }
 
 .permission-hint,
 .updated-hint {
-  margin-top: var(--admin-space-1);
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  margin-top: 8px;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
 }
 
 .range-sep {
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .disclosure {
-  margin-top: var(--admin-space-2);
+  margin-top: 16px;
 }
 </style>

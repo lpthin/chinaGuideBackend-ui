@@ -8,162 +8,200 @@
     </p>
     <!-- 「到点选题、过质检才发」的口径说明已搬进引导机器人（SPEC-UI-11 R-6）：首访讲一句，全文留在页头问号里。 -->
 
-    <a-card title="每日自动产出" :bordered="false" :loading="loading">
-      <div v-if="isPlatformMode" class="platform-empty">
-        <span class="platform-dash">—</span>
-        <span class="platform-hint">还没选定客户，这一家的配置读不到。</span>
-      </div>
-      <a-alert
-        v-if="configError"
-        type="error"
-        show-icon
-        message="这一家的配置没读到"
-        :description="configError"
-      />
-      <!-- 配置开着 ≠ 到点会产出：四道闸（交付/站点/额度/栏目页）没过时，这里提前把原因摆出来，
-           而不是等到第二天在留痕里看见一条 SKIPPED -->
-      <a-alert
-        v-else-if="readinessBlockers.length > 0"
-        type="warning"
-        show-icon
-        message="配置是开着的，但到点会被下面这几道闸拦住，今天不会产出："
-        style="margin-bottom: 16px"
-      >
-        <template #description>
-          <ul class="readiness-blockers">
-            <li v-for="blocker in readinessBlockers" :key="blocker.code">{{ blocker.message }}</li>
-          </ul>
+    <!-- 自动写稿（Spec v1.1 第 6 节）：左列每日自动产出任务卡，右列最近产出（到点留痕） -->
+    <div class="auto-grid">
+      <UiCard class="task-card" padding="lg">
+        <template #header>
+          <div class="card-head">
+            <div class="card-head__main">
+              <h3 class="card-title">每日自动产出</h3>
+              <p class="card-sub">到点按时间点排产，成稿进人工审核队列或过质检后自动发布。</p>
+            </div>
+            <span
+              v-if="!configError && !isPlatformMode"
+              class="status-pill"
+              :class="form.enabled === 1 ? 'is-on' : 'is-off'"
+            >{{ form.enabled === 1 ? '已开启' : '已关闭' }}</span>
+          </div>
         </template>
-      </a-alert>
-      <a-form v-if="!configError" :model="form" layout="vertical" class="config-form">
-        <a-form-item label="开关">
-          <a-switch
-            id="daily-output-enabled"
-            :checked="form.enabled === 1"
-            :disabled="!canManage || isPlatformMode"
-            @update:checked="(v: boolean) => (form.enabled = v ? 1 : 0)"
-          />
-          <span class="field-hint">关掉之后不再每天排产，已经产出的稿子不受影响。</span>
-        </a-form-item>
 
-        <a-form-item label="每天几点起跑">
-          <div class="run-times">
-            <div v-for="(time, index) in form.runTimes" :key="index" class="run-time-row">
-              <a-input
-                :id="index === 0 ? 'daily-output-run-time' : `daily-output-run-time-${index}`"
-                v-model:value="form.runTimes[index]"
+        <div v-if="isPlatformMode" class="platform-empty">
+          <span class="platform-dash">—</span>
+          <span class="platform-hint">还没选定客户，这一家的配置读不到。</span>
+        </div>
+        <a-alert
+          v-if="configError"
+          class="config-alert"
+          type="error"
+          show-icon
+          message="这一家的配置没读到"
+          :description="configError"
+        />
+        <!-- 配置开着 ≠ 到点会产出：四道闸（交付/站点/额度/栏目页）没过时，这里提前把原因摆出来，
+             而不是等到第二天在留痕里看见一条 SKIPPED -->
+        <a-alert
+          v-else-if="readinessBlockers.length > 0"
+          class="config-alert"
+          type="warning"
+          show-icon
+          message="配置是开着的，但到点会被下面这几道闸拦住，今天不会产出："
+        >
+          <template #description>
+            <ul class="readiness-blockers">
+              <li v-for="blocker in readinessBlockers" :key="blocker.code">{{ blocker.message }}</li>
+            </ul>
+          </template>
+        </a-alert>
+        <a-form v-if="!configError" :model="form" layout="vertical" class="config-form">
+          <a-form-item label="开关">
+            <div class="switch-row">
+              <a-switch
+                id="daily-output-enabled"
+                :checked="form.enabled === 1"
                 :disabled="!canManage || isPlatformMode"
-                style="width: 160px"
-                placeholder="HH:mm"
+                @update:checked="(v: boolean) => (form.enabled = v ? 1 : 0)"
               />
+              <span class="field-hint">关掉之后不再每天排产，已经产出的稿子不受影响。</span>
+            </div>
+          </a-form-item>
+
+          <a-form-item label="每天几点起跑">
+            <div class="run-times">
+              <div v-for="(time, index) in form.runTimes" :key="index" class="run-time-row">
+                <a-input
+                  :id="index === 0 ? 'daily-output-run-time' : `daily-output-run-time-${index}`"
+                  v-model:value="form.runTimes[index]"
+                  :disabled="!canManage || isPlatformMode"
+                  class="run-time-input"
+                  placeholder="HH:mm"
+                />
+                <a-button
+                  v-if="form.runTimes.length > 1"
+                  class="time-remove"
+                  :disabled="!canManage || isPlatformMode"
+                  :data-remove-run-time="index"
+                  @click="removeRunTime(index)"
+                >删除</a-button>
+              </div>
               <a-button
-                v-if="form.runTimes.length > 1"
-                :disabled="!canManage || isPlatformMode"
-                :data-remove-run-time="index"
-                @click="removeRunTime(index)"
-              >删除</a-button>
+                id="daily-output-add-run-time"
+                class="time-add"
+                :disabled="!canManage || isPlatformMode || form.runTimes.length >= MAX_RUN_TIMES"
+                @click="addRunTime"
+              >添加时间点</a-button>
+            </div>
+            <span class="field-hint">
+              24 小时制 HH:mm，可以设多个时间点（最多 {{ MAX_RUN_TIMES }} 个，且不超过每天总篇数）。
+              每天总篇数按时间点分摊、余数给靠前的时间点：例如 5 篇设 3 个时间点 → 2 / 2 / 1 篇。
+              开通时按客户排在 02:00~05:45 的错峰格里，之后可以自己改。
+            </span>
+          </a-form-item>
+
+          <a-form-item label="每天产出几篇">
+            <a-input-number
+              id="daily-output-daily-count"
+              v-model:value="form.dailyCount"
+              :min="1"
+              :max="20"
+              :disabled="!canManage || isPlatformMode"
+            />
+            <span class="field-hint">1~20 篇。这是「排产」的篇数，实际成稿要看额度与选题池还剩多少。</span>
+          </a-form-item>
+
+          <a-form-item label="产出之后">
+            <a-radio-group id="daily-output-publish-mode" v-model:value="form.publishMode" :disabled="!canManage || isPlatformMode">
+              <a-radio-button value="review">进人工审核队列</a-radio-button>
+              <a-radio-button value="auto_publish">过质检后自动发布</a-radio-button>
+            </a-radio-group>
+          </a-form-item>
+
+          <a-form-item>
+            <div class="form-actions">
+              <a-space>
+                <a-button :disabled="loading || isPlatformMode" @click="load">重新读取</a-button>
+                <a-button
+                  id="daily-output-save"
+                  type="primary"
+                  :loading="saving"
+                  :disabled="saving || !canManage || isPlatformMode"
+                  @click="save"
+                >保存配置</a-button>
+              </a-space>
+              <div v-if="!canManage" class="permission-hint">
+                改这几项要「每日自动产出」的修改权限（content:output:manage）——客户管理员默认有这一码，
+                也可以在角色页把它分配给别的角色。
+              </div>
+              <div v-else-if="lastEditedAt" class="updated-hint">上次修改：{{ formatDateTime(lastEditedAt) }}</div>
+            </div>
+          </a-form-item>
+        </a-form>
+      </UiCard>
+
+      <UiCard class="runs-card" padding="lg">
+        <template #header>
+          <div class="card-head">
+            <div class="card-head__main">
+              <h3 class="card-title">最近产出</h3>
+              <p class="card-sub">每次到点跑过的留痕，没出稿的原因写在这一列。</p>
             </div>
             <a-button
-              id="daily-output-add-run-time"
-              :disabled="!canManage || isPlatformMode || form.runTimes.length >= MAX_RUN_TIMES"
-              @click="addRunTime"
-            >添加时间点</a-button>
+              size="small"
+              class="refresh-link"
+              :loading="runsLoading"
+              :disabled="isPlatformMode"
+              @click="loadRuns"
+            >刷新</a-button>
           </div>
-          <span class="field-hint">
-            24 小时制 HH:mm，可以设多个时间点（最多 {{ MAX_RUN_TIMES }} 个，且不超过每天总篇数）。
-            每天总篇数按时间点分摊、余数给靠前的时间点：例如 5 篇设 3 个时间点 → 2 / 2 / 1 篇。
-            开通时按客户排在 02:00~05:45 的错峰格里，之后可以自己改。
-          </span>
-        </a-form-item>
-
-        <a-form-item label="每天产出几篇">
-          <a-input-number
-            id="daily-output-daily-count"
-            v-model:value="form.dailyCount"
-            :min="1"
-            :max="20"
-            :disabled="!canManage || isPlatformMode"
-          />
-          <span class="field-hint">1~20 篇。这是「排产」的篇数，实际成稿要看额度与选题池还剩多少。</span>
-        </a-form-item>
-
-        <a-form-item label="产出之后">
-          <a-radio-group id="daily-output-publish-mode" v-model:value="form.publishMode" :disabled="!canManage || isPlatformMode">
-            <a-radio-button value="review">进人工审核队列</a-radio-button>
-            <a-radio-button value="auto_publish">过质检后自动发布</a-radio-button>
-          </a-radio-group>
-        </a-form-item>
-
-        <a-form-item>
-          <a-space>
-            <a-button :disabled="loading || isPlatformMode" @click="load">重新读取</a-button>
-            <a-button
-              id="daily-output-save"
-              type="primary"
-              :loading="saving"
-              :disabled="saving || !canManage || isPlatformMode"
-              @click="save"
-            >保存配置</a-button>
-          </a-space>
-          <div v-if="!canManage" class="permission-hint">
-            改这几项要「每日自动产出」的修改权限（content:output:manage）——客户管理员默认有这一码，
-            也可以在角色页把它分配给别的角色。
-          </div>
-          <div v-else-if="lastEditedAt" class="updated-hint">上次修改：{{ formatDateTime(lastEditedAt) }}</div>
-        </a-form-item>
-      </a-form>
-    </a-card>
-
-    <a-card title="最近留痕" :bordered="false">
-      <template #extra>
-        <a-button size="small" :loading="runsLoading" :disabled="isPlatformMode" @click="loadRuns">刷新</a-button>
-      </template>
-      <div v-if="isPlatformMode" class="platform-empty">
-        <span class="platform-dash">—</span>
-        <span class="platform-hint">还没选定客户，这一家的留痕读不到。</span>
-      </div>
-      <a-alert
-        v-else-if="runsError"
-        type="error"
-        show-icon
-        message="留痕没读到"
-        :description="runsError"
-      />
-      <DataTable
-        v-else
-        :columns="runColumns"
-        :data-source="runs"
-        :loading="runsLoading"
-        :pagination="false"
-        :row-key="runRowKey"
-        size="small"
-      >
-        <template #emptyText>
-          <div class="empty-runs">还没有留痕：这一家到点跑过一次之后才会有记录。</div>
         </template>
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'runTime'">
-            {{ record.runTime || '—' }}
-          </template>
-          <template v-else-if="column.key === 'status'">
-            <a-tag :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
-          </template>
-          <template v-else-if="column.key === 'count'">
-            {{ record.produced ?? 0 }} / {{ record.planned ?? 0 }} 篇
-            <span v-if="record.autoPublished" class="published-hint">（自动发布 {{ record.autoPublished }} 篇）</span>
-          </template>
-          <template v-else-if="column.key === 'detail'">
-            <span v-if="record.skipReasonText" class="skip-reason">{{ record.skipReasonText }}</span>
-            <span v-if="record.note" class="note-text">{{ record.note }}</span>
-            <span v-if="!record.skipReasonText && !record.note" class="muted">—</span>
-          </template>
-          <!-- 后端回的是 ISO 原文（2026-10-05T13:39:20），直接摆给客户看等于念机器话 -->
-          <template v-else-if="column.key === 'updatedAt'">
-            {{ formatDateTime(record.updatedAt, true) }}
-          </template>
-        </template>
-      </DataTable>
-    </a-card>
+        <div v-if="isPlatformMode" class="platform-empty platform-empty--runs">
+          <span class="platform-dash">—</span>
+          <span class="platform-hint">还没选定客户，这一家的留痕读不到。</span>
+        </div>
+        <a-alert
+          v-else-if="runsError"
+          class="config-alert config-alert--runs"
+          type="error"
+          show-icon
+          message="留痕没读到"
+          :description="runsError"
+        />
+        <div v-else class="runs-table">
+          <DataTable
+            :columns="runColumns"
+            :data-source="runs"
+            :loading="runsLoading"
+            :pagination="false"
+            :row-key="runRowKey"
+            size="small"
+          >
+            <template #emptyText>
+              <div class="empty-runs">还没有留痕：这一家到点跑过一次之后才会有记录。</div>
+            </template>
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'runTime'">
+                {{ record.runTime || '—' }}
+              </template>
+              <template v-else-if="column.key === 'status'">
+                <a-tag :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
+              </template>
+              <template v-else-if="column.key === 'count'">
+                {{ record.produced ?? 0 }} / {{ record.planned ?? 0 }} 篇
+                <span v-if="record.autoPublished" class="published-hint">（自动发布 {{ record.autoPublished }} 篇）</span>
+              </template>
+              <template v-else-if="column.key === 'detail'">
+                <span v-if="record.skipReasonText" class="skip-reason">{{ record.skipReasonText }}</span>
+                <span v-if="record.note" class="note-text">{{ record.note }}</span>
+                <span v-if="!record.skipReasonText && !record.note" class="muted">—</span>
+              </template>
+              <!-- 后端回的是 ISO 原文（2026-10-05T13:39:20），直接摆给客户看等于念机器话 -->
+              <template v-else-if="column.key === 'updatedAt'">
+                {{ formatDateTime(record.updatedAt, true) }}
+              </template>
+            </template>
+          </DataTable>
+        </div>
+      </UiCard>
+    </div>
   </div>
 </template>
 
@@ -181,6 +219,7 @@ import { formatDateTime } from '../../utils/format'
 import { useTenantReadGuard } from '../../utils/latestRead'
 import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
+import { UiCard } from '../../components/ui'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
@@ -431,24 +470,144 @@ watch(
 
 <style scoped lang="less">
 .daily-output-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
   width: 100%;
   padding: 0;
+
+  :deep(.page-title) {
+    margin-bottom: 0;
+  }
+}
+
+/* 自动写稿：左列任务卡（配置），右列最近产出（留痕）；窄屏收成一列 */
+.auto-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  align-items: start;
+  gap: var(--ui-gap);
+}
+
+@media (max-width: 1180px) {
+  .auto-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 内容卡片一律纯白（UiCard），这里只排卡内版式 */
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+
+  &__main {
+    min-width: 0;
+  }
+}
+
+.card-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+}
+
+.card-sub {
+  margin: 3px 0 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.status-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  font-size: var(--ui-font-micro);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-pill);
+
+  &.is-on {
+    color: var(--ui-green-text);
+  }
+
+  &.is-off {
+    color: var(--ui-label-3);
+  }
+}
+
+/* 玻璃只用于工具控件（刷新），内容卡片仍是纯白 */
+.refresh-link.ant-btn {
+  flex: none;
+  height: var(--ui-control-height-sm);
+  padding: 0 10px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+
+  &:hover:not(:disabled) {
+    color: var(--ui-label);
+    background: var(--ui-control-bg);
+  }
+}
+
+.lead-hint {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.config-alert {
+  margin-bottom: var(--ui-gap);
+  border-radius: var(--ui-radius-tile);
+
+  &--runs {
+    margin-bottom: 0;
+  }
 }
 
 .readiness-blockers {
   margin: 0;
   padding-left: 18px;
-}
-
-.lead-hint {
-  margin-bottom: 16px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  line-height: 1.6;
 }
 
 .config-form {
-  max-width: 720px;
+  max-width: 100%;
+
+  :deep(.ant-form-item) {
+    margin-bottom: 18px;
+  }
+
+  :deep(.ant-form-item-label > label) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+  }
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .run-times {
@@ -464,61 +623,118 @@ watch(
   gap: 8px;
 }
 
+.run-time-input {
+  width: 160px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-remove {
+  color: var(--ui-label-2);
+}
+
+.time-add {
+  color: var(--ui-accent-text);
+}
+
 .field-hint {
-  margin-left: 12px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
+  display: block;
+  margin-top: 6px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.form-actions {
+  padding-top: 14px;
+  border-top: 1px solid var(--ui-hairline);
 }
 
 .permission-hint {
   margin-top: 8px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-orange-text);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
 .updated-hint {
   margin-top: 8px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
 .published-hint,
-.skip-reason,
 .muted {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
 }
 
 .skip-reason {
-  color: var(--admin-burn-text);
+  color: var(--ui-orange-text);
+  font-size: var(--ui-font-caption);
 }
 
 .note-text {
   display: block;
   margin-top: 2px;
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 
 .empty-runs {
   padding: 16px 0;
-  color: var(--admin-text-muted);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 
+/* 平台档：没选定客户时的「—」，用浅底小块摆出来，不假装是一张空表 */
 .platform-empty {
   display: flex;
   align-items: baseline;
-  gap: 12px;
-  padding: 8px 0 4px;
-  color: var(--admin-text-muted);
+  gap: 10px;
+  margin-bottom: var(--ui-gap);
+  padding: 10px 12px;
+  color: var(--ui-label-2);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+
+  &--runs {
+    margin-bottom: 0;
+  }
 }
 
 .platform-dash {
-  font-size: 22px;
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
   line-height: 1;
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
 }
 
 .platform-hint {
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+/* 留痕表：只读小表，表头底色收成浅灰，和卡片纯白底分开 */
+.runs-table {
+  :deep(.ant-table) {
+    font-size: var(--ui-font-caption);
+  }
+
+  :deep(.ant-table-thead > tr > th) {
+    color: var(--ui-label-2);
+    font-weight: 600;
+    background: var(--ui-surface-subtle);
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-table-tbody > tr:hover > td) {
+    background: var(--ui-fill-hover);
+  }
 }
 </style>

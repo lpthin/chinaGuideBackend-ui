@@ -1,8 +1,8 @@
 <template>
-  <div class="media-panel-page admin-page">
+  <div class="media-panel-page admin-page doc-library-page">
     <PageTitle description="创建项目，上传文档和图片，自动解析向量化">
       <template #extra>
-        <a-button type="primary" :disabled="isPlatformMode" @click="openNewCategoryModal">
+        <a-button class="new-project-btn" :disabled="isPlatformMode" @click="openNewCategoryModal">
           <template #icon><PlusOutlined /></template>
           新建项目
         </a-button>
@@ -17,36 +17,32 @@
 
     <!-- 平台档没有「这一家」：项目面板、资料与未归类入口都不渲染 -->
     <div v-if="!isPlatformMode" class="library-layout">
-      <!-- 左侧：资料项目面板 -->
-      <aside class="project-panel panel-card">
-        <div class="panel-head">
-          <div class="panel-head__text">
-            <h3 class="panel-title">资料项目</h3>
-            <p class="panel-sub">按项目归档资料，点击进入</p>
+      <!-- 左侧 228px：资料项目列表（全部 / 未归类 / 各项目），纯白卡片独立滚动 -->
+      <UiCard as="aside" class="project-panel" padding="none">
+        <template #header>
+          <div class="panel-head">
+            <div class="panel-head__text">
+              <h3 class="panel-title">资料项目</h3>
+              <p class="panel-sub">按项目归档资料，点击进入</p>
+            </div>
+            <span v-if="categories.length" class="panel-count">{{ categories.length }}</span>
           </div>
-          <span v-if="categories.length" class="panel-count">{{ categories.length }}</span>
-        </div>
+        </template>
 
         <a-spin :spinning="loading" class="project-spin">
-          <div v-if="categories.length > 0 || unclassifiedCount !== 0" class="project-list">
-            <a-card
-              v-for="category in categories"
-              :key="category.id"
-              class="project-card"
-              :class="{ 'is-active': currentCategoryId === category.id && !unclassifiedMode }"
-              hoverable
-              :bordered="false"
-              @click="enterCategory(category.id)"
+          <div class="project-list">
+            <button
+              type="button"
+              class="project-all"
+              :class="{ 'is-active': allDocumentsMode }"
+              @click="enterAllDocuments"
             >
-              <div class="project-card__body">
-                <span class="project-icon"><FolderOpenOutlined /></span>
-                <a-card-meta :title="category.name">
-                  <template #description>
-                    <span class="project-desc">{{ category.description || '暂无描述' }}</span>
-                  </template>
-                </a-card-meta>
-              </div>
-            </a-card>
+              <span class="project-icon"><AppstoreOutlined /></span>
+              <span class="project-all__text">
+                <strong class="project-all__title">全部</strong>
+                <span class="project-desc">这一家的全部资料，不按项目分</span>
+              </span>
+            </button>
 
             <!-- 没归到任何项目的资料也要有路走：库里 category_id=NULL 的那几行，
                  项目列表按 categoryId 过滤时永远滤不到，界面上等于没有——
@@ -69,6 +65,27 @@
                 </a-card-meta>
               </div>
             </a-card>
+
+            <template v-if="categories.length > 0 || unclassifiedCount !== 0">
+              <a-card
+                v-for="category in categories"
+                :key="category.id"
+                class="project-card"
+                :class="{ 'is-active': currentCategoryId === category.id && !unclassifiedMode && !allDocumentsMode }"
+                hoverable
+                :bordered="false"
+                @click="enterCategory(category.id)"
+              >
+                <div class="project-card__body">
+                  <span class="project-icon"><FolderOpenOutlined /></span>
+                  <a-card-meta :title="category.name">
+                    <template #description>
+                      <span class="project-desc">{{ category.description || '暂无描述' }}</span>
+                    </template>
+                  </a-card-meta>
+                </div>
+              </a-card>
+            </template>
           </div>
 
           <div v-if="categories.length === 0" class="project-empty">
@@ -87,12 +104,12 @@
             />
           </div>
         </a-spin>
-      </aside>
+      </UiCard>
 
-      <!-- 右侧：主内容卡 -->
-      <section class="main-panel panel-card">
+      <!-- 右侧主区：纯白卡片，工具栏 + 文档列表/网格，点击行开右侧详情抽屉 -->
+      <UiCard as="section" class="main-panel" padding="none">
         <!-- 分类详情视图 -->
-        <template v-if="currentCategoryId || unclassifiedMode">
+        <template v-if="currentCategoryId || unclassifiedMode || allDocumentsMode">
           <div class="main-head">
             <div class="main-head__left">
               <a-button type="text" size="small" class="back-btn" @click="backToCategories">
@@ -100,75 +117,61 @@
                 返回
               </a-button>
               <div class="main-title-wrap">
-                <h3 class="main-title">{{ unclassifiedMode ? '未归类' : getCategoryName(currentCategoryId) }}</h3>
+                <h3 v-if="allDocumentsMode" class="main-title">全部</h3>
+                <h3 v-else class="main-title">{{ unclassifiedMode ? '未归类' : getCategoryName(currentCategoryId) }}</h3>
                 <p class="main-desc">
-                  {{ unclassifiedMode ? '没归到任何项目的资料，在这里重新归类或向量化' : (currentCategory?.description || '暂无描述') }}
+                  <template v-if="allDocumentsMode">这一家的全部资料，按项目归档但可集中查看</template>
+                  <template v-else>{{ unclassifiedMode ? '没归到任何项目的资料，在这里重新归类或向量化' : (currentCategory?.description || '暂无描述') }}</template>
                 </p>
               </div>
-              <a-tag v-if="unclassifiedMode" color="orange">{{ pagination.total }} 份</a-tag>
+              <span v-if="unclassifiedMode" class="count-pill count-pill--warning">{{ pagination.total }} 份</span>
             </div>
             <span class="doc-count">共 {{ pagination.total }} 份资料</span>
           </div>
 
-          <!-- 视图切换/标签筛选/搜索原先分挂卡外 header 和卡片 #extra 两处，合并成一个 FilterBar -->
-          <filter-bar>
-            <a-select
-              v-model:value="selectedTag"
-              placeholder="按标签筛选"
-              style="width: 160px"
-              allow-clear
-              @change="loadDocuments"
-            >
-              <a-select-option v-for="tag in tags" :key="tag.name" :value="tag.name">
-                <a-tag :color="tag.color" style="margin-right: 0">{{ tag.name }}</a-tag>
-              </a-select-option>
-            </a-select>
-            <a-input-search v-model:value="searchText" placeholder="搜索文件" style="width: 200px" @search="loadDocuments" />
-            <a-radio-group v-model:value="viewMode" size="small">
-              <a-radio-button value="grid">网格</a-radio-button>
-              <a-radio-button value="list">列表</a-radio-button>
-            </a-radio-group>
-            <template #actions>
-              <a-space>
-                <template v-if="selectedIds.length > 0">
-                  <a-button size="small" :disabled="isPlatformMode" @click="showBatchCategoryModal">
-                    设置项目
-                  </a-button>
-                  <a-button size="small" :disabled="isPlatformMode" @click="showBatchTagModal">
-                    设置标签
-                  </a-button>
-                  <a-button danger size="small" :disabled="isPlatformMode" @click="batchDelete">
-                    删除选中 ({{ selectedIds.length }})
-                  </a-button>
-                </template>
-                <!-- 未归类这一档不许上传：新行必须有项目可落，handleBatchUpload 在
-                     currentCategoryId 为空时是直接 return false 的，摆着等于一根按了没反应的手指头 -->
+          <!-- 工具栏：搜索 + 文件类型分段 + 标签筛选 Popover + 视图切换；右侧唯一蓝色主按钮「上传文档」 -->
+          <div class="doc-toolbar">
+            <div class="doc-toolbar__filters">
+              <a-input-search v-model:value="searchText" placeholder="搜索文件" class="doc-search" @search="loadDocuments" />
+              <UiSegmented v-model="fileTypeFilter" :options="fileTypeOptions" size="md" aria-label="文件类型" />
+              <UiFilterPopover
+                label="标签"
+                title="按标签筛选"
+                :active-count="selectedTag ? 1 : 0"
+                @reset="resetTagFilter"
+              >
                 <a-select
-                  v-if="uploadSites.length"
-                  v-model:value="uploadSiteId"
-                  placeholder="上传到站点"
-                  style="width: 150px"
-                  :disabled="isPlatformMode"
+                  v-model:value="selectedTag"
+                  placeholder="按标签筛选"
+                  style="width: 100%"
+                  allow-clear
+                  @change="loadDocuments"
                 >
-                  <a-select-option v-for="site in uploadSites" :key="site.id" :value="site.id">
-                    {{ site.name }}{{ site.primary ? '（主站）' : '' }}
+                  <a-select-option v-for="tag in tags" :key="tag.name" :value="tag.name">
+                    <a-tag :color="tag.color" style="margin-right: 0">{{ tag.name }}</a-tag>
                   </a-select-option>
                 </a-select>
-                <a-upload
-                  v-if="!unclassifiedMode"
-                  :showUploadList="false"
-                  :multiple="true"
-                  :beforeUpload="handleBatchUpload"
-                  accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"
-                >
-                  <a-button type="primary" :loading="uploading" :disabled="isPlatformMode">
-                    <template #icon><UploadOutlined /></template>
-                    批量上传
-                  </a-button>
-                </a-upload>
-              </a-space>
-            </template>
-          </filter-bar>
+              </UiFilterPopover>
+              <a-radio-group v-model:value="viewMode" size="small" class="view-switch" aria-label="视图切换">
+                <a-radio-button value="grid">网格</a-radio-button>
+                <a-radio-button value="list">列表</a-radio-button>
+              </a-radio-group>
+            </div>
+            <div class="doc-toolbar__actions">
+              <a-button v-if="selectedIds.length > 0" class="batch-trigger" @click="batchDrawerOpen = true">
+                批量操作 ({{ selectedIds.length }})
+              </a-button>
+              <a-button
+                type="primary"
+                class="upload-trigger"
+                :disabled="unclassifiedMode"
+                @click="openUploadDrawer"
+              >
+                <template #icon><UploadOutlined /></template>
+                上传文档
+              </a-button>
+            </div>
+          </div>
 
           <!-- 网格视图 -->
           <div v-if="viewMode === 'grid'" class="media-grid-area">
@@ -197,10 +200,18 @@
                   </template>
                   <a-card-meta>
                     <template #title>
-                      <a-typography-paragraph :ellipsis="{ rows: 1 }" :content="file.originalName || file.fileName" style="margin: 0; font-size: var(--admin-font-size-dense)" />
+                      <a-typography-paragraph
+                        :ellipsis="{ rows: 1 }"
+                        :content="file.originalName || file.fileName"
+                        class="doc-name-link"
+                        @click="previewMediaFile(file)"
+                      />
                     </template>
                     <template #description>
-                      <span class="file-size">{{ formatFileSize(file.fileSize) }}</span>
+                      <div class="doc-meta-row">
+                        <span class="file-size">{{ formatFileSize(file.fileSize) }}</span>
+                        <span class="doc-time">{{ formatAbsoluteTime(file.createdAt) }}</span>
+                      </div>
                       <div v-if="file.tags && file.tags.length" class="doc-tags">
                         <a-tag
                           v-for="tag in file.tags.filter((t: string) => t)"
@@ -212,12 +223,14 @@
                         </a-tag>
                       </div>
                       <div v-if="file.parseStatus" class="status-tags">
-                        <a-tag :color="getParseStatusColor(file.parseStatus)" size="small">
+                        <span class="status-pill" :class="parseStatusTone(file.parseStatus)">
+                          <span class="status-dot" aria-hidden="true"></span>
                           解析: {{ getParseStatusText(file.parseStatus) }}
-                        </a-tag>
-                        <a-tag v-if="file.vectorStatus" :color="getVectorStatusColor(file.vectorStatus)" size="small">
+                        </span>
+                        <span v-if="file.vectorStatus" class="status-pill" :class="vectorStatusTone(file.vectorStatus)">
+                          <span class="status-dot" aria-hidden="true"></span>
                           向量: {{ getVectorStatusText(file.vectorStatus) }}
-                        </a-tag>
+                        </span>
                         <span v-if="vectorCountText(file)" class="vector-count">{{ vectorCountText(file) }}</span>
                       </div>
                     </template>
@@ -226,7 +239,7 @@
                     <a @click="previewMediaFile(file)">预览</a>
                     <a @click="downloadMediaFile(file)">下载</a>
                     <a-popconfirm title="确认删除？" @confirm="deleteMediaFile(file.id)">
-                      <span style="color: var(--admin-danger-text)">删除</span>
+                      <span class="danger-link">删除</span>
                     </a-popconfirm>
                   </template>
                 </a-card>
@@ -250,97 +263,100 @@
             </a-spin>
           </div>
 
-          <!-- 列表视图 -->
+          <!-- 列表视图：点击行右侧开文档详情抽屉 -->
           <div v-else class="media-list-area">
-          <DataTable
-            :scroll="{ x: 'max-content' }"
-            :columns="mediaColumns"
-            :data-source="filteredFiles"
-            :pagination="tablePagination"
-            :loading="loading"
-            row-key="id"
-            :row-selection="{ selectedRowKeys: selectedIds, onChange: (keys: any) => selectedIds = keys }"
-            @change="handleTableChange"
-          >
-            <!-- 这一页没行的那一句只认后端（M-P74）：空会被读成「这个项目没资料」，
-                 「读不到」与「真的没有」必须由后端答，界面不改写。
-                 这里不摆新建按钮：这一屏的入口是「批量上传」那个文件选择框，未归类那一档本来就不许上传。 -->
-            <template #emptyText>
-              <a-empty
-                v-if="documents.length > 0"
-                :description="`这一页读了 ${documents.length} 份，是被上面的搜索或标签筛掉的，不是「这个项目没资料」`"
-              />
-              <empty-list-hint
-                v-else
-                :loading="loading"
-                :read-failed="readFailed"
-                :retry="loadDocuments"
-                :empty-line="emptyLine"
-                :empty-reason="emptyReason"
-              />
-            </template>
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'name'">
-                <a-space>
-                  <FileImageOutlined v-if="isImageFile(record)" />
-                  <VideoCameraOutlined v-else-if="isVideoFile(record)" />
-                  <FileTextOutlined v-else />
-                  <span>{{ record.originalName || record.fileName }}</span>
-                </a-space>
+            <DataTable
+              :scroll="{ x: 'max-content' }"
+              :columns="mediaColumns"
+              :data-source="filteredFiles"
+              :pagination="tablePagination"
+              :loading="loading"
+              row-key="id"
+              :custom-row="docRow"
+              :row-selection="{ selectedRowKeys: selectedIds, onChange: (keys: any) => selectedIds = keys }"
+              @change="handleTableChange"
+            >
+              <!-- 这一页没行的那一句只认后端（M-P74）：空会被读成「这个项目没资料」，
+                   「读不到」与「真的没有」必须由后端答，界面不改写。
+                   这里不摆新建按钮：这一屏的入口是「上传文档」那个文件选择框，未归类那一档本来就不许上传。 -->
+              <template #emptyText>
+                <a-empty
+                  v-if="documents.length > 0"
+                  :description="`这一页读了 ${documents.length} 份，是被上面的搜索或标签筛掉的，不是「这个项目没资料」`"
+                />
+                <empty-list-hint
+                  v-else
+                  :loading="loading"
+                  :read-failed="readFailed"
+                  :retry="loadDocuments"
+                  :empty-line="emptyLine"
+                  :empty-reason="emptyReason"
+                />
               </template>
-              <template v-if="column.key === 'tags'">
-                <template v-if="record.tags && record.tags.length">
-                  <a-tag
-                    v-for="tag in record.tags.filter((t: string) => t)"
-                    :key="tag"
-                    size="small"
-                    :color="getTagColor(tag)"
-                  >
-                    {{ tag }}
-                  </a-tag>
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'name'">
+                  <a-space>
+                    <FileImageOutlined v-if="isImageFile(record)" />
+                    <VideoCameraOutlined v-else-if="isVideoFile(record)" />
+                    <FileTextOutlined v-else />
+                    <a class="doc-name-link" @click.stop="previewMediaFile(record)">{{ record.originalName || record.fileName }}</a>
+                  </a-space>
                 </template>
-                <span v-else>-</span>
-              </template>
-              <template v-if="column.key === 'size'">
-                {{ formatFileSize(record.fileSize) }}
-              </template>
-              <template v-if="column.key === 'parseStatus'">
-                <a-tag v-if="record.parseStatus" :color="getParseStatusColor(record.parseStatus)">
-                  {{ getParseStatusText(record.parseStatus) }}
-                </a-tag>
-                <span v-else>-</span>
-              </template>
-              <template v-if="column.key === 'vectorStatus'">
-                <template v-if="record.vectorStatus">
-                  <a-tag :color="getVectorStatusColor(record.vectorStatus)">
-                    {{ getVectorStatusText(record.vectorStatus) }}
-                  </a-tag>
-                  <div v-if="vectorCountText(record)" class="vector-count">{{ vectorCountText(record) }}</div>
+                <template v-if="column.key === 'tags'">
+                  <template v-if="record.tags && record.tags.length">
+                    <a-tag
+                      v-for="tag in record.tags.filter((t: string) => t)"
+                      :key="tag"
+                      size="small"
+                      :color="getTagColor(tag)"
+                    >
+                      {{ tag }}
+                    </a-tag>
+                  </template>
+                  <span v-else>-</span>
                 </template>
-                <span v-else>-</span>
+                <template v-if="column.key === 'size'">
+                  {{ formatFileSize(record.fileSize) }}
+                </template>
+                <template v-if="column.key === 'parseStatus'">
+                  <span v-if="record.parseStatus" class="status-pill" :class="parseStatusTone(record.parseStatus)">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    {{ getParseStatusText(record.parseStatus) }}
+                  </span>
+                  <span v-else>-</span>
+                </template>
+                <template v-if="column.key === 'vectorStatus'">
+                  <template v-if="record.vectorStatus">
+                    <span class="status-pill" :class="vectorStatusTone(record.vectorStatus)">
+                      <span class="status-dot" aria-hidden="true"></span>
+                      {{ getVectorStatusText(record.vectorStatus) }}
+                    </span>
+                    <div v-if="vectorCountText(record)" class="vector-count">{{ vectorCountText(record) }}</div>
+                  </template>
+                  <span v-else>-</span>
+                </template>
+                <template v-if="column.key === 'createdAt'">
+                  {{ formatAbsoluteTime(record.createdAt) }}
+                </template>
+                <template v-if="column.key === 'action'">
+                  <a-space size="small">
+                    <a-button type="link" size="small" @click.stop="previewMediaFile(record)">预览</a-button>
+                    <a-button type="link" size="small" @click.stop="downloadMediaFile(record)">下载</a-button>
+                    <a-button
+                      v-if="record.vectorStatus === 'FAILED' || record.vectorStatus === 'PARTIAL'"
+                      type="link"
+                      size="small"
+                      @click.stop="reVectorize(record.id)"
+                    >
+                      重新向量化
+                    </a-button>
+                    <a-popconfirm title="确认删除？" @confirm="deleteMediaFile(record.id)">
+                      <a-button type="link" size="small" danger @click.stop>删除</a-button>
+                    </a-popconfirm>
+                  </a-space>
+                </template>
               </template>
-              <template v-if="column.key === 'createdAt'">
-                {{ formatAbsoluteTime(record.createdAt) }}
-              </template>
-              <template v-if="column.key === 'action'">
-                <a-space size="small">
-                  <a-button type="link" size="small" @click="previewMediaFile(record)">预览</a-button>
-                  <a-button type="link" size="small" @click="downloadMediaFile(record)">下载</a-button>
-                  <a-button
-                    v-if="record.vectorStatus === 'FAILED' || record.vectorStatus === 'PARTIAL'"
-                    type="link"
-                    size="small"
-                    @click="reVectorize(record.id)"
-                  >
-                    重新向量化
-                  </a-button>
-                  <a-popconfirm title="确认删除？" @confirm="deleteMediaFile(record.id)">
-                    <a-button type="link" size="small" danger>删除</a-button>
-                  </a-popconfirm>
-                </a-space>
-              </template>
-            </template>
-          </DataTable>
+            </DataTable>
           </div>
         </template>
 
@@ -350,7 +366,7 @@
           <h3 class="overview-title">选择一个资料项目</h3>
           <p class="overview-desc">从左侧「资料项目」里点一个项目查看资料，或在右上角新建项目后上传文档与图片。</p>
         </div>
-      </section>
+      </UiCard>
     </div>
 
     <!-- 新建项目弹窗 -->
@@ -358,61 +374,135 @@
       <a-input v-model:value="newCategoryName" placeholder="请输入项目名称" @pressEnter="createCategory" />
     </a-modal>
 
-    <!-- 文档预览弹窗 -->
-    <a-modal
+    <!-- 上传文档抽屉（420px）：站点选择 + 文件选择 -->
+    <UiDrawer
+      v-model:open="uploadDrawerOpen"
+      title="上传文档"
+      :subtitle="`上传到「${getCategoryName(currentCategoryId)}」`"
+      :width="420"
+    >
+      <div class="upload-panel">
+        <div v-if="uploadSites.length" class="upload-field">
+          <span class="upload-field__label">上传到站点</span>
+          <a-select
+            v-model:value="uploadSiteId"
+            placeholder="上传到站点"
+            style="width: 100%"
+            :disabled="isPlatformMode"
+          >
+            <a-select-option v-for="site in uploadSites" :key="site.id" :value="site.id">
+              {{ site.name }}{{ site.primary ? '（主站）' : '' }}
+            </a-select-option>
+          </a-select>
+        </div>
+
+        <a-upload
+          v-if="!unclassifiedMode"
+          :showUploadList="false"
+          :multiple="true"
+          :beforeUpload="handleBatchUpload"
+          accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"
+        >
+          <div class="upload-drop" :class="{ 'is-busy': uploading }">
+            <span class="upload-drop__icon"><UploadOutlined /></span>
+            <strong class="upload-drop__title">{{ uploading ? '正在上传...' : '选择文件上传' }}</strong>
+            <span class="upload-drop__hint">支持图片、视频、PDF、Office、TXT，可一次多选</span>
+          </div>
+        </a-upload>
+
+        <p v-if="unclassifiedMode" class="upload-note">
+          「未归类」下的资料不能直接上传：新行必须有项目可落，请先进入某个项目再上传。
+        </p>
+        <p v-else class="upload-note">上传完成后自动解析并向量化，解析与向量化状态可在列表里查看。</p>
+      </div>
+    </UiDrawer>
+
+    <!-- 批量操作抽屉（420px）：设置项目 / 设置标签 / 重新向量化 / 批量删除 -->
+    <UiDrawer
+      v-model:open="batchDrawerOpen"
+      title="批量操作"
+      :subtitle="`已选 ${selectedIds.length} 份资料`"
+      :width="420"
+    >
+      <div class="batch-panel">
+        <section class="batch-section">
+          <h4 class="batch-section__title">归类与标签</h4>
+          <div class="batch-actions">
+            <a-button block :disabled="isPlatformMode" @click="showBatchCategoryModal">设置项目</a-button>
+            <a-button block :disabled="isPlatformMode" @click="showBatchTagModal">设置标签</a-button>
+          </div>
+        </section>
+
+        <section v-if="failedSelectedDocs.length > 0" class="batch-section">
+          <h4 class="batch-section__title">重新向量化</h4>
+          <p class="batch-hint">以下选中文档向量化失败或只完成了一部分，可逐份重新排队。</p>
+          <ul class="batch-list">
+            <li v-for="doc in failedSelectedDocs" :key="doc.id" class="batch-list__item">
+              <span class="batch-list__name">{{ doc.originalName || doc.fileName }}</span>
+              <span class="batch-list__status">{{ getVectorStatusText(doc.vectorStatus) }}</span>
+              <a-button type="link" size="small" @click="reVectorize(doc.id)">重新向量化</a-button>
+            </li>
+          </ul>
+        </section>
+
+        <section class="batch-section">
+          <h4 class="batch-section__title">危险操作</h4>
+          <a-button danger block :disabled="isPlatformMode" @click="batchDelete">
+            删除选中 ({{ selectedIds.length }})
+          </a-button>
+        </section>
+      </div>
+    </UiDrawer>
+
+    <!-- 文档详情抽屉：点击列表行或网格卡标题从右侧滑出（分块与内容预览、重新解析、生成卡片、删除） -->
+    <UiDrawer
       v-model:open="docPreviewVisible"
-      :footer="null"
-      :width="previewModalWidth"
-      :body-style="{ padding: 0 }"
-      centered
-      class="doc-preview-modal"
+      :width="previewDrawerWidth"
+      :title="previewDocData?.originalName || previewMediaData?.originalName || '文档详情'"
+      :subtitle="previewDrawerSubtitle"
+      @close="resetCardGenerationState"
     >
       <div v-if="previewLoading" class="preview-loading">
         <a-spin size="large" tip="加载中..." />
       </div>
       <div v-else class="preview-container">
-        <div class="preview-header">
-          <div class="preview-title-section">
-            <FileTextOutlined class="preview-icon" />
-            <div class="preview-title-info">
-              <h3 class="preview-filename">{{ previewDocData?.originalName || previewMediaData?.originalName }}</h3>
-              <div class="preview-meta">
-                <span>{{ formatFileSize(previewDocData?.fileSize || previewMediaData?.fileSize) }}</span>
-                <span class="meta-divider">·</span>
-                <span>{{ previewDocData?.fileType || getFileExt(previewDocData?.originalName || previewMediaData?.originalName) }}</span>
-                <span class="meta-divider">·</span>
-                <span>{{ formatAbsoluteTime(previewDocData?.createdAt || previewMediaData?.createdAt) }}</span>
-              </div>
-            </div>
-          </div>
-          <div class="preview-actions">
-            <a-space>
-              <a-button v-if="hasPrevDoc" @click="prevDocument" :disabled="previewLoading">
-                <template #icon><LeftOutlined /></template>
-                上一个
-              </a-button>
-              <a-button v-if="hasNextDoc" @click="nextDocument" :disabled="previewLoading">
-                下一个
-                <template #icon><RightOutlined /></template>
-              </a-button>
-              <a-button 
-                type="primary" 
-                @click="startGenerateCards" 
-                :loading="cardGenerating" :disabled="cardGenerating"
-              >
-                <template #icon><FileSearchOutlined /></template>
-                {{ cardGenerating ? '生成中...' : '生成知识卡片' }}
-              </a-button>
-              <a-button type="primary" @click="downloadCurrentDoc">
-                <template #icon><DownloadOutlined /></template>
-                下载
-              </a-button>
-              <a-button @click="closePreviewModal">
-                关闭
-              </a-button>
-            </a-space>
-          </div>
+        <div class="preview-toolbar">
+          <a-button v-if="hasPrevDoc" size="small" :disabled="previewLoading" @click="prevDocument">
+            <template #icon><LeftOutlined /></template>
+            上一个
+          </a-button>
+          <a-button v-if="hasNextDoc" size="small" :disabled="previewLoading" @click="nextDocument">
+            下一个
+            <template #icon><RightOutlined /></template>
+          </a-button>
+          <span class="preview-toolbar__spacer"></span>
+          <a-button v-if="previewFileId" size="small" :loading="reparsing" :disabled="reparsing" @click="reparseCurrentDoc">
+            <template #icon><ReloadOutlined /></template>
+            重新解析
+          </a-button>
+          <a-button size="small" :loading="cardGenerating" :disabled="cardGenerating" @click="startGenerateCards">
+            <template #icon><FileSearchOutlined /></template>
+            {{ cardGenerating ? '生成中...' : '生成知识卡片' }}
+          </a-button>
+          <a-button size="small" @click="downloadCurrentDoc">
+            <template #icon><DownloadOutlined /></template>
+            下载
+          </a-button>
         </div>
+
+        <div class="preview-meta">
+          <span>{{ formatFileSize(previewDocData?.fileSize || previewMediaData?.fileSize) }}</span>
+          <span class="meta-divider">·</span>
+          <span>{{ previewDocData?.fileType || getFileExt(previewDocData?.originalName || previewMediaData?.originalName) }}</span>
+          <span class="meta-divider">·</span>
+          <span>{{ formatAbsoluteTime(previewDocData?.createdAt || previewMediaData?.createdAt) }}</span>
+          <template v-if="vectorCountText(previewMediaData)">
+            <span class="meta-divider">·</span>
+            <span>{{ vectorCountText(previewMediaData) }}</span>
+          </template>
+        </div>
+
+        <h4 class="drawer-section-label">分块与内容预览</h4>
 
         <div class="preview-body">
           <template v-if="currentPreviewType === 'image'">
@@ -431,10 +521,10 @@
                   <a-spin tip="图片加载中..." />
                 </div>
               </template>
-              <div v-else class="preview-image-placeholder">
-                <PictureOutlined style="font-size: 64px; color: var(--admin-border-soft)" />
-                <p style="margin-top: 12px; color: var(--admin-text-muted)">图片加载失败</p>
-                <a-button size="small" style="margin-top: 8px" @click="retryPreviewFile">重试加载</a-button>
+              <div v-else class="preview-image-placeholder preview-image-placeholder--failed">
+                <PictureOutlined class="placeholder-icon" />
+                <p>图片加载失败</p>
+                <a-button size="small" @click="retryPreviewFile">重试加载</a-button>
               </div>
             </div>
             <div v-if="previewMediaData?.ocrStatus === 'COMPLETED'" class="ocr-result-section">
@@ -451,8 +541,8 @@
               <a-spin tip="图片分析中..." />
             </div>
             <div v-else-if="previewMediaData?.ocrStatus === 'FAILED'" class="ocr-result-section">
-              <span style="color: var(--admin-danger-text)">图片分析失败</span>
-              <div style="margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+              <span class="danger-text">图片分析失败</span>
+              <div class="ocr-retry-row">
                 <a-button size="small" :loading="reparsing" :disabled="reparsing" @click="reparseCurrentDoc">重新分析图片</a-button>
                 <span class="preview-failure-hint">若一直失败，请到「模型配置」确认视觉模型已启用</span>
               </div>
@@ -470,10 +560,10 @@
               <div v-else-if="previewFileId && !mediaBlobErrors.has(previewFileId)" class="preview-image-placeholder">
                 <a-spin tip="文件加载中..." />
               </div>
-              <div v-else class="preview-image-placeholder">
-                <FileTextOutlined style="font-size: 64px; color: var(--admin-border-soft)" />
-                <p style="margin-top: 12px; color: var(--admin-text-muted)">文件加载失败</p>
-                <a-button size="small" style="margin-top: 8px" @click="retryPreviewFile">重试加载</a-button>
+              <div v-else class="preview-image-placeholder preview-image-placeholder--failed">
+                <FileTextOutlined class="placeholder-icon" />
+                <p>文件加载失败</p>
+                <a-button size="small" @click="retryPreviewFile">重试加载</a-button>
               </div>
             </div>
           </template>
@@ -484,9 +574,9 @@
                 <pre>{{ previewDocData.content }}</pre>
               </div>
               <div v-else class="no-content-placeholder">
-                <FileTextOutlined style="font-size: 48px; color: var(--admin-border-soft); margin-bottom: 16px" />
+                <FileTextOutlined class="placeholder-icon" />
                 <p>暂无文本内容</p>
-                <p style="font-size: var(--admin-font-size-caption); color: var(--admin-text-muted)">文档可能还未解析或不支持文本提取</p>
+                <p class="placeholder-hint">文档可能还未解析或不支持文本提取</p>
                 <a-space style="margin-top: 12px">
                   <a-button size="small" :loading="reparsing" :disabled="reparsing" @click="reparseCurrentDoc">重新解析文档</a-button>
                   <a-button size="small" @click="downloadCurrentDoc">下载原文件</a-button>
@@ -498,7 +588,7 @@
           <template v-else-if="currentPreviewType === 'office'">
             <div class="office-preview-wrapper">
               <div class="office-preview-header">
-                <a-alert message="文本预览" type="info" show-icon style="margin-bottom: 16px">
+                <a-alert message="文本预览" type="info" show-icon>
                   <template #description>
                     以下为文档解析后的文本内容，仅供快速预览。如需完整格式，请下载原文件。
                   </template>
@@ -508,9 +598,9 @@
                 <pre>{{ previewDocData.content }}</pre>
               </div>
               <div v-else class="no-content-placeholder">
-                <FileTextOutlined style="font-size: 48px; color: var(--admin-border-soft); margin-bottom: 16px" />
+                <FileTextOutlined class="placeholder-icon" />
                 <p>暂无解析内容</p>
-                <p style="font-size: var(--admin-font-size-caption); color: var(--admin-text-muted)">
+                <p class="placeholder-hint">
                   <span v-if="previewDocData?.parseStatus === 'PENDING' || previewDocData?.parseStatus === 'PARSING'">
                     文档正在解析中，请稍后再试
                   </span>
@@ -518,7 +608,7 @@
                 </p>
                 <a-space style="margin-top: 16px">
                   <a-button size="small" :loading="reparsing" :disabled="reparsing" @click="reparseCurrentDoc">重新解析文档</a-button>
-                  <a-button type="primary" @click="downloadCurrentDoc">
+                  <a-button size="small" @click="downloadCurrentDoc">
                     <template #icon><DownloadOutlined /></template>
                     下载原文件
                   </a-button>
@@ -530,17 +620,18 @@
           <template v-else>
             <div class="other-preview-wrapper">
               <div class="file-info-card">
-                <FileTextOutlined style="font-size: 64px; color: var(--admin-text-muted); margin-bottom: 24px" />
+                <FileTextOutlined class="placeholder-icon" />
                 <h3>{{ previewDocData?.originalName || previewMediaData?.originalName }}</h3>
-                <p style="color: var(--admin-text-muted); margin: 8px 0">
+                <p class="file-info-size">
                   {{ formatFileSize(previewDocData?.fileSize || previewMediaData?.fileSize) }}
                 </p>
-                <p v-if="previewDocData?.parseStatus" style="margin-bottom: 16px">
-                  <a-tag :color="getParseStatusColor(previewDocData.parseStatus)">
+                <p v-if="previewDocData?.parseStatus" class="file-info-status">
+                  <span class="status-pill" :class="parseStatusTone(previewDocData.parseStatus)">
+                    <span class="status-dot" aria-hidden="true"></span>
                     解析状态: {{ getParseStatusText(previewDocData.parseStatus) }}
-                  </a-tag>
+                  </span>
                 </p>
-                <a-button type="primary" size="large" @click="downloadCurrentDoc">
+                <a-button size="small" @click="downloadCurrentDoc">
                   <template #icon><DownloadOutlined /></template>
                   下载文件
                 </a-button>
@@ -549,18 +640,19 @@
           </template>
 
           <!-- 卡片生成区域 -->
-          <div 
-            v-if="cardGenerationStatus || generatedCards.length > 0" 
+          <div
+            v-if="cardGenerationStatus || generatedCards.length > 0"
             class="card-generation-section"
           >
             <div class="section-header">
-              <h4>
+              <h4 class="section-header__title">
                 <FileSearchOutlined />
                 知识卡片生成
               </h4>
-              <a-tag :color="getCardGenerationStatusColor(cardGenerationStatus)">
+              <span class="status-pill" :class="cardGenerationTone(cardGenerationStatus)">
+                <span class="status-dot" aria-hidden="true"></span>
                 {{ getCardGenerationStatusText(cardGenerationStatus) }}
-              </a-tag>
+              </span>
             </div>
 
             <!-- 生成状态 -->
@@ -571,39 +663,39 @@
               </div>
               <div v-if="cardGenerationError" class="status-item">
                 <ExclamationCircleOutlined class="status-icon-error" />
-                <span class="status-text" style="color: var(--admin-danger-text)">{{ cardGenerationError }}</span>
+                <span class="status-text danger-text">{{ cardGenerationError }}</span>
               </div>
             </div>
 
             <!-- 生成完成的卡片列表 -->
             <div v-if="generatedCards.length > 0">
-              <a-alert 
+              <a-alert
                 v-if="cardGenerationStatus === 'COMPLETED'"
                 message="卡片生成成功"
                 :description="`已成功从文档中提取并生成 ${generatedCards.length} 张知识卡片`"
                 type="success"
                 show-icon
-                style="margin-bottom: 16px"
+                class="generated-cards-alert"
               />
               <div class="generated-cards-grid">
-                <a-card 
-                  v-for="card in generatedCards" 
+                <a-card
+                  v-for="card in generatedCards"
                   :key="card.id"
                   size="small"
                   class="generated-card-item"
                   @click="goToCardDetail(card.id)"
                 >
                   <template #title>
-                    <a-typography-paragraph :ellipsis="{ rows: 1 }" style="margin: 0; font-weight: 500">
+                    <a-typography-paragraph :ellipsis="{ rows: 1 }" class="generated-card-title">
                       {{ card.title }}
                     </a-typography-paragraph>
                   </template>
-                  <a-typography-paragraph :ellipsis="{ rows: 2 }" style="margin: 0; font-size: var(--admin-font-size-dense); color: var(--admin-text-secondary)">
+                  <a-typography-paragraph :ellipsis="{ rows: 2 }" class="generated-card-content">
                     {{ card.content }}
                   </a-typography-paragraph>
-                  <div v-if="card.tagList && card.tagList.length" style="margin-top: 8px">
-                    <a-tag 
-                      v-for="tag in card.tagList.slice(0, 3)" 
+                  <div v-if="card.tagList && card.tagList.length" class="generated-card-tags">
+                    <a-tag
+                      v-for="tag in card.tagList.slice(0, 3)"
                       :key="tag"
                       size="small"
                       color="blue"
@@ -617,7 +709,14 @@
           </div>
         </div>
       </div>
-    </a-modal>
+
+      <template #footer>
+        <a-popconfirm title="确认删除？" @confirm="onDeleteCurrentDoc">
+          <a-button danger>删除</a-button>
+        </a-popconfirm>
+        <a-button @click="closePreviewModal">关闭</a-button>
+      </template>
+    </UiDrawer>
 
     <!-- 批量设置项目弹窗 -->
     <a-modal v-model:open="batchCategoryModalVisible" title="批量移动到项目" width="500px">
@@ -634,7 +733,7 @@
             </a-select-option>
           </a-select>
         </a-form-item>
-        <p style="color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">
+        <p class="modal-note">
           将把选中的 {{ selectedIds.length }} 个文档移动到所选项目
         </p>
       </a-form>
@@ -663,7 +762,7 @@
             </a-select-option>
           </a-select>
         </a-form-item>
-        <p style="color: var(--admin-text-muted); font-size: var(--admin-font-size-caption)">
+        <p class="modal-note">
           将为选中的 {{ selectedIds.length }} 个文档设置标签（覆盖原有标签）
         </p>
       </a-form>
@@ -696,6 +795,7 @@ import {
   DeleteOutlined,
   FolderOpenOutlined,
   InboxOutlined,
+  AppstoreOutlined,
   ReloadOutlined,
   LeftOutlined,
   RightOutlined,
@@ -711,9 +811,9 @@ import { formatTime as formatAbsoluteTime, formatFileSize } from '@/utils/format
 import { useAuthStore } from '../../stores/auth'
 import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
-import FilterBar from '../../components/FilterBar.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import DataTable from '../../components/DataTable.vue'
+import { UiCard, UiSegmented, UiDrawer, UiFilterPopover } from '../../components/ui'
 import {
   JUMP_BACK_NOTICE,
   asEmptyReason,
@@ -748,6 +848,17 @@ const unclassifiedMode = ref(false)
 /** null = 还没读到数（卡照摆）；0 = 真读了且没有（卡撤下） */
 const unclassifiedCount = ref<number | null>(null)
 const viewMode = ref('grid')
+const fileTypeFilter = ref('all')
+const fileTypeOptions = [
+  { label: '全部', value: 'all' },
+  { label: '文档', value: 'document' },
+  { label: '图片', value: 'image' },
+  { label: '视频', value: 'video' }
+]
+/** 「全部」那一档：不带 categoryId 也不带 unclassified，看这一家的全部资料 */
+const allDocumentsMode = ref(false)
+const uploadDrawerOpen = ref(false)
+const batchDrawerOpen = ref(false)
 const searchText = ref('')
 const selectedIds = ref<number[]>([])
 const showNewCategoryModal = ref(false)
@@ -817,7 +928,10 @@ const mediaColumns = [
 ]
 
 const filteredFiles = computed(() => {
-  const result = documents.value as any[]
+  let result = documents.value as any[]
+  if (fileTypeFilter.value !== 'all') {
+    result = result.filter((f: any) => getDocKind(f) === fileTypeFilter.value)
+  }
   if (searchText.value) {
     return result.filter((f: any) => 
       (f.originalName || f.fileName || '').includes(searchText.value)
@@ -831,6 +945,13 @@ const filteredFiles = computed(() => {
   }
   return result
 })
+
+/** 选中文档里向量化失败或只完成了一部分的行，供批量抽屉里逐份重新排队 */
+const failedSelectedDocs = computed(() =>
+  (documents.value as any[]).filter(
+    (d: any) => selectedIds.value.includes(d.id) && (d.vectorStatus === 'FAILED' || d.vectorStatus === 'PARTIAL')
+  )
+)
 
 const previewModalWidth = computed(() => {
   const type = currentPreviewType.value
@@ -853,6 +974,22 @@ const currentPreviewType = computed(() => {
     if (['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'rtf'].includes(ext)) return 'office'
   }
   return 'other'
+})
+
+const previewDrawerWidth = computed(() => {
+  const type = currentPreviewType.value
+  if (type === 'image' || type === 'pdf') return 'min(820px, calc(100vw - 12px))'
+  return 520
+})
+
+const previewDrawerSubtitle = computed(() => {
+  const data = previewDocData.value || previewMediaData.value
+  if (!data) return ''
+  return [
+    formatFileSize(data.fileSize),
+    data.fileType || getFileExt(data.originalName || data.fileName || ''),
+    formatAbsoluteTime(data.createdAt),
+  ].filter(Boolean).join(' · ')
 })
 
 const hasPrevDoc = computed(() => previewIndex.value > 0)
@@ -915,7 +1052,9 @@ async function loadUnclassifiedCount() {
 }
 
 async function loadDocuments() {
-  if (!currentCategoryId.value && !unclassifiedMode.value) return
+  if (!allDocumentsMode.value) {
+    if (!currentCategoryId.value && !unclassifiedMode.value) return
+  }
   // 平台档没有「这一家」：列表、总数、空态一并清掉，这一发不发
   if (isPlatformMode.value) {
     documents.value = []
@@ -936,8 +1075,10 @@ async function loadDocuments() {
       page: pagination.value.page,
       size: pagination.value.size
     }
-    // 二选一：「未归类」那一档走后端 isNull(category_id)，不许两头都传
-    if (unclassifiedMode.value) {
+    // 二选一：「未归类」那一档走后端 isNull(category_id)，不许两头都传；「全部」两样都不带
+    if (allDocumentsMode.value) {
+      // 全部资料：不带 categoryId，也不带 unclassified
+    } else if (unclassifiedMode.value) {
       params.unclassified = true
     } else {
       params.categoryId = currentCategoryId.value
@@ -970,8 +1111,18 @@ async function loadDocuments() {
 }
 
 function enterCategory(categoryId: number) {
+  allDocumentsMode.value = false
   unclassifiedMode.value = false
   currentCategoryId.value = categoryId
+  selectedIds.value = []
+  pagination.value.page = 1
+  loadDocuments()
+}
+
+function enterAllDocuments() {
+  unclassifiedMode.value = false
+  currentCategoryId.value = null
+  allDocumentsMode.value = true
   selectedIds.value = []
   pagination.value.page = 1
   loadDocuments()
@@ -980,6 +1131,7 @@ function enterCategory(categoryId: number) {
 function enterUnclassified() {
   currentCategoryId.value = null
   unclassifiedMode.value = true
+  allDocumentsMode.value = false
   selectedIds.value = []
   pagination.value.page = 1
   loadDocuments()
@@ -987,6 +1139,7 @@ function enterUnclassified() {
 
 function backToCategories() {
   unclassifiedMode.value = false
+  allDocumentsMode.value = false
   currentCategoryId.value = null
   documents.value = []
   selectedIds.value = []
@@ -1026,6 +1179,34 @@ async function createCategory() {
     logError('knowledge/knowledge-document-view', '创建分类失败:', e)
     message.error('创建项目失败')
   }
+}
+
+/** 工具栏唯一的蓝色主按钮：打开 420px 上传抽屉（站点选择与文件选择都收在里面） */
+function openUploadDrawer() {
+  if (isPlatformMode.value) {
+    message.warning('请先在右上角选择客户')
+    return
+  }
+  if (unclassifiedMode.value) {
+    message.warning('「未归类」下的资料不能直接上传，请先进入某个项目')
+    return
+  }
+  uploadDrawerOpen.value = true
+}
+
+/** 标签筛选 Popover 的重置：清掉标签后重新读这一页 */
+function resetTagFilter() {
+  if (!selectedTag.value) return
+  selectedTag.value = ''
+  loadDocuments()
+}
+
+/** 文档详情抽屉里点删除：删完把抽屉收起（confirm 已由 a-popconfirm 拦过） */
+function onDeleteCurrentDoc() {
+  const id = previewDocData.value?.id || previewMediaData.value?.id
+  if (!id) return
+  deleteMediaFile(Number(id))
+  closePreviewModal()
 }
 
 async function handleBatchUpload(file: File): Promise<boolean> {
@@ -1571,6 +1752,13 @@ function isVideoFile(file: any): boolean {
   return ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv'].includes(ext)
 }
 
+/** 工具栏「文件类型」分段用的粗分类：图片 / 视频 / 其余按文档 */
+function getDocKind(file: any): string {
+  if (isImageFile(file)) return 'image'
+  if (isVideoFile(file)) return 'video'
+  return 'document'
+}
+
 function getCategoryName(categoryId: number | null): string {
   if (!categoryId) return '-'
   const category = categories.value.find(c => c.id === categoryId)
@@ -1583,6 +1771,17 @@ function handleTableChange(pag: any) {
   pagination.value.page = pag.current
   pagination.value.size = pag.pageSize
   loadDocuments()
+}
+
+/** 列表行点击：点在按钮/链接/勾选框上不抢它们的动作，其余位置打开右侧文档详情抽屉 */
+function docRow(record: any) {
+  return {
+    onClick: (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target && target.closest('button, a, .ant-checkbox-wrapper, .ant-popconfirm')) return
+      previewMediaFile(record)
+    }
+  }
 }
 
 function isDocument(fileName: string): boolean {
@@ -1640,6 +1839,29 @@ function getVectorStatusText(status: string): string {
   return map[status] || status
 }
 
+/** 状态胶囊的语气：成功走 --ui-green-text，部分完成走 --ui-orange-text，失败走 --ui-danger-text */
+function parseStatusTone(status: string): string {
+  if (status === 'SUCCESS' || status === 'parsed') return 'is-success'
+  if (status === 'FAILED') return 'is-danger'
+  if (status === 'PARSING') return 'is-accent'
+  return 'is-neutral'
+}
+
+function vectorStatusTone(status: string): string {
+  if (status === 'COMPLETED' || status === 'VECTORIZED') return 'is-success'
+  if (status === 'FAILED') return 'is-danger'
+  if (status === 'PARTIAL') return 'is-warning'
+  if (status === 'PROCESSING' || status === 'VECTORIZING') return 'is-accent'
+  return 'is-neutral'
+}
+
+function cardGenerationTone(status: string | null): string {
+  if (status === 'COMPLETED') return 'is-success'
+  if (status === 'FAILED') return 'is-danger'
+  if (status === 'RUNNING') return 'is-accent'
+  return 'is-neutral'
+}
+
 // 状态只说「齐不齐」，具体几格有向量要说得出数：全败的文档念「失败 0/5」才不冤枉人
 function vectorCountText(record: any): string {
   if (!record?.chunkCount) return ''
@@ -1670,6 +1892,7 @@ watch(
     stopVectorFollow()
     currentCategoryId.value = null
     unclassifiedMode.value = false
+    allDocumentsMode.value = false
     documents.value = []
     selectedIds.value = []
     await loadCategories()
@@ -1721,87 +1944,125 @@ onBeforeUnmount(() => {
   flex-direction: column;
   height: calc(100vh - 124px);
   min-height: 620px;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
 
   :deep(.page-title) {
     flex: none;
-  }
-
-  /* 前置条件这一条是状态不是解释文字（SPEC-UI-11 B 类），保留常驻；套上信息底色让它有出处 */
-  .scope-hint {
-    margin: 0 0 16px;
-    padding: 10px 14px;
-    background: var(--admin-info-bg);
-    border: 1px solid var(--admin-info-line);
-    border-radius: 12px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-dense);
-    line-height: 20px;
+    margin-bottom: var(--ui-gap);
   }
 }
 
+/* 前置条件：一行内联小字（SPEC-UI-11 B 类），不占色块 */
+.scope-hint {
+  flex: none;
+  margin: 0 0 var(--ui-gap);
+  padding: 0 2px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.new-project-btn.ant-btn {
+  height: var(--ui-control-height-md);
+  padding: 0 12px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover:not(:disabled) {
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    color: var(--ui-label);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    color: var(--ui-label-3);
+    background: var(--ui-fill);
+    border-color: var(--ui-hairline);
+    box-shadow: none;
+  }
+}
+
+/* ── 整屏两栏：左 228px 资料项目 + 右主区 ── */
 .library-layout {
   display: grid;
   flex: 1;
-  grid-template-columns: 272px minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: 228px minmax(0, 1fr);
+  gap: var(--ui-gap);
   align-items: stretch;
   min-height: 0;
 }
 
-.panel-card {
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
-}
-
-/* ── 左侧：资料项目 ── */
+/* ── 左侧：资料项目列表（纯白卡片，独立滚动） ── */
 .project-panel {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 16px 12px 12px;
   overflow: hidden;
+
+  :deep(.ui-card__header) {
+    display: block;
+    margin-bottom: 0;
+    padding: 14px 14px 10px;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ui-card__body) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 8px 8px 10px;
+  }
 
   .panel-head {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 8px;
-    padding: 0 4px 12px;
-    margin-bottom: 8px;
-    border-bottom: 1px solid var(--admin-border-soft);
   }
 
   .panel-title {
     margin: 0;
-    font-family: var(--admin-font-family);
-    font-size: var(--admin-font-size-title);
-    font-weight: 600;
-    line-height: 22px;
-    color: var(--admin-text-primary);
+    color: var(--ui-label);
+    font-family: var(--ui-font-family);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.35;
+    letter-spacing: -0.015em;
   }
 
   .panel-sub {
     margin: 2px 0 0;
-    font-size: var(--admin-font-size-caption);
-    line-height: 18px;
-    color: var(--admin-text-muted);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   .panel-count {
     flex: none;
     min-width: 22px;
     padding: 0 6px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 99px;
-    background: var(--admin-surface-subtle);
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-micro);
     line-height: 20px;
     text-align: center;
-    font-variant-numeric: var(--admin-font-nums);
+    font-variant-numeric: tabular-nums;
+    background: var(--ui-fill);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-pill);
   }
 
   .project-spin {
@@ -1822,7 +2083,7 @@ onBeforeUnmount(() => {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
     min-height: 0;
     overflow-y: auto;
     padding-right: 2px;
@@ -1838,6 +2099,59 @@ onBeforeUnmount(() => {
   }
 }
 
+.project-all {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  color: var(--ui-label);
+  font-family: inherit;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease;
+
+  &:hover {
+    background: var(--ui-fill-hover);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: -2px;
+  }
+
+  &.is-active {
+    background: var(--ui-accent-soft);
+
+    .project-icon {
+      color: var(--ui-accent-text);
+    }
+
+    .project-all__title {
+      color: var(--ui-accent-text);
+    }
+  }
+
+  &__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__title {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    line-height: 1.35;
+  }
+}
+
 .project-card {
   margin: 0;
   cursor: pointer;
@@ -1845,10 +2159,12 @@ onBeforeUnmount(() => {
   border: 1px solid transparent;
   border-radius: 10px;
   box-shadow: none;
-  transition: background 0.18s ease, border-color 0.18s ease;
+  transition:
+    background var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease;
 
   :deep(.ant-card-body) {
-    padding: 10px;
+    padding: 9px 10px;
   }
 
   :deep(.ant-card-meta) {
@@ -1857,13 +2173,13 @@ onBeforeUnmount(() => {
   }
 
   :deep(.ant-card-meta-title) {
-    margin-bottom: 2px;
-    font-family: var(--admin-font-family);
-    font-size: var(--admin-font-size-body);
-    font-weight: 600;
-    line-height: 20px;
-    color: var(--admin-text-primary);
+    margin-bottom: 1px;
     overflow: hidden;
+    color: var(--ui-label);
+    font-family: var(--ui-font-family);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    line-height: 1.35;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -1873,17 +2189,21 @@ onBeforeUnmount(() => {
   }
 
   &:hover {
-    background: var(--admin-fill-hover);
-    border-color: var(--admin-border-soft);
+    background: var(--ui-fill-hover);
+    border-color: transparent;
     box-shadow: none;
   }
 
   &.is-active {
-    background: var(--admin-primary-soft);
-    border-color: var(--admin-primary-line);
+    background: var(--ui-accent-soft);
+    border-color: transparent;
+
+    :deep(.ant-card-meta-title) {
+      color: var(--ui-accent-text);
+    }
 
     .project-icon {
-      color: var(--admin-primary);
+      color: var(--ui-accent-text);
     }
   }
 }
@@ -1896,49 +2216,55 @@ onBeforeUnmount(() => {
 }
 
 .project-icon {
-  flex: none;
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 32px;
   height: 32px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 8px;
-  background: var(--admin-surface-subtle);
-  color: var(--admin-text-secondary);
-  font-size: 16px;
+  color: var(--ui-label-2);
+  font-size: 15px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: 9px;
 }
 
 .project-icon--inbox {
-  color: var(--admin-burn-text);
+  color: var(--ui-orange-text);
 }
 
 .project-desc {
   display: block;
-  font-size: var(--admin-font-size-caption);
-  line-height: 18px;
-  color: var(--admin-text-muted);
   overflow: hidden;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* ── 右侧：主内容 ── */
+/* ── 右侧：主内容区（纯白卡片） ── */
 .main-panel {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 16px 20px 16px;
   overflow: hidden;
+
+  :deep(.ui-card__body) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0;
+  }
 }
 
 .main-head {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 12px;
+  padding: 14px 18px 10px;
 }
 
 .main-head__left {
@@ -1949,10 +2275,15 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-.back-btn {
+.back-btn.ant-btn {
   flex: none;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+
+  &:hover {
+    color: var(--ui-label);
+    background: var(--ui-fill-hover);
+  }
 }
 
 .main-title-wrap {
@@ -1961,36 +2292,472 @@ onBeforeUnmount(() => {
 
 .main-title {
   margin: 0;
-  font-family: var(--admin-font-family);
-  font-size: var(--admin-font-size-title);
-  font-weight: 600;
-  line-height: 22px;
-  color: var(--admin-text-primary);
   overflow: hidden;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .main-desc {
   margin: 2px 0 0;
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.count-pill {
+  flex: none;
+  padding: 1px 8px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
   line-height: 18px;
-  color: var(--admin-text-muted);
+  white-space: nowrap;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-pill);
+  font-variant-numeric: tabular-nums;
+
+  &--warning {
+    color: var(--ui-orange-text);
+    background: rgba(183, 99, 0, 0.1);
+  }
 }
 
 .doc-count {
   flex: none;
   padding: 2px 10px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 99px;
-  background: var(--admin-surface-subtle);
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
   line-height: 20px;
-  font-variant-numeric: var(--admin-font-nums);
+  white-space: nowrap;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 工具栏 ── */
+.doc-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0 18px 12px;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.doc-toolbar__filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.doc-toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.doc-search {
+  width: 210px;
+
+  :deep(.ant-input) {
+    height: var(--ui-control-height-md);
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: var(--ui-radius-btn) 0 0 var(--ui-radius-btn);
+    box-shadow: none;
+
+    &::placeholder {
+      color: var(--ui-placeholder);
+    }
+  }
+
+  :deep(.ant-input:hover) {
+    border-color: var(--ui-accent);
+  }
+
+  :deep(.ant-input:focus),
+  :deep(.ant-input-focused) {
+    border-color: var(--ui-accent);
+    box-shadow: var(--ui-shadow-focus);
+  }
+
+  :deep(.ant-input-group-addon) {
+    background: transparent;
+  }
+
+  :deep(.ant-input-search-button) {
+    height: var(--ui-control-height-md);
+    color: var(--ui-label-2);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: 0 var(--ui-radius-btn) var(--ui-radius-btn) 0;
+    box-shadow: var(--ui-shadow-control);
+
+    &:hover {
+      color: var(--ui-accent-text);
+    }
+  }
+}
+
+.view-switch {
+  :deep(.ant-radio-button-wrapper) {
+    height: var(--ui-control-height-sm);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: calc(var(--ui-control-height-sm) - 2px);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+
+    &:first-child {
+      border-radius: var(--ui-radius-btn) 0 0 var(--ui-radius-btn);
+    }
+
+    &:last-child {
+      border-radius: 0 var(--ui-radius-btn) var(--ui-radius-btn) 0;
+    }
+
+    &:hover {
+      color: var(--ui-label);
+    }
+
+    &::before {
+      background: var(--ui-hairline);
+    }
+  }
+
+  :deep(.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled)) {
+    color: var(--ui-label);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-accent);
+    box-shadow: var(--ui-shadow-control);
+  }
+}
+
+.upload-trigger.ant-btn {
+  height: var(--ui-control-height-md);
+  padding: 0 13px;
+  color: #ffffff;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  background: var(--ui-accent-fill);
+  border: 0;
+  border-radius: var(--ui-radius-btn);
+  box-shadow: 0 4px 12px rgba(0, 113, 236, 0.24);
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover:not(:disabled) {
+    color: #ffffff;
+    background: var(--ui-accent-hover);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    color: rgba(255, 255, 255, 0.82);
+    background: var(--ui-fill-strong);
+    box-shadow: none;
+  }
+}
+
+.batch-trigger.ant-btn {
+  height: var(--ui-control-height-md);
+  padding: 0 11px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+
+  &:hover:not(:disabled) {
+    color: var(--ui-label);
+    background: var(--ui-control-bg-hover);
+    border-color: var(--ui-control-border);
+  }
+}
+
+/* ── 列表 / 网格滚动区 ── */
+.media-grid-area,
+.media-list-area {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 18px 18px;
+  overflow-y: auto;
+}
+
+.content-empty {
+  padding: 36px 16px;
+}
+
+/* ── 网格视图 ── */
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--ui-gap);
+}
+
+.media-card {
+  margin: 0;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring);
+
+  &:hover {
+    box-shadow: var(--ui-shadow-card-hover);
+  }
+
+  :deep(.ant-card-cover) {
+    height: 140px;
+    overflow: hidden;
+  }
+
+  :deep(.ant-card-body) {
+    padding: 12px;
+  }
+
+  :deep(.ant-card-meta) {
+    min-height: 0;
+  }
+
+  :deep(.ant-card-actions) {
+    background: transparent;
+    border-top-color: var(--ui-hairline);
+  }
+}
+
+.media-preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 140px;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--ui-surface-subtle);
+  border-bottom: 1px solid var(--ui-hairline);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .file-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 44px;
+  }
+
+  .image-placeholder {
+    color: var(--ui-label-3);
+  }
+
+  .video-placeholder {
+    color: var(--ui-accent-text);
+  }
+
+  .document-placeholder {
+    color: var(--ui-accent-text);
+  }
+
+  .media-checkbox {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 1;
+  }
+}
+
+.doc-name-link {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 500;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ui-accent-text);
+  }
+}
+
+.doc-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.file-size {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+}
+
+.doc-time {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
   white-space: nowrap;
 }
 
+.doc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 5px 0 0;
+}
+
+.status-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.vector-count {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+}
+
+/* 状态胶囊：语义色统一走 --ui-green-text / --ui-orange-text / --ui-danger-text */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 1px 8px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  line-height: 18px;
+  white-space: nowrap;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-pill);
+
+  .status-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    background: currentColor;
+    border-radius: 50%;
+  }
+
+  &.is-success {
+    color: var(--ui-green-text);
+    background: rgba(31, 122, 54, 0.1);
+  }
+
+  &.is-warning {
+    color: var(--ui-orange-text);
+    background: rgba(183, 99, 0, 0.1);
+  }
+
+  &.is-danger {
+    color: var(--ui-danger-text);
+    background: rgba(215, 0, 21, 0.08);
+  }
+
+  &.is-accent {
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
+
+    .status-dot {
+      animation: status-pulse 1.4s var(--ui-ease-press) infinite;
+    }
+  }
+
+  &.is-neutral {
+    color: var(--ui-label-2);
+  }
+}
+
+@keyframes status-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.35;
+    transform: scale(0.82);
+  }
+}
+
+.danger-link {
+  color: var(--ui-danger-text);
+  cursor: pointer;
+}
+
+.danger-text {
+  color: var(--ui-danger-text);
+}
+
+/* ── 列表视图 ── */
+.media-list-area {
+  :deep(.ant-table) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    background: transparent;
+  }
+
+  :deep(.ant-table-thead > tr > th) {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+    background: var(--ui-surface-subtle);
+    border-bottom: 1px solid var(--ui-hairline);
+
+    &::before {
+      background: var(--ui-hairline);
+    }
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-table-tbody > tr:hover > td),
+  :deep(.ant-table-tbody > tr.ant-table-row:hover > td) {
+    background: var(--ui-fill-hover);
+  }
+
+  :deep(.ant-table-tbody > tr) {
+    cursor: pointer;
+  }
+
+  :deep(.ant-table-placeholder) {
+    background: transparent;
+    border-bottom: 0;
+  }
+
+  :deep(.ant-pagination) {
+    margin: 14px 0 0;
+  }
+}
+
+/* ── 未进项目时的引导 ── */
 .main-overview {
   display: flex;
   flex: 1;
@@ -2008,78 +2775,511 @@ onBeforeUnmount(() => {
     width: 56px;
     height: 56px;
     margin-bottom: 16px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 16px;
-    background: var(--admin-surface-subtle);
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3);
     font-size: 24px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
   }
 
   .overview-title {
     margin: 0;
-    font-size: var(--admin-font-size-title);
-    font-weight: 600;
-    color: var(--admin-text-primary);
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    letter-spacing: -0.015em;
   }
 
   .overview-desc {
-    margin: 6px 0 0;
     max-width: 360px;
-    font-size: var(--admin-font-size-dense);
-    line-height: 20px;
-    color: var(--admin-text-muted);
+    margin: 6px 0 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 }
 
-.content-empty {
-  padding: 36px 16px;
+/* ── 上传抽屉内容 ── */
+.upload-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
 }
 
-/* 主卡内部滚动：资料多时在卡片内翻，不把整页撑出屏 */
-.media-grid-area,
-.media-list-area {
-  flex: 1;
-  min-height: 0;
-  margin-top: 12px;
-  padding-right: 2px;
-  overflow-y: auto;
+.upload-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &__label {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    font-weight: 500;
+  }
 }
 
-/* ── 网格视图 ── */
-.media-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 14px;
+.upload-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 28px 16px;
+  text-align: center;
+  cursor: pointer;
+  background: var(--ui-surface-subtle);
+  border: 1px dashed var(--ui-control-border);
+  border-radius: var(--ui-radius-tile);
+  transition:
+    border-color var(--ui-dur-fast) ease,
+    background var(--ui-dur-fast) ease;
+
+  &:hover {
+    background: var(--ui-control-bg-hover);
+    border-color: var(--ui-accent);
+  }
+
+  &.is-busy {
+    pointer-events: none;
+    opacity: 0.7;
+  }
+
+  &__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    color: var(--ui-accent-text);
+    font-size: 18px;
+    background: var(--ui-accent-soft);
+    border-radius: var(--ui-radius-pill);
+  }
+
+  &__title {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+  }
+
+  &__hint {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: 1.5;
+  }
 }
 
-.media-card {
+.upload-note {
   margin: 0;
-  overflow: hidden;
-  border-radius: 12px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
 
-  :deep(.ant-card-cover) {
-    height: 148px;
+/* ── 批量操作抽屉内容 ── */
+.batch-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.batch-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  &__title {
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-micro);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+}
+
+.batch-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.batch-hint {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.batch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: 10px;
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  :deep(.ant-card-body) {
-    padding: 12px;
-  }
-
-  :deep(.ant-card-meta) {
-    min-height: 0;
-  }
-
-  :deep(.ant-card-actions) {
-    background: transparent;
-    border-top-color: var(--admin-border-soft);
+  &__status {
+    flex: none;
+    color: var(--ui-danger-text);
+    font-size: var(--ui-font-micro);
   }
 }
 
-.file-size {
-  font-size: var(--admin-font-size-caption);
+/* ── 文档详情抽屉内容 ── */
+.preview-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
 }
 
+.preview-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.preview-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  &__spacer {
+    flex: 1;
+  }
+}
+
+.preview-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+
+  .meta-divider {
+    color: var(--ui-label-3);
+  }
+}
+
+.drawer-section-label {
+  margin: 4px 0 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  .image-preview-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 260px;
+    padding: 14px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+
+    .preview-image {
+      max-width: 100%;
+      max-height: 56vh;
+      object-fit: contain;
+      border-radius: var(--ui-radius-sm);
+      box-shadow: var(--ui-shadow-card);
+    }
+  }
+
+  .preview-image-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 40px 16px;
+    color: var(--ui-label-3);
+    text-align: center;
+
+    p {
+      margin: 0;
+      color: var(--ui-label-2);
+      font-size: var(--ui-font-caption);
+    }
+  }
+
+  .preview-image-placeholder--failed {
+    width: 100%;
+    min-height: 240px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+  }
+
+  .placeholder-icon {
+    color: var(--ui-label-3);
+    font-size: 40px;
+    line-height: 1;
+  }
+
+  .pdf-preview-wrapper {
+    width: 100%;
+    height: 56vh;
+    min-height: 320px;
+    overflow: hidden;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+  }
+
+  .preview-iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+  }
+
+  .text-preview-wrapper,
+  .office-preview-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    .text-content {
+      max-height: 52vh;
+      padding: 14px;
+      overflow: auto;
+      background: var(--ui-surface-subtle);
+      border: 1px solid var(--ui-hairline);
+      border-radius: var(--ui-radius-tile);
+
+      pre {
+        margin: 0;
+        color: var(--ui-label);
+        font-family: var(--ui-font-family);
+        font-size: var(--ui-font-body);
+        line-height: 1.6;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+      }
+    }
+
+    .no-content-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 36px 16px;
+      text-align: center;
+
+      p {
+        margin: 0;
+        color: var(--ui-label);
+        font-size: var(--ui-font-body);
+      }
+
+      .placeholder-hint {
+        color: var(--ui-label-2);
+        font-size: var(--ui-font-caption);
+      }
+    }
+  }
+
+  .other-preview-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 260px;
+    padding: 14px;
+
+    .file-info-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 32px 24px;
+      text-align: center;
+
+      h3 {
+        margin: 0;
+        color: var(--ui-label);
+        font-size: var(--ui-font-section-title);
+        font-weight: var(--ui-font-section-title-weight);
+        word-break: break-all;
+      }
+    }
+
+    .file-info-size {
+      margin: 0;
+      color: var(--ui-label-2);
+      font-size: var(--ui-font-caption);
+    }
+
+    .file-info-status {
+      margin: 0;
+    }
+  }
+}
+
+.ocr-result-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.ocr-field {
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  line-height: 1.6;
+}
+
+.ocr-label {
+  color: var(--ui-label-2);
+  font-weight: 500;
+}
+
+.ocr-text {
+  color: var(--ui-label);
+}
+
+.ocr-retry-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.preview-failure-hint {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+}
+
+.card-generation-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-hairline);
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .section-header__title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+  }
+
+  .status-info {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .status-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .status-icon-error {
+    color: var(--ui-danger-text);
+    font-size: 15px;
+  }
+
+  .status-text {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.5;
+  }
+
+  .generated-cards-alert {
+    margin-bottom: 10px;
+    border-radius: var(--ui-radius-tile);
+  }
+
+  .generated-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+
+    .generated-card-item {
+      cursor: pointer;
+      border-radius: var(--ui-radius-tile);
+      transition:
+        box-shadow var(--ui-dur-fast) ease,
+        transform var(--ui-dur-popover) var(--ui-ease-spring);
+
+      &:hover {
+        transform: translateY(-1px);
+        box-shadow: var(--ui-shadow-card-hover);
+      }
+    }
+  }
+
+  .generated-card-title {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 500;
+  }
+
+  .generated-card-content {
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+
+  .generated-card-tags {
+    margin-top: 8px;
+  }
+}
+
+.modal-note {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+/* ── 响应式 ── */
 @media (max-width: 1100px) {
   .media-panel-page {
     height: auto;
@@ -2100,402 +3300,37 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 960px) {
-  .library-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.media-preview {
-  height: 160px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--admin-border-soft);
-  position: relative;
-  cursor: pointer;
-  overflow: hidden;
-
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .file-placeholder {
-    font-size: 48px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .image-placeholder {
-    color: var(--admin-text-muted);
-  }
-
-  .video-placeholder {
-    color: var(--admin-ai-text);
-  }
-
-  .document-placeholder {
-    color: var(--admin-primary);
-  }
-
-  .media-checkbox {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    z-index: 1;
-  }
-}
-
-.document-preview {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 48px;
-
-  p {
-    margin: 0 0 16px 0;
-    font-size: var(--admin-font-size-title);
-    color: var(--admin-text-secondary);
-  }
-}
-
-.status-tags {
-  margin-top: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.vector-count {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-}
-
-.doc-tags {
-  margin: 4px 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.related-cards-section {
-  .section-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
-
-    h4 {
-      margin: 0;
-      font-size: var(--admin-font-size-title);
-      font-weight: 600;
-      color: var(--admin-text-primary);
-    }
-  }
-
-  .related-cards-list {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .related-card-item {
-    cursor: pointer;
-    transition: all 0.3s;
-
-    &:hover {
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-      transform: translateY(-1px);
-    }
-
-    .card-meta-tags {
-      margin-top: 8px;
-    }
-  }
-}
-
-.preview-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 400px;
-}
-
-.preview-container {
-  display: flex;
-  flex-direction: column;
-  max-height: 85vh;
-  overflow: hidden;
-}
-
-.preview-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--admin-border-soft);
-  background: var(--admin-surface-subtle);
-
-  .preview-title-section {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-
-    .preview-icon {
-      font-size: 28px;
-      color: var(--admin-primary);
-    }
-
-    .preview-title-info {
-      .preview-filename {
-        margin: 0 0 4px 0;
-        font-size: var(--admin-font-size-title);
-        font-weight: 600;
-        color: var(--admin-text-primary);
-        max-width: 400px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .preview-meta {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-size: var(--admin-font-size-caption);
-        color: var(--admin-text-muted);
-
-        .meta-divider {
-          color: var(--admin-border-soft);
-        }
-      }
-    }
-  }
-}
-
-.preview-body {
-  flex: 1;
-  overflow: auto;
-  background: var(--admin-surface);
-
-  .image-preview-wrapper {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 400px;
-    padding: 24px;
-    background: var(--admin-surface-subtle);
-
-    .preview-image {
-      max-width: 100%;
-      max-height: 70vh;
-      object-fit: contain;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    }
-
-    .preview-image-placeholder {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 48px;
-
-      p {
-        margin: 12px 0 0 0;
-        color: var(--admin-text-muted);
-      }
-    }
-  }
-
-  .pdf-preview-wrapper {
-    height: 75vh;
-    width: 100%;
-
-    .preview-iframe {
-      width: 100%;
-      height: 100%;
-      border: none;
-    }
-  }
-
-  .text-preview-wrapper,
-  .office-preview-wrapper {
-    padding: 24px;
-
-    .text-content {
-      background: var(--admin-surface-subtle);
-      border: 1px solid var(--admin-border-soft);
-      border-radius: 4px;
-      padding: 16px;
-      max-height: 60vh;
-      overflow: auto;
-
-      pre {
-        margin: 0;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-        font-size: var(--admin-font-size-body);
-        line-height: 1.6;
-        color: var(--admin-text-primary);
-        white-space: pre-wrap;
-        word-wrap: break-word;
-      }
-    }
-
-    .no-content-placeholder {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 48px;
-      text-align: center;
-
-      p {
-        margin: 0 0 4px 0;
-        font-size: var(--admin-font-size-body);
-        color: var(--admin-text-secondary);
-      }
-    }
-  }
-
-  .office-preview-wrapper {
-    .office-preview-header {
-      margin-bottom: 16px;
-    }
-  }
-
-  .other-preview-wrapper {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 400px;
-    padding: 24px;
-
-    .file-info-card {
-      text-align: center;
-      padding: 48px;
-
-      h3 {
-        margin: 0 0 8px 0;
-        font-size: var(--admin-font-size-title);
-        color: var(--admin-text-primary);
-        word-break: break-all;
-      }
-
-      p {
-        margin: 0;
-      }
-    }
-  }
-}
-
 @media (max-width: 768px) {
-  .preview-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
+  .doc-toolbar {
+    padding: 0 12px 10px;
+  }
 
-    .preview-title-section {
-      .preview-title-info {
-        .preview-filename {
-          max-width: 250px;
-        }
-      }
-    }
+  .main-head {
+    padding: 12px 12px 8px;
+  }
 
-    .preview-actions {
-      width: 100%;
-      
-      :deep(.ant-space) {
-        width: 100%;
-        flex-wrap: wrap;
-      }
-    }
+  .media-grid-area,
+  .media-list-area {
+    padding: 12px;
+  }
+
+  .doc-search {
+    width: 100%;
+  }
+
+  .doc-toolbar__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .preview-toolbar__spacer {
+    flex-basis: 100%;
   }
 }
 
-.ocr-result-section {
-  padding: 16px 24px;
-  background: var(--admin-surface-subtle);
-  border-top: 1px solid var(--admin-border-soft);
-}
-.ocr-field {
-  margin-bottom: 8px;
-  font-size: var(--admin-font-size-body);
-  line-height: 1.6;
-}
-.ocr-label {
-  font-weight: 500;
-  color: var(--admin-text-secondary);
-}
-.ocr-text {
-  color: var(--admin-text-primary);
-}
-
-.card-generation-section {
-  border-top: 1px solid var(--admin-border-soft);
-  background: var(--admin-surface-subtle);
-
-  .section-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 16px;
-
-    h4 {
-      margin: 0;
-      font-size: var(--admin-font-size-title);
-      font-weight: 600;
-      color: var(--admin-text-primary);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-  }
-
-  .status-info {
-    margin-bottom: 16px;
-
-    .status-item {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 8px;
-
-      .status-icon-success {
-        color: var(--admin-success-text);
-        font-size: 16px;
-      }
-
-      .status-icon-error {
-        color: var(--admin-danger-text);
-        font-size: 16px;
-      }
-
-      .status-text {
-        font-size: var(--admin-font-size-body);
-        color: var(--admin-text-secondary);
-      }
-    }
-  }
-
-  .generated-cards-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 12px;
-
-    .generated-card-item {
-      cursor: pointer;
-      transition: all 0.3s;
-
-      &:hover {
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-        transform: translateY(-1px);
-      }
-    }
+@media (prefers-reduced-motion: reduce) {
+  .status-pill.is-accent .status-dot {
+    animation: none;
   }
 }
 </style>

@@ -135,145 +135,230 @@ function sentimentLabel(row: GeoJudgment): string {
 </script>
 
 <template>
-  <a-drawer :open="open" placement="right" :width="720" title="这一轮的判定明细与原文溯源" @close="close">
-    <StateBlock v-if="loading" state="not-measured" title="正在读这一轮的判定行" />
-    <StateBlock v-else-if="error" state="error" :detail="error" />
+  <a-drawer
+    :open="open"
+    placement="right"
+    :width="720"
+    title="这一轮的判定明细与原文溯源"
+    class="geo-trace-drawer"
+    root-class-name="geo-trace-drawer"
+    @close="close"
+  >
+    <div class="geo-trace">
+      <StateBlock v-if="loading" state="not-measured" title="正在读这一轮的判定行" />
+      <StateBlock v-else-if="error" state="error" :detail="error" />
 
-    <template v-else-if="mode === 'trace' && trace">
-      <a-button size="small" class="geo-trace__back" @click="backToList">← 回到判定明细</a-button>
-      <div class="geo-trace__head">
-        <div class="geo-trace__question">{{ trace.questionText || PH_DASH }}</div>
-        <div class="geo-trace__meta">
-          回答来自 {{ trace.modelName || PH_DASH }}{{ trace.provider ? `（${trace.provider}）` : '' }} ·
-          第 {{ trace.sampleSeq ?? '?' }} 次采样 · {{ formatDateTimeWithZone(trace.createdAt) }} ·
-          判定版本 {{ traceJudgment?.judgePromptVersion || PH_DASH }}
+      <template v-else-if="mode === 'trace' && trace">
+        <a-button size="small" class="geo-trace__back" @click="backToList">← 回到判定明细</a-button>
+        <div class="geo-trace__head">
+          <div class="geo-trace__question">{{ trace.questionText || PH_DASH }}</div>
+          <div class="geo-trace__meta">
+            回答来自 {{ trace.modelName || PH_DASH }}{{ trace.provider ? `（${trace.provider}）` : '' }} ·
+            第 {{ trace.sampleSeq ?? '?' }} 次采样 · {{ formatDateTimeWithZone(trace.createdAt) }} ·
+            判定版本 {{ traceJudgment?.judgePromptVersion || PH_DASH }}
+          </div>
+          <p v-if="traceJudgment" class="geo-trace__verdict">
+            这一格点进来的是「{{ traceJudgment.subject }}」：{{ prominenceLabel(traceJudgment) }} ·
+            {{ sentimentLabel(traceJudgment) }}
+            <span v-if="traceJudgment.positionRank">
+              · {{ traceJudgment.positionLabel }}：{{ traceJudgment.positionRank }}
+            </span>
+          </p>
+          <p v-if="traceJudgment?.evidenceQuote" class="geo-trace__quote">模型给的引句：{{ traceJudgment.evidenceQuote }}</p>
+          <p v-if="traceJudgment?.sentimentReason" class="geo-trace__reason">判定理由：{{ traceJudgment.sentimentReason }}</p>
+          <p v-if="traceJudgment?.notMeasuredReason" class="geo-trace__unmeasured">
+            这一条是未测量：{{ traceJudgment.notMeasuredReason }}
+          </p>
         </div>
-        <p v-if="traceJudgment" class="geo-trace__verdict">
-          这一格点进来的是「{{ traceJudgment.subject }}」：{{ prominenceLabel(traceJudgment) }} ·
-          {{ sentimentLabel(traceJudgment) }}
-          <span v-if="traceJudgment.positionRank">
-            · {{ traceJudgment.positionLabel }}：{{ traceJudgment.positionRank }}
-          </span>
-        </p>
-        <p v-if="traceJudgment?.evidenceQuote" class="geo-trace__quote">模型给的引句：{{ traceJudgment.evidenceQuote }}</p>
-        <p v-if="traceJudgment?.sentimentReason" class="geo-trace__reason">判定理由：{{ traceJudgment.sentimentReason }}</p>
-        <p v-if="traceJudgment?.notMeasuredReason" class="geo-trace__unmeasured">
-          这一条是未测量：{{ traceJudgment.notMeasuredReason }}
-        </p>
-      </div>
 
-      <div class="geo-trace__answer">
-        <div class="geo-trace__answer-title">回答原文（高亮的那段是我们据以认出这一家的字）</div>
-        <pre class="geo-trace__answer-body"><template v-for="(part, index) in parts" :key="index"><span
-          :class="part.hit ? 'geo-trace__hit' : ''">{{ part.text }}</span></template></pre>
-        <p v-if="!parts.length" class="geo-trace__empty">这一条回答没有可读的原文。</p>
-      </div>
+        <div class="geo-trace__answer">
+          <div class="geo-trace__answer-title">回答原文（高亮的那段是我们据以认出这一家的字）</div>
+          <pre class="geo-trace__answer-body"><template v-for="(part, index) in parts" :key="index"><span
+            :class="part.hit ? 'geo-trace__hit' : ''">{{ part.text }}</span></template></pre>
+          <p v-if="!parts.length" class="geo-trace__empty">这一条回答没有可读的原文。</p>
+        </div>
 
-      <div v-if="trace.judgments.length > 1" class="geo-trace__others">
-        <div class="geo-trace__answer-title">这一条回答同时判出的其它行</div>
-        <table class="geo-trace__table">
-          <tbody>
-            <tr v-for="row in trace.judgments" :key="row.id">
-              <td>{{ row.subject }}</td>
-              <td>{{ prominenceLabel(row) }}</td>
-              <td>{{ sentimentLabel(row) }}</td>
-              <td class="geo-trace__cell-note">{{ row.notMeasuredReason || row.evidenceQuote || PH_DASH }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </template>
+        <div v-if="trace.judgments.length > 1" class="geo-trace__others">
+          <div class="geo-trace__answer-title">这一条回答同时判出的其它行</div>
+          <table class="geo-trace__table">
+            <tbody>
+              <tr v-for="row in trace.judgments" :key="row.id">
+                <td>{{ row.subject }}</td>
+                <td>{{ prominenceLabel(row) }}</td>
+                <td>{{ sentimentLabel(row) }}</td>
+                <td class="geo-trace__cell-note">{{ row.notMeasuredReason || row.evidenceQuote || PH_DASH }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
 
-    <template v-else-if="judgments">
-      <p class="geo-trace__summary">
-        这一轮共 {{ judgments.length }} 行判定：判成 {{ judged.length }} 行、
-        <b>未测量 {{ unmeasured.length }} 行</b>。未测量那些也列在这里——三档加起来不到 100% 的话，
-        就是这几个数解释的，不是模型漏报。
-      </p>
-      <StateBlock v-if="!judgments.length" state="not-measured" title="这一轮一行判定都没有"
-        next="判定那一段还没跑过：回报告按「判定这一轮」，它只把已有的回答送进默认对话模型一次，不会重跑提问" />
-      <table v-else class="geo-trace__table">
-        <thead>
-          <tr>
-            <th>对象</th>
-            <th>档位</th>
-            <th>情感</th>
-            <th>依据 / 判不成的原因</th>
-            <th>原文</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in judgments" :key="row.id" :data-unmeasured="row.notMeasuredReason ? '1' : '0'">
-            <td>{{ row.subject }}</td>
-            <td>{{ row.notMeasuredReason ? PH_NOT_MEASURED : prominenceLabel(row) }}</td>
-            <td>{{ row.notMeasuredReason ? PH_NOT_MEASURED : sentimentLabel(row) }}</td>
-            <td class="geo-trace__cell-note">
-              {{ row.notMeasuredReason || row.sentimentReason || row.evidenceQuote || PH_DASH }}
-            </td>
-            <td>
-              <a-button size="small" type="link" @click="openTrace(row)">看原文</a-button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </template>
+      <template v-else-if="judgments">
+        <!-- 摘要与判定表同属一张纯白卡：摘要读的是这张表的数，不再另起一块浮在玻璃上 -->
+        <div class="geo-trace__panel">
+          <p class="geo-trace__summary">
+            这一轮共 {{ judgments.length }} 行判定：判成 {{ judged.length }} 行、
+            <b>未测量 {{ unmeasured.length }} 行</b>。未测量那些也列在这里——三档加起来不到 100% 的话，
+            就是这几个数解释的，不是模型漏报。
+          </p>
+          <StateBlock v-if="!judgments.length" state="not-measured" title="这一轮一行判定都没有"
+            next="判定那一段还没跑过：回报告按「判定这一轮」，它只把已有的回答送进默认对话模型一次，不会重跑提问" />
+          <table v-else class="geo-trace__table">
+            <thead>
+              <tr>
+                <th>对象</th>
+                <th>档位</th>
+                <th>情感</th>
+                <th>依据 / 判不成的原因</th>
+                <th>原文</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in judgments" :key="row.id" :data-unmeasured="row.notMeasuredReason ? '1' : '0'">
+                <td>{{ row.subject }}</td>
+                <td>{{ row.notMeasuredReason ? PH_NOT_MEASURED : prominenceLabel(row) }}</td>
+                <td>{{ row.notMeasuredReason ? PH_NOT_MEASURED : sentimentLabel(row) }}</td>
+                <td class="geo-trace__cell-note">
+                  {{ row.notMeasuredReason || row.sentimentReason || row.evidenceQuote || PH_DASH }}
+                </td>
+                <td>
+                  <a-button size="small" type="link" @click="openTrace(row)">看原文</a-button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
 
-    <StateBlock v-else state="empty" title="还没有读到判定行" next="关掉重开，或回报告页按一次刷新" />
+      <StateBlock v-else state="empty" title="还没有读到判定行" next="关掉重开，或回报告页按一次刷新" />
 
-    <!-- 取原文失败那句摆在链条后面：摆在中间会把下面那个 `v-else-if` 接过来，
-         结果是「读一次原文失败」把已经拿到的那一排判定行整个变没 -->
-    <StateBlock v-if="traceError" state="error" :detail="traceError" />
+      <!-- 取原文失败那句摆在链条后面：摆在中间会把下面那个 `v-else-if` 接过来，
+           结果是「读一次原文失败」把已经拿到的那一排判定行整个变没 -->
+      <StateBlock v-if="traceError" state="error" :detail="traceError" />
+    </div>
   </a-drawer>
 </template>
 
 <style scoped lang="less">
+/* 抽屉里的内容块：纯白明细块（--ui-surface + 发丝线 + 轻投影 + 卡片圆角），不跟抽屉外层的玻璃叠在一起。 */
 .geo-trace {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  color: var(--ui-label, #1d1d1f);
+  font-family: var(--ui-font-family, inherit);
+  font-size: var(--ui-font-body, 13px);
+  line-height: var(--ui-font-body-line, 1.45);
+  animation: geo-trace-in var(--ui-dur-popover, 0.24s) var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1)) both;
+
+  /* 抽屉内的按钮跟着令牌走：按压回弹 + 键盘聚焦环，动效短暂跟手 */
+  :deep(.ant-btn) {
+    border-radius: var(--ui-radius-btn, 7px);
+    transition:
+      transform var(--ui-dur-press, 0.12s) var(--ui-ease-press, cubic-bezier(0.2, 0.8, 0.2, 1)),
+      background var(--ui-dur-fast, 0.16s) ease,
+      border-color var(--ui-dur-fast, 0.16s) ease,
+      color var(--ui-dur-fast, 0.16s) ease;
+
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--ui-shadow-focus, 0 0 0 3px rgba(0, 122, 255, 0.24));
+    }
+  }
+
+  :deep(.ant-btn-default) {
+    color: var(--ui-label, #1d1d1f) !important;
+    background: var(--ui-control-bg, #ffffff) !important;
+    border-color: var(--ui-control-border, rgba(60, 60, 67, 0.16)) !important;
+    box-shadow: var(--ui-shadow-control);
+
+    &:hover,
+    &:focus {
+      color: var(--ui-label, #1d1d1f) !important;
+      background: var(--ui-control-bg-hover, #f7f8fb) !important;
+      border-color: var(--ui-control-border, rgba(60, 60, 67, 0.16)) !important;
+    }
+  }
+
+  :deep(.ant-btn-link) {
+    color: var(--ui-accent-text, #0062ce);
+
+    &:hover,
+    &:focus {
+      color: var(--ui-accent-hover, #0068dc);
+    }
+  }
+
   &__back {
-    margin-bottom: 12px;
+    align-self: flex-start;
+    margin-bottom: 2px;
+  }
+
+  &__head,
+  &__answer,
+  &__others,
+  &__panel {
+    min-width: 0;
+    padding: 14px 16px;
+    background: var(--ui-surface, #ffffff);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+    border-radius: var(--ui-radius-card, 16px);
+    box-shadow: var(--ui-shadow-card);
   }
 
   &__question {
-    font-size: var(--admin-font-size-body);
-    font-weight: 600;
-  }
-
-  &__meta,
-  &__summary {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label, #1d1d1f);
+    font-size: var(--ui-font-section-title, 16px);
+    font-weight: var(--ui-font-section-title-weight, 600);
+    line-height: 1.35;
+    letter-spacing: -0.01em;
   }
 
   &__meta {
     margin-top: 4px;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: var(--ui-font-caption-line, 1.5);
+    font-variant-numeric: tabular-nums;
   }
 
   &__verdict {
     margin: 12px 0 0;
-    font-size: var(--admin-font-size-dense);
+    padding: 8px 12px;
+    color: var(--ui-label, #1d1d1f);
+    font-size: var(--ui-font-body, 13px);
     font-weight: 600;
+    line-height: var(--ui-font-body-line, 1.45);
+    background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+    border-radius: var(--ui-radius-field, 9px);
   }
 
   &__quote,
   &__reason {
-    margin: 6px 0 0;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    margin: 8px 0 0;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: var(--ui-font-caption-line, 1.5);
   }
 
   &__unmeasured {
-    margin: 6px 0 0;
-    color: var(--admin-burn-text);
-    font-size: var(--admin-font-size-caption);
-  }
-
-  &__answer {
-    margin-top: 16px;
+    margin: 8px 0 0;
+    color: var(--ui-orange-text, #b76300);
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: var(--ui-font-caption-line, 1.5);
   }
 
   &__answer-title {
-    font-size: var(--admin-font-size-dense);
+    margin-bottom: 8px;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    font-size: var(--ui-font-caption, 12.5px);
     font-weight: 600;
-    margin-bottom: 6px;
+    line-height: var(--ui-font-caption-line, 1.5);
   }
 
   &__answer-body {
@@ -283,51 +368,181 @@ function sentimentLabel(row: GeoJudgment): string {
     overflow: auto;
     white-space: pre-wrap;
     word-break: break-word;
-    background: var(--admin-surface-subtle);
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 8px;
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label, #1d1d1f);
+    background: var(--ui-surface-subtle, #f7f8fb);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+    border-radius: var(--ui-radius-field, 9px);
+    font-family: var(--ui-font-family, inherit);
+    font-size: var(--ui-font-caption, 12.5px);
     line-height: 1.7;
   }
 
   &__hit {
-    background: var(--admin-warning-text);
-    border-radius: 3px;
     padding: 0 2px;
+    color: var(--ui-accent-text, #0062ce);
+    background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+    border-radius: 3px;
+    font-weight: 600;
   }
 
   &__empty {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    margin: 8px 0 0;
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: var(--ui-font-caption-line, 1.5);
   }
 
-  &__others {
-    margin-top: 16px;
+  &__summary {
+    margin: 0 0 12px;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: var(--ui-font-caption-line, 1.5);
+
+    b {
+      color: var(--ui-orange-text, #b76300);
+      font-weight: 600;
+    }
   }
 
   &__table {
     width: 100%;
     border-collapse: collapse;
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label, #1d1d1f);
+    font-size: var(--ui-font-body, 13px);
 
     th {
-      padding: 6px 8px;
-      color: var(--admin-text-muted);
-      font-weight: 400;
+      padding: 8px;
+      color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+      font-size: var(--ui-font-caption, 12.5px);
+      font-weight: 600;
       text-align: left;
-      border-bottom: 1px solid var(--admin-border-soft);
+      border-bottom: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
     }
 
     td {
-      padding: 8px;
-      border-bottom: 1px solid var(--admin-surface-subtle);
+      padding: 9px 8px;
+      line-height: var(--ui-font-body-line, 1.45);
       vertical-align: top;
+      border-bottom: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+    }
+
+    tbody tr {
+      transition: background var(--ui-dur-fast, 0.16s) ease;
+    }
+
+    tbody tr:hover {
+      background: var(--ui-fill-hover, rgba(120, 120, 128, 0.08));
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
     }
   }
 
   &__cell-note {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: var(--ui-font-caption-line, 1.5);
+  }
+}
+
+@keyframes geo-trace-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .geo-trace {
+    animation: none;
+
+    :deep(.ant-btn) {
+      transition: none;
+
+      &:active:not(:disabled) {
+        transform: none;
+      }
+    }
+
+    &__table tbody tr {
+      transition: none;
+    }
+  }
+}
+</style>
+
+<style lang="less">
+/* 判定明细抽屉：antd 抽屉挂在 body 下，本页 scoped 作用域够不着它的内层，这里按本页独有的类名收口。
+   外层是玻璃浮层（--ui-glass-*），抽屉里的判定块仍压在纯白（--ui-surface）上。 */
+.geo-trace-drawer {
+  .ant-drawer-content-wrapper {
+    max-width: calc(100vw - 12px);
+  }
+
+  .ant-drawer-content {
+    background: var(--ui-glass-popover-bg, rgba(255, 255, 255, 0.78));
+    border-left: 1px solid var(--ui-glass-border, rgba(255, 255, 255, 0.82));
+    border-radius: var(--ui-radius-sheet, 16px) 0 0 var(--ui-radius-sheet, 16px);
+    box-shadow: var(--ui-shadow-overlay);
+    -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
+    backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
+  }
+
+  .ant-drawer-mask {
+    background: var(--ui-backdrop, rgba(20, 30, 50, 0.2));
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+  }
+
+  .ant-drawer-header {
+    padding: 14px 18px;
+    background: transparent;
+    border-bottom: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  }
+
+  .ant-drawer-title {
+    color: var(--ui-label, #1d1d1f);
+    font-size: var(--ui-font-section-title, 16px);
+    font-weight: var(--ui-font-section-title-weight, 600);
+    line-height: 1.35;
+    letter-spacing: -0.015em;
+  }
+
+  .ant-drawer-body {
+    padding: 16px 18px 20px;
+  }
+
+  .ant-drawer-close {
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    border-radius: var(--ui-radius-btn, 7px);
+    transition:
+      background var(--ui-dur-fast, 0.16s) ease,
+      color var(--ui-dur-fast, 0.16s) ease;
+  }
+
+  .ant-drawer-close:hover {
+    color: var(--ui-label, #1d1d1f);
+    background: var(--ui-fill-hover, rgba(120, 120, 128, 0.08));
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .geo-trace-drawer .ant-drawer-content {
+    background: var(--ui-surface, #ffffff);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .geo-trace-drawer .ant-drawer-close {
+    transition: none;
   }
 }
 </style>

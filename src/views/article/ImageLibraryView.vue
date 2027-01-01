@@ -1,67 +1,44 @@
 <template>
   <div class="image-library-page">
-    <PageTitle />
+    <PageTitle :summary="pageSummary" />
     <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
     <a-spin :spinning="loading">
-      <a-row :gutter="16" style="margin-bottom: 16px">
-        <a-col :span="6">
-          <a-card class="stat-card stat-card-blue" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon">
-                <PictureOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ requestedTenantId === null ? '—' : stats.total }}</div>
-                <div class="stat-title">素材总数</div>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card stat-card-purple" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon">
-                <InboxOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ requestedTenantId === null ? '—' : stats.totalSize }}</div>
-                <div class="stat-title">总容量</div>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card stat-card-green" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon">
-                <EyeOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ requestedTenantId === null ? '—' : stats.totalUsed }}</div>
-                <div class="stat-title">使用次数</div>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card stat-card-orange" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon">
-                <FolderOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ requestedTenantId === null ? '—' : categoryCount }}</div>
-                <div class="stat-title">分类数</div>
-              </div>
-            </div>
-          </a-card>
-        </a-col>
-      </a-row>
+      <!-- 四张纯白指标卡：全档聚合，不是把当前页加起来 -->
+      <div class="stat-grid">
+        <div class="stat-card stat-card--blue">
+          <span class="stat-icon"><PictureOutlined /></span>
+          <div class="stat-info">
+            <div class="stat-value">{{ requestedTenantId === null ? '—' : stats.total }}</div>
+            <div class="stat-title">素材总数</div>
+          </div>
+        </div>
+        <div class="stat-card stat-card--green">
+          <span class="stat-icon"><InboxOutlined /></span>
+          <div class="stat-info">
+            <div class="stat-value">{{ requestedTenantId === null ? '—' : stats.totalSize }}</div>
+            <div class="stat-title">总容量</div>
+          </div>
+        </div>
+        <div class="stat-card stat-card--orange">
+          <span class="stat-icon"><EyeOutlined /></span>
+          <div class="stat-info">
+            <div class="stat-value">{{ requestedTenantId === null ? '—' : stats.totalUsed }}</div>
+            <div class="stat-title">使用次数</div>
+          </div>
+        </div>
+        <div class="stat-card stat-card--plain">
+          <span class="stat-icon"><FolderOutlined /></span>
+          <div class="stat-info">
+            <div class="stat-value">{{ requestedTenantId === null ? '—' : categoryCount }}</div>
+            <div class="stat-title">分类数</div>
+          </div>
+        </div>
+      </div>
 
       <!-- GEN-17/Q6：分类聚合 + 类型统计来自服务端全档聚合（旧 /workspace/media/projects|stats 并入），
            不再是当前页累加；点分类卡直接按该类别筛，未分类卡筛 NULL/空类别 -->
-      <a-card v-if="requestedTenantId !== null" :bordered="false" class="media-overview" style="margin-bottom: 16px">
+      <UiCard v-if="requestedTenantId !== null" class="media-overview" padding="sm">
         <div class="type-stats">
           <span class="type-stat">图片 <b>{{ stats.images }}</b></span>
           <span class="type-stat">视频 <b>{{ stats.videos }}</b></span>
@@ -87,130 +64,113 @@
             </span>
           </button>
         </div>
-      </a-card>
+      </UiCard>
 
-      <a-card :bordered="false">
-        <!-- 卡头 #title/#extra 两处控件并到一行 FilterBar：#title 槽 overflow:hidden，窄容器下会被裁 -->
-        <filter-bar>
-          <a-select
-            v-model:value="queryParams.category"
-            style="width: 150px"
-            placeholder="选择分类"
-            allowClear
-            @change="handleQueryChange"
-          >
-            <a-select-option v-for="cat in categories" :key="cat.category" :value="cat.category">
-              {{ cat.category }}（{{ cat.count }}）
-            </a-select-option>
-            <a-select-option v-if="uncategorizedCount > 0" value="uncategorized">
-              未分类（{{ uncategorizedCount }}）
-            </a-select-option>
-          </a-select>
-          <a-select
-            v-model:value="queryParams.fileType"
-            style="width: 120px"
-            placeholder="文件类型"
-            allowClear
-            @change="handleQueryChange"
-          >
-            <a-select-option value="image">图片</a-select-option>
-            <a-select-option value="video">视频</a-select-option>
-            <a-select-option value="document">文档</a-select-option>
-          </a-select>
-          <a-input-search
-            v-model:value="queryParams.keyword"
-            placeholder="搜索文件名/标签"
-            style="width: 250px"
-            enter-button
-            @search="handleQueryChange"
-          />
-          <a-radio-group v-model:value="viewMode" button-style="solid">
-            <a-radio-button value="grid">网格视图</a-radio-button>
-            <a-radio-button value="list">列表视图</a-radio-button>
-          </a-radio-group>
-          <template #actions>
-            <a-space>
-              <a-button
-                v-if="selectedKeys.length"
-                type="link"
-                danger
-                :disabled="requestedTenantId === null"
-                @click="batchDelete"
-              >
-                批量删除 ({{ selectedKeys.length }})
-              </a-button>
-              <a-button type="primary" :disabled="requestedTenantId === null" @click="showUploadModal = true">
-                <template #icon><UploadOutlined /></template>
-                上传文件
-              </a-button>
-            </a-space>
-          </template>
-        </filter-bar>
+      <!-- 玻璃工具栏：搜索 + 类型分段 + 分类 + 视图切换 + 批量管理 + 唯一蓝色主操作「上传文件」 -->
+      <div class="gallery-toolbar">
+        <a-input-search
+          v-model:value="queryParams.keyword"
+          class="toolbar-search"
+          placeholder="搜索文件名/标签"
+          allow-clear
+          @search="handleQueryChange"
+        />
+        <UiSegmented
+          v-model="fileTypeTab"
+          :options="fileTypeOptions"
+          size="md"
+          aria-label="素材类型"
+        />
+        <a-select
+          v-model:value="queryParams.category"
+          class="toolbar-select"
+          placeholder="选择分类"
+          allow-clear
+          @change="handleQueryChange"
+        >
+          <a-select-option v-for="cat in categories" :key="cat.category" :value="cat.category">
+            {{ cat.category }}（{{ cat.count }}）
+          </a-select-option>
+          <a-select-option v-if="uncategorizedCount > 0" value="uncategorized">
+            未分类（{{ uncategorizedCount }}）
+          </a-select-option>
+        </a-select>
+        <a-radio-group v-model:value="viewMode" class="view-switch" size="small">
+          <a-radio-button value="grid">网格视图</a-radio-button>
+          <a-radio-button value="list">列表视图</a-radio-button>
+        </a-radio-group>
+        <span class="toolbar-spacer"></span>
+        <button
+          type="button"
+          class="glass-control"
+          :class="{ 'is-active': batchMode }"
+          :aria-pressed="batchMode"
+          @click="toggleBatchMode"
+        >
+          批量管理
+        </button>
+        <a-button type="primary" :disabled="requestedTenantId === null" @click="showUploadModal = true">
+          <template #icon><UploadOutlined /></template>
+          上传文件
+        </a-button>
+      </div>
 
-        <!-- 网格视图 -->
-        <div v-if="viewMode === 'grid'" class="grid-view">
-          <a-row :gutter="16">
-            <a-col :span="6" v-for="item in imageList" :key="item.id">
-              <div
-                class="grid-item"
-                :class="{ selected: selectedKeys.includes(item.id) }"
-                @click="toggleSelect(item.id)"
-              >
-                <div class="image-thumbnail">
-                  <!-- 素材库自 Spec-J 起列的是全部类别（文档、取证截图都在里面），
-                       无脑 <img> 会让 .docx 与磁盘上已不存在的文件在网格里画成碎图，
-                       还往控制台刷 onerror。非图片给类别块，图片读不出来给占位。 -->
-                  <img
-                    v-if="isImageItem(item) && !failedIds.has(item.id)"
-                    :src="item.url"
-                    :alt="item.name"
-                    @error="onThumbError(item.id)"
-                  />
-                  <div v-else class="file-tile">
-                    <PictureOutlined v-if="isImageItem(item)" class="file-tile__icon" />
-                    <span v-else class="file-tile__ext">{{ extOf(item) }}</span>
-                    <span class="file-tile__note">{{ isImageItem(item) ? '文件读不出来' : '非图片' }}</span>
-                  </div>
-                  <div class="overlay">
-                    <a-space>
-                      <a-button type="primary" size="small" @click.stop="previewImage(item)">
-                        <EyeOutlined />
-                      </a-button>
-                      <a-button type="primary" size="small" @click.stop="copyUrl(item)">
-                        <CopyOutlined />
-                      </a-button>
-                      <a-popconfirm
-                        title="确定要删除这张图片吗？"
-                        @confirm="handleDelete(item.id)"
-                      >
-                        <a-button size="small" danger><DeleteOutlined /></a-button>
-                      </a-popconfirm>
-                    </a-space>
-                  </div>
-                </div>
-                <div class="image-info">
-                  <div class="image-name" :title="item.name">{{ item.name }}</div>
-                  <div v-if="getItemTags(item).length" class="image-tags">
-                    <a-tag
-                      v-for="tag in getItemTags(item)"
-                      :key="tag"
-                      size="small"
-                      color="blue"
-                    >
-                      {{ tag }}
-                    </a-tag>
-                  </div>
-                  <div class="image-meta">
-                    <span>{{ formatFileSize(item.fileSize) }}</span>
-                    <span>{{ item.useCount }} 次使用</span>
-                  </div>
-                </div>
+      <!-- 网格视图：4 列纯白卡片画廊，封面固定 16:10 -->
+      <div v-if="viewMode === 'grid'" class="grid-view">
+        <div v-if="imageList.length || uploading" class="grid-grid">
+          <article
+            v-for="item in imageList"
+            :key="item.id"
+            class="grid-item"
+            :class="{ selected: selectedKeys.includes(item.id) }"
+            tabindex="0"
+            @click="onCardClick(item)"
+            @keydown.enter="onCardClick(item)"
+          >
+            <div class="card-check" @click.stop>
+              <a-checkbox :checked="selectedKeys.includes(item.id)" @change="toggleSelect(item.id)" />
+            </div>
+            <div class="card-actions" @click.stop>
+              <button type="button" class="card-icon-btn" title="复制链接" aria-label="复制链接" @click="copyUrl(item)">
+                <CopyOutlined />
+              </button>
+              <a-popconfirm title="确定要删除这张图片吗？" @confirm="handleDelete(item.id)">
+                <button type="button" class="card-icon-btn card-icon-btn--danger" title="删除" aria-label="删除">
+                  <DeleteOutlined />
+                </button>
+              </a-popconfirm>
+            </div>
+            <div class="image-thumbnail">
+              <!-- 素材库自 Spec-J 起列的是全部类别（文档、取证截图都在里面），
+                   无脑 <img> 会让 .docx 与磁盘上已不存在的文件在网格里画成碎图，
+                   还往控制台刷 onerror。非图片给类别块，图片读不出来给占位。 -->
+              <img
+                v-if="isImageItem(item) && !failedIds.has(item.id)"
+                :src="item.url"
+                :alt="item.name"
+                @error="onThumbError(item.id)"
+              />
+              <div v-else class="file-tile">
+                <PictureOutlined v-if="isImageItem(item)" class="file-tile__icon" />
+                <span v-else class="file-tile__ext">{{ extOf(item) }}</span>
+                <span class="file-tile__note">{{ isImageItem(item) ? '文件读不出来' : '非图片' }}</span>
               </div>
-            </a-col>
-          </a-row>
-          <!-- M-P71：这一屏的空会被读成「素材没了」，「读不到」与「真的没有」只认后端那一句 -->
+            </div>
+            <div class="image-info">
+              <span class="image-name" :title="item.name">{{ item.name }}</span>
+              <span class="image-size">{{ formatFileSize(item.fileSize) }}</span>
+            </div>
+          </article>
+          <template v-if="uploading">
+            <div v-for="n in 2" :key="`upload-placeholder-${n}`" class="upload-placeholder" aria-hidden="true">
+              <span class="upload-placeholder__cover"></span>
+              <span class="upload-placeholder__line"></span>
+            </div>
+          </template>
+        </div>
+        <!-- M-P71：这一屏的空会被读成「素材没了」，「读不到」与「真的没有」只认后端那一句 -->
+        <div v-else class="empty-panel">
           <empty-list-hint
-            v-if="!imageList.length"
             :loading="loading"
             :read-failed="readFailed"
             :retry="loadData"
@@ -222,9 +182,11 @@
             @create="showUploadModal = true"
           />
         </div>
+      </div>
 
-        <!-- 列表视图 -->
-        <div v-else class="list-view">
+      <!-- 列表视图 -->
+      <div v-else class="list-view">
+        <UiCard class="table-card" padding="none">
           <DataTable
             :scroll="{ x: 'max-content' }"
             :data-source="imageList"
@@ -291,33 +253,58 @@
               </template>
             </template>
           </DataTable>
-        </div>
+        </UiCard>
+      </div>
 
-        <div class="pagination-wrapper">
-          <a-pagination
-            v-model:current="pagination.page"
-            v-model:pageSize="pagination.size"
-            :total="pagination.total"
-            :show-size-changer="true"
-            :show-quick-jumper="true"
-            :page-size-options="['12', '24', '48', '96']"
-            :show-total="(total: number) => `共 ${total} 条`"
-            @change="handlePageChange"
-          />
-        </div>
-      </a-card>
+      <div class="pagination-wrapper">
+        <a-pagination
+          v-model:current="pagination.page"
+          v-model:pageSize="pagination.size"
+          :total="pagination.total"
+          :show-size-changer="true"
+          :show-quick-jumper="true"
+          :page-size-options="['12', '24', '48', '96']"
+          :show-total="(total: number) => `共 ${total} 条`"
+          @change="handlePageChange"
+        />
+      </div>
     </a-spin>
 
-    <!-- 上传弹窗 -->
-    <a-modal
+    <!-- 批量操作条：选中素材后从底部浮出 -->
+    <Transition name="batch-bar">
+      <div v-if="selectedKeys.length > 0" class="batch-bar">
+        <span class="batch-bar__count">已选 {{ selectedKeys.length }} 项</span>
+        <button
+          type="button"
+          class="batch-bar__btn batch-bar__btn--danger"
+          :disabled="requestedTenantId === null"
+          @click="batchDelete"
+        >
+          批量删除 ({{ selectedKeys.length }})
+        </button>
+        <button type="button" class="batch-bar__btn batch-bar__btn--ghost" @click="clearSelection">
+          取消选择
+        </button>
+      </div>
+    </Transition>
+
+    <!-- 上传：拖拽区放居中玻璃 Sheet -->
+    <UiSheet
       v-model:open="showUploadModal"
       title="上传文件"
-      @ok="handleUploadOk"
-      :confirm-loading="uploading"
-      width="700px"
+      :width="520"
+      confirm-text="开始上传"
+      cancel-text="取消"
+      :loading="uploading"
+      @confirm="handleUploadOk"
     >
+      <div v-if="uploading" class="upload-progress" role="progressbar" :aria-valuenow="uploadProgress" aria-valuemin="0" aria-valuemax="100">
+        <span class="upload-progress__bar" :style="{ width: `${uploadProgress}%` }"></span>
+      </div>
+      <p v-if="uploading" class="upload-progress__label">正在上传 {{ uploadProgress }}%</p>
       <a-upload-dragger
         v-model:file-list="uploadFileList"
+        class="upload-dragger"
         :before-upload="beforeUpload"
         :show-upload-list="true"
         :multiple="true"
@@ -331,7 +318,7 @@
           支持单个或批量上传图片、视频和文档文件
         </p>
       </a-upload-dragger>
-      <div style="margin-top: 16px">
+      <div class="upload-category">
         <a-form layout="vertical">
           <a-form-item label="分类" extra="可选已有分类，也可直接输入新分类名">
             <a-auto-complete
@@ -345,41 +332,93 @@
           </a-form-item>
         </a-form>
       </div>
-    </a-modal>
+    </UiSheet>
 
-    <!-- 图片预览弹窗 -->
-    <a-modal
+    <!-- 素材预览抽屉：大图 + 元信息 + 替换 / 删除 -->
+    <UiDrawer
       v-model:open="showPreviewModal"
-      :title="previewItem?.name"
-      :footer="null"
-      width="800px"
+      :title="previewItem?.name || '素材预览'"
+      :subtitle="previewSubtitle"
+      :width="460"
     >
-      <div style="text-align: center">
-        <img
-          v-if="previewItem && isImageItem(previewItem) && !failedIds.has(previewItem.id)"
-          :src="previewItem.url"
-          style="max-width: 100%; max-height: 500px"
-          @error="onThumbError(previewItem.id)"
+      <template v-if="previewItem">
+        <div class="preview-stage">
+          <img
+            v-if="isImageItem(previewItem) && !failedIds.has(previewItem.id)"
+            :src="previewItem.url"
+            :alt="previewItem.name"
+            class="preview-image"
+            @error="onThumbError(previewItem.id)"
+          />
+          <div v-else class="preview-fallback">
+            <PictureOutlined />
+            <p>{{ isImageItem(previewItem) ? '这张图在服务器上读不出来了（文件可能已被清理），下面的地址是它记录的位置' : `这不是图片，是 ${extOf(previewItem)} 文件，预览打不开` }}</p>
+          </div>
+        </div>
+        <dl class="preview-facts">
+          <div>
+            <dt>文件名</dt>
+            <dd>{{ previewItem.name }}</dd>
+          </div>
+          <div>
+            <dt>文件大小</dt>
+            <dd>{{ previewItem.fileSize ? formatFileSize(previewItem.fileSize) : '-' }}</dd>
+          </div>
+          <div>
+            <dt>分辨率</dt>
+            <dd>{{ formatResolution(previewItem) }}</dd>
+          </div>
+          <div>
+            <dt>分类</dt>
+            <dd>{{ previewItem.category || '-' }}</dd>
+          </div>
+          <div>
+            <dt>标签</dt>
+            <dd>
+              <span v-if="!getItemTags(previewItem).length">-</span>
+              <span v-else class="preview-tags">
+                <a-tag
+                  v-for="tag in getItemTags(previewItem)"
+                  :key="tag"
+                  size="small"
+                  color="blue"
+                >
+                  {{ tag }}
+                </a-tag>
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>使用次数</dt>
+            <dd>{{ previewItem.useCount ?? 0 }} 次</dd>
+          </div>
+          <div>
+            <dt>上传时间</dt>
+            <dd>{{ previewItem.createdAt ? formatDateTime(previewItem.createdAt) : '-' }}</dd>
+          </div>
+        </dl>
+      </template>
+      <template #footer>
+        <input
+          ref="replaceInputRef"
+          type="file"
+          class="replace-input"
+          accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx"
+          @change="onReplaceFileChange"
         />
-        <div v-else-if="previewItem" class="preview-fallback">
-          <PictureOutlined />
-          <p>{{ isImageItem(previewItem) ? '这张图在服务器上读不出来了（文件可能已被清理），下面的地址是它记录的位置' : `这不是图片，是 ${extOf(previewItem)} 文件，预览打不开` }}</p>
-        </div>
-        <div style="margin-top: 16px; text-align: left">
-          <p><strong>文件名：</strong>{{ previewItem?.name }}</p>
-          <p><strong>文件大小：</strong>{{ previewItem?.fileSize ? formatFileSize(previewItem.fileSize) : '-' }}</p>
-          <p><strong>分辨率：</strong>{{ formatResolution(previewItem) }}</p>
-          <p><strong>分类：</strong>{{ previewItem?.category }}</p>
-          <p><strong>标签：</strong>
-            <a-tag v-for="tag in previewItem ? getItemTags(previewItem) : []" :key="tag" size="small" color="blue" style="margin-right: 4px">
-              {{ tag }}
-            </a-tag>
-            <span v-if="!previewItem || !getItemTags(previewItem).length">-</span>
-          </p>
-          <p><strong>使用次数：</strong>{{ previewItem?.useCount }} 次</p>
-        </div>
-      </div>
-    </a-modal>
+        <button type="button" class="drawer-btn" :disabled="replacing" @click="copyPreviewUrl">
+          复制链接
+        </button>
+        <button type="button" class="drawer-btn" :disabled="replacing || requestedTenantId === null" @click="triggerReplace">
+          {{ replacing ? '替换中…' : '替换文件' }}
+        </button>
+        <a-popconfirm title="确定要删除这张图片吗？" @confirm="deleteFromPreview">
+          <button type="button" class="drawer-btn drawer-btn--danger" :disabled="replacing">
+            删除
+          </button>
+        </a-popconfirm>
+      </template>
+    </UiDrawer>
   </div>
 </template>
 
@@ -402,7 +441,6 @@ import type { ImageLibrary, ImageLibraryProject, ImageLibraryStats } from '../..
 import { useAuthStore } from '../../stores/auth'
 import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
-import FilterBar from '../../components/FilterBar.vue'
 import DataTable from '../../components/DataTable.vue'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import {
@@ -412,6 +450,7 @@ import {
   type EmptyReason,
 } from '../../utils/emptyPage'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiSegmented, UiDrawer, UiSheet } from '../../components/ui'
 
 const authStore = useAuthStore()
 // 超管要选定一家客户才发请求；原来这里「没选就退回 1 号家」，读的、删的、上传的都落到了 1 号家。
@@ -432,6 +471,7 @@ const notSentLine = ref('')
 
 const loading = ref(false)
 const uploading = ref(false)
+const uploadProgress = ref(0)
 const showUploadModal = ref(false)
 const showPreviewModal = ref(false)
 const previewItem = ref<ImageLibrary | null>(null)
@@ -461,6 +501,7 @@ const pagination = reactive({
 })
 
 const viewMode = ref<'grid' | 'list'>('grid')
+const batchMode = ref(false)
 const selectedKeys = ref<number[]>([])
 const imageList = ref<ImageLibrary[]>([])
 // 空态成因只认后端那一句（M-P71）：界面不改写，也不替后端猜是哪一种空
@@ -468,6 +509,37 @@ const emptyLine = ref('')
 const emptyReason = ref<EmptyReason>(null)
 const readFailed = ref('')
 const imageError = ref<string | null>(null)
+
+const fileTypeOptions = [
+  { label: '全部', value: 'all' },
+  { label: '图片', value: 'image' },
+  { label: '视频', value: 'video' },
+  { label: '文档', value: 'document' },
+]
+
+const fileTypeTab = computed({
+  get: () => queryParams.fileType || 'all',
+  set: (value: string | number) => {
+    const next = String(value)
+    queryParams.fileType = next === 'all' ? undefined : next
+    pagination.page = 1
+    loadData()
+  },
+})
+
+const pageSummary = computed(() => {
+  if (requestedTenantId.value === null) return '尚未选定客户 · 这一屏不读取任何素材'
+  if (loading.value) return '正在读取素材…'
+  if (readFailed.value) return '素材列表这一发没读上来，可重试'
+  return `共 ${pagination.total} 项素材 · ${categoryCount.value} 个分类`
+})
+
+const previewSubtitle = computed(() => {
+  const item = previewItem.value
+  if (!item) return ''
+  const parts = [item.category, formatFileSize(item.fileSize)]
+  return parts.filter(Boolean).join(' · ')
+})
 
 // Spec-J：筛选项读 /media/categories 真数据。旧版这里硬编码六个假类别，
 // 与库里的真实类别一个都对不上——选任何一项都筛不出东西。
@@ -576,6 +648,24 @@ function toggleSelect(id: number) {
   }
 }
 
+function clearSelection() {
+  selectedKeys.value = []
+}
+
+function toggleBatchMode() {
+  batchMode.value = !batchMode.value
+  if (!batchMode.value) selectedKeys.value = []
+}
+
+/** 卡片点击：批量管理里是勾选，平时打开右侧预览抽屉 */
+function onCardClick(item: ImageLibrary) {
+  if (batchMode.value) {
+    toggleSelect(item.id)
+    return
+  }
+  previewImage(item)
+}
+
 function previewImage(item: ImageLibrary) {
   previewItem.value = item
   showPreviewModal.value = true
@@ -623,6 +713,10 @@ function beforeUpload(file: any) {
   return true
 }
 
+function handleUploadProgress(progress: number) {
+  uploadProgress.value = progress
+}
+
 async function handleUploadOk() {
   if (requestedTenantId.value === null) {
     message.warning('当前没有选定客户，上传这一发没发出去。请在右上角选一家客户。')
@@ -634,6 +728,7 @@ async function handleUploadOk() {
   }
 
   uploading.value = true
+  uploadProgress.value = 0
   try {
     const formData = new FormData()
     uploadFileList.value.forEach((fileItem) => {
@@ -647,7 +742,7 @@ async function handleUploadOk() {
     }
     formData.append('tenantId', String(requestedTenantId.value))
 
-    await imageLibraryApi.uploadBatch(formData)
+    await imageLibraryApi.uploadBatch(formData, handleUploadProgress)
     message.success('上传成功')
     showUploadModal.value = false
     uploadFileList.value = []
@@ -677,11 +772,69 @@ async function handleDelete(id: number) {
       await imageLibraryApi.delete(id, requestedTenantId.value)
       message.success('删除成功')
       selectedKeys.value = selectedKeys.value.filter(k => k !== id)
+      if (previewItem.value?.id === id) {
+        previewItem.value = null
+        showPreviewModal.value = false
+      }
       await loadData()
       await loadAggregates()
     } catch (error) {
       logError('article/image-library-view', '删除失败:', error)
       message.error(describeHttpError(error))
+    }
+  })
+}
+
+function deleteFromPreview() {
+  if (!previewItem.value) return
+  void handleDelete(previewItem.value.id)
+}
+
+function copyPreviewUrl() {
+  if (previewItem.value) copyUrl(previewItem.value)
+}
+
+const replaceInputRef = ref<HTMLInputElement | null>(null)
+const replacing = ref(false)
+
+function triggerReplace() {
+  if (replacing.value) return
+  replaceInputRef.value?.click()
+}
+
+/** 替换：先上传新文件，成功后再删掉旧素材（没有原地替换接口，两步都走既有 API） */
+async function onReplaceFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || !previewItem.value) return
+  const target = previewItem.value
+  if (!beforeUpload(file)) return
+  if (deleteGuard.pending.value) return
+  void deleteGuard.run(async () => {
+    if (requestedTenantId.value === null) {
+      message.warning('当前没有选定客户，替换这一发没发出去。请在右上角选一家客户。')
+      return
+    }
+    replacing.value = true
+    try {
+      const formData = new FormData()
+      formData.append('files', file)
+      if (target.category) formData.append('category', target.category)
+      formData.append('tenantId', String(requestedTenantId.value))
+      await imageLibraryApi.uploadBatch(formData)
+      await imageLibraryApi.delete(target.id, requestedTenantId.value)
+      message.success('替换成功')
+      previewItem.value = null
+      showPreviewModal.value = false
+      selectedKeys.value = selectedKeys.value.filter(k => k !== target.id)
+      await loadData()
+      await loadAggregates()
+    } catch (error) {
+      logError('article/image-library-view', '替换失败:', error)
+      message.error(describeHttpError(error))
+    } finally {
+      replacing.value = false
     }
   })
 }
@@ -797,330 +950,178 @@ onMounted(() => {
 <style scoped lang="less">
 .image-library-page {
   width: 100%;
-  padding: 0;
+  padding: 0 0 24px;
+  font-family: var(--ui-font-family);
+  color: var(--ui-label);
 }
 
 .scope-hint {
-  margin-bottom: 16px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  margin: 0 0 var(--ui-gap);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+}
+
+/* 四张纯白指标卡 */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-gap);
+  margin-bottom: var(--ui-gap);
 }
 
 .stat-card {
-  cursor: pointer;
-  transition: all 0.3s;
-  border-radius: 12px;
-  overflow: hidden;
-
-  :deep(.ant-card-body) {
-    padding: 20px;
-  }
-
-  &:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--admin-shadow-hover);
-  }
-
-  &.stat-card-blue {
-    .stat-icon {
-      background: var(--admin-primary-soft);
-      color: var(--admin-primary);
-    }
-  }
-
-  &.stat-card-purple {
-    .stat-icon {
-      background: var(--admin-ai-bg);
-      color: var(--admin-ai-text);
-    }
-  }
-
-  &.stat-card-green {
-    .stat-icon {
-      background: var(--admin-success-bg);
-      color: var(--admin-success-text);
-    }
-  }
-
-  &.stat-card-orange {
-    .stat-icon {
-      background: var(--admin-wait-bg);
-      color: var(--admin-burn-text);
-    }
-  }
-}
-
-.stat-content {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring);
+
+  &:hover {
+    box-shadow: var(--ui-shadow-card-hover);
+    transform: translateY(-2px);
+  }
+
+  &--blue .stat-icon {
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
+  }
+
+  &--green .stat-icon {
+    color: var(--ui-green-text);
+    background: color-mix(in srgb, var(--ui-green-text) 12%, transparent);
+  }
+
+  &--orange .stat-icon {
+    color: var(--ui-orange-text);
+    background: color-mix(in srgb, var(--ui-orange-text) 12%, transparent);
+  }
+
+  &--plain .stat-icon {
+    color: var(--ui-label-2);
+    background: var(--ui-fill);
+  }
 }
 
 .stat-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
-  display: flex;
+  flex: none;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
-  box-shadow: var(--admin-shadow-soft);
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 18px;
 }
 
 .stat-info {
   flex: 1;
+  min-width: 0;
 }
 
 .stat-value {
-  font-size: var(--admin-font-size-display);
-  font-weight: 700;
-  color: var(--admin-text-primary);
-  line-height: 1.2;
+  color: var(--ui-label);
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
+  line-height: var(--ui-font-metric-line);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stat-title {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-muted);
-  margin-top: 4px;
-}
-
-.grid-view {
-  .grid-item {
-    margin-bottom: 16px;
-    border: 2px solid transparent;
-    border-radius: 8px;
-    overflow: hidden;
-    transition: all 0.3s;
-    cursor: pointer;
-
-    &:hover {
-      border-color: var(--admin-primary);
-      box-shadow: 0 4px 12px rgba(24, 144, 255, 0.2);
-
-      .overlay {
-        opacity: 1;
-      }
-    }
-
-    &.selected {
-      border-color: var(--admin-success-text);
-    }
-  }
-
-  .image-thumbnail {
-    position: relative;
-    width: 100%;
-    padding-top: 75%;
-    background: var(--admin-border-soft);
-
-    img {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-  }
-
-  .overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    opacity: 0;
-    transition: opacity 0.3s;
-  }
-
-  .image-info {
-    padding: 12px;
-    background: var(--admin-surface);
-  }
-
-  .image-name {
-    font-size: var(--admin-font-size-body);
-    font-weight: 500;
-    color: var(--admin-text-primary);
-    margin-bottom: 8px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .image-tags {
-    margin-bottom: 8px;
-    min-height: 24px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    align-items: center;
-
-    :deep(.ant-tag) {
-      margin: 0;
-    }
-  }
-
-  .image-meta {
-    display: flex;
-    justify-content: space-between;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-  }
-}
-
-.table-tags {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-
-  .more-tags {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-  }
-
-  :deep(.ant-tag) {
-    margin: 0;
-  }
-}
-
-.table-thumbnail {
-  width: 60px;
-  height: 60px;
-  object-fit: cover;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-/* 非图片 / 读不出来的素材：跟 .image-thumbnail 一样铺满那块 4:3 的位置，别把网格顶变形 */
-.file-tile {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  color: var(--admin-text-muted);
-  background: var(--admin-surface-subtle);
-
-  &__icon {
-    font-size: 22px;
-  }
-
-  &__ext {
-    font-size: var(--admin-font-size-dense);
-    font-weight: 600;
-    letter-spacing: 0.5px;
-  }
-
-  &__note {
-    font-size: var(--admin-font-size-caption);
-  }
-
-  &--small {
-    position: static;
-    width: 60px;
-    height: 60px;
-    border-radius: 4px;
-    background: var(--admin-surface-subtle);
-  }
-}
-
-.preview-fallback {
-  padding: 40px 0;
-  color: var(--admin-text-muted);
-  font-size: 24px;
-
-  p {
-    margin-top: 12px;
-    font-size: var(--admin-font-size-dense);
-  }
-}
-
-.pagination-wrapper {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 16px;
+  margin-top: 2px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
 }
 
 /* GEN-17：分类聚合卡 + 类型统计条（数据来自 /media/projects 与 /media/stats） */
 .media-overview {
-  border-radius: 12px;
-
-  :deep(.ant-card-body) {
-    padding: 16px 20px;
-  }
+  margin-bottom: var(--ui-gap);
 }
 
 .type-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 24px;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--admin-border-soft);
+  gap: 20px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--ui-hairline);
 }
 
 .type-stat {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
 
   b {
     margin-left: 6px;
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-body);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 }
 
 .category-cards {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
 }
 
 .category-card {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 180px;
-  padding: 8px 12px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 10px;
-  background: var(--admin-surface);
-  cursor: pointer;
+  min-width: 176px;
+  padding: 7px 10px;
   text-align: left;
-  transition: all 0.2s;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: 12px;
+  cursor: pointer;
+  transition:
+    border-color var(--ui-dur-fast) ease,
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
 
   &:hover {
-    border-color: var(--admin-primary);
+    border-color: color-mix(in srgb, var(--ui-accent) 34%, transparent);
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
   }
 
   &.active {
-    border-color: var(--admin-primary);
-    background: var(--admin-primary-soft);
+    background: var(--ui-accent-soft);
+    border-color: var(--ui-accent);
   }
 
   &__cover {
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 8px;
+    width: 34px;
+    height: 34px;
     overflow: hidden;
-    background: var(--admin-surface-subtle);
-    color: var(--admin-text-muted);
-    font-size: 18px;
-    flex-shrink: 0;
+    color: var(--ui-label-3);
+    font-size: 16px;
+    background: var(--ui-fill);
+    border-radius: 9px;
 
     img {
       width: 100%;
@@ -1136,16 +1137,699 @@ onMounted(() => {
   }
 
   &__name {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-primary);
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   &__meta {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* 玻璃工具栏：玻璃只用于工具控件与浮层，内容卡片保持纯白 */
+.gallery-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: var(--ui-gap);
+  padding: 8px 10px;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+}
+
+.toolbar-search {
+  width: min(260px, 100%);
+
+  :deep(.ant-input) {
+    height: var(--ui-control-height-md);
+    padding: 0 10px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: var(--ui-radius-btn);
+    box-shadow: var(--ui-shadow-control);
+  }
+
+  :deep(.ant-input::placeholder) {
+    color: var(--ui-placeholder);
+  }
+}
+
+.toolbar-select {
+  width: 150px;
+
+  :deep(.ant-select-selector) {
+    height: var(--ui-control-height-md) !important;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-control-bg) !important;
+    border-color: var(--ui-control-border) !important;
+    border-radius: var(--ui-radius-btn) !important;
+    box-shadow: var(--ui-shadow-control);
+  }
+}
+
+.view-switch {
+  :deep(.ant-radio-button-wrapper) {
+    height: var(--ui-control-height-md);
+    padding: 0 10px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: calc(var(--ui-control-height-md) - 2px);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+  }
+
+  :deep(.ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled)) {
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
+    border-color: var(--ui-accent);
+  }
+}
+
+.toolbar-spacer {
+  flex: 1;
+  min-width: 0;
+}
+
+.glass-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--ui-control-height-md);
+  padding: 0 10px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover {
+    background: var(--ui-control-bg);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  &.is-active {
+    color: var(--ui-accent-text);
+    border-color: color-mix(in srgb, var(--ui-accent) 40%, transparent);
+  }
+}
+
+/* 4 列纯白卡片画廊：封面固定 16:10 */
+.grid-view {
+  position: relative;
+}
+
+.grid-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-gap);
+}
+
+.grid-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+  cursor: pointer;
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring),
+    border-color var(--ui-dur-fast) ease;
+  animation: card-fade-in 0.28s var(--ui-ease-spring) both;
+
+  &:hover,
+  &:focus-visible {
+    box-shadow: var(--ui-shadow-card-hover);
+    border-color: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+    transform: translateY(-2px);
+    outline: none;
+  }
+
+  &:hover .card-actions,
+  &:focus-within .card-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  &.selected {
+    border-color: var(--ui-accent);
+    box-shadow:
+      0 0 0 2px var(--ui-accent-soft),
+      var(--ui-shadow-card);
+  }
+}
+
+@keyframes card-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.card-check {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-sm);
+  box-shadow: var(--ui-shadow-control);
+}
+
+.card-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ui-dur-fast) ease;
+}
+
+.card-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  color: var(--ui-label-2);
+  font-size: 12px;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ui-accent-text);
+    background: var(--ui-control-bg-hover);
+  }
+
+  &--danger:hover {
+    color: var(--ui-danger-text);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+}
+
+.image-thumbnail {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--ui-surface-subtle);
+
+  img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.image-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-top: 1px solid var(--ui-hairline);
+}
+
+.image-name {
+  min-width: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.image-size {
+  flex: none;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 上传中的占位卡片 */
+.upload-placeholder {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+
+  &__cover {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    background: linear-gradient(90deg, var(--ui-fill) 0%, var(--ui-fill-hover) 50%, var(--ui-fill) 100%);
+    background-size: 200% 100%;
+    animation: upload-shimmer 1.2s linear infinite;
+  }
+
+  &__line {
+    height: 34px;
+    margin: 8px 11px;
+    background: var(--ui-fill);
+    border-radius: var(--ui-radius-sm);
+    animation: upload-shimmer 1.2s linear infinite;
+  }
+}
+
+@keyframes upload-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* 非图片 / 读不出来的素材：铺满那块 16:10 的位置，别把网格顶变形 */
+.file-tile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--ui-label-3);
+  background: var(--ui-surface-subtle);
+
+  &__icon {
+    font-size: 22px;
+  }
+
+  &__ext {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+
+  &__note {
+    font-size: var(--ui-font-micro);
+  }
+
+  &--small {
+    position: static;
+    width: 60px;
+    height: 60px;
+    border-radius: var(--ui-radius-sm);
+  }
+}
+
+.empty-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: 28px 20px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.table-card {
+  overflow: hidden;
+}
+
+.table-tags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  .more-tags {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+  }
+
+  :deep(.ant-tag) {
+    margin: 0;
+  }
+}
+
+.table-thumbnail {
+  width: 60px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: var(--ui-radius-sm);
+  cursor: pointer;
+}
+
+.pagination-wrapper {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--ui-gap);
+}
+
+/* 底部悬浮批量操作条（玻璃只用于浮层/工具条） */
+.batch-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  color: var(--ui-label);
+  background: var(--ui-glass-popover-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-pill);
+  box-shadow: var(--ui-shadow-overlay);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  transform: translateX(-50%);
+
+  &__count {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__btn {
+    height: 28px;
+    padding: 0 11px;
+    color: var(--ui-label);
+    font-family: inherit;
+    font-size: var(--ui-font-caption);
+    line-height: 1;
+    white-space: nowrap;
+    background: var(--ui-control-bg);
+    border: 1px solid var(--ui-control-border);
+    border-radius: var(--ui-radius-btn);
+    box-shadow: var(--ui-shadow-control);
+    cursor: pointer;
+    transition:
+      background var(--ui-dur-fast) ease,
+      transform var(--ui-dur-press) var(--ui-ease-press);
+
+    &:hover {
+      background: var(--ui-control-bg-hover);
+    }
+
+    &:active {
+      transform: scale(0.97);
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--ui-accent);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    &--danger {
+      color: var(--ui-danger-text);
+    }
+
+    &--ghost {
+      color: var(--ui-label-2);
+      background: transparent;
+      box-shadow: none;
+    }
+  }
+}
+
+.batch-bar-enter-active,
+.batch-bar-leave-active {
+  transition:
+    opacity var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring);
+}
+
+.batch-bar-enter-from,
+.batch-bar-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(12px);
+}
+
+/* 上传 Sheet 内部 */
+.upload-progress {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-pill);
+
+  &__bar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--ui-accent);
+    border-radius: var(--ui-radius-pill);
+    transition: width var(--ui-dur-fast) ease;
+  }
+
+  &__label {
+    margin: -6px 0 0;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.upload-dragger {
+  :deep(.ant-upload-drag) {
+    background: var(--ui-surface-subtle);
+    border: 1px dashed var(--ui-control-border);
+    border-radius: var(--ui-radius-tile);
+  }
+
+  :deep(.ant-upload-text) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+  }
+
+  :deep(.ant-upload-hint) {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+  }
+}
+
+.upload-category {
+  margin-top: 4px;
+}
+
+/* 预览抽屉内部 */
+.preview-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  padding: 10px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.preview-image {
+  display: block;
+  max-width: 100%;
+  max-height: 46vh;
+  object-fit: contain;
+  border-radius: 10px;
+}
+
+.preview-fallback {
+  padding: 28px 12px;
+  color: var(--ui-label-3);
+  font-size: 22px;
+  text-align: center;
+
+  p {
+    margin-top: 10px;
+    font-size: var(--ui-font-caption);
+    line-height: 1.6;
+  }
+}
+
+.preview-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-hairline);
+
+  > div {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  dt {
+    flex: none;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    text-align: right;
+    word-break: break-word;
+  }
+}
+
+.preview-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+
+  :deep(.ant-tag) {
+    margin: 0;
+  }
+}
+
+.replace-input {
+  display: none;
+}
+
+.drawer-btn {
+  height: 30px;
+  padding: 0 14px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover {
+    background: var(--ui-control-bg-hover);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  &--danger {
+    color: var(--ui-danger-text);
+  }
+}
+
+@media (max-width: 1180px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .stat-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .grid-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toolbar-spacer {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-card,
+  .grid-item,
+  .upload-placeholder__cover,
+  .upload-placeholder__line,
+  .batch-bar-enter-active,
+  .batch-bar-leave-active {
+    animation: none;
+    transition: none;
   }
 }
 </style>

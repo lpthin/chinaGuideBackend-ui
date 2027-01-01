@@ -298,33 +298,33 @@ onMounted(async () => {
   &__form {
     margin-bottom: 24px;
     padding: 16px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card, 12px);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
   }
 
   &__form-title {
     margin: 0 0 16px;
-    font-size: var(--admin-font-size-body);
+    font-size: var(--ui-font-body);
     font-weight: 600;
   }
 
   &__detail {
     margin-top: 24px;
     padding: 16px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card, 12px);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
   }
 
   &__detail-title {
     margin: 0 0 8px;
-    font-size: var(--admin-font-size-title);
+    font-size: var(--ui-font-section-title);
     font-weight: 600;
   }
 
   &__detail-meta {
     margin: 0 0 16px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__url {

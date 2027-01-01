@@ -152,24 +152,24 @@ const tableSlotNames = computed(() =>
   width: 100%;
 
   &__notice {
-    margin-bottom: var(--admin-space-2);
+    margin-bottom: 16px;
   }
 
   &__above {
-    margin-bottom: var(--admin-space-2);
+    margin-bottom: 16px;
   }
 
-  /* 读数那一行：原来四页各抄一份（13px/var(--admin-text-muted) 与 12px/var(--admin-text-muted) 混着用），这里定一处 */
+  /* 读数那一行：原来四页各抄一份（13px/var(--ui-label-3) 与 12px/var(--ui-label-3) 混着用），这里定一处 */
   &__count {
-    margin: 0 0 var(--admin-space-1);
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
+    margin: 0 0 8px;
+    font-size: var(--ui-font-body, 13px);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 
   &__footer {
     display: flex;
     justify-content: flex-end;
-    margin-top: var(--admin-space-2);
+    margin-top: 16px;
   }
 }
 </style>

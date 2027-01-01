@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { briefGenerationApi, formatWaitMs, showcaseBatchLineOf, type BriefOverviewRound, type BriefWorkbenchOverview } from '@/api/siteBriefs'
 import FoldedText from '@/components/FoldedText.vue'
 import PageTitle from '@/components/PageTitle.vue'
+import { UiCard } from '@/components/ui'
 
 /**
  * 超管侧「建站任务总览」（Spec-M §10.44 拍板 ⑩，M-P33 批 D）。
@@ -164,7 +165,7 @@ onBeforeUnmount(stopTimer)
 <template>
   <div class="proposal-overview" :class="{ 'proposal-overview--embedded': props.embedded }">
     <PageTitle v-if="!props.embedded" />
-    <div class="proposal-overview__head">
+    <header class="proposal-overview__head">
       <div class="proposal-overview__head-meta">
         <!-- 那句总账还在（只读纪律与同源纪律的测试都锚着它），但不再用大字占屏：数字进了下面的指标条 -->
         <p class="proposal-overview__sr-only">{{ headerLine }}</p>
@@ -174,10 +175,8 @@ onBeforeUnmount(stopTimer)
           <template v-else>；今天没有东西在跑，这一页不再自己读，要看就点刷新。</template>
         </p>
       </div>
-      <a-space>
-        <a-button :loading="loading" :disabled="loading" @click="reload">刷新</a-button>
-      </a-space>
-    </div>
+      <a-button class="proposal-overview__refresh" :loading="loading" :disabled="loading" @click="reload">刷新</a-button>
+    </header>
 
     <a-alert v-if="readError" type="error" show-icon class="proposal-overview__alert">
       <template #message>
@@ -189,30 +188,33 @@ onBeforeUnmount(stopTimer)
     <!-- 指标条（2026-11-21 重设计 2）：四个大数字各带主题色，一眼分块；数字全来自后端结构化字段，没回露「没回」不兜 0 -->
     <div class="proposal-overview__kpis">
       <div class="proposal-overview__kpi proposal-overview__kpi--rounds">
-        <b>{{ overview?.runningRounds ?? '—' }}</b>
         <span>在跑的出方案单</span>
+        <b>{{ overview?.runningRounds ?? '—' }}</b>
       </div>
       <div class="proposal-overview__kpi proposal-overview__kpi--drafts">
-        <b>{{ overview?.runningDrafts ?? '—' }}</b>
         <span>在跑的说明书初稿</span>
+        <b>{{ overview?.runningDrafts ?? '—' }}</b>
       </div>
       <div class="proposal-overview__kpi proposal-overview__kpi--cands">
-        <b>{{ runningCandidatesTotal ?? '没回' }}</b>
         <span>在跑的候选套</span>
+        <b>{{ runningCandidatesTotal ?? '没回' }}</b>
       </div>
       <div class="proposal-overview__kpi proposal-overview__kpi--burn">
-        <b>{{ burnedTotal == null ? '没回' : burnedTotal.toLocaleString('zh-CN') }}</b>
         <span>本轮已烧 Token（各单合计）</span>
+        <b>{{ burnedTotal == null ? '没回' : burnedTotal.toLocaleString('zh-CN') }}</b>
       </div>
     </div>
 
-    <a-card v-if="pools.length" size="small" title="线程池（本进程瞬时快照）" class="proposal-overview__card proposal-overview__card--pool">
+    <UiCard v-if="pools.length" class="proposal-overview__card proposal-overview__card--pool" padding="md">
+      <template #header>
+        <h4 class="proposal-overview__card-title">线程池（本进程瞬时快照）</h4>
+      </template>
       <p v-for="pool in pools" :key="pool.name" class="proposal-overview__line">{{ pool.line }}</p>
       <p class="proposal-overview__muted">队列里的任务没带单号，谁在等看下面每单的「已受理、还没开始」。</p>
-    </a-card>
+    </UiCard>
 
     <p class="proposal-overview__sec">在跑的出方案单</p>
-    <div class="proposal-overview__card">
+    <UiCard class="proposal-overview__card proposal-overview__card--rounds" padding="md">
       <div v-if="!loading && overview && !rounds.length" class="proposal-overview__empty">
         <template v-if="emptyReason === 'NONE'">
           今天没有任何一单处在「方案生成中」。这不是坏了，是没人点——一家客户同时只许一单，
@@ -273,10 +275,10 @@ onBeforeUnmount(stopTimer)
         />
         <a-divider v-if="round.briefId !== rounds[rounds.length - 1]?.briefId" style="margin: 12px 0 0" />
       </div>
-    </div>
+    </UiCard>
 
     <p class="proposal-overview__sec">在跑的说明书初稿</p>
-    <div class="proposal-overview__card">
+    <UiCard class="proposal-overview__card proposal-overview__card--drafts" padding="md">
       <div v-if="!loading && overview && !drafts.length" class="proposal-overview__empty">
         <template v-if="emptyReason === 'NONE'">
           没有一份初稿在跑。这一族跑一次是模型写七段那一发，跑完就把状态落进说明书那一页。
@@ -291,27 +293,39 @@ onBeforeUnmount(stopTimer)
         · 已等：{{ formatWaitMs(draft.waitMs) }}
         <template v-if="draft.errorMessage">· 失败原因：{{ draft.errorMessage }}</template>
       </p>
-    </div>
+    </UiCard>
 
     <p v-if="overview?.note" class="proposal-overview__note">{{ overview.note }}</p>
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
+/* 全站 UI 升级 Spec v1.1：这一屏只读，按「报告式单栏」读下来——
+   纯白内容卡（不透明、不做毛玻璃）+ 指标砖 + 状态片，颜色只留给状态这一件事。
+   玻璃材质在本页一处都不用（没有浮层），所以这里一个 backdrop-filter 都不出现。 */
 .proposal-overview {
-  padding: 16px;
-  background: var(--admin-surface-subtle);
   min-height: 100%;
+  padding: var(--ui-content-y, 20px) var(--ui-content-x, 24px);
+  color: var(--ui-label, #1d1d1f);
+  font-family: var(--ui-font-family, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+  font-size: var(--ui-font-body, 13px);
+  line-height: var(--ui-font-body-line, 1.45);
+  background: var(--ui-page-bg, #f1f4fa);
 }
+
 .proposal-overview--embedded {
   padding: 0;
+  background: transparent;
 }
+
 .proposal-overview__head {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
 }
+
 /* 总账句保留给读屏与守卫测试，视觉上由指标条替它说话 */
 .proposal-overview__sr-only {
   position: absolute;
@@ -322,209 +336,353 @@ onBeforeUnmount(stopTimer)
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
 .proposal-overview__head-meta {
+  flex: 1 1 auto;
   min-width: 0;
 }
+
 .proposal-overview__muted {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: var(--ui-font-caption-line, 1.5);
 }
+
+.proposal-overview__refresh {
+  flex: none;
+  border-radius: var(--ui-radius-btn, 7px);
+  transition: transform var(--ui-dur-press, 0.12s) var(--ui-ease-press, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.proposal-overview__refresh:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
 .proposal-overview__alert {
-  margin-top: 12px;
+  margin-top: var(--ui-gap, 14px);
+  border-radius: var(--ui-radius-tile, 14px);
 }
-/* 指标条（2026-11-21 重设计 2）：每张卡一条主题色左边线 + 同色数字，四块一眼分清 */
+
+/* ── 指标砖：四块纯白小卡，读数位与状态点各带一种语义色 ── */
 .proposal-overview__kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 10px;
-  margin-top: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: var(--ui-gap, 14px);
+  margin-top: var(--ui-gap, 14px);
 }
+
 .proposal-overview__kpi {
-  padding: 10px 14px;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-left-width: 3px;
-  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--ui-radius-tile, 14px);
+  box-shadow: var(--ui-shadow-card);
+  animation: proposal-card-in var(--ui-dur-popover, 0.24s) var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1)) both;
 }
-.proposal-overview__kpi b {
-  display: block;
-  font-size: var(--admin-font-size-display);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
+
 .proposal-overview__kpi span {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: var(--ui-font-caption-line, 1.5);
 }
-.proposal-overview__kpi--rounds {
-  border-left-color: var(--admin-primary);
+
+.proposal-overview__kpi span::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--ui-radius-pill, 999px);
+  background: var(--ui-fill-strong, rgba(120, 120, 128, 0.2));
 }
+
+.proposal-overview__kpi b {
+  font-size: var(--ui-font-metric, 22px);
+  font-weight: var(--ui-font-metric-weight, 650);
+  line-height: var(--ui-font-metric-line, 1.12);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-label, #1d1d1f);
+}
+
+.proposal-overview__kpi--rounds span::before {
+  background: var(--ui-accent, #0071ec);
+}
+
 .proposal-overview__kpi--rounds b {
-  color: var(--admin-primary);
+  color: var(--ui-accent, #0071ec);
 }
-.proposal-overview__kpi--drafts {
-  border-left-color: #7c3aed;
+
+.proposal-overview__kpi--drafts span::before {
+  background: var(--ui-label-3, rgba(60, 60, 67, 0.5));
 }
-.proposal-overview__kpi--drafts b {
-  color: #7c3aed;
+
+.proposal-overview__kpi--cands span::before {
+  background: var(--ui-green-text, #1f7a36);
 }
-.proposal-overview__kpi--cands {
-  border-left-color: var(--admin-success-text);
-}
+
 .proposal-overview__kpi--cands b {
-  color: var(--admin-success-text);
+  color: var(--ui-green-text, #1f7a36);
 }
-.proposal-overview__kpi--burn {
-  border-left-color: #ea580c;
+
+.proposal-overview__kpi--burn span::before {
+  background: var(--ui-orange-text, #b76300);
 }
+
 .proposal-overview__kpi--burn b {
-  color: #ea580c;
+  color: var(--ui-orange-text, #b76300);
 }
+
+/* ── 区块题：一根短蓝竖条 + 纯黑字 ── */
 .proposal-overview__sec {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 16px 0 6px;
-  font-weight: 700;
-  font-size: var(--admin-font-size-body);
-  color: var(--admin-text-secondary);
+  margin: 18px 0 8px;
+  font-size: var(--ui-font-section-title, 16px);
+  font-weight: var(--ui-font-section-title-weight, 600);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--ui-label, #1d1d1f);
 }
+
 .proposal-overview__sec::before {
   content: '';
-  width: 4px;
+  flex: none;
+  width: 3px;
   height: 14px;
-  border-radius: 2px;
-  background: var(--admin-primary);
+  border-radius: var(--ui-radius-pill, 999px);
+  background: var(--ui-accent, #0071ec);
 }
+
+/* ── 纯白内容卡：UiCard 已给齐 surface / hairline / shadow-card / radius-card，这里只补进场的先后 ── */
 .proposal-overview__card {
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 10px;
-  padding: 12px 14px;
-  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+  min-width: 0;
+  animation: proposal-card-in var(--ui-dur-popover, 0.24s) var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1)) both;
 }
-.proposal-overview__card--pool {
-  background: #f0f7ff;
-  border-color: #d6e6fb;
+
+.proposal-overview__card--rounds {
+  animation-delay: 60ms;
 }
+
+.proposal-overview__card--drafts {
+  animation-delay: 120ms;
+}
+
+.proposal-overview__card-title {
+  margin: 0;
+  font-size: var(--ui-font-section-title, 16px);
+  font-weight: var(--ui-font-section-title-weight, 600);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--ui-label, #1d1d1f);
+}
+
+.proposal-overview__line {
+  margin: 4px 0;
+  font-size: var(--ui-font-body, 13px);
+  line-height: var(--ui-font-body-line, 1.45);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+}
+
+.proposal-overview__line b {
+  color: var(--ui-label, #1d1d1f);
+  font-weight: 600;
+}
+
 .proposal-overview__ellip {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 .proposal-overview__cand-burn {
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
   font-variant-numeric: tabular-nums;
 }
-.proposal-overview__line {
-  margin: 4px 0;
-  font-size: var(--admin-font-size-dense);
-}
+
 .proposal-overview__empty {
-  padding: 14px;
-  border: 1px dashed var(--admin-border-soft);
-  border-radius: 8px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
+  padding: 18px 14px;
+  border: 1px dashed var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--ui-radius-tile, 14px);
+  background: var(--ui-surface-subtle, #f7f8fb);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: var(--ui-font-caption-line, 1.5);
   text-align: center;
 }
+
 .proposal-overview__round {
   padding: 4px 0;
 }
+
 .proposal-overview__round-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-body, 13px);
 }
+
+.proposal-overview__round-head b {
+  color: var(--ui-label, #1d1d1f);
+  font-weight: 600;
+}
+
 .proposal-overview__go {
   margin-left: auto;
 }
+
 .proposal-overview__meta {
   margin: 6px 0;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: var(--ui-font-caption-line, 1.5);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-variant-numeric: tabular-nums;
 }
+
 .proposal-overview__bar {
-  height: 8px;
-  background: var(--admin-border-soft);
-  border-radius: 999px;
+  height: 6px;
   margin: 4px 0 8px;
+  background: var(--ui-fill, rgba(120, 120, 128, 0.12));
+  border-radius: var(--ui-radius-pill, 999px);
   overflow: hidden;
 }
+
 .proposal-overview__bar i {
   display: block;
   height: 100%;
-  background: var(--admin-primary);
-  border-radius: 999px;
-  transition: width 0.3s ease;
+  background: var(--ui-accent, #0071ec);
+  border-radius: var(--ui-radius-pill, 999px);
+  transition: width var(--ui-dur-fast, 0.16s) ease;
 }
+
 .proposal-overview__waiting {
   margin: 4px 0 8px;
-  color: #ad6800;
-  background: var(--admin-wait-bg);
-  border: 1px solid var(--admin-warning-text);
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-size: var(--admin-font-size-caption);
+  padding: 7px 10px;
+  color: var(--ui-orange-text, #b76300);
+  background: var(--ui-surface-subtle, #f7f8fb);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-left: 3px solid var(--ui-orange-text, #b76300);
+  border-radius: var(--ui-radius-field, 9px);
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: var(--ui-font-caption-line, 1.5);
 }
-/* 每套一个状态片：绿=完成、红=失败、蓝=在跑/未知；颜色只留给状态这一件事 */
+
+/* ── 每套一片：白底 + 左侧一档语义色，颜色只留给状态这一件事 ── */
 .proposal-overview__cands {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
   gap: 8px;
 }
+
 .proposal-overview__cand {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 10px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 8px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  min-width: 0;
+  padding: 9px 11px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-left-width: 3px;
+  border-radius: var(--ui-radius-field, 9px);
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: var(--ui-font-caption-line, 1.5);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
+
 .proposal-overview__cand b {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-primary);
+  font-size: var(--ui-font-caption, 12.5px);
+  font-weight: 600;
+  color: var(--ui-label, #1d1d1f);
 }
+
+.proposal-overview__cand-status {
+  align-self: flex-start;
+  font-weight: 600;
+}
+
 .proposal-overview__cand.is-ok {
-  background: #f0fdf4;
-  border-color: transparent;
+  border-left-color: var(--ui-green-text, #1f7a36);
 }
+
 .proposal-overview__cand.is-ok b,
 .proposal-overview__cand.is-ok .proposal-overview__cand-status {
-  color: #15803d;
+  color: var(--ui-green-text, #1f7a36);
 }
+
 .proposal-overview__cand.is-fail {
-  background: var(--admin-fail-bg);
-  border-color: transparent;
+  border-left-color: var(--ui-danger-text, #d70015);
 }
+
 .proposal-overview__cand.is-fail b,
 .proposal-overview__cand.is-fail .proposal-overview__cand-status {
-  color: #b91c1c;
+  color: var(--ui-danger-text, #d70015);
 }
+
 .proposal-overview__cand.is-run {
-  background: #eff6ff;
-  border-color: transparent;
+  border-left-color: var(--ui-accent, #0071ec);
 }
+
 .proposal-overview__cand.is-run b,
 .proposal-overview__cand.is-run .proposal-overview__cand-status {
-  color: #1d4ed8;
+  color: var(--ui-accent-text, #0062ce);
 }
+
 .proposal-overview__cand--empty {
   grid-column: 1 / -1;
-  color: var(--admin-text-muted);
+  align-items: center;
+  padding: 14px 12px;
+  border: 1px dashed var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
   text-align: center;
 }
+
 .proposal-overview__batch {
-  color: #08979c;
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-accent-text, #0062ce);
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: var(--ui-font-caption-line, 1.5);
 }
+
 .proposal-overview__note {
-  margin-top: 12px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  margin: var(--ui-gap, 14px) 0 0;
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: var(--ui-font-caption-line, 1.5);
+}
+
+/* 阅读进入：卡片依次轻淡入（短暂、可打断；减少动态时整片关掉） */
+@keyframes proposal-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proposal-overview__kpi,
+  .proposal-overview__card {
+    animation: none;
+  }
+
+  .proposal-overview__refresh,
+  .proposal-overview__bar i {
+    transition: none;
+  }
+
+  .proposal-overview__refresh:active:not(:disabled) {
+    transform: none;
+  }
 }
 </style>

@@ -2,6 +2,7 @@
   <div class="admin-page notification-inbox">
     <PageTitle :embedded="props.embedded" />
     <!-- 页面口径已搬进机器人（SPEC-UI-11 R-7）：首访说一句，页头问号可复看全文 -->
+    <!-- 待办视图说明（Spec v1.1 §17 待办通知）也收在同一张卡里：列表与详情抽屉跟报警中心「报警记录」同一套 -->
 
     <MessageGroupBar
       v-if="groupItems.length > 0"
@@ -18,7 +19,8 @@
     />
 
     <!-- 筛选靠左、动作靠右由 FilterBar 一处定（Spec-UI-2 规则 3）：不再手写 a-form inline + toolbar-actions -->
-    <div class="admin-card">
+    <!-- 玻璃工具条：玻璃只出现在这条工具条与右侧抽屉上，下面的内容卡一律纯白 -->
+    <div class="inbox-toolbar">
       <FilterBar>
         <a-select v-model:value="status" style="width: 140px" :options="statusOptions" @change="reload" />
         <a-select
@@ -45,7 +47,19 @@
       </FilterBar>
     </div>
 
-    <div class="admin-card">
+    <!-- 纯白内容卡（不透明、不毛玻璃）：紧凑表格与报警记录同一套行高，点任意一行在右侧抽屉看详情 -->
+    <UiCard class="inbox-card" padding="none">
+      <template #header>
+        <div class="inbox-card__head">
+          <div class="panel-title-group">
+            <h3 class="panel-title">待办列表</h3>
+            <p class="panel-sub">点任意一行在右侧抽屉看详情；未读可以逐条标为已读。</p>
+          </div>
+          <span v-if="!readFailed" class="inbox-card__count">共 {{ total }} 条</span>
+        </div>
+      </template>
+
+      <div class="inbox-table-wrap">
     <DataTable :data-source="records" :columns="columns" :loading="loading" row-key="id"
              :pagination="pagination" :custom-row="customRow" @change="onTableChange">
       <template #bodyCell="{ column, record }">
@@ -53,13 +67,15 @@
           <span class="notification-inbox__type">{{ record.type }}</span>
         </template>
         <template v-else-if="column.key === 'status'">
-          {{ statusText(record.status) }}
+          <span class="inbox-status" :class="{ 'inbox-status--unread': record.status === UNREAD }">
+            {{ statusText(record.status) }}
+          </span>
         </template>
         <template v-else-if="column.key === 'createdAt'">
           {{ record.createdAt || '后端没给时间' }}
         </template>
         <template v-else-if="column.key === 'content'">
-          <span class="notification-inbox__content">{{ record.content || record.title }}</span>
+          <span class="notification-inbox__content" :title="record.content || record.title">{{ record.content || record.title }}</span>
         </template>
         <template v-else-if="column.key === 'siteId'">
           {{ record.siteId ?? '不绑站点' }}
@@ -84,19 +100,19 @@
         />
       </template>
     </DataTable>
-    </div>
+      </div>
+    </UiCard>
 
     <p class="notification-inbox__count">
       未读 {{ unread === null ? '没取到' : unread }} 条，{{ scopeText }}（未读数与列表分开取，任一失败都只说自己的那段）。
       <span v-if="markedAll !== null">刚把 {{ markedAll }} 条标为已读，{{ scopeText }}。</span>
     </p>
 
-    <a-modal
+    <!-- 右侧玻璃抽屉：详情、自动已读与处理入口都在这里看（与报警中心「报警记录」同一套查看方式） -->
+    <UiDrawer
       v-model:open="detailOpen"
       :title="activeRecord?.title || '待办详情'"
-      :footer="null"
-      width="620px"
-      @cancel="detailOpen = false"
+      :width="480"
     >
       <div v-if="activeRecord" class="notification-detail">
         <div class="notification-detail__meta">
@@ -109,14 +125,17 @@
         <p v-if="activeUnreachable" class="notification-detail__hint">
           这条通知对应平台侧页面，当前账号没有处理权限，请转交平台管理员处理。
         </p>
-        <div class="notification-detail__actions">
+      </div>
+      <!-- 抽屉底部不摆第二颗蓝色实心主按钮：一屏唯一的主按钮仍是工具条上的「全部标为已读」 -->
+      <template #footer>
+        <template v-if="activeRecord">
           <a-button @click="detailOpen = false">关闭</a-button>
-          <a-button v-if="activeTarget" type="primary" @click="goSolve">
+          <a-button v-if="activeTarget" @click="goSolve">
             {{ activeTarget.action }}
           </a-button>
-        </div>
-      </div>
-    </a-modal>
+        </template>
+      </template>
+    </UiDrawer>
   </div>
 </template>
 
@@ -131,6 +150,7 @@ import EmptyListHint from '../../components/EmptyListHint.vue'
 import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'
 import MessageGroupBar from '../../components/MessageGroupBar.vue'
+import { UiCard, UiDrawer } from '../../components/ui'
 import {
   asEmptyReason,
   shouldJumpBackToFirstPage,
@@ -416,60 +436,295 @@ onMounted(() => {
 <style scoped lang="less">
 .notification-inbox {
   /* 页底与留白由 .admin-page 一处给（admin-tokens.less），页面不再自写 padding */
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  width: 100%;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
 
+  :deep(.page-title) {
+    margin-bottom: 0;
+  }
+
+  /* 顶部那一句「这是待办视图」：纯文字说明，不套玻璃、不做卡片 */
+  &__lead {
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+  }
+
+  /* 内容列：一行省略，全文在右侧抽屉里看 */
   &__content {
-    white-space: pre-wrap;
+    display: block;
+    overflow: hidden;
+    color: var(--ui-label);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   &__type {
+    color: var(--ui-label-2);
     font-family: Consolas, Monaco, monospace;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-micro);
   }
 
   &__count {
-    margin-top: 8px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+  }
+
+  /* 消息分组条自带一套旧底色，这里把它收成与内容卡同一族的纯白材质（只改外观，不动任何事件） */
+  :deep(.message-group-bar) {
+    gap: 8px;
+    margin-bottom: 0;
+    padding: 8px 10px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+    box-shadow: var(--ui-shadow-card);
+  }
+
+  :deep(.message-group-pill) {
+    border-color: var(--ui-hairline);
+    border-radius: var(--ui-radius-pill);
+    background: var(--ui-surface-subtle);
+    color: var(--ui-label-2);
+
+    &:hover {
+      color: var(--ui-accent-text);
+      border-color: var(--ui-accent);
+    }
+  }
+
+  :deep(.message-group-pill--active) {
+    color: var(--ui-accent-text);
+    border-color: var(--ui-accent);
+    background: var(--ui-accent-soft);
+  }
+
+  :deep(.message-group-pill__total) {
+    color: var(--ui-label-3);
+  }
+
+  :deep(.message-group-pill--active .message-group-pill__total) {
+    color: var(--ui-accent-text);
+  }
+
+  :deep(.message-group-pill__unread) {
+    color: var(--ui-surface);
+    background: var(--ui-danger-text);
+  }
+
+  :deep(.message-group-read) {
+    color: var(--ui-accent-text);
+
+    &:hover:not(:disabled) {
+      background: var(--ui-accent-soft);
+    }
+
+    &:disabled {
+      color: var(--ui-label-3);
+    }
   }
 }
 
+/* ── 玻璃工具条：玻璃只在工具条与右侧抽屉上，内容卡仍是纯白 ── */
+.inbox-toolbar {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  padding: 8px 10px;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+
+  /* FilterBar 自带的下留白交给外层 gap 统一管，工具条里不再多一截空 */
+  :deep(.admin-filter-bar) {
+    margin-bottom: 0;
+  }
+
+  :deep(.ant-btn) {
+    border-radius: var(--ui-radius-btn);
+  }
+}
+
+/* ── 纯白内容卡：紧凑表格（不透明、不毛玻璃） ── */
+.inbox-card {
+  overflow: hidden;
+
+  :deep(.ui-card__header) {
+    align-items: center;
+    padding: 13px 16px 11px;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ui-card__body) {
+    padding: 0;
+  }
+}
+
+.inbox-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.panel-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.panel-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+.panel-sub {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.inbox-card__count {
+  flex: none;
+  padding: 2px 10px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  line-height: 1.5;
+  background: var(--ui-fill-hover);
+  border-radius: var(--ui-radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+.inbox-table-wrap {
+  min-width: 0;
+
+  :deep(.ant-table) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    background: var(--ui-surface);
+    border-radius: 0;
+  }
+
+  :deep(.ant-table-thead > tr > th) {
+    padding: 9px 12px;
+    color: var(--ui-label-2) !important;
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+    background: var(--ui-surface-subtle) !important;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    height: var(--ui-row-height-compact);
+    padding: 6px 12px;
+    font-size: var(--ui-font-body);
+    vertical-align: middle;
+    border-bottom: 1px solid var(--ui-hairline);
+    transition:
+      color var(--ui-dur-fast) ease,
+      background var(--ui-dur-fast) ease;
+  }
+
+  /* 行 hover：整行可点开右侧抽屉 */
+  :deep(.ant-table-tbody > tr:hover > td) {
+    background: var(--ui-fill-hover) !important;
+  }
+}
+
+/* 状态格：未读加点并加重，标为已读后淡回次级字色（状态淡变） */
+.inbox-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-label-2);
+  transition:
+    color var(--ui-dur-fast) ease,
+    opacity var(--ui-dur-fast) ease;
+
+  &--unread {
+    color: var(--ui-label);
+    font-weight: 600;
+
+    &::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ui-accent);
+    }
+  }
+}
+
+/* ── 右侧抽屉里的详情（内容由本页模板渲染，作用域样式照常命中） ── */
 .notification-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
   &__meta {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 18px;
-    margin-bottom: 12px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    padding: 10px 12px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    background: var(--ui-fill-hover);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
 
     code {
+      color: var(--ui-label);
       font-family: Consolas, Monaco, monospace;
     }
   }
 
   &__content {
+    max-height: 320px;
     padding: 12px 14px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 10px;
-    background: var(--admin-fill-hover);
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-dense);
-    line-height: 1.75;
-    white-space: pre-wrap;
+    overflow: auto;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    line-height: 1.7;
     word-break: break-word;
+    white-space: pre-wrap;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
   }
 
   &__hint {
-    margin: 12px 0 0;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
+}
 
-  &__actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 16px;
+@media (prefers-reduced-motion: reduce) {
+  .inbox-table-wrap :deep(.ant-table-tbody > tr > td),
+  .inbox-status {
+    transition: none;
   }
 }
 </style>

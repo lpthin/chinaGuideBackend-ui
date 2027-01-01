@@ -388,6 +388,18 @@ watch(progress, rows => {
   }
 })
 
+/** 右侧摘要卡：只把这一单已有的读数摆一眼，不新增口径 */
+const summaryRows = computed(() => {
+  const brief = currentBrief.value
+  const stepTitle = stepDefs.value[wizard.value.current]?.title ?? ''
+  return [
+    { label: '当前需求单', value: briefLabel.value || '还没有选定需求单' },
+    { label: '所属客户', value: brief ? (brief.tenantId ? `客户 #${brief.tenantId}` : '未绑定客户') : '—' },
+    { label: '站点名', value: brief ? `#${brief.id} ${brief.brandName || brief.industry || '（没填品牌名）'}` : '—' },
+    { label: '当前阶段', value: stepTitle ? `${wizard.value.current + 1} / ${STEP_KEYS.length} · ${stepTitle}` : '—' }
+  ]
+})
+
 /** 下一步能不能走：只拦「连需求单都还没有」这一种，其余一律放行——步序不是权限，拦人没意义 */
 function beforeNext(to: number) {
   const key = STEP_KEYS[to]
@@ -665,6 +677,8 @@ onUnmounted(stopFollowingProgress)
       </template>
     </a-alert>
 
+    <div class="site-wizard__layout">
+      <div class="site-wizard__main">
     <WizardSteps
       :steps="stepDefs"
       :model-value="wizard"
@@ -1062,6 +1076,18 @@ onUnmounted(stopFollowingProgress)
         </div>
       </template>
     </WizardSteps>
+      </div>
+
+      <aside class="site-wizard__summary" aria-label="本单摘要">
+        <p class="site-wizard__summary-title">流程摘要</p>
+        <dl class="site-wizard__summary-list">
+          <div v-for="row in summaryRows" :key="row.label">
+            <dt>{{ row.label }}</dt>
+            <dd>{{ row.value }}</dd>
+          </div>
+        </dl>
+      </aside>
+    </div>
 
     <!-- 独立页收进抽屉：全平台在跑的单在这一页点开就看，不再单占一颗菜单入口 -->
     <a-drawer v-model:open="overviewOpen" title="建站任务总览" width="80%"
@@ -1072,29 +1098,90 @@ onUnmounted(stopFollowingProgress)
 </template>
 
 <style scoped>
+.site-wizard__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 760px) 240px;
+  gap: 20px;
+  align-items: start;
+}
+
+.site-wizard__main {
+  min-width: 0;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.site-wizard__main :deep(.admin-wizard__hint) {
+  color: var(--ui-danger-text);
+  font-size: var(--ui-font-caption);
+}
+
+.site-wizard__summary {
+  position: sticky;
+  top: 16px;
+  padding: 14px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.site-wizard__summary-title {
+  margin: 0 0 10px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.site-wizard__summary-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.site-wizard__summary-list dt {
+  margin-bottom: 2px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+}
+
+.site-wizard__summary-list dd {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
 .site-wizard__row {
   margin-top: 16px;
 }
-/* 总览入口：页头右端一颗明确的按钮（默认按钮 + 主色描边） */
+/* 总览入口：页头右端一颗默认按钮 */
 .site-wizard__overview-btn {
-  color: var(--admin-primary);
-  border: 1px solid var(--admin-primary);
-  border-radius: 8px;
-  background: var(--admin-surface);
-  font-weight: 600;
+  color: var(--ui-label);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  background: var(--ui-control-bg);
+  box-shadow: var(--ui-shadow-control);
+  font-weight: 500;
 }
 .site-wizard__overview-btn:hover,
 .site-wizard__overview-btn:focus {
-  color: var(--admin-primary);
-  border-color: var(--admin-primary);
-  background: var(--admin-primary-soft, #eef4ff);
+  color: var(--ui-accent-text);
+  border-color: var(--ui-accent);
+  background: var(--ui-control-bg-hover);
 }
 /* 重设计（2026-11-21）：屏头一句话、指标片、动作行与折叠——四类新表达，只动样式不动行为 */
 .site-wizard__headline {
   margin: 12px 0 0;
-  font-size: var(--admin-font-size-title);
+  font-size: var(--ui-font-section-title);
   font-weight: 600;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
 }
 .site-wizard__chips {
   display: flex;
@@ -1105,20 +1192,20 @@ onUnmounted(stopFollowingProgress)
 .site-wizard__chip {
   min-width: 72px;
   padding: 6px 12px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 8px;
-  background: var(--admin-surface);
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 .site-wizard__chip b {
   display: block;
-  font-size: var(--admin-font-size-title);
+  font-size: var(--ui-font-section-title);
   font-weight: 700;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
 }
 .site-wizard__chip--bad b {
-  color: var(--admin-burn-text);
+  color: var(--ui-orange-text);
 }
 .site-wizard__act {
   display: flex;
@@ -1134,8 +1221,8 @@ onUnmounted(stopFollowingProgress)
   border: none;
   background: none;
   padding: 2px 0;
-  color: var(--admin-primary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-body);
   cursor: pointer;
 }
 .sw-fold__toggle:hover {
@@ -1152,29 +1239,30 @@ onUnmounted(stopFollowingProgress)
 .sw-fold__body {
   margin: 8px 0 0 2px;
   padding-left: 10px;
-  border-left: 2px solid var(--admin-border-soft);
+  border-left: 2px solid var(--ui-hairline);
 }
 .site-wizard__hint {
   margin: 8px 0 0;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.55;
 }
 .site-wizard__reading {
   margin: 8px 0 0;
-  font-size: var(--admin-font-size-body);
-  color: var(--admin-text-primary);
+  font-size: var(--ui-font-body);
+  color: var(--ui-label);
 }
 .site-wizard__sub-title {
   margin: 16px 0 4px;
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-body);
   font-weight: 600;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
 }
 .site-wizard__list {
   margin: 4px 0 0;
   padding-left: 20px;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-body);
 }
 .site-wizard__list--wide {
   list-style: none;
@@ -1182,7 +1270,7 @@ onUnmounted(stopFollowingProgress)
 }
 .site-wizard__list--wide > li {
   padding: 6px 0;
-  border-bottom: 1px dashed var(--admin-border-soft);
+  border-bottom: 1px dashed var(--ui-hairline);
 }
 .site-wizard__sections {
   margin-top: 12px;
@@ -1191,9 +1279,9 @@ onUnmounted(stopFollowingProgress)
 }
 .site-wizard__section {
   padding: 10px 12px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 6px;
-  background: #fcfcfd;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
+  background: var(--ui-surface-subtle);
 }
 .site-wizard__section-head {
   display: flex;
@@ -1202,21 +1290,31 @@ onUnmounted(stopFollowingProgress)
   margin-bottom: 2px;
 }
 .site-wizard__section-title {
-  font-size: var(--admin-font-size-body);
+  font-size: var(--ui-font-body);
   font-weight: 600;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
 }
 .site-wizard__quote {
   margin-top: 16px;
   padding: 12px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 6px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
+  background: var(--ui-surface-subtle);
 }
 
 /* 价签里那一格「已经烧掉的」：与「这一趟要花的」同屏但要看得出是两本账 */
 .site-wizard__burn {
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px dashed #e3e6eb;
+  border-top: 1px dashed var(--ui-hairline);
+}
+
+@media (max-width: 1180px) {
+  .site-wizard__layout {
+    grid-template-columns: 1fr;
+  }
+  .site-wizard__summary {
+    position: static;
+  }
 }
 </style>

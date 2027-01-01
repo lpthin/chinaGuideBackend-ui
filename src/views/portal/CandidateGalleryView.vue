@@ -38,6 +38,7 @@ import { formatDateTime } from '@/utils/format'
 import { createProposalProgressFollower } from '@/utils/proposalProgressFollow'
 import type { Site as SiteEntity } from '@/types'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiDrawer } from '../../components/ui'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
@@ -463,6 +464,30 @@ function goDetail() {
   router.push({ name: 'workspace-portal-brief-detail', params: { id: String(id) } })
 }
 
+/** 页头需求单名：有品牌名就用品牌名，否则用单号，不编一个名字 */
+const briefTitle = computed(() => {
+  const name = brief.value?.brandName?.trim()
+  if (name) return name
+  return briefId.value !== null ? `需求单 #${briefId.value}` : '需求单'
+})
+
+/** 候选详细参数抽屉：只转述本页已经拿到的字段，不新增任何取数口 */
+const detailOpen = ref(false)
+const detailSlot = ref<CandidateSlot | null>(null)
+
+function openSlotDetail(slot: CandidateSlot) {
+  detailSlot.value = slot
+  detailOpen.value = true
+}
+
+/** 对比抽屉：把各套同一组读数并排摆出来，方便逐项比较 */
+const compareOpen = ref(false)
+
+function slotPreviewStateText(slot: CandidateSlot): string {
+  if (siteIdOf(slot) === null) return PREVIEW_LINK_PENDING_TEXT
+  return previewLinkStateText(previewStateOf(slot))
+}
+
 /**
  * SPEC-T T-08：候选卡上的配方一行。配方详情/校验来自配方库那两口；
  * 读不到时露 key 与原因，不把「没读到」写成「没有配方」。
@@ -598,8 +623,15 @@ onUnmounted(() => progressFollow.stop())
     <!-- 「并排比较什么」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
     <PageTitle>
       <div class="candidate-gallery__head">
-        <a-space wrap>
+        <div class="candidate-gallery__head-main">
           <a-tag>{{ briefStatusText }}</a-tag>
+          <span class="candidate-gallery__brief-name">{{ briefTitle }}</span>
+          <span class="candidate-gallery__muted">
+            {{ slots.length ? `共 ${slots.length} 套候选` : '候选套数还没读到' }}
+          </span>
+        </div>
+        <a-space wrap>
+          <a-button v-if="slots.length > 1" @click="compareOpen = true">对比候选</a-button>
           <a-button @click="loadAll">刷新</a-button>
           <a-button @click="goDetail">回需求单详情</a-button>
         </a-space>
@@ -653,6 +685,11 @@ onUnmounted(() => progressFollow.stop())
         <template #title>
           第 {{ slot.candidateNo || '?' }} 套 · {{ slotSiteLabel(slot) }}
         </template>
+        <!-- 截图位：今天必须空着并原话解释（§6.7 / N-4），不许放假缩略图 -->
+        <div class="candidate-gallery__shot">
+          <p class="candidate-gallery__shot-note">{{ CANDIDATE_SHOT_UNAVAILABLE_TEXT }}</p>
+        </div>
+
         <div class="candidate-gallery__row">
           <a-tag :color="slotStatusColor(slot)">{{ slotStatusText(slot) }}</a-tag>
           <!-- 待人工（D5-5）：单独一枚标记、单独一句话——它说的是「交付了但系统不敢替客户签字」，
@@ -688,11 +725,7 @@ onUnmounted(() => progressFollow.stop())
           raw-label="这一套的降级说明（后端原话逐字）"
         />
 
-        <!-- 截图位：今天必须空着并原话解释（§6.7 / N-4），不许放假缩略图 -->
-        <div class="candidate-gallery__shot">
-          <p class="candidate-gallery__shot-note">{{ CANDIDATE_SHOT_UNAVAILABLE_TEXT }}</p>
-        </div>
-
+        <div class="candidate-gallery__meta">
         <p class="candidate-gallery__line"><b>骨架：</b>{{ skeletonText(slot) }}</p>
         <p class="candidate-gallery__line"><b>配方：</b>{{ recipeLine }}</p>
         <p class="candidate-gallery__line"><b>配方变量：</b>{{ recipeVariablesLine }}</p>
@@ -705,7 +738,9 @@ onUnmounted(() => progressFollow.stop())
           <span class="candidate-gallery__disclaimer">{{ DEMO_CONTENT_DISCLAIMER_TEXT }}</span>
         </p>
         <p v-if="imageText(slot)" class="candidate-gallery__line"><b>配图：</b>{{ imageText(slot) }}</p>
-        <p class="candidate-gallery__line">
+        </div>
+        <div class="candidate-gallery__preview">
+        <p class="candidate-gallery__line candidate-gallery__line--preview">
           <b>预览链接：</b>
           <!-- 这一格有五种样子，对应五种不同的事实，谁也不许顶替谁：
                ① 手上真有明文（刚发放成功那一次）→ 才摆得出一条可复制的链接；
@@ -783,83 +818,435 @@ onUnmounted(() => progressFollow.stop())
             tone="error"
           />
         </p>
+        </div>
+        <div class="candidate-gallery__foot">
+          <a-button size="small" @click="openSlotDetail(slot)">查看详细参数</a-button>
+        </div>
       </a-card>
     </div>
+
+    <!-- 候选详细参数抽屉：字段全部转述本页已有读数，不新增取数口 -->
+    <UiDrawer
+      v-model:open="detailOpen"
+      :title="detailSlot ? `第 ${detailSlot.candidateNo || '?'} 套 · ${slotSiteLabel(detailSlot)}` : '候选详细参数'"
+      :subtitle="detailSlot ? slotStatusText(detailSlot) : ''"
+      :width="460"
+    >
+      <div v-if="detailSlot" class="candidate-detail">
+        <div class="candidate-detail__tags">
+          <a-tag :color="slotStatusColor(detailSlot)">{{ slotStatusText(detailSlot) }}</a-tag>
+          <a-tag v-if="needsHumanOf(detailSlot)" color="orange">{{ CANDIDATE_NEEDS_HUMAN_TEXT }}</a-tag>
+          <span class="candidate-gallery__muted">
+            子任务：{{ subtaskText(detailSlot) }} · 阶段：{{ stageText(detailSlot) }}
+          </span>
+        </div>
+        <p v-if="needsHumanOf(detailSlot)" class="candidate-detail__note">
+          <b>{{ CANDIDATE_NEEDS_HUMAN_TEXT }}：</b>{{ CANDIDATE_NEEDS_HUMAN_HINT }}
+        </p>
+        <dl class="candidate-detail__list">
+          <div class="candidate-detail__item candidate-detail__item--full">
+            <dt>这套侧重什么</dt>
+            <dd>{{ focusText(detailSlot) }}</dd>
+          </div>
+          <div class="candidate-detail__item">
+            <dt>骨架</dt>
+            <dd>{{ skeletonText(detailSlot) }}</dd>
+          </div>
+          <div class="candidate-detail__item">
+            <dt>配方</dt>
+            <dd>{{ recipeLine }}</dd>
+          </div>
+          <div class="candidate-detail__item">
+            <dt>配方变量</dt>
+            <dd>{{ recipeVariablesLine }}</dd>
+          </div>
+          <div class="candidate-detail__item">
+            <dt>预览链接状态</dt>
+            <dd>{{ slotPreviewStateText(detailSlot) }}</dd>
+          </div>
+          <div class="candidate-detail__item candidate-detail__item--full">
+            <dt>演示内容</dt>
+            <dd>
+              {{ demoModeText }}
+              <span v-if="demoActualText(detailSlot)"> · {{ demoActualText(detailSlot) }}</span>
+              <span class="candidate-gallery__disclaimer">{{ DEMO_CONTENT_DISCLAIMER_TEXT }}</span>
+            </dd>
+          </div>
+          <div v-if="imageText(detailSlot)" class="candidate-detail__item candidate-detail__item--full">
+            <dt>配图</dt>
+            <dd>{{ imageText(detailSlot) }}</dd>
+          </div>
+          <div v-if="detailSlot.row" class="candidate-detail__item candidate-detail__item--full">
+            <dt>等待读数</dt>
+            <dd>
+              这一步已经等了：{{ waitLineOf(detailSlot.row) }}
+              <template v-if="detailSlot.row.stageLatencyNote">（{{ detailSlot.row.stageLatencyNote }}）</template>
+            </dd>
+          </div>
+        </dl>
+        <p v-if="detailSlot.row?.errorMessage" class="candidate-detail__note candidate-detail__note--error">
+          失败原因：{{ detailSlot.row.errorMessage }}
+        </p>
+        <p class="candidate-gallery__muted">
+          预览链接的发放与撤销在卡片上的「预览链接」一格里操作；这里只展读当前读数。
+        </p>
+      </div>
+    </UiDrawer>
+
+    <!-- 对比抽屉：把各套同一组读数并排摆出来 -->
+    <UiDrawer v-model:open="compareOpen" title="候选对比" subtitle="各套读数并排看" :width="520">
+      <div class="candidate-compare">
+        <p class="candidate-compare__source candidate-gallery__muted">{{ progressSourceLine }}</p>
+        <div v-for="slot in slots" :key="`compare-${slot.candidateNo}-${slot.site?.id ?? 'nosite'}`" class="candidate-compare__row">
+          <div class="candidate-compare__head">
+            <strong>第 {{ slot.candidateNo || '?' }} 套 · {{ slotSiteLabel(slot) }}</strong>
+            <a-tag :color="slotStatusColor(slot)">{{ slotStatusText(slot) }}</a-tag>
+            <a-tag v-if="needsHumanOf(slot)" color="orange">{{ CANDIDATE_NEEDS_HUMAN_TEXT }}</a-tag>
+          </div>
+          <dl class="candidate-compare__list">
+            <div><dt>子任务 / 阶段</dt><dd>{{ subtaskText(slot) }} · {{ stageText(slot) }}</dd></div>
+            <div><dt>骨架</dt><dd>{{ skeletonText(slot) }}</dd></div>
+            <div><dt>这套侧重什么</dt><dd>{{ focusText(slot) }}</dd></div>
+            <div><dt>演示内容</dt><dd>{{ demoModeText }}<span v-if="demoActualText(slot)"> · {{ demoActualText(slot) }}</span></dd></div>
+            <div><dt>配图</dt><dd>{{ imageText(slot) || '—' }}</dd></div>
+            <div><dt>预览链接</dt><dd>{{ slotPreviewStateText(slot) }}</dd></div>
+          </dl>
+        </div>
+      </div>
+    </UiDrawer>
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
+.candidate-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+}
+
 .candidate-gallery__head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: var(--ui-gap);
 }
-.candidate-gallery__muted {
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
-}
-.candidate-gallery__alert {
-  margin-bottom: 12px;
-}
-.candidate-gallery__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 16px;
-  align-items: start;
-}
-.candidate-gallery__row {
+
+.candidate-gallery__head-main {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  align-items: center;
-  margin-bottom: 8px;
+  min-width: 0;
 }
+
+.candidate-gallery__brief-name {
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.candidate-gallery__muted {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.candidate-gallery__alert {
+  margin-bottom: 0;
+}
+
+/* 2 列大预览卡：窄屏落回单列 */
+.candidate-gallery__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-gap);
+  align-items: start;
+}
+
+/* a-card 覆盖为纯白内容卡：不透明、无模糊，圆角/阴影/描边都走 --ui-* 令牌 */
+.candidate-gallery__card.ant-card {
+  overflow: hidden;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring);
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--ui-shadow-card-hover);
+  }
+
+  :deep(.ant-card-head) {
+    min-height: 44px;
+    padding: 0 16px;
+    background: var(--ui-surface);
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-card-head-title) {
+    overflow: hidden;
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.35;
+    letter-spacing: -0.015em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :deep(.ant-card-body) {
+    padding: 14px 16px 16px;
+    font-size: var(--ui-font-body);
+    line-height: var(--ui-font-body-line);
+  }
+}
+
 .candidate-gallery__shot {
-  min-height: 96px;
-  margin-bottom: 8px;
-  padding: 12px;
-  border: 1px dashed var(--admin-border-soft);
-  border-radius: 6px;
-  background: var(--admin-surface-subtle);
   display: flex;
   align-items: center;
   justify-content: center;
+  min-height: 180px;
+  margin-bottom: 12px;
+  padding: 16px;
+  background: var(--ui-surface-subtle);
+  border: 1px dashed var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
 }
+
 .candidate-gallery__shot-note {
   margin: 0;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
   text-align: center;
 }
+
+.candidate-gallery__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
 .candidate-gallery__line {
   margin: 6px 0;
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
   word-break: break-word;
+
+  b {
+    color: var(--ui-label-2);
+    font-weight: 600;
+  }
 }
+
+.candidate-gallery__meta {
+  padding-top: 4px;
+  border-top: 1px solid var(--ui-hairline);
+}
+
+.candidate-gallery__preview {
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.candidate-gallery__line--preview {
+  margin: 0;
+}
+
+.candidate-gallery__foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-hairline);
+}
+
 /* 明文地址那一整行：单独一行摆，说明文字与地址都在这一行里 */
 .candidate-gallery__token-line {
   display: block;
   margin: 6px 0;
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
   word-break: break-word;
 }
+
 .candidate-gallery__disclaimer {
   display: inline-block;
   margin-left: 6px;
   padding: 0 6px;
-  color: var(--admin-burn-text);
-  border: 1px solid var(--admin-warning-text);
-  border-radius: 4px;
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-orange-text);
+  border: 1px solid var(--ui-orange-text);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-font-caption);
 }
+
 .candidate-gallery__url {
   display: inline-block;
   /* 明文那一串整条摊开（它自带一行说明）：换行交给 overflow-wrap，不许裁成看不见的省略号 */
   max-width: 100%;
   overflow-wrap: anywhere;
   font-family: monospace;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
   vertical-align: middle;
+}
+
+/* 详细参数抽屉 */
+.candidate-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+}
+
+.candidate-detail__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.candidate-detail__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.candidate-detail__item {
+  min-width: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ui-hairline);
+
+  &:nth-child(odd) {
+    border-right: 1px solid var(--ui-hairline);
+  }
+
+  dt {
+    margin-bottom: 2px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    line-height: 1.4;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    line-height: var(--ui-font-body-line);
+    word-break: break-word;
+  }
+}
+
+.candidate-detail__item--full {
+  grid-column: 1 / -1;
+  border-right: 0 !important;
+}
+
+.candidate-detail__note {
+  margin: 0;
+  padding: 9px 12px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.candidate-detail__note--error {
+  color: var(--ui-danger-text);
+}
+
+/* 对比抽屉 */
+.candidate-compare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+}
+
+.candidate-compare__source {
+  margin: 0;
+}
+
+.candidate-compare__row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 13px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.candidate-compare__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  strong {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+  }
+}
+
+.candidate-compare__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+
+  > div {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 8px;
+    padding-top: 4px;
+    border-top: 1px solid var(--ui-hairline);
+  }
+
+  dt {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    line-height: 1.5;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    word-break: break-word;
+  }
+}
+
+@media (max-width: 900px) {
+  .candidate-gallery__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .candidate-gallery__card.ant-card {
+    transition: none;
+
+    &:hover {
+      transform: none;
+    }
+  }
 }
 </style>

@@ -565,12 +565,12 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.geo-v2-page { max-width: none; margin: 0; padding: 0 0 60px; color: var(--admin-text-primary); font-family: var(--admin-font-family); }
+.geo-v2-page { max-width: none; margin: 0; padding: 0 0 60px; color: var(--ui-label, #1d1d1f); font-family: var(--ui-font-family); }
 .geo-v2-page--embedded { max-width: none; margin: 0; padding: 0; }
 .geo-v2-page--embedded .page-head { justify-content: flex-start; margin-bottom: 14px; }
 .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
-.page-head h1 { font-family: var(--admin-font-family); font-size: var(--admin-font-size-page); font-weight: 600; line-height: 28px; letter-spacing: 0; color: var(--admin-text-primary); margin: 0 0 4px; }
-.page-head p { margin: 0; color: var(--admin-text-secondary); font-size: var(--admin-font-size-dense); max-width: 720px; line-height: 20px; }
+.page-head h1 { font-family: var(--ui-font-family); font-size: var(--ui-font-page-title, 24px); font-weight: 600; line-height: 28px; letter-spacing: 0; color: var(--ui-label, #1d1d1f); margin: 0 0 4px; }
+.page-head p { margin: 0; color: var(--ui-label-2, rgba(60, 60, 67, 0.73)); font-size: var(--ui-font-caption, 12.5px); max-width: 720px; line-height: 20px; }
 .head-actions { display: flex; gap: 8px; }
 .stack { display: flex; flex-direction: column; gap: 14px; }
 .card { background: #fff; border: 1px solid #e6ebf3; border-radius: 14px; padding: 18px 20px; box-shadow: 0 4px 18px rgba(30, 50, 90, .04); }

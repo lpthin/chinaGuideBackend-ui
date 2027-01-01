@@ -1,6 +1,7 @@
 <template>
   <div class="review-panel-page">
-    <PageTitle description="逐篇确认内容质量与站点相关性，通过后进入发布队列">
+    <!-- 「这一页做什么」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
+    <PageTitle>
       <template #extra>
         <a-space>
           <a-tooltip title="优先级说明">
@@ -27,7 +28,7 @@
            那四张卡读的是另一支口，它对认不出的租户只回 0，所以「这一发读失败」或「选中那一家读不到」时
            一律摆 `—`，不摆 0（与发布中心、审计日志、栏目管理那几屏同一条规则，M-P79 定下）。 -->
       <div class="kpi-row">
-        <div class="kpi-card">
+        <UiCard class="kpi-card" radius="tile" padding="sm">
           <div class="kpi-ico kpi-ico--pending">
             <ClockCircleOutlined />
           </div>
@@ -35,8 +36,8 @@
             <div class="stat-value">{{ cardsUnreadable ? '—' : stats.pendingCount }}</div>
             <div class="kpi-label">待审核</div>
           </div>
-        </div>
-        <div class="kpi-card">
+        </UiCard>
+        <UiCard class="kpi-card" radius="tile" padding="sm">
           <div class="kpi-ico kpi-ico--passed">
             <CheckCircleOutlined />
           </div>
@@ -44,8 +45,8 @@
             <div class="stat-value">{{ cardsUnreadable ? '—' : stats.approvedCount }}</div>
             <div class="kpi-label">已通过</div>
           </div>
-        </div>
-        <div class="kpi-card">
+        </UiCard>
+        <UiCard class="kpi-card" radius="tile" padding="sm">
           <div class="kpi-ico kpi-ico--rejected">
             <CloseCircleOutlined />
           </div>
@@ -54,8 +55,8 @@
             <div class="kpi-label">已驳回</div>
           </div>
           <div v-if="rejectRateHint" class="kpi-extra">{{ rejectRateHint }}</div>
-        </div>
-        <div class="kpi-card">
+        </UiCard>
+        <UiCard class="kpi-card" radius="tile" padding="sm">
           <div class="kpi-ico kpi-ico--rate">
             <DashboardOutlined />
           </div>
@@ -63,11 +64,11 @@
             <div class="stat-value">{{ cardsUnreadable ? '—' : `${stats.passRate}%` }}</div>
             <div class="kpi-label">通过率</div>
           </div>
-        </div>
+        </UiCard>
       </div>
 
-      <!-- 文章列表：真正的表格列表，点行或「审核」打开审核弹窗 -->
-      <div class="list-panel">
+      <!-- 文章列表：点行打开右侧预览抽屉，点「审核」打开完整审核弹窗 -->
+      <UiCard class="list-panel" padding="none">
         <div class="list-head">
           <div class="list-head-row">
             <div class="panel-title">
@@ -84,7 +85,6 @@
               <span class="batch-count">已选 {{ selectedRows.length }} 篇</span>
               <a-button
                 size="small"
-                type="primary"
                 :loading="batchLoading"
                 :disabled="!selectedRows.length || isPlatformMode"
                 @click="batchPass"
@@ -94,7 +94,6 @@
               </a-button>
               <a-button
                 size="small"
-                type="primary"
                 danger
                 :disabled="!selectedRows.length || isPlatformMode"
                 @click="openBatchReject"
@@ -164,7 +163,7 @@
                 :key="article.id"
                 class="article-card-item"
                 :class="{ 'is-urgent': isUrgent(article) }"
-                @click="openReview(article)"
+                @click="openPreview(article)"
               >
                 <td class="col-check" @click.stop>
                   <a-checkbox
@@ -222,7 +221,7 @@
                   <span v-else class="mini-score mini-score-empty">未预审</span>
                 </td>
                 <td class="col-action" @click.stop>
-                  <a-button size="small" type="primary" ghost @click="openReview(article)">审核</a-button>
+                  <a-button size="small" @click="openReview(article)">审核</a-button>
                 </td>
               </tr>
             </tbody>
@@ -255,7 +254,7 @@
             @change="handlePageChange"
           />
         </div>
-      </div>
+      </UiCard>
 
       <!-- 审核弹窗：阅读、AI 预审、挂栏目、意见与通过/驳回都在这一扇里完成 -->
       <a-modal
@@ -330,8 +329,6 @@
                   <a-button
                     v-if="aiFixableItems.length"
                     size="small"
-                    type="primary"
-                    ghost
                     :loading="aiFixing && !aiFixingCode"
                     :disabled="isPlatformMode || aiFixing || readinessLoading"
                     @click="aiFixArticle()"
@@ -346,7 +343,7 @@
                   :message="`发布前体检读取失败：${readinessError}`"
                 >
                   <template #description>
-                    <a-button size="small" :loading="readinessLoading" @click="reloadPreflight">重试</a-button>
+                    <a-button size="small" :loading="readinessLoading" :disabled="readinessLoading" @click="reloadPreflight">重试</a-button>
                   </template>
                 </a-alert>
                 <div v-else-if="readinessLoading && !readiness" class="readiness-loading">正在体检…</div>
@@ -367,7 +364,6 @@
                         <a-button
                           v-if="item.aiFixable"
                           size="small"
-                          type="primary"
                           :loading="aiFixingCode === item.code"
                           :disabled="isPlatformMode || aiFixing || readinessLoading"
                           @click="aiFixItem(item.code)"
@@ -541,7 +537,6 @@
             </div>
             <div class="foot-btns">
               <a-button
-                type="primary"
                 danger
                 size="large"
                 class="reject-btn"
@@ -570,8 +565,80 @@
         </div>
       </a-modal>
 
-      <!-- 驳回弹窗 -->
-      <a-modal v-model:open="showRejectModal" title="驳回原因" @ok="rejectArticle">
+      <!-- 文章预览抽屉：点列表行打开，右侧 440px；底部固定「驳回」（默认）与「通过」（唯一蓝色主按钮） -->
+      <UiDrawer
+        v-model:open="previewOpen"
+        title="文章预览"
+        :subtitle="currentArticle ? `P${currentArticle.priority} · ${articleStatusMeta(currentArticle.status).label}` : ''"
+        :width="440"
+      >
+        <div v-if="currentArticle" class="preview-drawer">
+          <div class="preview-tags">
+            <a-tag :color="getPriorityColor(currentArticle.priority)">
+              <FlagOutlined /> P{{ currentArticle.priority }}
+            </a-tag>
+            <a-tag :color="articleStatusMeta(currentArticle.status).color">
+              {{ articleStatusMeta(currentArticle.status).label }}
+            </a-tag>
+            <a-tag v-if="normalizedRelevance(currentArticle) === 'off_topic'" color="red">与站点无关</a-tag>
+            <a-tag v-else-if="normalizedRelevance(currentArticle) === 'unknown'" color="orange">相关性待确认</a-tag>
+            <a-tag v-else color="green">与站点业务相关</a-tag>
+          </div>
+          <h2 class="preview-title">{{ currentArticle.title }}</h2>
+          <div class="preview-meta">
+            <span><UserOutlined /> {{ currentArticle.reviewer || '未分配' }}</span>
+            <span><CalendarOutlined /> {{ formatDateTime(currentArticle.createdAt) }}</span>
+            <span><GlobalOutlined /> {{ languageLabel(currentArticle.sourceLocale) }}</span>
+            <span><FolderOutlined /> {{ currentArticle.columnName || '未挂栏目' }}</span>
+            <span><FileTextOutlined /> {{ currentArticle.wordCount }} 字</span>
+          </div>
+          <div class="preview-hints">
+            <div v-if="readinessLoading" class="preview-hint">发布前体检读取中…</div>
+            <div v-else-if="readinessError" class="preview-hint is-bad">发布前体检读取失败：{{ readinessError }}</div>
+            <div v-else-if="readiness && !readiness.ready" class="preview-hint is-warn">
+              发布前待补齐 {{ readiness.missingCount }} 项，未达标前不能通过
+            </div>
+            <div v-else-if="readiness" class="preview-hint is-good">发布前体检已达标</div>
+            <div
+              v-if="currentArticle.originalScore != null || currentArticle.qualityScore != null"
+              class="preview-hint"
+            >
+              原创度 {{ scoreText(currentArticle.originalScore, '%') }} · 质量分
+              {{ scoreText(currentArticle.qualityScore, '分') }} · 相关性 {{ scoreText(currentArticle.relevanceScore, '分') }}
+            </div>
+          </div>
+          <div class="preview-kicker">正文预览</div>
+          <div class="preview-excerpt article-preview" v-html="highlightContent(currentArticle.content)"></div>
+          <button type="button" class="preview-full-link" @click="openReview(currentArticle)">
+            查看全文与发布前体检（AI 预审 / 栏目 / 审核意见）→
+          </button>
+        </div>
+        <template #footer>
+          <a-button danger :disabled="isPlatformMode || !currentArticle" @click="showRejectModal = true">
+            驳回
+          </a-button>
+          <a-tooltip :title="previewPassBlockedReason">
+            <a-button
+              type="primary"
+              class="preview-pass-btn"
+              :disabled="isPlatformMode || !currentArticle || previewPassBlocked"
+              @click="passArticle"
+            >
+              <template #icon><CheckCircleOutlined /></template>
+              通过
+            </a-button>
+          </a-tooltip>
+        </template>
+      </UiDrawer>
+
+      <!-- 驳回原因：小 Sheet，文案与逻辑沿用原驳回弹窗 -->
+      <UiSheet
+        v-model:open="showRejectModal"
+        title="驳回原因"
+        :width="420"
+        confirm-text="确认驳回"
+        @confirm="rejectArticle"
+      >
         <a-form layout="vertical">
           <a-form-item label="预设原因">
             <a-select v-model:value="rejectReason" placeholder="选择预设原因" style="width: 100%">
@@ -585,11 +652,18 @@
             <a-textarea v-model:value="rejectDetail" placeholder="请输入具体说明" :rows="4" />
           </a-form-item>
         </a-form>
-      </a-modal>
+      </UiSheet>
 
-      <!-- 批量驳回弹窗 -->
-      <a-modal v-model:open="showBatchRejectModal" title="批量驳回" :confirm-loading="batchLoading" @ok="batchReject">
-        <a-alert message="提示" :description="`将批量驳回 ${selectedRows.length} 篇文章`" type="info" style="margin-bottom: 16px" />
+      <!-- 批量驳回：小 Sheet -->
+      <UiSheet
+        v-model:open="showBatchRejectModal"
+        title="批量驳回"
+        :width="420"
+        confirm-text="确认驳回"
+        :loading="batchLoading"
+        @confirm="batchReject"
+      >
+        <a-alert message="提示" :description="`将批量驳回 ${selectedRows.length} 篇文章`" type="info" />
         <a-form layout="vertical">
           <a-form-item label="驳回原因">
             <a-select v-model:value="batchRejectReason" placeholder="选择原因" style="width: 100%">
@@ -598,10 +672,10 @@
             </a-select>
           </a-form-item>
         </a-form>
-      </a-modal>
+      </UiSheet>
 
-      <!-- 优先级说明弹窗 -->
-      <a-modal v-model:open="showPriorityGuide" title="优先级说明" :footer="null" width="500px">
+      <!-- 优先级说明：小 Sheet -->
+      <UiSheet v-model:open="showPriorityGuide" title="优先级说明" :width="420" :show-footer="false">
         <div class="priority-guide">
           <div class="priority-item">
             <a-tag color="red">P0</a-tag>
@@ -620,7 +694,7 @@
             <span>低优 - 3个工作日内完成</span>
           </div>
         </div>
-      </a-modal>
+      </UiSheet>
     </a-spin>
   </div>
 </template>
@@ -663,15 +737,21 @@ import { vocabularyApi, findProfileQuestion, PROFILE_QUESTION_KEYS } from '../..
 import { describeHttpError } from '../../api/http'
 import { langName, localeStateText } from '../../utils/localeStamps'
 import EmptyListHint from '../../components/EmptyListHint.vue'
+import { UiCard, UiDrawer, UiSheet } from '../../components/ui'
 import { asEmptyReason, type EmptyReason } from '../../utils/emptyPage'
 import { useAuthStore } from '../../stores/auth'
 import { articleStatusMeta } from '../../utils/contentStatus'
 import { formatDateTime, formatDecimal, formatPercent } from '../../utils/format'
 import { logError } from '../../utils/errorLog'
 import PageTitle from '../../components/PageTitle.vue'
+import { ROBOT_PAGE_CARDS } from '../../copy/robot'
+import { useRobotNotices } from '../../composables/useRobotNotices'
 
 const authStore = useAuthStore()
 const router = useRouter()
+
+// 首访那一句与页头问号读的是 copy/robot.ts 里的同一张卡（SPEC-UI-11 R-9）
+const robot = useRobotNotices()
 /** 这一屏的请求会打到哪一家：超管跟右上角走，租户用户由登录态定 */
 const requestedTenantId = computed(() => (authStore.isSuperAdmin ? authStore.selectedTenantId : authStore.tenantId))
 /** 平台档 = 超管没选客户：待审与统计都按客户存，这一档不发请求、写口全灰 */
@@ -743,6 +823,8 @@ function handleSiteChange(value: unknown) {
 const reviewOpinion = ref('')
 /** 审核在弹窗里做：打开哪一篇就把那一篇挂到 currentArticle 上 */
 const reviewModalOpen = ref(false)
+/** 点列表行打开右侧预览抽屉（440px），抽屉里展示预览与通过/驳回 */
+const previewOpen = ref(false)
 /** 发布前体检：发布口会拦下的缺项提前在审核阶段暴露，附修改建议与 AI/手动修改入口 */
 const readiness = ref<ReadinessResult | null>(null)
 const readinessLoading = ref(false)
@@ -756,6 +838,26 @@ const passBlockedReason = computed(() => {
   if (normalizedRelevance(currentArticle.value) === 'off_topic') return 'AI 预审判定与站点业务无关，不能审核通过'
   if (readinessBlocked.value) {
     return `发布前体检还有 ${readiness.value?.missingCount ?? 0} 项未达标，请先按建议修改或让 AI 补齐`
+  }
+  return ''
+})
+/** 预览抽屉里的「通过」必须等发布前体检读到并达标后才放开 */
+const previewPassBlocked = computed(() => {
+  if (!currentArticle.value) return true
+  if (normalizedRelevance(currentArticle.value) === 'off_topic') return true
+  if (readinessLoading.value || !readiness.value) return true
+  return !readiness.value.ready
+})
+const previewPassBlockedReason = computed(() => {
+  if (!currentArticle.value) return ''
+  if (normalizedRelevance(currentArticle.value) === 'off_topic') return 'AI 预审判定与站点业务无关，不能审核通过'
+  if (readinessLoading.value || !readiness.value) {
+    return readinessError.value
+      ? `发布前体检读取失败：${readinessError.value}`
+      : '发布前体检读取中，体检达标后才能通过'
+  }
+  if (!readiness.value.ready) {
+    return `发布前体检还有 ${readiness.value.missingCount ?? 0} 项未达标，请先按建议修改或让 AI 补齐`
   }
   return ''
 })
@@ -1069,9 +1171,9 @@ function isUrgent(article: any) {
 
 function getScoreColor(score?: number) {
   const s = score || 0
-  if (s >= 80) return '#52c41a'
-  if (s >= 60) return '#faad14'
-  return '#ff4d4f'
+  if (s >= 80) return 'var(--ui-green-text)'
+  if (s >= 60) return 'var(--ui-orange-text)'
+  return 'var(--ui-danger-text)'
 }
 
 /** 预审分数是模型给出的估计，缺结果时显示占位而不是 0 分 */
@@ -1140,8 +1242,15 @@ function selectArticle(article: any) {
 }
 
 function openReview(article: any) {
+  previewOpen.value = false
   selectArticle(article)
   reviewModalOpen.value = true
+  loadPreflight(article)
+}
+
+function openPreview(article: any) {
+  selectArticle(article)
+  previewOpen.value = true
   loadPreflight(article)
 }
 
@@ -1152,7 +1261,12 @@ function closeReview() {
 
 // 点遮罩/右上角关弹窗同样把选中态清掉，避免下次打开残留上一篇的意见与栏目
 watch(reviewModalOpen, (open) => {
-  if (!open) currentArticle.value = null
+  if (!open && !previewOpen.value) currentArticle.value = null
+})
+
+// 关预览抽屉时同样清掉选中态（如果完整审核弹窗没开着）
+watch(previewOpen, (open) => {
+  if (!open && !reviewModalOpen.value) currentArticle.value = null
 })
 
 function toggleSelect(article: any) {
@@ -1258,6 +1372,7 @@ async function loadData() {
     articles.value = []
     currentArticle.value = null
     reviewModalOpen.value = false
+    previewOpen.value = false
     selectedRows.value = []
     page.value = 1
     listTotal.value = 0
@@ -1342,6 +1457,7 @@ async function doApprove(confirmRelevance: boolean) {
       message.success('审核通过')
     }
     reviewModalOpen.value = false
+    previewOpen.value = false
     await loadData()
     currentArticle.value = null
   } catch (error) {
@@ -1397,6 +1513,7 @@ async function rejectArticle() {
     message.success('已驳回')
     showRejectModal.value = false
     reviewModalOpen.value = false
+    previewOpen.value = false
     await loadData()
     currentArticle.value = null
   } catch (error) {
@@ -1516,6 +1633,12 @@ async function startReaudit() {
 }
 
 onMounted(() => {
+  // 这一页做什么与这一屏的数据无关，挂载说一句；同会话只说一次
+  const card = ROBOT_PAGE_CARDS['workspace.review-panel.intro']
+  robot.announce(
+    { key: 'workspace.review-panel.intro', category: 'scope', text: card.text, detail: card.detail, once: 'session' },
+    { ready: true }
+  )
   loadLanguageVocabulary()
   loadSiteOptions()
   loadData()
@@ -1550,63 +1673,61 @@ watch(statusFilter, (next, prev) => {
 .review-panel-page {
   width: 100%;
   padding: 0;
+  font-family: var(--ui-font-family);
+  color: var(--ui-label);
 
   .scope-hint {
-    margin-bottom: 16px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-dense);
-    line-height: 20px;
+    margin-bottom: var(--ui-gap);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 }
 
-/* 顶部 KPI 条：四格等宽，数据口径同 reviewApi.getReviewStats */
+/* 顶部 KPI 条：四格等宽纯白指标卡，数据口径同 reviewApi.getReviewStats */
 .kpi-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: var(--ui-gap);
+  margin-bottom: var(--ui-gap);
 }
 
-.kpi-card {
+.kpi-row .kpi-card {
   position: relative;
-  display: flex;
+  flex-direction: row;
   align-items: center;
-  gap: 16px;
-  padding: 16px 20px;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
+  gap: 12px;
+  border-radius: var(--ui-radius-tile);
 }
 
 .kpi-ico {
   display: grid;
   place-items: center;
   flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--admin-radius-control);
-  font-size: var(--admin-font-size-page);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  font-size: 18px;
 }
 
 .kpi-ico--pending {
-  background: var(--admin-primary-soft);
-  color: var(--admin-primary);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
 }
 
 .kpi-ico--passed {
-  background: var(--admin-success-bg);
-  color: var(--admin-success-text);
+  background: color-mix(in srgb, var(--ui-green-text) 12%, var(--ui-surface));
+  color: var(--ui-green-text);
 }
 
 .kpi-ico--rejected {
-  background: var(--admin-fail-bg);
-  color: var(--admin-danger-text);
+  background: color-mix(in srgb, var(--ui-danger-text) 12%, var(--ui-surface));
+  color: var(--ui-danger-text);
 }
 
 .kpi-ico--rate {
-  background: var(--admin-wait-bg);
-  color: var(--admin-burn-text);
+  background: color-mix(in srgb, var(--ui-orange-text) 12%, var(--ui-surface));
+  color: var(--ui-orange-text);
 }
 
 .kpi-body {
@@ -1614,43 +1735,40 @@ watch(statusFilter, (next, prev) => {
 }
 
 .stat-value {
-  font-size: var(--admin-font-size-display);
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--admin-text-primary);
-  font-variant-numeric: var(--admin-font-nums);
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
+  line-height: var(--ui-font-metric-line);
+  color: var(--ui-label);
+  font-variant-numeric: tabular-nums;
 }
 
 .kpi-label {
-  margin-top: 4px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  margin-top: 2px;
+  font-size: var(--ui-font-micro);
+  color: var(--ui-label-2);
 }
 
 .kpi-extra {
   position: absolute;
-  right: 16px;
-  bottom: 12px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-  font-variant-numeric: var(--admin-font-nums);
+  right: 14px;
+  bottom: 10px;
+  font-size: var(--ui-font-micro);
+  color: var(--ui-label-3);
+  font-variant-numeric: tabular-nums;
 }
 
-/* 文章列表 */
+/* 文章列表：纯白内容卡，玻璃只留给浮层与控件 */
 .list-panel {
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  box-shadow: var(--admin-shadow-soft);
   overflow: hidden;
+  border-radius: var(--ui-radius-card);
 }
 
 .list-head {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border-bottom: 1px solid var(--admin-border-soft);
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--ui-hairline);
 }
 
 .list-head-row {
@@ -1667,9 +1785,10 @@ watch(statusFilter, (next, prev) => {
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
-  font-size: var(--admin-font-size-body);
-  font-weight: 600;
-  color: var(--admin-text-primary);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  color: var(--ui-label);
 }
 
 .list-count {
@@ -1679,18 +1798,18 @@ watch(statusFilter, (next, prev) => {
   min-width: 22px;
   height: 20px;
   padding: 0 8px;
-  border-radius: 999px;
-  background: var(--admin-primary-soft);
-  color: var(--admin-primary);
-  font-size: var(--admin-font-size-caption);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-micro);
   font-weight: 600;
-  font-variant-numeric: var(--admin-font-nums);
+  font-variant-numeric: tabular-nums;
 }
 
 .list-page-note {
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
   font-weight: 400;
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
   white-space: nowrap;
 }
 
@@ -1699,14 +1818,14 @@ watch(statusFilter, (next, prev) => {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .batch-count {
   margin-right: 4px;
   white-space: nowrap;
-  font-variant-numeric: var(--admin-font-nums);
+  font-variant-numeric: tabular-nums;
 }
 
 .list-tools {
@@ -1714,7 +1833,7 @@ watch(statusFilter, (next, prev) => {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px;
 }
 
 .seg {
@@ -1725,14 +1844,15 @@ watch(statusFilter, (next, prev) => {
 
 .seg .filter-tag {
   margin-inline-end: 0;
-  border-radius: 999px;
-  font-size: var(--admin-font-size-caption);
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-font-caption);
   cursor: pointer;
   user-select: none;
+  transition: box-shadow var(--ui-dur-fast) ease;
 }
 
 .seg .filter-tag.active {
-  box-shadow: 0 0 0 2px var(--admin-primary-glow);
+  box-shadow: 0 0 0 2px var(--ui-focus-ring);
 }
 
 .list-tools-actions {
@@ -1757,41 +1877,42 @@ watch(statusFilter, (next, prev) => {
 
 .article-table {
   width: 100%;
-  min-width: 1160px;
+  min-width: 1120px;
   border-collapse: collapse;
   table-layout: auto;
 }
 
 .article-table thead th {
-  padding: 12px 16px;
-  background: var(--admin-surface-subtle);
-  border-bottom: 1px solid var(--admin-border-soft);
-  font-size: var(--admin-font-size-caption);
+  padding: 10px 14px;
+  background: var(--ui-surface-subtle);
+  border-bottom: 1px solid var(--ui-hairline);
+  font-size: var(--ui-font-micro);
   font-weight: 600;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
   text-align: left;
   white-space: nowrap;
 }
 
 .article-table tbody td {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--admin-border-soft);
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-secondary);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ui-hairline);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+  color: var(--ui-label-2);
   vertical-align: middle;
 }
 
 .article-card-item {
   cursor: pointer;
-  transition: background 0.12s;
+  transition: background var(--ui-dur-fast) ease;
 }
 
 .article-card-item:hover td {
-  background: var(--admin-fill-hover);
+  background: var(--ui-fill-hover);
 }
 
 .article-card-item.is-urgent td:first-child {
-  box-shadow: inset 3px 0 0 var(--admin-danger-text);
+  box-shadow: inset 3px 0 0 var(--ui-danger-text);
 }
 
 .col-check {
@@ -1813,11 +1934,11 @@ watch(statusFilter, (next, prev) => {
   align-items: center;
   height: 22px;
   padding: 0 8px;
-  border-radius: 999px;
-  background: var(--admin-surface-subtle);
-  border: 1px solid var(--admin-border-soft);
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
   white-space: nowrap;
 }
 
@@ -1827,17 +1948,17 @@ watch(statusFilter, (next, prev) => {
 }
 
 .title-text {
-  font-size: var(--admin-font-size-body);
+  font-size: var(--ui-font-body);
   font-weight: 600;
-  line-height: 1.45;
-  color: var(--admin-text-primary);
+  line-height: var(--ui-font-body-line);
+  color: var(--ui-label);
 }
 
 .title-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 6px;
+  margin-top: 6px;
 }
 
 .title-tags .ant-tag {
@@ -1847,7 +1968,7 @@ watch(statusFilter, (next, prev) => {
 .cell-num,
 .cell-time {
   white-space: nowrap;
-  font-variant-numeric: var(--admin-font-nums);
+  font-variant-numeric: tabular-nums;
 }
 
 .cell-scores {
@@ -1866,32 +1987,32 @@ watch(statusFilter, (next, prev) => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
   font-weight: 500;
-  font-variant-numeric: var(--admin-font-nums);
+  font-variant-numeric: tabular-nums;
 }
 
 .mini-score-empty {
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
 }
 
 .empty-list {
-  padding: 48px 16px;
+  padding: 44px 16px;
 }
 
 .filter-miss {
   margin: 0;
   text-align: center;
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-body);
   line-height: 1.7;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
 }
 
 .list-pager {
   display: flex;
   justify-content: flex-end;
-  padding: 12px 16px;
-  border-top: 1px solid var(--admin-border-soft);
+  padding: 10px 16px;
+  border-top: 1px solid var(--ui-hairline);
 }
 
 .priority-guide {
@@ -1904,8 +2025,8 @@ watch(statusFilter, (next, prev) => {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-body);
+  color: var(--ui-label-2);
 }
 
 @media (max-width: 1080px) {
@@ -1915,11 +2036,11 @@ watch(statusFilter, (next, prev) => {
 }
 
 
-/* 审核弹窗 */
+/* 审核弹窗（完整审核：正文、发布前体检、AI 预审、意见与结论） */
 .review-modal-body {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--ui-gap);
 }
 
 .review-modal-head {
@@ -1943,17 +2064,17 @@ watch(statusFilter, (next, prev) => {
   align-items: center;
   gap: 4px;
   margin-left: auto;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-3);
 }
 
 .read-title {
   margin: 0 0 8px;
-  font-family: var(--admin-font-serif);
-  font-size: var(--admin-font-size-page);
-  font-weight: 700;
-  line-height: 1.35;
-  color: var(--admin-text-primary);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-page-title);
+  font-weight: var(--ui-font-page-title-weight);
+  line-height: var(--ui-font-page-title-line);
+  color: var(--ui-label);
 }
 
 .read-meta {
@@ -1961,8 +2082,8 @@ watch(statusFilter, (next, prev) => {
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 16px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .read-meta span {
@@ -1980,8 +2101,8 @@ watch(statusFilter, (next, prev) => {
 }
 
 .read-action-label {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
   white-space: nowrap;
 }
 
@@ -1992,7 +2113,7 @@ watch(statusFilter, (next, prev) => {
 .review-modal-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 16px;
+  gap: var(--ui-gap);
   height: min(56vh, 560px);
   min-height: 360px;
 }
@@ -2001,7 +2122,7 @@ watch(statusFilter, (next, prev) => {
   min-width: 0;
   overflow-y: auto;
   padding-right: 16px;
-  border-right: 1px solid var(--admin-border-soft);
+  border-right: 1px solid var(--ui-hairline);
 }
 
 .modal-inspect-pane {
@@ -2012,36 +2133,36 @@ watch(statusFilter, (next, prev) => {
 
 .article-kicker {
   margin-bottom: 8px;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-micro);
   font-weight: 600;
   letter-spacing: 1px;
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
 }
 
 .article-preview {
-  font-family: var(--admin-font-serif);
-  font-size: var(--admin-font-size-title);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
   line-height: 1.85;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
   word-break: break-word;
 
   :deep(h1) {
     margin: 0 0 16px;
-    font-size: var(--admin-font-size-display);
-    font-weight: 700;
-    line-height: 1.35;
+    font-size: var(--ui-font-page-title);
+    font-weight: var(--ui-font-page-title-weight);
+    line-height: var(--ui-font-page-title-line);
   }
 
   :deep(h2) {
     margin: 24px 0 12px;
-    font-size: var(--admin-font-size-page);
-    font-weight: 700;
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
     line-height: 1.4;
   }
 
   :deep(h3) {
     margin: 16px 0 8px;
-    font-size: var(--admin-font-size-title);
+    font-size: var(--ui-font-body);
     font-weight: 600;
   }
 
@@ -2061,56 +2182,56 @@ watch(statusFilter, (next, prev) => {
 
   :deep(img) {
     max-width: 100%;
-    border-radius: var(--admin-radius-control);
+    border-radius: var(--ui-radius-field);
   }
 
   :deep(blockquote) {
     margin: 0 0 16px;
     padding: 8px 16px;
-    border-left: 3px solid var(--admin-primary-line);
-    background: var(--admin-surface-subtle);
-    color: var(--admin-text-secondary);
+    border-left: 3px solid var(--ui-accent);
+    background: var(--ui-surface-subtle);
+    color: var(--ui-label-2);
   }
 
   :deep(a) {
-    color: var(--admin-primary);
+    color: var(--ui-accent-text);
   }
 
   :deep(pre) {
     margin: 0 0 16px;
     padding: 12px;
     overflow-x: auto;
-    border-radius: var(--admin-radius-control);
-    background: var(--admin-surface-subtle);
-    font-size: var(--admin-font-size-dense);
+    border-radius: var(--ui-radius-field);
+    background: var(--ui-surface-subtle);
+    font-size: var(--ui-font-caption);
   }
 
   :deep(code) {
-    font-size: var(--admin-font-size-dense);
+    font-size: var(--ui-font-caption);
   }
 
   :deep(table) {
     width: 100%;
     margin-bottom: 16px;
     border-collapse: collapse;
-    font-family: var(--admin-font-family);
-    font-size: var(--admin-font-size-dense);
+    font-family: var(--ui-font-family);
+    font-size: var(--ui-font-caption);
   }
 
   :deep(th),
   :deep(td) {
     padding: 8px;
-    border: 1px solid var(--admin-border-soft);
+    border: 1px solid var(--ui-hairline);
     text-align: left;
   }
 }
 
 /* 发布前体检：发布口会拦下的缺项在审核弹窗里提前露出 */
 .readiness-card {
-  padding: 16px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card);
-  background: var(--admin-surface);
+  padding: 14px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface);
 }
 
 .readiness-head {
@@ -2126,15 +2247,15 @@ watch(statusFilter, (next, prev) => {
   flex: none;
   width: 28px;
   height: 28px;
-  border-radius: var(--admin-radius-control);
-  background: var(--admin-primary-soft);
-  color: var(--admin-primary);
-  font-size: var(--admin-font-size-title);
+  border-radius: 50%;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  font-size: 14px;
 }
 
 .readiness-head b {
-  font-size: var(--admin-font-size-body);
-  color: var(--admin-text-primary);
+  font-size: var(--ui-font-body);
+  color: var(--ui-label);
 }
 
 .readiness-head .ant-btn {
@@ -2142,8 +2263,8 @@ watch(statusFilter, (next, prev) => {
 }
 
 .readiness-loading {
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 
 .readiness-list {
@@ -2158,7 +2279,7 @@ watch(statusFilter, (next, prev) => {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 0;
-  border-top: 1px solid var(--admin-border-soft);
+  border-top: 1px solid var(--ui-hairline);
 
   &:first-child {
     border-top: none;
@@ -2171,16 +2292,16 @@ watch(statusFilter, (next, prev) => {
 }
 
 .readiness-item-msg {
-  color: var(--admin-text-primary);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
 }
 
 .readiness-item-suggestion {
   margin-top: 4px;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
-  line-height: 18px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
 .readiness-item-actions {
@@ -2191,10 +2312,10 @@ watch(statusFilter, (next, prev) => {
 }
 
 .ai-card {
-  padding: 16px;
-  border: 1px solid var(--admin-info-line);
-  border-radius: var(--admin-radius-card);
-  background: var(--admin-info-bg);
+  padding: 14px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface-subtle);
 }
 
 .ai-head {
@@ -2210,15 +2331,16 @@ watch(statusFilter, (next, prev) => {
   flex: none;
   width: 28px;
   height: 28px;
-  border-radius: var(--admin-radius-control);
-  background: var(--admin-surface);
-  color: var(--admin-ai-text);
-  font-size: var(--admin-font-size-title);
+  border-radius: 50%;
+  background: var(--ui-surface);
+  color: var(--ui-accent-text);
+  font-size: 14px;
+  box-shadow: var(--ui-shadow-control);
 }
 
 .ai-head b {
-  font-size: var(--admin-font-size-body);
-  color: var(--admin-text-primary);
+  font-size: var(--ui-font-body);
+  color: var(--ui-label);
 }
 
 .ai-head .ant-btn {
@@ -2231,29 +2353,29 @@ watch(statusFilter, (next, prev) => {
   gap: 8px;
   margin-bottom: 12px;
   padding: 8px 12px;
-  border-radius: var(--admin-radius-control);
-  font-size: var(--admin-font-size-dense);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-font-body);
   font-weight: 600;
 }
 
 .verdict--good {
-  background: var(--admin-success-bg);
-  color: var(--admin-success-text);
+  background: color-mix(in srgb, var(--ui-green-text) 12%, var(--ui-surface));
+  color: var(--ui-green-text);
 }
 
 .verdict--warn {
-  background: var(--admin-wait-bg);
-  color: var(--admin-burn-text);
+  background: color-mix(in srgb, var(--ui-orange-text) 12%, var(--ui-surface));
+  color: var(--ui-orange-text);
 }
 
 .verdict--bad {
-  background: var(--admin-fail-bg);
-  color: var(--admin-danger-text);
+  background: color-mix(in srgb, var(--ui-danger-text) 12%, var(--ui-surface));
+  color: var(--ui-danger-text);
 }
 
 .verdict--neutral {
-  background: var(--admin-surface-subtle);
-  color: var(--admin-text-secondary);
+  background: var(--ui-fill);
+  color: var(--ui-label-2);
 }
 
 .relevance-alert {
@@ -2270,24 +2392,24 @@ watch(statusFilter, (next, prev) => {
 .score-cell {
   min-width: 0;
   padding: 8px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
-  background: var(--admin-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface);
 }
 
 .score-cell .lab {
   margin-bottom: 4px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-micro);
+  color: var(--ui-label-2);
   white-space: nowrap;
 }
 
 .score-cell .val {
   margin-bottom: 4px;
-  font-size: var(--admin-font-size-title);
-  font-weight: 700;
-  color: var(--admin-text-primary);
-  font-variant-numeric: var(--admin-font-nums);
+  font-size: var(--ui-font-section-title);
+  font-weight: 600;
+  color: var(--ui-label);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -2300,16 +2422,16 @@ watch(statusFilter, (next, prev) => {
   align-items: center;
   gap: 4px;
   margin: 12px 0 8px;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-micro);
   font-weight: 600;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
 }
 
 .ai-opinion {
   margin: 0;
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-body);
   line-height: 1.7;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
 }
 
 .ai-risk {
@@ -2318,16 +2440,16 @@ watch(statusFilter, (next, prev) => {
   gap: 8px;
   margin-top: 8px;
   padding: 8px 12px;
-  border-radius: var(--admin-radius-control);
-  background: var(--admin-wait-bg);
-  color: var(--admin-text-primary);
-  font-size: var(--admin-font-size-caption);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-orange-text) 12%, var(--ui-surface));
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
 }
 
 .ai-risk > .anticon {
   flex: none;
   margin-top: 2px;
-  color: var(--admin-burn-text);
+  color: var(--ui-orange-text);
 }
 
 .ai-risk-body {
@@ -2336,7 +2458,7 @@ watch(statusFilter, (next, prev) => {
 
 .ai-risk .ai-sub {
   margin: 0 0 8px;
-  color: var(--admin-burn-text);
+  color: var(--ui-orange-text);
 }
 
 .sensitive-words {
@@ -2351,8 +2473,8 @@ watch(statusFilter, (next, prev) => {
 
 .inspect-divider {
   height: 1px;
-  margin: 16px 0;
-  background: var(--admin-border-soft);
+  margin: 14px 0;
+  background: var(--ui-hairline);
 }
 
 .sec-title {
@@ -2360,15 +2482,15 @@ watch(statusFilter, (next, prev) => {
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-body);
   font-weight: 600;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
 }
 
 .sec-title span {
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
   font-weight: 400;
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
 }
 
 .tpl-row {
@@ -2380,7 +2502,7 @@ watch(statusFilter, (next, prev) => {
 
 .tpl-row .template-tag {
   margin-inline-end: 0;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-pill);
   cursor: pointer;
 }
 
@@ -2396,19 +2518,19 @@ watch(statusFilter, (next, prev) => {
   flex-wrap: wrap;
   gap: 12px;
   padding-top: 12px;
-  border-top: 1px solid var(--admin-border-soft);
+  border-top: 1px solid var(--ui-hairline);
 }
 
 .foot-hint {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .foot-hint .anticon {
-  color: var(--admin-primary);
+  color: var(--ui-accent-text);
 }
 
 .foot-btns {
@@ -2429,6 +2551,120 @@ watch(statusFilter, (next, prev) => {
   padding: 32px 0;
 }
 
+/* 右侧 440px 预览抽屉：点击列表行打开，底部固定 驳回 / 通过 */
+.preview-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.preview-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.preview-tags .ant-tag {
+  margin-inline-end: 0;
+}
+
+.preview-title {
+  margin: 0;
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.4;
+  color: var(--ui-label);
+}
+
+.preview-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
+}
+
+.preview-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.preview-hints {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preview-hint {
+  padding: 7px 10px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
+
+  &.is-good {
+    border-color: color-mix(in srgb, var(--ui-green-text) 24%, transparent);
+    color: var(--ui-green-text);
+  }
+
+  &.is-warn {
+    border-color: color-mix(in srgb, var(--ui-orange-text) 24%, transparent);
+    color: var(--ui-orange-text);
+  }
+
+  &.is-bad {
+    border-color: color-mix(in srgb, var(--ui-danger-text) 24%, transparent);
+    color: var(--ui-danger-text);
+  }
+}
+
+.preview-kicker {
+  font-size: var(--ui-font-micro);
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: var(--ui-label-3);
+}
+
+.preview-excerpt {
+  max-height: 260px;
+  overflow: hidden;
+  padding: 12px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface);
+}
+
+.preview-full-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-accent-text);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ui-accent-pressed);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+    border-radius: var(--ui-radius-sm);
+  }
+}
+
+.preview-pass-btn {
+  min-width: 96px;
+}
+
 @media (max-width: 960px) {
   .review-modal-grid {
     grid-template-columns: 1fr;
@@ -2441,7 +2677,7 @@ watch(statusFilter, (next, prev) => {
     padding-right: 0;
     padding-bottom: 16px;
     border-right: none;
-    border-bottom: 1px solid var(--admin-border-soft);
+    border-bottom: 1px solid var(--ui-hairline);
   }
 
   .modal-inspect-pane {

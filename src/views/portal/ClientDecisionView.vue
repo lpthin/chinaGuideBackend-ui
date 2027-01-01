@@ -11,6 +11,8 @@ import {
   type ClientBriefCandidate,
   type ClientBriefView
 } from '@/api/siteBriefDelivery'
+import { APP_NAME } from '@/copy/brand'
+import { UiAmbient, UiCard } from '@/components/ui'
 
 /**
  * 客户选择页（Spec-C §7 新增页 ClientDecisionView、§5 的两行公开端点、§8 P4）。
@@ -197,281 +199,832 @@ async function submit() {
     submitting.value = false
   }
 }
+
+/** 底部确认条的「留言」：把阅读位置带回意见框并聚焦，不新增任何提交路径 */
+const noteRef = ref<HTMLTextAreaElement | null>(null)
+function focusNote() {
+  const node = noteRef.value
+  if (!node) return
+  const reduceMotion = typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  node.focus({ preventScroll: true })
+  node.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
+}
 </script>
 
 <template>
-  <main class="client-decision">
-    <header class="client-decision__head">
-      <h1>{{ headerTitle }}</h1>
-      <p class="client-decision__sub">这几套是照着你提的需求做出来的站点，点开任意一套都能直接看整站；
-        看中哪一套就在下面选一选，再写一句要改什么。</p>
-    </header>
-
-    <!-- 地址里根本没有令牌：不是链接作废，是这条地址抄错了 -->
-    <section v-if="state === 'no-token'" class="client-decision__panel">
-      <h2>这条地址里没有凭证</h2>
-      <p>方案链接是「地址本身就带钥匙」的：请回平台发给你的那条完整链接里点进来。
-        这一页不问姓名、邮箱、手机号——拿到链接的人就是你，凭证抄错了才会打不开。</p>
-    </section>
-
-    <section v-else-if="state === 'loading'" class="client-decision__panel">
-      <p>正在读这一单的方案……</p>
-    </section>
-
-    <!-- 请求没走通 vs. 后端回了 404：两种实话两句说法，谁都不演谁 -->
-    <section v-else-if="state === 'failed'" class="client-decision__panel">
-      <h2>{{ linkRevoked ? '这条链接已经不再生效' : '方案没读出来：这一发请求没走通' }}</h2>
-      <p class="client-decision__quote">这一页打不开时，服务器回的那一句：{{ loadError }}</p>
-      <p v-if="linkRevoked">改过需求重跑、或已经选定并交付之后，旧的那几条链接会被作废（这是刻意的：
-        作废的方案不能再被点开）。要新的链接请找平台对接人。</p>
-      <template v-else>
-        <p>这不是链接作废：服务或网络通了就能再看。先重试一次，还是不行再找平台。</p>
-        <button type="button" class="client-decision__button" @click="load">重新读取</button>
-      </template>
-    </section>
-
-    <!-- 后端对「令牌无效/已撤销/已转正/重跑后作废/被限流」回的是同一个空清单：
-         对这几种情况这句话都成立，所以它不是假话，也不比别人多知道一点 -->
-    <section v-else-if="state === 'unavailable'" class="client-decision__panel">
-      <h2>这条链接现在打不开方案</h2>
-      <p>链接无效、已过期（预览链接 14 天有效）、或这一单已经交付或收掉了——旧链接作废之后就是这个样子。
-        要重看请找平台对接人要一条新链接。</p>
-      <p class="client-decision__muted">这一页不显示任何「看起来像成功」的东西：没有候选、也没有提交入口。</p>
-    </section>
-
-    <template v-else>
-      <!-- §9-4 / §6.7 那两句原话来自响应体（后端把它们当法务口径，不是 UI 装饰），一个字不改 -->
-      <p v-if="view?.demoNotice" class="client-decision__notice">{{ view.demoNotice }}</p>
-      <p v-else class="client-decision__muted">这条链接没带演示内容的说明：那句话没随链接回来，这里不替它编一句。</p>
-      <p v-if="view?.previewNotice" class="client-decision__notice">{{ view.previewNotice }}</p>
-
-      <p class="client-decision__diff" :class="{ 'client-decision__diff--weak': !difference.visible }">
-        {{ difference.text }}
-      </p>
-      <p v-if="!hasDifferentiationCopy" class="client-decision__muted">
-        上面这一句只用了这条链接真带回来的信息（每套的名字、骨架与预览地址）；
-        「这套侧重什么」那句说明由出方案那一步产出，还没随这条链接带过来时，这里宁可空着也不替它写一句。
-      </p>
-
-      <section class="client-decision__grid">
-        <article
-          v-for="(candidate, index) in candidates"
-          :key="`${candidate.siteId}-${index}`"
-          class="client-decision__card"
-        >
-          <h2>{{ candidateLabel(candidate, index) }}</h2>
-          <p v-if="clientSkeletonLabel(candidate)" class="client-decision__line">
-            <b>这一套是什么骨架：</b>{{ clientSkeletonLabel(candidate) }}
-          </p>
-          <p v-if="(candidate.focus || '').trim()" class="client-decision__line">
-            <b>这套侧重什么：</b>{{ candidate.focus }}
-          </p>
-          <p v-if="(candidate.tone || '').trim()" class="client-decision__line">
-            <b>这一套的语气：</b>{{ candidate.tone }}
-          </p>
-          <!-- 项数只念后端下发的那一个数；没通过自检的那套后端不会发下来，这里也就不替它说「已通过」 -->
-          <p v-if="clientAutoCheckLabel(candidate)" class="client-decision__notice">
-            {{ clientAutoCheckLabel(candidate) }}
-          </p>
-          <p v-if="previewHref(candidate)" class="client-decision__line">
-            <!-- 每套各用自己的预览令牌：令牌绑站不绑页，点进去就是完整的一套站（含演示内容） -->
-            <a :href="previewHref(candidate)" target="_blank" rel="noopener noreferrer">在新标签打开这一套</a>
-          </p>
-          <p v-else class="client-decision__muted">这条链接没带这一套的预览地址：不摆一条打不开的链接。</p>
-          <label class="client-decision__pick">
-            <input v-model="chosenSiteId" type="radio" name="chosen-site" :value="candidate.siteId" :disabled="formLocked">
-            就这套
-          </label>
-        </article>
-      </section>
-
-      <section class="client-decision__panel">
-        <h2>最后一步：选一选，再写一句要改什么</h2>
-        <p class="client-decision__muted">这里不问姓名、电话、邮箱——你手里这条链接本身就是凭证。</p>
-
-        <label class="client-decision__pick client-decision__pick--note">
-          <input v-model="chosenSiteId" type="radio" name="chosen-site" :value="0" :disabled="formLocked">
-          先不选，只写意见
-        </label>
-
-        <p class="client-decision__label">要改什么（可空，一句就够；最多 {{ NOTE_MAX }} 字）</p>
-        <!-- 这里刻意不给 maxlength：超长的答复在后端是「整条丢掉」而不是截半句，
-             悄悄截断等于替客户改口供；让它看得见自己超了多少字（闸仍在服务端） -->
-        <textarea
-          v-model="clientNote"
-          class="client-decision__textarea"
-          rows="4"
-          :disabled="formLocked"
-          placeholder="例如：第二套的语气太硬，案例想放到首页第一屏"
-        />
-        <p v-if="noteTooLong" class="client-decision__error">这句意见超过了 {{ NOTE_MAX }} 字：太长的答复会被整条丢掉，请先删短。</p>
-
-        <!-- 蜜罐：留在源码里给机器人读，访客看不见、Tab 走不到，也永远没有初值 -->
-        <div class="client-decision__honeypot" aria-hidden="true">
-          <label for="cd-website">网站</label>
-          <input id="cd-website" v-model="honeypot" name="website" type="text" tabindex="-1" autocomplete="off">
+  <div class="client-decision-page">
+    <UiAmbient fixed />
+    <main class="client-decision">
+      <header class="client-decision__head client-decision__reveal" style="--reveal-index: 0">
+        <div class="client-decision__brand">
+          <span class="client-decision__brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none">
+              <defs>
+                <linearGradient id="clientDecisionBrandGrad" x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+                  <stop class="client-decision__brand-grad-start" />
+                  <stop class="client-decision__brand-grad-end" offset="1" />
+                </linearGradient>
+              </defs>
+              <rect width="40" height="40" rx="11" fill="url(#clientDecisionBrandGrad)" />
+              <rect x="0.6" y="0.6" width="38.8" height="38.8" rx="10.4" stroke="rgba(255, 255, 255, 0.24)" stroke-width="1.2" />
+              <rect x="9.2" y="9.4" width="14.2" height="21.4" rx="3.2" fill="#fff" />
+              <path class="client-decision__brand-line" d="M12.8 15.6h7M12.8 19.7h7M12.8 23.8h4.2" stroke-width="1.8" stroke-linecap="round" />
+              <path
+                d="M30 6.2c.65 3.35 2.45 5.15 5.8 5.8-3.35.65-5.15 2.45-5.8 5.8-.65-3.35-2.45-5.15-5.8-5.8 3.35-.65 5.15-2.45 5.8-5.8Z"
+                fill="#fff"
+              />
+            </svg>
+          </span>
+          <span class="client-decision__brand-name">{{ APP_NAME }}</span>
+          <span class="client-decision__brand-chip">建站方案确认</span>
         </div>
+        <h1>{{ headerTitle }}</h1>
+        <p class="client-decision__sub">这几套是照着你提的需求做出来的站点，点开任意一套都能直接看整站；
+          看中哪一套就在下面选一选，再写一句要改什么。</p>
+      </header>
 
+      <!-- 地址里根本没有令牌：不是链接作废，是这条地址抄错了 -->
+      <UiCard v-if="state === 'no-token'" as="section" class="client-decision__panel client-decision__reveal" style="--reveal-index: 1">
+        <h2>这条地址里没有凭证</h2>
+        <p>方案链接是「地址本身就带钥匙」的：请回平台发给你的那条完整链接里点进来。
+          这一页不问姓名、邮箱、手机号——拿到链接的人就是你，凭证抄错了才会打不开。</p>
+      </UiCard>
+
+      <UiCard v-else-if="state === 'loading'" as="section" class="client-decision__panel client-decision__reveal" style="--reveal-index: 1">
+        <p>正在读这一单的方案……</p>
+      </UiCard>
+
+      <!-- 请求没走通 vs. 后端回了 404：两种实话两句说法，谁都不演谁 -->
+      <UiCard v-else-if="state === 'failed'" as="section" class="client-decision__panel client-decision__reveal" style="--reveal-index: 1">
+        <h2>{{ linkRevoked ? '这条链接已经不再生效' : '方案没读出来：这一发请求没走通' }}</h2>
+        <p class="client-decision__quote">这一页打不开时，服务器回的那一句：{{ loadError }}</p>
+        <p v-if="linkRevoked">改过需求重跑、或已经选定并交付之后，旧的那几条链接会被作废（这是刻意的：
+          作废的方案不能再被点开）。要新的链接请找平台对接人。</p>
+        <template v-else>
+          <p>这不是链接作废：服务或网络通了就能再看。先重试一次，还是不行再找平台。</p>
+          <button type="button" class="client-decision__button" @click="load">重新读取</button>
+        </template>
+      </UiCard>
+
+      <!-- 后端对「令牌无效/已撤销/已转正/重跑后作废/被限流」回的是同一个空清单：
+           对这几种情况这句话都成立，所以它不是假话，也不比别人多知道一点 -->
+      <UiCard v-else-if="state === 'unavailable'" as="section" class="client-decision__panel client-decision__reveal" style="--reveal-index: 1">
+        <h2>这条链接现在打不开方案</h2>
+        <p>链接无效、已过期（预览链接 14 天有效）、或这一单已经交付或收掉了——旧链接作废之后就是这个样子。
+          要重看请找平台对接人要一条新链接。</p>
+        <p class="client-decision__muted">这一页不显示任何「看起来像成功」的东西：没有候选、也没有提交入口。</p>
+      </UiCard>
+
+      <template v-else>
+        <!-- 结论：客户一进来先看到这一单到哪一步、三套差在哪 -->
+        <UiCard as="section" class="client-decision__panel client-decision__conclusion client-decision__reveal" style="--reveal-index: 1">
+          <template #header>
+            <div class="client-decision__section-head">
+              <span class="client-decision__eyebrow">结论</span>
+              <h2>先看这一单的结论</h2>
+            </div>
+          </template>
+          <p class="client-decision__status">
+            <span class="client-decision__status-dot" aria-hidden="true"></span>
+            <span>{{ briefStatusLabel }}</span>
+          </p>
+          <p class="client-decision__diff" :class="{ 'client-decision__diff--weak': !difference.visible }">
+            {{ difference.text }}
+          </p>
+          <p v-if="!hasDifferentiationCopy" class="client-decision__muted">
+            上面这一句只用了这条链接真带回来的信息（每套的名字、骨架与预览地址）；
+            「这套侧重什么」那句说明由出方案那一步产出，还没随这条链接带过来时，这里宁可空着也不替它写一句。
+          </p>
+        </UiCard>
+
+        <!-- 范围：这一次摆出来的几套方案，各自纯白卡片，阅读式单栏依次往下 -->
+        <section class="client-decision__scope">
+          <div class="client-decision__section-head client-decision__scope-head client-decision__reveal" style="--reveal-index: 2">
+            <span class="client-decision__eyebrow">范围</span>
+            <h2>这一次摆出来给你看的 {{ candidates.length }} 套</h2>
+          </div>
+          <div class="client-decision__grid">
+            <UiCard
+              v-for="(candidate, index) in candidates"
+              :key="`${candidate.siteId}-${index}`"
+              as="article"
+              class="client-decision__card client-decision__reveal"
+              :style="`--reveal-index: ${index + 3}`"
+            >
+              <h3 class="client-decision__card-title">{{ candidateLabel(candidate, index) }}</h3>
+              <p v-if="clientSkeletonLabel(candidate)" class="client-decision__line">
+                <b>这一套是什么骨架：</b>{{ clientSkeletonLabel(candidate) }}
+              </p>
+              <p v-if="(candidate.focus || '').trim()" class="client-decision__line">
+                <b>这套侧重什么：</b>{{ candidate.focus }}
+              </p>
+              <p v-if="(candidate.tone || '').trim()" class="client-decision__line">
+                <b>这一套的语气：</b>{{ candidate.tone }}
+              </p>
+              <!-- 项数只念后端下发的那一个数；没通过自检的那套后端不会发下来，这里也就不替它说「已通过」 -->
+              <p v-if="clientAutoCheckLabel(candidate)" class="client-decision__notice client-decision__notice--ok">
+                {{ clientAutoCheckLabel(candidate) }}
+              </p>
+              <p v-if="previewHref(candidate)" class="client-decision__line client-decision__preview">
+                <!-- 每套各用自己的预览令牌：令牌绑站不绑页，点进去就是完整的一套站（含演示内容） -->
+                <a :href="previewHref(candidate)" target="_blank" rel="noopener noreferrer">在新标签打开这一套</a>
+              </p>
+              <p v-else class="client-decision__muted">这条链接没带这一套的预览地址：不摆一条打不开的链接。</p>
+              <label class="client-decision__pick">
+                <input v-model="chosenSiteId" type="radio" name="chosen-site" :value="candidate.siteId" :disabled="formLocked">
+                <span>就这套</span>
+              </label>
+            </UiCard>
+          </div>
+        </section>
+
+        <!-- 确认与留言：没有报价字段就不编报价，第三张卡只摆真能做的事 -->
+        <UiCard as="section" class="client-decision__panel client-decision__panel--answer client-decision__reveal" style="--reveal-index: 8">
+          <template #header>
+            <div class="client-decision__section-head">
+              <span class="client-decision__eyebrow">确认</span>
+              <h2>最后一步：选一选，再写一句要改什么</h2>
+            </div>
+          </template>
+          <p class="client-decision__muted client-decision__form-hint">这里不问姓名、电话、邮箱——你手里这条链接本身就是凭证。</p>
+
+          <label class="client-decision__pick client-decision__pick--note">
+            <input v-model="chosenSiteId" type="radio" name="chosen-site" :value="0" :disabled="formLocked">
+            <span>先不选，只写意见</span>
+          </label>
+
+          <p class="client-decision__label">要改什么（可空，一句就够；最多 {{ NOTE_MAX }} 字）</p>
+          <!-- 这里刻意不给 maxlength：超长的答复在后端是「整条丢掉」而不是截半句，
+               悄悄截断等于替客户改口供；让它看得见自己超了多少字（闸仍在服务端） -->
+          <textarea
+            ref="noteRef"
+            v-model="clientNote"
+            class="client-decision__textarea"
+            rows="4"
+            :disabled="formLocked"
+            placeholder="例如：第二套的语气太硬，案例想放到首页第一屏"
+          />
+          <p v-if="noteTooLong" class="client-decision__error">这句意见超过了 {{ NOTE_MAX }} 字：太长的答复会被整条丢掉，请先删短。</p>
+
+          <!-- 蜜罐：留在源码里给机器人读，访客看不见、Tab 走不到，也永远没有初值 -->
+          <div class="client-decision__honeypot" aria-hidden="true">
+            <label for="cd-website">网站</label>
+            <input id="cd-website" v-model="honeypot" name="website" type="text" tabindex="-1" autocomplete="off">
+          </div>
+
+          <p v-if="nothingToSend && !submitted" class="client-decision__muted">
+            还没选、也没写意见：这样的答复会被当成误触丢掉，所以按钮是灭的。
+          </p>
+          <p v-if="submitError" class="client-decision__error">{{ submitError }}</p>
+
+          <!-- 交付后的三件事，只按响应/回执真说过的写 -->
+          <div v-if="formLocked" class="client-decision__receipt">
+            <h3>{{ receiptTitle }}</h3>
+            <p v-if="serverAlreadyDecided" class="client-decision__muted">
+              {{ receiptMessage || '这一单已经收到过你的答复，无需重复提交' }}（这次没有再记一遍）。
+              要改主意请找平台对接人，这一页没有自助修改的入口。
+            </p>
+            <p v-else-if="submitted" class="client-decision__muted">
+              这一句说的只是「我们不会再替你改」：提交之后回的那句话，对所有情况都长成同一个成功，
+              这一页并不能替你确认平台到底收到没有——要确认，请找平台对接人，别把这一句当成平台的确认。
+            </p>
+            <p v-else class="client-decision__muted">
+              依据是这条链接带回来的单子状态：{{ briefStatusLabel }}。答复已经记在单子上了，
+              要改主意请找平台对接人，这一页没有自助修改的入口。
+            </p>
+            <p><b>接下来：</b>等平台把这一套交付给你。交付之前这一套只有拿着这条链接的人能看。</p>
+            <p><b>正式地址：</b>要等平台把这一套交付之后才会有，这条链接里没有——
+              所以这一页今天既没有正式地址可显示，也不摆一个「查看正式地址」的按钮。
+              交付后平台会把能打开的地址发给你。</p>
+          </div>
+        </UiCard>
+
+        <!-- 收纳：两句随链接回来的法务原话收进折叠区，没随链接回来时照实说没带 -->
+        <details class="client-decision__fold client-decision__reveal" style="--reveal-index: 9">
+          <summary>说明与备注</summary>
+          <div class="client-decision__fold-body">
+            <p v-if="view?.demoNotice" class="client-decision__notice">{{ view.demoNotice }}</p>
+            <p v-else class="client-decision__muted">这条链接没带演示内容的说明：那句话没随链接回来，这里不替它编一句。</p>
+            <p v-if="view?.previewNotice" class="client-decision__notice">{{ view.previewNotice }}</p>
+          </div>
+        </details>
+      </template>
+    </main>
+
+    <!-- 底部固定确认条：全页唯一蓝色实心主按钮；玻璃只在这条固定条上 -->
+    <div v-if="state === 'ready'" class="client-decision__bar">
+      <div class="client-decision__bar-inner">
+        <p class="client-decision__bar-hint">选好后点右侧按钮，只交一次。</p>
+        <button type="button" class="client-decision__button" :disabled="formLocked" @click="focusNote">留言</button>
         <button
           type="button"
           class="client-decision__button client-decision__button--primary"
           :disabled="!canSubmit"
+          :aria-busy="submitting || undefined"
           @click="submit"
         >
+          <span v-if="submitting" class="client-decision__spinner" aria-hidden="true"></span>
           {{ submitting ? '正在提交……' : '提交这一次答复' }}
         </button>
-
-        <p v-if="nothingToSend && !submitted" class="client-decision__muted">
-          还没选、也没写意见：这样的答复会被当成误触丢掉，所以按钮是灭的。
-        </p>
-        <p v-if="submitError" class="client-decision__error">{{ submitError }}</p>
-
-        <!-- 交付后的三件事，只按响应/回执真说过的写 -->
-        <div v-if="formLocked" class="client-decision__receipt">
-          <h3>{{ receiptTitle }}</h3>
-          <p v-if="serverAlreadyDecided" class="client-decision__muted">
-            {{ receiptMessage || '这一单已经收到过你的答复，无需重复提交' }}（这次没有再记一遍）。
-            要改主意请找平台对接人，这一页没有自助修改的入口。
-          </p>
-          <p v-else-if="submitted" class="client-decision__muted">
-            这一句说的只是「我们不会再替你改」：提交之后回的那句话，对所有情况都长成同一个成功，
-            这一页并不能替你确认平台到底收到没有——要确认，请找平台对接人，别把这一句当成平台的确认。
-          </p>
-          <p v-else class="client-decision__muted">
-            依据是这条链接带回来的单子状态：{{ briefStatusLabel }}。答复已经记在单子上了，
-            要改主意请找平台对接人，这一页没有自助修改的入口。
-          </p>
-          <p><b>接下来：</b>等平台把这一套交付给你。交付之前这一套只有拿着这条链接的人能看。</p>
-          <p><b>正式地址：</b>要等平台把这一套交付之后才会有，这条链接里没有——
-            所以这一页今天既没有正式地址可显示，也不摆一个「查看正式地址」的按钮。
-            交付后平台会把能打开的地址发给你。</p>
-        </div>
-      </section>
-    </template>
-  </main>
+      </div>
+    </div>
+  </div>
 </template>
 
 <style scoped>
+.client-decision-page {
+  position: relative;
+  min-height: 100vh;
+  overflow-x: hidden;
+  color: var(--ui-label, #1d1d1f);
+  font-family: var(--ui-font-family, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif);
+  font-size: var(--ui-font-body, 13px);
+  line-height: var(--ui-font-body-line, 1.45);
+  background: var(--ui-page-bg, #f1f4fa);
+}
+
 .client-decision {
-  max-width: 1120px;
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 840px;
   margin: 0 auto;
-  padding: 24px 20px 64px;
-  color: #1f2937;
-  font-size: 14px;
-  line-height: 1.7;
+  padding: 28px 20px 124px;
 }
-.client-decision__head h1 {
-  margin: 0 0 6px;
-  font-size: 22px;
-}
-.client-decision__sub,
-.client-decision__muted {
-  color: #6b7280;
-  font-size: 13px;
-}
-.client-decision__notice {
-  margin: 12px 0;
-  padding: 10px 12px;
-  background: #fff7e6;
-  border: 1px solid #ffd591;
-  border-radius: 6px;
-  font-size: 13px;
-}
-.client-decision__diff {
-  margin: 12px 0;
-  padding: 10px 12px;
-  background: #f0f5ff;
-  border: 1px solid #adc6ff;
-  border-radius: 6px;
-}
-.client-decision__diff--weak {
-  background: #fafafa;
-  border-color: #d9d9d9;
-  color: #6b7280;
-}
-.client-decision__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 16px;
-  align-items: start;
+
+.client-decision__head {
   margin-bottom: 20px;
 }
-.client-decision__card,
-.client-decision__panel {
-  padding: 16px;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  background: #fff;
+
+.client-decision__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 18px;
 }
+
+.client-decision__brand-mark {
+  display: block;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 10px;
+  box-shadow: var(--ui-shadow-control);
+}
+
+.client-decision__brand-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.client-decision__brand-grad-start {
+  stop-color: var(--ui-accent, #0071ec);
+}
+
+.client-decision__brand-grad-end {
+  stop-color: var(--ui-accent-pressed, #005fc9);
+}
+
+.client-decision__brand-line {
+  stroke: var(--ui-surface, #ffffff);
+}
+
+.client-decision__brand-name {
+  color: var(--ui-label, #1d1d1f);
+  font-size: var(--ui-font-body, 13px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.client-decision__brand-chip {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  color: var(--ui-accent-text, #0062ce);
+  font-size: var(--ui-font-micro, 11.5px);
+  font-weight: 600;
+  line-height: 1.4;
+  background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+  border-radius: var(--ui-radius-pill, 999px);
+  white-space: nowrap;
+}
+
+.client-decision__head h1 {
+  margin: 0 0 8px;
+  color: var(--ui-label, #1d1d1f);
+  font-size: var(--ui-font-page-title, 24px);
+  font-weight: var(--ui-font-page-title-weight, 700);
+  line-height: var(--ui-font-page-title-line, 28px);
+  letter-spacing: -0.02em;
+}
+
+.client-decision__sub {
+  margin: 0;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: var(--ui-font-caption-line, 1.5);
+}
+
+.client-decision__muted {
+  margin: 10px 0 0;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.6;
+}
+
 .client-decision__panel {
   margin-bottom: 16px;
 }
-.client-decision__card h2,
+
 .client-decision__panel h2 {
   margin: 0 0 8px;
-  font-size: 16px;
+  color: var(--ui-label, #1d1d1f);
+  font-size: var(--ui-font-section-title, 16px);
+  font-weight: var(--ui-font-section-title-weight, 600);
+  line-height: 1.35;
 }
+
+.client-decision__panel p {
+  margin: 8px 0 0;
+}
+
+.client-decision__section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.client-decision__eyebrow {
+  color: var(--ui-accent-text, #0062ce);
+  font-size: var(--ui-font-micro, 11.5px);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+}
+
+.client-decision__section-head h2 {
+  margin: 0;
+  color: var(--ui-label, #1d1d1f);
+  font-size: var(--ui-font-section-title, 16px);
+  font-weight: var(--ui-font-section-title-weight, 600);
+  line-height: 1.35;
+}
+
+.client-decision__status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--ui-label, #1d1d1f);
+  font-size: var(--ui-font-body, 13px);
+  line-height: 1.5;
+  background: var(--ui-surface-subtle, #f7f8fb);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--ui-radius-tile, 14px);
+}
+
+.client-decision__status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--ui-accent, #0071ec);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+}
+
+.client-decision__diff {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  color: var(--ui-label, #1d1d1f);
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.6;
+  word-break: break-word;
+  background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-left: 3px solid var(--ui-accent, #0071ec);
+  border-radius: var(--ui-radius-tile, 14px);
+}
+
+.client-decision__diff--weak {
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  background: var(--ui-surface-subtle, #f7f8fb);
+  border-left-color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+}
+
+.client-decision__notice {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  color: var(--ui-label, #1d1d1f);
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.6;
+  background: var(--ui-surface-subtle, #f7f8fb);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-left: 3px solid var(--ui-orange-text, #b76300);
+  border-radius: var(--ui-radius-tile, 14px);
+}
+
+.client-decision__notice--ok {
+  border-left-color: var(--ui-green-text, #1f7a36);
+}
+
+.client-decision__scope {
+  margin-bottom: 16px;
+}
+
+.client-decision__scope-head {
+  margin: 0 0 12px;
+  padding: 0 2px;
+}
+
+.client-decision__grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.client-decision__card {
+  min-width: 0;
+}
+
+.client-decision__card-title {
+  margin: 0;
+  color: var(--ui-label, #1d1d1f);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
 .client-decision__line {
-  margin: 6px 0;
+  margin: 8px 0 0;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.6;
   word-break: break-word;
 }
-.client-decision__label {
-  margin: 12px 0 4px;
+
+.client-decision__line b {
+  color: var(--ui-label, #1d1d1f);
   font-weight: 600;
 }
+
+.client-decision__preview a {
+  color: var(--ui-accent-text, #0062ce);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+  transition:
+    color var(--ui-dur-fast, 0.16s) ease,
+    border-color var(--ui-dur-fast, 0.16s) ease;
+}
+
+.client-decision__preview a:hover {
+  color: var(--ui-accent, #0071ec);
+  border-bottom-color: var(--ui-accent, #0071ec);
+}
+
+.client-decision__preview a:focus-visible {
+  outline: 3px solid var(--ui-focus-ring, rgba(0, 122, 255, 0.24));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 .client-decision__pick {
-  display: flex;
-  gap: 6px;
+  display: inline-flex;
   align-items: center;
-  margin-top: 10px;
-}
-.client-decision__textarea {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid #d9d9d9;
-  border-radius: 6px;
-  font: inherit;
-}
-.client-decision__button {
+  gap: 8px;
   margin-top: 12px;
-  padding: 6px 16px;
-  border: 1px solid #d9d9d9;
-  border-radius: 6px;
-  background: #fff;
-  font: inherit;
+  padding: 8px 12px;
+  color: var(--ui-label, #1d1d1f);
+  font-size: var(--ui-font-body, 13px);
+  line-height: 1.3;
+  background: var(--ui-control-bg, #ffffff);
+  border: 1px solid var(--ui-control-border, rgba(60, 60, 67, 0.16));
+  border-radius: var(--ui-radius-field, 9px);
+  box-shadow: var(--ui-shadow-control);
   cursor: pointer;
+  user-select: none;
+  transition:
+    background var(--ui-dur-fast, 0.16s) ease,
+    border-color var(--ui-dur-fast, 0.16s) ease;
 }
-.client-decision__button--primary {
-  background: #1677ff;
-  border-color: #1677ff;
-  color: #fff;
+
+.client-decision__pick:hover {
+  background: var(--ui-control-bg-hover, #f7f8fb);
 }
-.client-decision__button[disabled] {
-  opacity: .55;
+
+.client-decision__pick:focus-within {
+  border-color: var(--ui-accent, #0071ec);
+  box-shadow: var(--ui-shadow-focus);
+}
+
+.client-decision__pick:has(input:checked) {
+  background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+  border-color: var(--ui-accent, #0071ec);
+}
+
+.client-decision__pick:has(input:disabled) {
+  opacity: 0.6;
   cursor: not-allowed;
 }
+
+.client-decision__pick input[type='radio'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--ui-accent, #0071ec);
+  cursor: pointer;
+}
+
+.client-decision__pick input[type='radio']:disabled {
+  cursor: not-allowed;
+}
+
+.client-decision__pick--note {
+  display: flex;
+  width: fit-content;
+}
+
+.client-decision__label {
+  margin: 14px 0 6px;
+  color: var(--ui-label, #1d1d1f);
+  font-size: var(--ui-font-caption, 12.5px);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.client-decision__textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 96px;
+  padding: 10px 12px;
+  color: var(--ui-label, #1d1d1f);
+  font-family: inherit;
+  font-size: var(--ui-font-body, 13px);
+  line-height: 1.6;
+  background: var(--ui-surface-subtle, #f7f8fb);
+  border: 1px solid var(--ui-control-border, rgba(60, 60, 67, 0.16));
+  border-radius: var(--ui-radius-field, 9px);
+  resize: vertical;
+  transition:
+    background var(--ui-dur-fast, 0.16s) ease,
+    border-color var(--ui-dur-fast, 0.16s) ease,
+    box-shadow var(--ui-dur-fast, 0.16s) ease;
+}
+
+.client-decision__textarea::placeholder {
+  color: var(--ui-placeholder, rgba(60, 60, 67, 0.62));
+}
+
+.client-decision__textarea:hover {
+  border-color: var(--ui-accent, #0071ec);
+}
+
+.client-decision__textarea:focus {
+  outline: none;
+  background: var(--ui-control-bg, #ffffff);
+  border-color: var(--ui-accent, #0071ec);
+  box-shadow: var(--ui-shadow-focus);
+}
+
+.client-decision__textarea:disabled {
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  background: var(--ui-fill, rgba(120, 120, 128, 0.12));
+  cursor: not-allowed;
+}
+
+.client-decision__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: var(--ui-control-height-lg, 36px);
+  padding: 0 16px;
+  color: var(--ui-label, #1d1d1f);
+  font-family: inherit;
+  font-size: var(--ui-font-body, 13px);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-control-bg, #ffffff);
+  border: 1px solid var(--ui-control-border, rgba(60, 60, 67, 0.16));
+  border-radius: var(--ui-radius-btn, 7px);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast, 0.16s) ease,
+    border-color var(--ui-dur-fast, 0.16s) ease,
+    transform var(--ui-dur-press, 0.12s) var(--ui-ease-press, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    opacity var(--ui-dur-fast, 0.16s) ease;
+}
+
+.client-decision__button:hover:not([disabled]) {
+  background: var(--ui-control-bg-hover, #f7f8fb);
+}
+
+.client-decision__button:active:not([disabled]) {
+  transform: scale(0.97);
+}
+
+.client-decision__button:focus-visible {
+  outline: 3px solid var(--ui-focus-ring, rgba(0, 122, 255, 0.24));
+  outline-offset: 2px;
+}
+
+.client-decision__button--primary {
+  color: #ffffff;
+  background: var(--ui-accent-fill, #0071ec);
+  border-color: var(--ui-accent-fill, #0071ec);
+  box-shadow: var(--ui-shadow-control);
+}
+
+.client-decision__button--primary:hover:not([disabled]) {
+  background: var(--ui-accent-hover, #0068dc);
+  border-color: var(--ui-accent-hover, #0068dc);
+}
+
+.client-decision__button--primary:active:not([disabled]) {
+  background: var(--ui-accent-pressed, #005fc9);
+  border-color: var(--ui-accent-pressed, #005fc9);
+}
+
+.client-decision__button[disabled] {
+  opacity: 0.55;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.client-decision__spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1.6px solid var(--ui-glass-border, rgba(255, 255, 255, 0.82));
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: client-decision-spin 0.7s linear infinite;
+}
+
+@keyframes client-decision-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .client-decision__error {
-  margin: 8px 0 0;
-  color: #cf1322;
+  margin: 10px 0 0;
+  color: var(--ui-danger-text, #d70015);
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.6;
 }
+
 .client-decision__quote {
-  padding: 8px 10px;
-  background: #fafafa;
-  border-left: 3px solid #d9d9d9;
-  font-family: monospace;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  color: var(--ui-label, #1d1d1f);
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.6;
   word-break: break-word;
+  background: var(--ui-surface-subtle, #f7f8fb);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-left: 3px solid var(--ui-danger-text, #d70015);
+  border-radius: var(--ui-radius-tile, 14px);
 }
+
 .client-decision__receipt {
   margin-top: 16px;
-  padding: 12px;
-  background: #f6ffed;
-  border: 1px solid #b7eb8f;
-  border-radius: 6px;
+  padding: 12px 14px;
+  background: var(--ui-surface-subtle, #f7f8fb);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--ui-radius-tile, 14px);
 }
+
 .client-decision__receipt h3 {
-  margin: 0 0 6px;
-  font-size: 15px;
+  margin: 0 0 8px;
+  color: var(--ui-label, #1d1d1f);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
 }
+
+.client-decision__receipt p {
+  margin: 6px 0 0;
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.6;
+}
+
+.client-decision__receipt b {
+  color: var(--ui-label, #1d1d1f);
+  font-weight: 600;
+}
+
+.client-decision__receipt .client-decision__muted {
+  margin: 0 0 6px;
+}
+
+.client-decision__fold {
+  margin: 16px 0 0;
+  padding: 0 16px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--ui-radius-card, 16px);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.client-decision__fold summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 0;
+  color: var(--ui-label, #1d1d1f);
+  font-size: var(--ui-font-body, 13px);
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  list-style: none;
+}
+
+.client-decision__fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.client-decision__fold summary::after {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 12px;
+  border-right: 1.6px solid var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  border-bottom: 1.6px solid var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  transform: rotate(45deg);
+  transition: transform var(--ui-dur-fast, 0.16s) ease;
+}
+
+.client-decision__fold[open] summary::after {
+  transform: rotate(-135deg);
+}
+
+.client-decision__fold summary:focus-visible {
+  outline: 3px solid var(--ui-focus-ring, rgba(0, 122, 255, 0.24));
+  outline-offset: 2px;
+  border-radius: var(--ui-radius-sm, 6px);
+}
+
+.client-decision__fold-body {
+  padding: 0 0 14px;
+  border-top: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+}
+
+.client-decision__fold-body p {
+  margin: 10px 0 0;
+}
+
+.client-decision__bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  padding: 10px 20px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: var(--ui-glass-popover-bg, rgba(255, 255, 255, 0.78));
+  border-top: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  box-shadow: var(--ui-shadow-popover);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
+  backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
+}
+
+.client-decision__bar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 840px;
+  margin: 0 auto;
+}
+
+.client-decision__bar-hint {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.4;
+}
+
 /* 蜜罐留在源码里，但访客看不到、也 Tab 不到（同门户留资那一块的口径） */
 .client-decision__honeypot {
   position: absolute;
@@ -479,5 +1032,83 @@ async function submit() {
   width: 1px;
   height: 1px;
   overflow: hidden;
+}
+
+.client-decision__reveal {
+  animation: client-decision-fade-in var(--ui-dur-sheet, 0.36s) var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1)) both;
+  animation-delay: calc(var(--reveal-index, 0) * 55ms);
+}
+
+@keyframes client-decision-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 560px) {
+  .client-decision {
+    padding: 20px 14px 118px;
+  }
+
+  .client-decision__brand-chip {
+    display: none;
+  }
+
+  .client-decision__bar {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .client-decision__bar-hint {
+    display: none;
+  }
+
+  .client-decision__bar-inner {
+    justify-content: stretch;
+  }
+
+  .client-decision__bar-inner .client-decision__button {
+    flex: 1;
+  }
+
+  .client-decision__bar-inner .client-decision__button--primary {
+    flex: 1.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .client-decision__reveal {
+    animation: none;
+  }
+
+  .client-decision__button,
+  .client-decision__pick,
+  .client-decision__textarea,
+  .client-decision__preview a,
+  .client-decision__fold summary::after {
+    transition: none;
+  }
+
+  .client-decision__button:active:not([disabled]),
+  .client-decision__button--primary:active:not([disabled]) {
+    transform: none;
+  }
+
+  .client-decision__spinner {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .client-decision__bar {
+    background: var(--ui-surface, #ffffff);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 </style>

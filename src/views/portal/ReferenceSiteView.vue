@@ -1,8 +1,16 @@
 <template>
   <div class="reference-site-page">
     <PageTitle :embedded="embedded" />
-    <FilterBar class="reference-site-page__filter">
-      <a-form-item label="状态">
+
+    <!-- 统一工具条：搜索 + 状态筛选 Popover + 唯一主操作「新建摄取任务」 -->
+    <div class="reference-site-toolbar">
+      <div class="reference-site-toolbar__main">
+        <a-input
+          v-model:value="keyword"
+          class="reference-site-toolbar__search"
+          allow-clear
+          placeholder="搜索来源网址 / 编号 / 创建人"
+        />
         <a-select
           v-model:value="statusFilter"
           style="width: 160px"
@@ -11,16 +19,15 @@
           :options="statusOptions"
           @change="loadTasks"
         />
-      </a-form-item>
-      <template #actions>
-        <a-space>
-          <a-button :loading="loading" :disabled="loading" @click="reload">刷新</a-button>
-          <a-tooltip :title="capabilitiesReady ? '' : '核心依赖未就绪：先按上方依赖体检处理'">
-            <a-button type="primary" :disabled="!capabilitiesReady" @click="openCreateModal">新建摄取任务</a-button>
-          </a-tooltip>
-        </a-space>
-      </template>
-    </FilterBar>
+      </div>
+      <div class="reference-site-toolbar__actions">
+        <a-button @click="openHistory">任务历史</a-button>
+        <a-button :loading="loading" :disabled="loading" @click="reload">刷新</a-button>
+        <a-tooltip :title="capabilitiesReady ? '' : '核心依赖未就绪：先按上方依赖体检处理'">
+          <a-button type="primary" :disabled="!capabilitiesReady" @click="openCreateModal">新建摄取任务</a-button>
+        </a-tooltip>
+      </div>
+    </div>
 
     <!-- 「摄取的是结构、不是搬网页」的口径已搬进引导机器人（SPEC-UI-11 R-6）：
          首访说一句，全文留在页头问号里。 -->
@@ -29,6 +36,7 @@
     <a-alert
       v-if="capabilities"
       class="reference-site-page__capabilities"
+      :class="{ 'is-warn': !capabilitiesReady }"
       :type="capabilitiesReady ? 'success' : 'warning'"
       show-icon
     >
@@ -52,55 +60,83 @@
     <!-- 静态选项词表没读到只说明一行，不占色块（B 类） -->
     <p v-if="staticOptionsNote" class="scope-hint">{{ staticOptionsNote }}</p>
 
-    <DataTable
-      :data-source="tasks"
-      :columns="columns"
-      :loading="loading"
-      :error="tasksError"
-      :retry="loadTasks"
-      :pagination="paginationConfig"
-      row-key="id"
-      size="middle"
-      :scroll="{ x: 1160 }"
-      @change="onTableChange"
-    >
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'source'">
-          <a v-if="record.sourceUrl" :href="record.sourceUrl" target="_blank" rel="noopener noreferrer">
-            {{ record.sourceUrl }}
-          </a>
-          <span v-else class="reference-site-page__muted">（截图任务，没有网址）</span>
-        </template>
-        <template v-else-if="column.key === 'mode'">
-          {{ referenceModeLabel(record.mode) }}
-        </template>
-        <template v-else-if="column.key === 'status'">
-          <a-tag :color="referenceStatusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
-          <loading-outlined v-if="referenceIsRunning(record.status)" spin class="reference-site-page__muted" />
-        </template>
-        <template v-else-if="column.key === 'error'">
-          <a-tooltip v-if="record.errorMessage" :title="record.errorMessage">
-            <span class="reference-site-page__error">{{ record.errorMessage }}</span>
-          </a-tooltip>
-          <span v-else class="reference-site-page__muted">—</span>
-        </template>
-        <template v-else-if="column.key === 'createdAt'">{{ formatDateTime(record.createdAt) }}</template>
-        <template v-else-if="column.key === 'op'">
-          <a-button size="small" type="link" @click="openTask(record.id)">审阅</a-button>
-        </template>
+    <a-alert v-if="tasksError" type="error" show-icon class="reference-site-page__alert">
+      <template #message>
+        任务列表加载失败：{{ tasksError }}
+        <a-button size="small" type="link" @click="loadTasks">重试</a-button>
       </template>
-      <template #emptyText>
-        <a-empty description="还没有参考站摄取任务：新建一个任务，填参考站网址或者直接上传截图" />
-      </template>
-    </DataTable>
+    </a-alert>
 
-    <!-- ---------------- 新建任务 ---------------- -->
-    <a-modal
-      v-model:open="createOpen"
+    <div v-if="loading && !tasks.length" class="reference-site-page__state">
+      <a-spin />
+      <span class="reference-site-page__muted">任务列表加载中…</span>
+    </div>
+
+    <template v-else-if="!tasksError">
+      <!-- 参考站卡片：3 列纯白卡片（16:10 站点缩略预览 + 域名/名称 + 状态/来源 + 抓取进度） -->
+      <div v-if="filteredTasks.length" class="reference-grid">
+        <article
+          v-for="task in filteredTasks"
+          :key="task.id"
+          class="reference-card"
+          @click="openTask(task.id)"
+        >
+          <div class="reference-card__cover">
+            <span class="reference-card__cover-host">{{ hostOf(task.sourceUrl) }}</span>
+            <span class="reference-card__cover-mode">{{ referenceModeLabel(task.mode) }}</span>
+          </div>
+          <div class="reference-card__body">
+            <div class="reference-card__head">
+              <strong class="reference-card__title">{{ hostOf(task.sourceUrl) }}</strong>
+              <a-tag :color="referenceStatusColor(task.status)">{{ statusLabel(task.status) }}</a-tag>
+              <loading-outlined v-if="referenceIsRunning(task.status)" spin class="reference-site-page__muted" />
+            </div>
+            <a
+              v-if="task.sourceUrl"
+              :href="task.sourceUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="reference-card__url"
+              @click.stop
+            >{{ task.sourceUrl }}</a>
+            <span v-else class="reference-site-page__muted">（截图任务，没有网址）</span>
+            <div class="reference-card__meta">
+              <span>#{{ task.id }}</span>
+              <span>{{ referenceModeLabel(task.mode) }}</span>
+              <span>{{ task.createdBy || '—' }} · {{ formatDateTime(task.createdAt) }}</span>
+            </div>
+            <div class="reference-card__progress">
+              <a-progress :percent="crawlPercent(task)" size="small" :show-info="false" />
+              <span class="reference-site-page__muted">
+                已抓 {{ task.pagesCrawled ?? 0 }} / {{ task.maxPages ?? '—' }} 页
+              </span>
+            </div>
+            <div v-if="task.errorMessage" class="reference-card__error">
+              <a-tooltip :title="task.errorMessage">
+                <span class="reference-site-page__error">{{ task.errorMessage }}</span>
+              </a-tooltip>
+            </div>
+          </div>
+          <div class="reference-card__foot">
+            <a-button size="small" type="link" @click.stop="openTask(task.id)">审阅</a-button>
+          </div>
+        </article>
+      </div>
+      <UiEmpty
+        v-else-if="!loading"
+        title="还没有参考站摄取任务：新建一个任务，填参考站网址或者直接上传截图"
+        description="点右上角「新建摄取任务」开始；已建的任务可在「任务历史」里回看"
+      />
+    </template>
+
+    <!-- ---------------- 新建任务：440px 右侧抽屉 ---------------- -->
+    <a-drawer
+      :open="createOpen"
       title="新建参考站摄取任务"
-      :ok-text="createLoading ? '创建中' : '创建任务'"
-      :confirm-loading="createLoading"
-      @ok="createTask"
+      :width="440"
+      placement="right"
+      root-class-name="reference-create-drawer"
+      @update:open="createOpen = $event"
     >
       <a-form layout="vertical">
         <a-form-item label="怎么提供参考站">
@@ -130,7 +166,41 @@
         截图任务创建后停在「等待开始 AI 摄取」等进料；网址任务要再点一次「开始抓取」才真的发请求——
         这中间没有任何自动往下走的动作。
       </p>
-    </a-modal>
+      <template #footer>
+        <div class="reference-create-drawer__foot">
+          <a-button @click="createOpen = false">取消</a-button>
+          <a-button type="primary" :loading="createLoading" :disabled="createLoading" @click="createTask">
+            {{ createLoading ? '创建中' : '创建任务' }}
+          </a-button>
+        </div>
+      </template>
+    </a-drawer>
+
+    <!-- ---------------- 导入任务历史（Sheet） ---------------- -->
+    <UiSheet v-model:open="historyOpen" title="导入任务历史" :width="560" :show-footer="false">
+      <p class="reference-site-page__muted">
+        共 {{ tasks.length }} 条任务{{ keyword ? `，当前搜索「${keyword}」筛出 ${filteredTasks.length} 条` : '' }}。
+      </p>
+      <ul v-if="filteredTasks.length" class="reference-history">
+        <li v-for="task in filteredTasks" :key="task.id" class="reference-history__item">
+          <div class="reference-history__head">
+            <strong class="reference-history__title">#{{ task.id }} · {{ hostOf(task.sourceUrl) }}</strong>
+            <a-tag :color="referenceStatusColor(task.status)">{{ statusLabel(task.status) }}</a-tag>
+            <loading-outlined v-if="referenceIsRunning(task.status)" spin class="reference-site-page__muted" />
+          </div>
+          <span v-if="task.sourceUrl" class="reference-history__url">{{ task.sourceUrl }}</span>
+          <span v-else class="reference-site-page__muted">（截图任务，没有网址）</span>
+          <span class="reference-site-page__muted">
+            {{ referenceModeLabel(task.mode) }} · 已抓 {{ task.pagesCrawled ?? 0 }} / {{ task.maxPages ?? '—' }} 页 ·
+            {{ task.createdBy || '—' }} · {{ formatDateTime(task.createdAt) }}
+          </span>
+          <div v-if="task.errorMessage" class="reference-history__error">
+            <span class="reference-site-page__error">{{ task.errorMessage }}</span>
+          </div>
+        </li>
+      </ul>
+      <UiEmpty v-else size="sm" title="还没有参考站摄取任务" description="新建一个任务，填参考站网址或者直接上传截图" />
+    </UiSheet>
 
     <!-- ---------------- 任务详情 ---------------- -->
     <ReferenceTaskDrawer
@@ -152,9 +222,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import message from 'ant-design-vue/es/message'
 import { LoadingOutlined } from '@ant-design/icons-vue'
 import PageTitle from '../../components/PageTitle.vue'
-import DataTable from '../../components/DataTable.vue'
-import FilterBar from '../../components/FilterBar.vue'
 import ReferenceTaskDrawer from './ReferenceTaskDrawer.vue'
+import { UiEmpty, UiSheet } from '../../components/ui'
 import {
   portalReferenceApi,
   referenceIsRunning,
@@ -199,6 +268,8 @@ const tasks = ref<ReferenceSite[]>([])
 const tasksError = ref<string | null>(null)
 const loading = ref(false)
 const statusFilter = ref<string | undefined>(undefined)
+const keyword = ref('')
+const historyOpen = ref(false)
 
 const blocks = ref<PortalBlockMeta[]>([])
 const sites = ref<Array<{ id: number; name: string }>>([])
@@ -235,38 +306,53 @@ async function loadCapabilities() {
 const detailOpen = ref(false)
 const drawer = ref<InstanceType<typeof ReferenceTaskDrawer> | null>(null)
 
-const paginationConfig = reactive({
-  current: 1,
-  pageSize: 10,
-  total: 0,
-  showSizeChanger: true,
-  showTotal: (total: number) => `共 ${total} 条`
-})
-
-const columns = [
-  { title: '编号', dataIndex: 'id', key: 'id', width: 72 },
-  { title: '来源网址', key: 'source', width: 260 },
-  { title: '方式', key: 'mode', width: 120 },
-  { title: '状态', key: 'status', width: 130 },
-  { title: '已抓页数', dataIndex: 'pagesCrawled', key: 'pagesCrawled', width: 90 },
-  { title: '最近一次结果', key: 'error', width: 260 },
-  { title: '创建人', dataIndex: 'createdBy', key: 'createdBy', width: 110 },
-  { title: '创建时间', key: 'createdAt', width: 170 },
-  { title: '操作', key: 'op', width: 90, fixed: 'right' as const }
-]
-
 const statusOptions = computed(() =>
   Object.entries(statusLabels.value).map(([value, label]) => ({ value, label }))
 )
 
+/** 搜索只在已经读到的那份任务上做（网址 / 编号 / 创建人 / 状态中文），不新增取数口 */
+const filteredTasks = computed(() => {
+  const needle = keyword.value.trim().toLowerCase()
+  if (!needle) return tasks.value
+  return tasks.value.filter(task => {
+    const haystack = [
+      String(task.id),
+      task.sourceUrl || '',
+      task.createdBy || '',
+      referenceModeLabel(task.mode),
+      statusLabel(task.status)
+    ]
+      .join(' ')
+      .toLowerCase()
+    return haystack.includes(needle)
+  })
+})
+
+/** 站点缩略预览上那一行：来源网址的域名；截图任务没有网址就明说 */
+function hostOf(url: string | null | undefined) {
+  if (!url) return '截图任务'
+  try {
+    return new URL(url).host
+  } catch {
+    return url
+  }
+}
+
+/** 抓取进度：只拿后端回的两个现成字段算，读不到页数上限就按 0 画 */
+function crawlPercent(task: ReferenceSite) {
+  const crawled = task.pagesCrawled ?? 0
+  const max = task.maxPages ?? 0
+  if (max <= 0) return 0
+  return Math.min(100, Math.round((crawled / max) * 100))
+}
+
+function openHistory() {
+  historyOpen.value = true
+}
+
 function statusLabel(status: string | null | undefined) {
   if (!status) return '未知'
   return statusLabels.value[status] || status
-}
-
-function onTableChange(pagination: { current?: number; pageSize?: number }) {
-  paginationConfig.current = pagination.current || 1
-  paginationConfig.pageSize = pagination.pageSize || 10
 }
 
 async function reload() {
@@ -278,7 +364,6 @@ async function loadTasks() {
   loading.value = true
   try {
     tasks.value = await portalReferenceApi.list(statusFilter.value)
-    paginationConfig.total = tasks.value.length
   } catch (error) {
     tasks.value = []
     tasksError.value = (error as { message?: string })?.message || '任务列表加载失败'
@@ -391,13 +476,59 @@ onMounted(async () => {
 </script>
 
 <style scoped lang="less">
+.reference-site-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  padding: 0;
+}
+
+/* 工具条：玻璃只用于工具条 / 浮层，内容卡片始终纯白 */
+.reference-site-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: var(--ui-toolbar-height);
+  padding: 8px 10px;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-popper);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+
+  &__main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  &__search {
+    width: 260px;
+    max-width: 100%;
+    border-radius: var(--ui-radius-field);
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+}
+
 .reference-site-page__capabilities {
-  margin-bottom: 12px;
+  margin-bottom: 0;
 
   .reference-site-page__flags {
     margin-left: 12px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
   }
 
   .reference-site-page__guidance {
@@ -406,41 +537,309 @@ onMounted(async () => {
   }
 }
 
-/* 前置条件与清单说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
-.scope-hint {
-  margin-bottom: 16px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+.reference-site-page__alert {
+  margin-bottom: 0;
 }
 
-.reference-site-page {
-  padding: 0;
+.reference-site-page__state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 0;
+}
 
-  &__filter {
-    margin-bottom: 12px;
-    width: 100%;
+/* 前置条件与清单说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
+.scope-hint {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.reference-site-page__muted {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.reference-site-page__error {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ui-danger-text);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+/* 3 列纯白卡片画廊：卡片不透明、不模糊，圆角 / 边线 / 阴影全部走令牌 */
+.reference-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ui-gap);
+  align-items: start;
+}
+
+.reference-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+  cursor: pointer;
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring);
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--ui-shadow-card-hover);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  /* 站点缩略预览：16:10，间距与文字走令牌 */
+  &__cover {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 4px;
+    aspect-ratio: 16 / 10;
+    padding: 12px 14px;
+    background:
+      linear-gradient(135deg, var(--ui-accent-soft), transparent 60%),
+      var(--ui-surface-subtle);
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  &__cover-host {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.35;
+    letter-spacing: -0.015em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__cover-mode {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 12px 14px;
+  }
+
+  &__head {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
   }
 
-  &__notice {
-    margin-bottom: 12px;
+  &__title {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    line-height: var(--ui-font-body-line);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  &__muted {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+  &__url {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--ui-accent-text);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    line-height: 1.45;
+  }
+
+  &__progress {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    :deep(.ant-progress) {
+      margin: 0;
+    }
   }
 
   &__error {
-    color: var(--admin-danger-text);
-    display: inline-block;
-    max-width: 240px;
+    min-width: 0;
+  }
+
+  &__foot {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: auto;
+    padding: 8px 10px;
+    border-top: 1px solid var(--ui-hairline);
+  }
+}
+
+/* 新建抽屉：玻璃只用在抽屉（浮层）上，圆角与阴影走令牌 */
+.reference-create-drawer__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 任务历史列表（Sheet 内） */
+.reference-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+  }
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__title {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    line-height: var(--ui-font-body-line);
+  }
+
+  &__url {
+    display: block;
+    max-width: 100%;
     overflow: hidden;
+    color: var(--ui-accent-text);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
     text-overflow: ellipsis;
     white-space: nowrap;
-    vertical-align: bottom;
+  }
+
+  &__error {
+    min-width: 0;
+  }
+}
+
+:global(.reference-create-drawer .ant-drawer-content) {
+  background: var(--ui-glass-sheet-bg);
+  -webkit-backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
+  backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
+}
+
+:global(.reference-create-drawer .ant-drawer-header) {
+  border-bottom-color: var(--ui-hairline);
+}
+
+:global(.reference-create-drawer .ant-drawer-title) {
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+}
+
+:global(.reference-create-drawer .ant-drawer-body) {
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+}
+
+:global(.reference-create-drawer .ant-drawer-footer) {
+  border-top-color: var(--ui-hairline);
+}
+
+@media (max-width: 1080px) {
+  .reference-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 依赖体检提示条：antd 默认把深绿/深橙文字色直接当浅底算，现场会发闷；改用语义色淡底 */
+.reference-site-page__capabilities {
+  background: color-mix(in srgb, var(--ui-green-text) 9%, var(--ui-surface));
+  border-color: color-mix(in srgb, var(--ui-green-text) 22%, var(--ui-surface));
+
+  &.is-warn {
+    background: color-mix(in srgb, var(--ui-orange-text) 9%, var(--ui-surface));
+    border-color: color-mix(in srgb, var(--ui-orange-text) 24%, var(--ui-surface));
+  }
+}
+
+@media (max-width: 720px) {
+  .reference-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reference-card {
+    transition: none;
+
+    &:hover {
+      transform: none;
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .reference-site-toolbar {
+    background: var(--ui-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :global(.reference-create-drawer .ant-drawer-content) {
+    background: var(--ui-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 </style>

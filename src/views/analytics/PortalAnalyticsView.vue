@@ -1,8 +1,9 @@
 <template>
   <div class="portal-analytics-page">
-    <PageTitle :description="activeView === 'citations' ? '流量来源与 AI 引用明细' : '门户访问与抓取情况'">
+    <PageTitle :summary="pageSummary">
       <template #extra>
         <div v-if="activeView === 'visits'" class="header-tools">
+          <span class="updated-at">{{ lastUpdatedText }}</span>
           <a-select
             v-if="scopes.multiSite"
             v-model:value="siteFilter"
@@ -21,25 +22,23 @@
             @change="handleLocaleChange"
           />
           <a-range-picker v-model:value="dateRange" :allow-clear="false" class="range-picker" />
-          <a-button
-            type="text"
-            class="refresh-link"
-            :loading="loading"
+          <button
+            type="button"
+            class="glass-control refresh-control"
             :disabled="loading"
+            aria-label="刷新数据"
             @click="retryLoad"
           >
+            <ReloadOutlined :spin="loading" />
             刷新
-          </a-button>
+          </button>
         </div>
       </template>
     </PageTitle>
 
     <!-- 2026-12-26：「引用与来源」并入本页，原独立菜单退场；顶部切两套口径，旧地址 redirect 到 citations -->
     <div class="view-switch-row">
-      <a-radio-group v-model:value="activeView" button-style="solid" class="view-switch">
-        <a-radio-button value="visits">访问与抓取</a-radio-button>
-        <a-radio-button value="citations">引用与来源</a-radio-button>
-      </a-radio-group>
+      <UiSegmented v-model="activeView" :options="viewOptions" size="md" aria-label="统计口径" />
     </div>
 
     <div v-show="activeView === 'visits'" class="analytics-content">
@@ -60,7 +59,7 @@
 
       <a-spin :spinning="loading && loaded">
         <state-block v-if="loadError" state="error" :detail="loadError" class="block-card">
-          <a-button size="small" :loading="loading" @click="retryLoad">重试</a-button>
+          <a-button size="small" :loading="loading" :disabled="loading" @click="retryLoad">重试</a-button>
         </state-block>
 
         <!-- 核心指标：首屏读数未到先摆骨架，别把默认 0 摆成结果 -->
@@ -71,7 +70,7 @@
           </div>
         </div>
         <div v-else class="kpi-grid">
-          <div class="kpi-card kpi-card--hero">
+          <div class="kpi-card">
             <a-statistic title="页面浏览量 PV" :value="showDash ? '—' : overview.pageviews" />
           </div>
           <div class="kpi-card">
@@ -92,73 +91,110 @@
           :title="`该范围（${scopeText}）在所选区间暂无埋点上报：请确认门户已被访问，且埋点脚本已随本次发布上线`"
         />
 
-        <!-- 趋势：整页唯一主角图 -->
-        <section class="panel-card trend-card">
-          <div class="panel-head">
-            <div class="panel-title">
-              <h3>按天趋势</h3>
-              <span
-                class="info-dot"
-                title="数据来自访客浏览器上报，爬虫不执行脚本，不会计入人工浏览；四条线来自两套采集口径，不做合计"
-              >?</span>
+        <!-- 主区两列：左侧趋势图（2fr），右侧栏目分布 Top 5 分解列表（1fr） -->
+        <div class="dash-grid">
+          <UiCard class="panel-card trend-card" padding="md">
+            <template #header>
+              <div class="panel-title">
+                <h3 class="panel-title__text">按天趋势</h3>
+                <span
+                  class="info-dot"
+                  title="数据来自访客浏览器上报，爬虫不执行脚本，不会计入人工浏览；四条线来自两套采集口径，不做合计"
+                >?</span>
+              </div>
+              <span class="card-sub">人工浏览与服务端抓取分线展示</span>
+            </template>
+            <div v-if="initialLoading" class="chart-skeleton" aria-hidden="true">
+              <i v-for="n in 6" :key="n"></i>
             </div>
-            <span class="card-sub">人工浏览与服务端抓取分线展示</span>
-          </div>
-          <div v-if="initialLoading" class="chart-skeleton" aria-hidden="true">
-            <i v-for="n in 6" :key="n"></i>
-          </div>
-          <template v-else>
-            <div v-show="!missingTenant && !trend.empty" ref="trendRef" class="trend-chart" />
-            <div v-if="missingTenant" class="chart-placeholder">选择客户后查看按天趋势</div>
-            <state-block
-              v-else-if="loaded && !loading && !loadError && trend.empty"
-              state="empty"
-              class="empty-hint"
-              :title="`该范围（${scopeText}）在所选区间没有可绘制的数据`"
-            />
-            <div v-else-if="!loaded && !loading" class="chart-placeholder">暂未读到趋势数据</div>
-          </template>
-        </section>
+            <template v-else>
+              <div v-show="!missingTenant && !trend.empty" ref="trendRef" class="trend-chart" />
+              <div v-if="missingTenant" class="chart-placeholder">选择客户后查看按天趋势</div>
+              <state-block
+                v-else-if="loaded && !loading && !loadError && trend.empty"
+                state="empty"
+                class="empty-hint"
+                :title="`该范围（${scopeText}）在所选区间没有可绘制的数据`"
+              />
+              <div v-else-if="!loaded && !loading" class="chart-placeholder">暂未读到趋势数据</div>
+            </template>
+          </UiCard>
+
+          <UiCard class="panel-card rank-card" padding="md">
+            <template #header>
+              <div class="panel-title-group">
+                <h3 class="panel-title__text">栏目分布 Top 5</h3>
+                <p class="card-sub">按已挂栏目的文章统计</p>
+              </div>
+            </template>
+            <div v-if="initialLoading" class="rank-skeleton" aria-hidden="true">
+              <i v-for="n in 5" :key="n"></i>
+            </div>
+            <p v-else-if="missingTenant" class="rank-placeholder">选择客户后查看栏目分布</p>
+            <p v-else-if="categoryError" class="rank-placeholder">{{ categoryError }}</p>
+            <div v-else-if="categoryLoading && !categoryData.length" class="rank-skeleton" aria-hidden="true">
+              <i v-for="n in 5" :key="n"></i>
+            </div>
+            <p v-else-if="loadError && !loaded" class="rank-placeholder">暂未读到栏目分布</p>
+            <p v-else-if="!categoryData.length" class="rank-placeholder">这一家还没有发布过带栏目的文章</p>
+            <ul v-else class="rank-list">
+              <li v-for="(item, index) in topCategories" :key="item.name" class="rank-item">
+                <span class="rank-index" :class="{ 'rank-index--top': index < 3 }">{{ index + 1 }}</span>
+                <div class="rank-body">
+                  <div class="rank-line">
+                    <span class="rank-name" :title="item.name">{{ item.name }}</span>
+                    <span class="rank-count">{{ item.value }}</span>
+                  </div>
+                  <div class="rank-bar">
+                    <i :style="{ width: categoryShare(item.value), background: item.color }"></i>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </UiCard>
+        </div>
 
         <!-- 明细：热门页面、栏目分布与 AI 抓取收进同一张卡，用页签切换 -->
-        <section class="panel-card detail-card">
-          <div class="panel-head detail-head">
-            <div class="tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                :aria-selected="activePanel === 'pages'"
-                :class="['tab', { active: activePanel === 'pages' }]"
-                @click="activePanel = 'pages'"
-              >
-                热门页面
-              </button>
-              <button
-                type="button"
-                role="tab"
-                :aria-selected="activePanel === 'categories'"
-                :class="['tab', { active: activePanel === 'categories' }]"
-                @click="activePanel = 'categories'"
-              >
-                栏目分布
-              </button>
-              <button
-                type="button"
-                role="tab"
-                :aria-selected="activePanel === 'bots'"
-                :class="['tab', { active: activePanel === 'bots' }]"
-                @click="activePanel = 'bots'"
-              >
-                AI 抓取与爬虫
-              </button>
+        <UiCard class="panel-card detail-card" padding="md">
+          <template #header>
+            <div class="panel-head detail-head">
+              <div class="tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="activePanel === 'pages'"
+                  :class="['tab', { active: activePanel === 'pages' }]"
+                  @click="activePanel = 'pages'"
+                >
+                  热门页面
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="activePanel === 'categories'"
+                  :class="['tab', { active: activePanel === 'categories' }]"
+                  @click="activePanel = 'categories'"
+                >
+                  栏目分布
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="activePanel === 'bots'"
+                  :class="['tab', { active: activePanel === 'bots' }]"
+                  @click="activePanel = 'bots'"
+                >
+                  AI 抓取与爬虫
+                </button>
+              </div>
+              <div v-if="activePanel === 'pages'" class="panel-tools">
+                <span class="tool-label">显示</span>
+                <a-select v-model:value="topSize" class="top-select" :options="TOP_OPTIONS" />
+              </div>
+              <span v-else-if="activePanel === 'categories'" class="card-sub">按已挂栏目的文章统计</span>
+              <span v-else class="card-sub">SEO 文件与门户接口抓取不受语言筛选影响</span>
             </div>
-            <div v-if="activePanel === 'pages'" class="panel-tools">
-              <span class="tool-label">显示</span>
-              <a-select v-model:value="topSize" class="top-select" :options="TOP_OPTIONS" />
-            </div>
-            <span v-else-if="activePanel === 'categories'" class="card-sub">按已挂栏目的文章统计</span>
-            <span v-else class="card-sub">SEO 文件与门户接口抓取不受语言筛选影响</span>
-          </div>
+          </template>
 
           <div v-show="activePanel === 'pages'" class="tab-pane">
             <div v-if="initialLoading" class="detail-skeleton" aria-hidden="true">
@@ -244,7 +280,7 @@
               语言筛选对抓取不生效：{{ botSummary.scope.localeIgnoreReason }}
             </p>
           </div>
-        </section>
+        </UiCard>
       </a-spin>
     </div>
 
@@ -260,6 +296,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { ECharts, EChartsOption } from 'echarts'
 import { loadECharts } from '../../utils/echartsLoader'
 import dayjs, { type Dayjs } from 'dayjs'
+import { ReloadOutlined } from '@ant-design/icons-vue'
 import { useAuthStore } from '../../stores/auth'
 import { operationApi } from '../../api/operation'
 import type { CategoryDistributionItem } from '../../types/operation'
@@ -281,6 +318,7 @@ import PageTitle from '../../components/PageTitle.vue'
 import PortalCitationView from './PortalCitationView.vue'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
+import { UiCard, UiSegmented } from '../../components/ui'
 
 const route = useRoute()
 const router = useRouter()
@@ -290,6 +328,13 @@ const robot = useRobotNotices()
 /** 顶部口径：访问与抓取（原经营大盘）/ 引用与来源（原独立页，2026-12-26 并入） */
 const activeView = ref<'visits' | 'citations'>(
   route.query.tab === 'citations' ? 'citations' : 'visits',
+)
+const viewOptions = [
+  { label: '访问与抓取', value: 'visits' },
+  { label: '引用与来源', value: 'citations' },
+]
+const pageSummary = computed(() =>
+  activeView.value === 'citations' ? '流量来源与 AI 引用明细' : '门户访问与抓取情况',
 )
 
 const TOP_OPTIONS = [
@@ -303,6 +348,11 @@ const loading = ref(false)
 const loaded = ref(false)
 /** 统计范围是否已读到：区分「范围本身还没回来」与「站点名就是当前站点」 */
 const scopesReady = ref(false)
+/** 最近一次成功读到数据的时间，只在右上角做「最近更新」提示 */
+const lastUpdatedAt = ref<Dayjs | null>(null)
+const lastUpdatedText = computed(() =>
+  lastUpdatedAt.value ? `最近更新 ${lastUpdatedAt.value.format('MM-DD HH:mm')}` : '最近更新 —',
+)
 // 这一页原来只有「弹一下 toast 就把上一轮的数留在屏上」：加一个真的错误态（§9.2-4 三态）
 const loadError = ref<string | null>(null)
 const dateRange = ref<[Dayjs, Dayjs]>([
@@ -367,6 +417,13 @@ const pieGradient = computed(() => {
   })
   return `conic-gradient(${stops.join(', ')})`
 })
+/** 右侧分解列表只取前 5 名，完整分布在下方明细卡的「栏目分布」页签 */
+const topCategories = computed(() => categoryData.value.slice(0, 5))
+function categoryShare(value: number): string {
+  const total = categoryTotal.value
+  if (total <= 0) return '0%'
+  return `${Math.max(2, Math.round((value / total) * 100))}%`
+}
 
 const missingTenant = computed(
   () => authStore.isSuperAdmin && authStore.selectedTenantId === null,
@@ -487,6 +544,7 @@ const avgDurationText = computed(() => {
 function resetData(): void {
   loaded.value = false
   scopesReady.value = false
+  lastUpdatedAt.value = null
   categorySeq++
   categoryData.value = []
   categoryError.value = null
@@ -580,6 +638,7 @@ async function loadAll(): Promise<void> {
     botSummary.value = botResult
     trend.value = trendResult
     loaded.value = true
+    lastUpdatedAt.value = dayjs()
     await nextTick()
     renderTrend()
   } catch (error: any) {
@@ -608,6 +667,7 @@ async function loadHuman(): Promise<void> {
     pages.value = pagesResult
     trend.value = trendResult
     loaded.value = true
+    lastUpdatedAt.value = dayjs()
     await nextTick()
     renderTrend()
   } catch (error: any) {
@@ -773,15 +833,10 @@ watch(() => authStore.selectedTenantId, async () => {
 <style lang="less" scoped>
 .portal-analytics-page {
   min-height: 100%;
-  background-image: radial-gradient(
-    900px 420px at 50% -8%,
-    color-mix(in srgb, var(--admin-primary) 6%, transparent),
-    transparent 70%
-  );
-
+  background: transparent;
 }
 
-/* 顶栏右侧：站点 / 语言 / 区间 / 刷新，收成一行小工具，不再单独占一条筛选栏 */
+/* 顶栏右侧：站点 / 语言 / 区间 / 刷新，玻璃控件收成一行小工具 */
 .header-tools {
   display: flex;
   align-items: center;
@@ -790,78 +845,133 @@ watch(() => authStore.selectedTenantId, async () => {
   gap: 8px;
 
   :deep(.header-select) {
-    width: 170px;
+    width: 168px;
   }
 
   :deep(.header-select .ant-select-selector) {
-    height: 28px !important;
+    height: var(--ui-control-height-sm) !important;
     padding: 0 24px 0 10px !important;
-    border-radius: 99px !important;
-    border-color: var(--admin-border-soft) !important;
-    background: var(--admin-surface) !important;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
+    border-radius: var(--ui-radius-btn) !important;
+    border-color: var(--ui-glass-border) !important;
+    background: var(--ui-glass-nav-bg) !important;
+    box-shadow: var(--ui-shadow-control);
+    -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+    backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label);
   }
 
   :deep(.header-select .ant-select-selection-item) {
     line-height: 26px !important;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label);
+  }
+
+  :deep(.header-select .ant-select-arrow) {
+    color: var(--ui-label-3);
   }
 
   :deep(.range-picker) {
-    width: 230px;
-    height: 28px;
-    border-radius: 99px;
-    border-color: var(--admin-border-soft);
-    background: var(--admin-surface);
-    font-size: var(--admin-font-size-caption);
+    width: 232px;
+    height: var(--ui-control-height-sm);
+    padding: 0 8px;
+    border-radius: var(--ui-radius-btn);
+    border-color: var(--ui-glass-border);
+    background: var(--ui-glass-nav-bg);
+    box-shadow: var(--ui-shadow-control);
+    -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+    backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+    font-size: var(--ui-font-caption);
   }
 
   :deep(.range-picker .ant-picker-input > input) {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label);
   }
 
-  :deep(.refresh-link) {
-    height: 28px;
-    padding: 0 6px;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
-    background: transparent;
-    border: none;
-    box-shadow: none;
-
-    &:hover:not(:disabled) {
-      color: var(--admin-text-primary);
-      background: var(--admin-fill-hover);
-    }
+  :deep(.range-picker .ant-picker-separator),
+  :deep(.range-picker .ant-picker-suffix) {
+    color: var(--ui-label-3);
   }
 }
 
-/* 顶部口径切换：访问与抓取 / 引用与来源；与页标题、下方内容同一条左基线 */
+.updated-at {
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 玻璃控件：只用于工具栏 / 浮层触发器，不用于内容卡片 */
+.glass-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--ui-control-height-sm);
+  padding: 0 10px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover:not(:disabled) {
+    background: var(--ui-control-bg);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+/* 顶部口径切换：访问与抓取 / 引用与来源 */
 .view-switch-row {
-  margin: 0 0 16px;
+  margin: 0 0 var(--ui-gap);
 }
 
 .analytics-content {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--ui-gap);
   margin: 0;
-  padding: 0 0 16px;
+  padding: 0 0 var(--ui-gap);
 }
 
-/* 统计范围：一条轻量工具条，范围在左、口径提醒在右，不再和指标挤在一起 */
+/* 统计范围：一条轻量玻璃工具条，范围在左、口径提醒在右 */
 .scope-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 6px 16px;
-  padding: 9px 14px;
-  border: 1px solid var(--admin-border-soft);
+  padding: 8px 12px;
+  border: 1px solid var(--ui-glass-border);
   border-radius: 12px;
-  background: var(--admin-surface);
+  background: var(--ui-glass-nav-bg);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
 }
 
 .scope-bar__main {
@@ -876,27 +986,27 @@ watch(() => authStore.selectedTenantId, async () => {
   height: 6px;
   flex: none;
   border-radius: 50%;
-  background: var(--admin-primary);
+  background: var(--ui-accent);
 }
 
 .scope-bar__label {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-3);
   white-space: nowrap;
 }
 
 .scope-bar__value {
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-caption);
   font-weight: 600;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .scope-bar__note {
-  font-size: 11px;
-  color: var(--admin-text-muted);
+  font-size: var(--ui-font-micro);
+  color: var(--ui-label-2);
 }
 
 /* 平台档的前置条件：挡着读数，单独一条提示条 */
@@ -906,11 +1016,11 @@ watch(() => authStore.selectedTenantId, async () => {
   gap: 8px;
   margin: 0;
   padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--admin-primary) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 18%, transparent);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--admin-primary) 5%, var(--admin-surface));
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  background: color-mix(in srgb, var(--ui-accent) 5%, var(--ui-surface));
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .scope-banner__dot {
@@ -918,79 +1028,61 @@ watch(() => authStore.selectedTenantId, async () => {
   height: 6px;
   flex: none;
   border-radius: 50%;
-  background: var(--admin-primary);
+  background: var(--ui-accent);
 }
 
 .block-card {
   margin-bottom: 12px;
 }
 
-/* 核心指标：四张等宽卡，首卡（PV）做主视觉 */
+/* 核心指标：四张等宽纯白卡 */
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--ui-gap);
 }
 
 .kpi-card {
   position: relative;
-  padding: 16px 18px 18px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 16px;
-  background: var(--admin-surface);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+  padding: 14px 16px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
   overflow: hidden;
 
   :deep(.ant-statistic-title) {
-    margin-bottom: 8px;
-    font-size: var(--admin-font-size-caption);
-    line-height: 1.4;
-    color: var(--admin-text-muted);
+    margin-bottom: 6px;
+    font-size: var(--ui-font-micro);
+    line-height: 1.35;
+    color: var(--ui-label-2);
   }
 
   :deep(.ant-statistic-content) {
-    font-family: var(--admin-font-serif);
-    font-size: 26px;
-    font-weight: 700;
-    line-height: 1.15;
-    letter-spacing: -0.3px;
-    color: var(--admin-text-primary);
-    font-variant-numeric: var(--admin-font-nums);
-  }
-
-  &--hero {
-    border-color: color-mix(in srgb, var(--admin-primary) 24%, var(--admin-border-soft));
-    background:
-      linear-gradient(
-        135deg,
-        color-mix(in srgb, var(--admin-primary) 8%, transparent),
-        transparent 62%
-      ),
-      var(--admin-surface);
-
-    :deep(.ant-statistic-content) {
-      font-size: 32px;
-      color: var(--admin-primary);
-    }
+    font-family: var(--ui-font-family);
+    font-size: 24px;
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    letter-spacing: -0.025em;
+    color: var(--ui-label);
+    font-variant-numeric: tabular-nums;
   }
 }
 
 .empty-hint {
-  margin-top: 12px;
+  margin-top: var(--ui-gap);
 }
 
-/* 卡片：趋势与明细共用一套圆角白卡 */
+/* 主区两列：左趋势 2fr，右栏目分布 Top 5 1fr */
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  gap: var(--ui-gap);
+  align-items: stretch;
+}
+
 .panel-card {
-  padding: 18px 20px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 16px;
-  background: var(--admin-surface);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
-}
-
-.trend-card,
-.detail-card {
-  margin-top: 0;
+  min-width: 0;
 }
 
 .panel-head {
@@ -999,21 +1091,28 @@ watch(() => authStore.selectedTenantId, async () => {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 12px;
-  margin-bottom: 10px;
-
-  h3 {
-    margin: 0;
-    font-family: var(--admin-font-serif);
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--admin-text-primary);
-  }
+  width: 100%;
 }
 
 .panel-title {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+
+.panel-title-group {
+  min-width: 0;
+}
+
+.panel-title__text {
+  margin: 0;
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  color: var(--ui-label);
 }
 
 /* 口径提示收在一个小问号里，点开看，不摊在卡面上 */
@@ -1023,66 +1122,190 @@ watch(() => authStore.selectedTenantId, async () => {
   justify-content: center;
   width: 16px;
   height: 16px;
-  border: 1px solid var(--admin-border-soft);
+  flex: none;
+  border: 1px solid var(--ui-hairline);
   border-radius: 50%;
   font-size: 10px;
   line-height: 1;
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
   cursor: help;
   user-select: none;
 
   &:hover {
-    color: var(--admin-text-primary);
-    border-color: var(--admin-text-muted);
+    color: var(--ui-label);
+    border-color: var(--ui-separator);
   }
 }
 
 .card-sub {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
+}
+
+.trend-card {
+  :deep(.ui-card__header) {
+    align-items: center;
+  }
+
+  :deep(.ui-card__body) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
 }
 
 .trend-chart {
+  flex: 1;
   height: 300px;
 }
 
 .chart-placeholder {
   display: flex;
+  flex: 1;
   align-items: center;
   justify-content: center;
   height: 220px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-3);
+}
+
+/* 右侧：栏目分布 Top 5 分解列表 */
+.rank-card {
+  :deep(.ui-card__body) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+}
+
+.rank-placeholder {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  margin: 0;
+  font-size: var(--ui-font-caption);
+  line-height: 1.6;
+  color: var(--ui-label-3);
+  text-align: center;
+}
+
+.rank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 2px 0 0;
+  list-style: none;
+}
+
+.rank-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.rank-index {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-fill);
+  font-size: var(--ui-font-micro);
+  font-weight: 600;
+  color: var(--ui-label-2);
+  font-variant-numeric: tabular-nums;
+
+  &--top {
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
+  }
+}
+
+.rank-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.rank-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rank-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  color: var(--ui-label);
+}
+
+.rank-count {
+  flex: none;
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  color: var(--ui-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-bar {
+  margin-top: 5px;
+  height: 5px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-fill);
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+  }
 }
 
 /* 明细页签：分段控件样式 */
 .tabs {
   display: inline-flex;
   gap: 2px;
-  padding: 3px;
-  border-radius: 99px;
-  background: color-mix(in srgb, var(--admin-text-primary) 4%, transparent);
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--ui-fill);
 }
 
 .tab {
-  padding: 5px 14px;
+  height: 26px;
+  padding: 0 12px;
   border: none;
-  border-radius: 99px;
+  border-radius: var(--ui-radius-sm);
   background: transparent;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-muted);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background var(--ui-dur-fast) ease, color var(--ui-dur-fast) ease;
 
   &:hover {
-    color: var(--admin-text-primary);
+    color: var(--ui-label);
   }
 
   &.active {
     font-weight: 600;
-    color: var(--admin-primary);
-    background: var(--admin-surface);
-    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+    color: var(--ui-accent-text);
+    background: var(--ui-surface);
+    box-shadow: 0 1px 2px rgba(31, 64, 120, 0.14), 0 2px 6px rgba(31, 64, 120, 0.07);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 1px;
   }
 }
 
@@ -1093,8 +1316,8 @@ watch(() => authStore.selectedTenantId, async () => {
 }
 
 .tool-label {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-3);
   white-space: nowrap;
 }
 
@@ -1102,14 +1325,28 @@ watch(() => authStore.selectedTenantId, async () => {
   width: 100px;
 }
 
+:deep(.top-select .ant-select-selector) {
+  height: var(--ui-control-height-sm) !important;
+  border-radius: var(--ui-radius-btn) !important;
+  border-color: var(--ui-control-border) !important;
+  background: var(--ui-control-bg) !important;
+  font-size: var(--ui-font-caption);
+}
+
+:deep(.top-select .ant-select-selection-item) {
+  line-height: 26px !important;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label);
+}
+
 .stat-hint {
   margin: 10px 0 0;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 
 .tab-pane {
-  padding-top: 6px;
+  padding-top: 8px;
 }
 
 .inner-table {
@@ -1130,7 +1367,7 @@ watch(() => authStore.selectedTenantId, async () => {
   height: 156px;
   flex: 0 0 auto;
   border-radius: 50%;
-  background: var(--admin-border-soft);
+  background: var(--ui-fill);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1141,7 +1378,7 @@ watch(() => authStore.selectedTenantId, async () => {
     position: absolute;
     width: 104px;
     height: 104px;
-    background: var(--admin-surface);
+    background: var(--ui-surface);
     border-radius: 50%;
   }
 }
@@ -1153,18 +1390,18 @@ watch(() => authStore.selectedTenantId, async () => {
 }
 
 .pie-total {
-  font-family: var(--admin-font-serif);
+  font-family: var(--ui-font-family);
   font-size: 28px;
-  font-weight: 700;
+  font-weight: var(--ui-font-metric-weight);
   line-height: 1.15;
-  color: var(--admin-text-primary);
-  font-variant-numeric: var(--admin-font-nums);
+  color: var(--ui-label);
+  font-variant-numeric: tabular-nums;
 }
 
 .pie-label {
   margin-top: 2px;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
 }
 
 .pie-legend {
@@ -1177,7 +1414,7 @@ watch(() => authStore.selectedTenantId, async () => {
   display: flex;
   align-items: center;
   margin-bottom: 12px;
-  font-size: var(--admin-font-size-body);
+  font-size: var(--ui-font-body);
 
   &:last-child {
     margin-bottom: 0;
@@ -1194,7 +1431,7 @@ watch(() => authStore.selectedTenantId, async () => {
 
 .legend-name {
   flex: 1;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1202,23 +1439,23 @@ watch(() => authStore.selectedTenantId, async () => {
 
 .legend-value {
   font-weight: 600;
-  color: var(--admin-text-primary);
-  font-variant-numeric: var(--admin-font-nums);
+  color: var(--ui-label);
+  font-variant-numeric: tabular-nums;
 }
 
 /* AI 抓取与爬虫：三列卡片，数字优先 */
 .bot-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--ui-gap);
   padding-top: 4px;
 }
 
 .bot-slice {
   padding: 14px 16px;
-  border: 1px solid var(--admin-border-soft);
+  border: 1px solid var(--ui-hairline);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--admin-text-primary) 2%, var(--admin-surface));
+  background: var(--ui-surface-subtle);
 }
 
 .bot-slice-head {
@@ -1229,25 +1466,25 @@ watch(() => authStore.selectedTenantId, async () => {
 }
 
 .bot-name {
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-caption);
   font-weight: 600;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
 }
 
 .bot-hits {
-  font-family: var(--admin-font-serif);
+  font-family: var(--ui-font-family);
   font-size: 22px;
-  font-weight: 700;
+  font-weight: var(--ui-font-metric-weight);
   line-height: 1.2;
-  color: var(--admin-text-primary);
-  font-variant-numeric: var(--admin-font-nums);
+  color: var(--ui-label);
+  font-variant-numeric: tabular-nums;
 
   em {
     margin-left: 2px;
     font-style: normal;
-    font-size: 11px;
+    font-size: var(--ui-font-micro);
     font-weight: 400;
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3);
   }
 }
 
@@ -1261,7 +1498,7 @@ watch(() => authStore.selectedTenantId, async () => {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
   line-height: 24px;
 }
 
@@ -1269,12 +1506,12 @@ watch(() => authStore.selectedTenantId, async () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2);
 }
 
 .top-count {
   flex: none;
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
 }
 
 /* Top 页面两行：中文名在上、原始路径在下（路径不删，用来对着日志核对） */
@@ -1288,16 +1525,16 @@ watch(() => authStore.selectedTenantId, async () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--admin-text-primary);
+  color: var(--ui-label);
 }
 
 .page-cell__path {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption);
   line-height: 1.5;
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3);
 }
 
 /* 首屏骨架：数据没到之前摆形状，不摆一屏假的 0 与空态 */
@@ -1311,14 +1548,15 @@ watch(() => authStore.selectedTenantId, async () => {
 
 .sk-line,
 .chart-skeleton i,
-.detail-skeleton i {
+.detail-skeleton i,
+.rank-skeleton i {
   display: block;
   border-radius: 6px;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--admin-text-primary) 5%, transparent) 25%,
-    color-mix(in srgb, var(--admin-text-primary) 11%, transparent) 37%,
-    color-mix(in srgb, var(--admin-text-primary) 5%, transparent) 63%
+    color-mix(in srgb, var(--ui-label) 5%, transparent) 25%,
+    color-mix(in srgb, var(--ui-label) 11%, transparent) 37%,
+    color-mix(in srgb, var(--ui-label) 5%, transparent) 63%
   );
   background-size: 400% 100%;
   animation: analytics-skeleton-shimmer 1.4s ease infinite;
@@ -1367,6 +1605,18 @@ watch(() => authStore.selectedTenantId, async () => {
   }
 }
 
+.rank-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 0;
+
+  i {
+    height: 18px;
+    border-radius: 6px;
+  }
+}
+
 @keyframes analytics-skeleton-shimmer {
   0% {
     background-position: 100% 50%;
@@ -1380,6 +1630,10 @@ watch(() => authStore.selectedTenantId, async () => {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .dash-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 900px) {
@@ -1391,6 +1645,15 @@ watch(() => authStore.selectedTenantId, async () => {
     flex-direction: column;
     align-items: flex-start;
     gap: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-line,
+  .chart-skeleton i,
+  .detail-skeleton i,
+  .rank-skeleton i {
+    animation: none;
   }
 }
 </style>

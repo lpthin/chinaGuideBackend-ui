@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { message } from 'ant-design-vue'
 import KnowledgeDashboardView from '../KnowledgeDashboardView.vue'
@@ -203,13 +203,36 @@ function mockAllOk() {
 }
 
 function cardValues(wrapper: ReturnType<typeof mountView>): string[] {
-  return wrapper.findAll('.stat-value').map(node => node.text())
+  return wrapper.findAll('.ui-stat__value').map(node => node.text())
 }
 
 function refreshButton(wrapper: ReturnType<typeof mountView>) {
   const button = wrapper.findAll('.btn-stub').find(node => node.text().includes('刷新'))
   if (!button) throw new Error('没有找到刷新按钮')
   return button
+}
+
+/** 动态与说明收在居中玻璃 Sheet；打开后才挂在 body 上 */
+async function openSheet(wrapper: ReturnType<typeof mountView>) {
+  const trigger = wrapper.find('.sheet-trigger')
+  if (!trigger.exists()) throw new Error('没有找到「动态与说明」入口')
+  await trigger.trigger('click')
+  await flushPromises()
+}
+
+function sheetText(selector: string): string[] {
+  return Array.from(document.body.querySelectorAll(selector)).map(node => node.textContent || '')
+}
+
+async function pickSite(wrapper: ReturnType<typeof mountView>, label: string) {
+  await wrapper.find('.scope-trigger').trigger('click')
+  await flushPromises()
+  const target = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.scope-menu__item')).find(btn =>
+    (btn.textContent || '').includes(label)
+  )
+  if (!target) throw new Error(`站点菜单里没有「${label}」`)
+  target.click()
+  await flushPromises()
 }
 
 beforeEach(() => {
@@ -220,6 +243,10 @@ beforeEach(() => {
   authMock.user = { tenantId: 15 }
   authMock.hasPermission = vi.fn(() => true)
   mockAllOk()
+})
+
+afterEach(() => {
+  document.body.innerHTML = ''
 })
 
 describe('这一屏的数属于谁', () => {
@@ -273,9 +300,12 @@ describe('这一屏的数属于谁', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    const notices = [...wrapper.findAll('.chart-state'), ...wrapper.findAll('.activity-state')].map(
-      node => node.text()
-    )
+    const chartNotices = wrapper.findAll('.chart-state').map(node => node.text())
+    expect(chartNotices).toHaveLength(2)
+    await openSheet(wrapper)
+    const activityNotices = sheetText('.activity-state')
+    expect(activityNotices).toHaveLength(1)
+    const notices = [...chartNotices, ...activityNotices]
     expect(notices).toHaveLength(3)
     notices.forEach(text => expect(text).toContain('没有选定客户，这一段还没查过。'))
 
@@ -311,7 +341,8 @@ describe('读不到这一家 ≠ 这一家没有内容', () => {
     expect(knowledgeStatsApi.getTrend).not.toHaveBeenCalled()
     expect(knowledgeCategoryApi.stats).not.toHaveBeenCalled()
     expect(knowledgeDocumentApi.list).not.toHaveBeenCalled()
-    expect(wrapper.findAll('.status-value').map(node => node.text())).toEqual(['—', '—', '—', '—'])
+    await openSheet(wrapper)
+    expect(sheetText('.status-value')).toEqual(['—', '—', '—', '—'])
     const qa = wrapper.findComponent({ name: 'AInputSearch' })
     expect(qa.props('disabled')).toBe(true)
     expect(wrapper.find('.qa-empty').text()).toContain('这一家读不到，问答不发请求')
@@ -339,7 +370,7 @@ describe('读不到这一家 ≠ 这一家没有内容', () => {
     const says = wrapper.findAll('.chart-state').map(node => node.text())
     expect(says[0]).toContain('增长趋势没读上来：请求超时')
     expect(says[1]).toContain('分类分布没读上来：服务暂时不可用')
-    expect(wrapper.findAll('.empty-stub')).toHaveLength(0)
+    expect(wrapper.findAll('.ui-empty')).toHaveLength(0)
   })
 
   it('最近活动读失败时念读失败，不念「还没上传过资料」', async () => {
@@ -347,9 +378,10 @@ describe('读不到这一家 ≠ 这一家没有内容', () => {
 
     const wrapper = mountView()
     await flushPromises()
+    await openSheet(wrapper)
 
-    expect(wrapper.find('.activity-state').text()).toContain('最近活动没读上来：网关 503')
-    expect(wrapper.find('.activity-card').text()).not.toContain('还没有上传过资料')
+    expect(sheetText('.activity-state')[0]).toContain('最近活动没读上来：网关 503')
+    expect(sheetText('.activity-card')[0]).not.toContain('还没有上传过资料')
   })
 
   it('真没有数据时各块念自己的空态；资料库那段空态原样念后端那一句', async () => {
@@ -373,10 +405,11 @@ describe('读不到这一家 ≠ 这一家没有内容', () => {
     await flushPromises()
 
     expect(cardValues(wrapper)).toEqual(['0', '0', '0', '0'])
-    const says = wrapper.findAll('.empty-stub').map(node => node.text()).join(' | ')
+    const says = wrapper.findAll('.ui-empty').map(node => node.text()).join(' | ')
     expect(says).toContain('近 7 天里没有新增文档或卡片')
     expect(says).toContain('这一家还没有分过类的知识内容')
-    expect(wrapper.find('.activity-state').text()).toContain('资料库：这一档读不到')
+    await openSheet(wrapper)
+    expect(sheetText('.activity-state')[0]).toContain('资料库：这一档读不到')
   })
 })
 
@@ -579,15 +612,11 @@ describe('站点档位：文档跟站，分块/实体/分类保持客户级', ()
     const wrapper = mountView()
     await flushPromises()
 
-    const select = wrapper.findComponent({ name: 'ASelect' })
-    expect(select.exists()).toBe(true)
+    expect(wrapper.find('.scope-trigger').exists()).toBe(true)
     expect(wrapper.find('.scope-text').text()).toContain('全部站点（合计 2 个站）')
     expect(knowledgeStatsApi.getStats).toHaveBeenCalledWith(15, undefined)
 
-    select.vm.$emit('update:value', 22)
-    await wrapper.vm.$nextTick()
-    select.vm.$emit('change')
-    await flushPromises()
+    await pickSite(wrapper, '洛阳站')
 
     expect(knowledgeStatsApi.getStats).toHaveBeenLastCalledWith(15, 22)
     expect(knowledgeStatsApi.getTrend).toHaveBeenLastCalledWith(15, 7, 22)
@@ -603,6 +632,7 @@ describe('站点档位：文档跟站，分块/实体/分类保持客户级', ()
     const wrapper = mountView()
     await flushPromises()
 
+    expect(wrapper.find('.scope-trigger').exists()).toBe(false)
     expect(wrapper.findComponent({ name: 'ASelect' }).exists()).toBe(false)
     expect(knowledgeStatsApi.getStats).toHaveBeenCalledWith(15, undefined)
     expect(wrapper.find('.scope-text').text()).toContain('全部站点（合计 1 个站）')

@@ -75,15 +75,15 @@ function goBack(): void {
 <style scoped lang="less">
 .route-error-boundary {
   &__fallback {
-    padding: var(--admin-space-5, 40px) var(--admin-space-3, 24px);
+    padding: 40px 24px;
     text-align: center;
   }
 
   &__actions {
     display: flex;
-    gap: var(--admin-space-2, 16px);
+    gap: 16px;
     justify-content: center;
-    margin-top: var(--admin-space-2, 16px);
+    margin-top: 16px;
   }
 
   &__refresh {

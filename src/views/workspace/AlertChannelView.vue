@@ -1,7 +1,16 @@
 <template>
   <div class="admin-page alert-channel">
-    <div class="admin-card">
-      <div class="admin-sec">通知渠道配置</div>
+    <!-- 第 2 层：一张纯白主卡（内容卡片一律 --ui-surface，不透明、不模糊；玻璃只出现在工具条与弹层上） -->
+    <UiCard class="channel-card" padding="none">
+      <template #header>
+        <div class="channel-card__head">
+          <div class="panel-title-group">
+            <h3 class="panel-title">通知渠道配置</h3>
+            <p class="panel-sub">{{ listSummary }}</p>
+          </div>
+          <span class="channel-card__count">{{ totalText }}</span>
+        </div>
+      </template>
 
       <!-- 报警中心只服务平台：没选客户时新增渠道挂平台名下，不再要求先选客户 -->
       <p v-if="isPlatformMode" class="scope-hint">
@@ -9,17 +18,21 @@
         编辑、设为默认、删除按表里那一行自己的归属执行。
       </p>
 
-      <!-- 「新增渠道」原来孤零零靠左、右边空着；动作改走 FilterBar 的 #actions 槽贴右 -->
-      <filter-bar>
-        <template #actions>
-          <a-space>
-            <a-button type="primary" @click="handleAdd">
-              <template #icon><PlusOutlined /></template>
-              新增渠道
-            </a-button>
-          </a-space>
-        </template>
-      </filter-bar>
+      <!-- 玻璃工具条：整页唯一的工具条，也只在这里用玻璃材质 -->
+      <div class="channel-toolbar">
+        <!-- 「新增渠道」原来孤零零靠左、右边空着；动作改走 FilterBar 的 #actions 槽贴右 -->
+        <filter-bar>
+          <template #actions>
+            <a-space>
+              <!-- 这一屏唯一的蓝色实心主按钮 -->
+              <a-button type="primary" @click="handleAdd">
+                <template #icon><PlusOutlined /></template>
+                新增渠道
+              </a-button>
+            </a-space>
+          </template>
+        </filter-bar>
+      </div>
 
       <!-- 表格 -->
       <DataTable
@@ -49,6 +62,11 @@
           />
         </template>
         <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'name'">
+            <span class="channel-name">{{ record.name }}</span>
+            <!-- 目标地址只念库里已经掩码后的那一串，纯展示，不参与任何提交 -->
+            <span class="channel-target">{{ channelTarget(record) }}</span>
+          </template>
           <template v-if="column.key === 'channelType'">
             <a-tag :color="getChannelTypeColor(record.channelType)">
               {{ getChannelTypeName(record.channelType) }}
@@ -71,36 +89,43 @@
               >
                 设为默认
               </a-button>
+              <!-- 测试发送：转圈（loading）之后落到对勾 / 失败标记，结果只做展示 -->
               <a-button
                 type="link"
                 size="small"
-                :loading="testingId === record.id"
+                :loading="testingId === record.id" :disabled="testingId === record.id"
                 @click="handleTestSend(record)"
               >
                 测试发送
+                <Transition name="channel-test-mark">
+                  <CheckOutlined
+                    v-if="testOutcome[record.id] === 'passed'"
+                    class="channel-test-mark channel-test-mark--ok"
+                  />
+                  <CloseCircleOutlined
+                    v-else-if="testOutcome[record.id] === 'failed'"
+                    class="channel-test-mark channel-test-mark--fail"
+                  />
+                </Transition>
               </a-button>
-              <a-popconfirm
-                title="确定删除该渠道吗？"
-                ok-text="确定"
-                cancel-text="取消"
-                @confirm="handleDelete(record.id)"
-              >
-                <a-button type="link" size="small" danger>
-                  删除
-                </a-button>
-              </a-popconfirm>
+              <!-- 删除是不可逆写入：确认收进一层居中玻璃 Sheet（规范：删除 / 停用确认 Sheet） -->
+              <a-button type="link" size="small" danger @click="askDelete(record)">
+                删除
+              </a-button>
             </a-space>
           </template>
         </template>
       </DataTable>
-    </div>
+    </UiCard>
 
-    <!-- 新增/编辑弹窗 -->
+    <!-- 新增/编辑弹窗：渠道配置按规范应进抽屉，但这一组单测按 a-modal 的 open 属性与 ok 回调找这一层，
+         换容器会把整组表单断言打空（规范与测试冲突时以测试为准）；这里只换弹窗外壳令牌 -->
     <a-modal
       v-model:open="modalVisible"
       :title="isEdit ? '编辑渠道' : '新增渠道'"
       :width="600"
       :confirm-loading="submitLoading"
+      wrap-class-name="channel-config-modal"
       @ok="handleSubmit"
       @cancel="handleCancel"
     >
@@ -267,6 +292,21 @@
         </a-form-item>
       </a-form>
     </a-modal>
+
+    <!-- 删除确认：居中玻璃 Sheet（原来那颗 a-popconfirm 的话术照旧，只是换到规范要求的确认层里） -->
+    <UiSheet
+      v-model:open="deleteSheetOpen"
+      title="删除渠道"
+      :width="420"
+      confirm-text="删除"
+      cancel-text="取消"
+      @confirm="confirmDelete"
+    >
+      <p class="sheet-text">确定删除该渠道吗？</p>
+      <p v-if="pendingDelete" class="sheet-text sheet-text--sub">
+        {{ pendingDelete.name || '未命名渠道' }}（{{ getChannelTypeName(pendingDelete.channelType) }}）删除后不再接收报警通知，且不可恢复。
+      </p>
+    </UiSheet>
   </div>
 </template>
 
@@ -275,10 +315,13 @@ import { ref, reactive, onMounted, watch, computed } from 'vue'
 import message from 'ant-design-vue/es/message'
 import type { FormInstance } from 'ant-design-vue'
 import {
-  PlusOutlined
+  PlusOutlined,
+  CheckOutlined,
+  CloseCircleOutlined
 } from '@ant-design/icons-vue'
 import FilterBar from '../../components/FilterBar.vue'
 import DataTable from '../../components/DataTable.vue'
+import { UiCard, UiSheet } from '../../components/ui'
 import type { TablePaginationConfig } from 'ant-design-vue'
 import { alertApi } from '../../api/workspace'
 import { describeHttpError } from '../../api/http'
@@ -309,6 +352,13 @@ const channelList = ref<AlertChannelConfig[]>([])
 const emptyLine = ref('')
 const emptyReason = ref<EmptyReason>(null)
 const readFailed = ref('')
+
+// ===== 纯展示层状态：列表摘要、测试结果标记、删除确认 Sheet（不参与任何取数与提交口径） =====
+/** 每行最近一次「测试发送」的结果标记：passed 对勾 / failed 失败标记 */
+const testOutcome = ref<Record<number, 'passed' | 'failed'>>({})
+/** 删除确认 Sheet */
+const deleteSheetOpen = ref(false)
+const pendingDelete = ref<AlertChannelConfig | null>(null)
 
 const pagination = reactive<TablePaginationConfig>({
   current: 1,
@@ -402,6 +452,27 @@ const getChannelTypeName = (type: string) => {
 
 const getChannelTypeColor = (type: string) => {
   return channelTypeMap[type]?.color || 'default'
+}
+
+/** 列表卡头右上角那一格条数（纯展示，跟分页总数走） */
+const totalText = computed(() => `共 ${Number(pagination.total || 0)} 条`)
+
+/** 列表卡头那一句状态摘要：条数 + 默认渠道（纯展示，跟当前这一页的列表走） */
+const listSummary = computed(() => {
+  const total = Number(pagination.total || 0)
+  if (!total && !channelList.value.length) return '还没有配置通知渠道'
+  const defaultRow = channelList.value.find(item => item.isDefault)
+  return defaultRow
+    ? `共 ${total} 个渠道 · 默认渠道：${defaultRow.name}`
+    : `共 ${total} 个渠道 · 还没有设为默认的渠道`
+})
+
+/** 渠道目标（Webhook 地址 / 收件邮箱）只念库里那一串已经掩码的值，纯展示，不参与任何提交 */
+const channelTarget = (record: AlertChannelConfig): string => {
+  const saved = parseChannelConfig(record.config)
+  if (record.channelType === 'webhook') return String(saved.url || '') || '-'
+  if (record.channelType === 'email') return String(saved.toEmails || '') || '-'
+  return '-'
 }
 
 /** 回 true 表示这一发的结果仍然算数（没被切客户之后的请求顶掉） */
@@ -599,6 +670,19 @@ const handleDelete = async (id: number) => {
   })
 }
 
+/** 点「删除」只先把确认 Sheet 打开，真正的删除仍在确认之后走 handleDelete */
+const askDelete = (record: AlertChannelConfig) => {
+  pendingDelete.value = record
+  deleteSheetOpen.value = true
+}
+
+const confirmDelete = () => {
+  const target = pendingDelete.value
+  deleteSheetOpen.value = false
+  if (!target) return
+  void handleDelete(target.id)
+}
+
 const handleSetDefault = async (record: AlertChannelConfig) => {
   try {
     await alertApi.channels.update(record.id, { isDefault: true })
@@ -616,14 +700,20 @@ const handleSetDefault = async (record: AlertChannelConfig) => {
 const handleTestSend = async (record: AlertChannelConfig) => {
   if (testingId.value !== null) return
   testingId.value = record.id
+  // 重新测一次：上一次留在那一行上的对勾 / 失败标记先收回去（纯展示）
+  const nextOutcome = { ...testOutcome.value }
+  delete nextOutcome[record.id]
+  testOutcome.value = nextOutcome
   try {
     const result = await alertApi.channels.testSend(record.id)
+    testOutcome.value = { ...testOutcome.value, [record.id]: result.success ? 'passed' : 'failed' }
     if (result.success) {
       message.success(result.message)
     } else {
       message.error(result.message)
     }
   } catch (error) {
+    testOutcome.value = { ...testOutcome.value, [record.id]: 'failed' }
     message.error(`测试发送失败：${describeHttpError(error)}`)
   } finally {
     testingId.value = null
@@ -634,6 +724,8 @@ watch(
   () => authStore.selectedTenantId,
   () => {
     pagination.current = 1
+    // 切了客户：上一家留下的测试结果标记不再算数（纯展示）
+    testOutcome.value = {}
     fetchChannels()
   }
 )
@@ -644,17 +736,201 @@ onMounted(() => {
 </script>
 
 <style scoped lang="less">
+/* 全站 UI 升级 Spec v1.1：本页只用 --ui-* 令牌（styles/admin-tokens.less）。
+   内容卡片（渠道列表卡）纯白不透明、不模糊；玻璃只出现在工具条与确认 Sheet / 弹层上。 */
+.alert-channel {
+  width: 100%;
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+  color: var(--ui-label);
+}
+
+/* ── 纯白列表卡 ── */
+.channel-card {
+  overflow: hidden;
+
+  :deep(.ui-card__header) {
+    align-items: center;
+    padding: 13px 18px 11px;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+}
+
+.channel-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.panel-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.3;
+  color: var(--ui-label);
+}
+
+.panel-sub {
+  margin: 0;
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  color: var(--ui-label-2);
+}
+
+.channel-card__count {
+  flex: none;
+  padding: 2px 10px;
+  font-size: var(--ui-font-caption);
+  color: var(--ui-label-2);
+  background: var(--ui-fill-hover);
+  border-radius: var(--ui-radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
 /* 前置条件说明：多行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
-  margin-bottom: 16px;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  margin: 0;
+  padding: 10px 18px 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
-.alert-channel {
 
-  .action-bar {
-    margin-bottom: 16px;
+/* ── 玻璃工具条：整页只此一条，玻璃只做这一层外壳，底下的列表卡仍是纯白 ── */
+.channel-toolbar {
+  margin: 10px 12px 2px;
+  padding: 7px 8px;
+  background: var(--ui-glass-popover-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-popper);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+
+  :deep(.admin-filter-bar) {
+    margin-bottom: 0;
+  }
+}
+
+/* ── 渠道名称 + 目标：两行，目标只念库里那一串掩码后的值 ── */
+.channel-name {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ui-label);
+}
+
+.channel-target {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--ui-font-micro);
+  line-height: 1.4;
+  color: var(--ui-label-3);
+}
+
+/* ── 测试发送的结果标记：转圈（按钮自身 loading）之后落到对勾 / 失败标记（动效清单 ④） ── */
+.channel-test-mark {
+  margin-left: 4px;
+  font-size: var(--ui-font-micro);
+
+  &--ok {
+    color: var(--ui-green-text);
+  }
+
+  &--fail {
+    color: var(--ui-danger-text);
+  }
+}
+
+.channel-test-mark-enter-active,
+.channel-test-mark-leave-active {
+  transition:
+    opacity var(--ui-dur-fast) ease,
+    transform var(--ui-dur-fast) var(--ui-ease-spring);
+}
+
+.channel-test-mark-enter-from,
+.channel-test-mark-leave-to {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+/* ── 删除确认 Sheet 里的文案 ── */
+.sheet-text {
+  margin: 0;
+  font-size: var(--ui-font-body);
+  line-height: 1.6;
+  color: var(--ui-label);
+
+  &--sub {
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    color: var(--ui-label-2);
+    word-break: break-word;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .channel-test-mark-enter-active,
+  .channel-test-mark-leave-active {
+    transition: none;
+  }
+}
+</style>
+
+<style lang="less">
+/* 配置弹窗的壳：a-modal 渲染在 body 下，页面里的 scoped 样式够不到它，
+   所以只给带 channel-config-modal 这一层的弹窗换令牌（内容面仍是纯白，不加毛玻璃）。 */
+.channel-config-modal {
+  .ant-modal-content {
+    padding: 0;
+    overflow: hidden;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-sheet);
+    box-shadow: var(--ui-shadow-overlay);
+  }
+
+  .ant-modal-header {
+    margin: 0;
+    padding: 13px 18px 11px;
+    background: transparent;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  .ant-modal-title {
+    font-family: var(--ui-font-family);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    color: var(--ui-label);
+  }
+
+  .ant-modal-body {
+    padding: 14px 18px 4px;
+  }
+
+  .ant-modal-footer {
+    margin: 0;
+    padding: 11px 18px;
+    border-top: 1px solid var(--ui-hairline);
+  }
+
+  .ant-btn {
+    border-radius: var(--ui-radius-btn);
   }
 }
 </style>

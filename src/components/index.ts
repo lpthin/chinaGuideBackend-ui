@@ -17,3 +17,5 @@ export type { WizardStepDef, WizardState } from './wizardModel'
 export { default as TrendNote } from './TrendNote.vue'
 export { default as TokenBasisNote } from './TokenBasisNote.vue'
 export type { DictTagKind } from './DictTag.vue'
+// Spec v1.1 公共 UI 组件
+export * from './ui'

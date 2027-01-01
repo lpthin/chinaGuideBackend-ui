@@ -68,8 +68,8 @@ async function setEnabled(item: GeoBrandCompetitor, enabled: boolean) {
 
   &__hint {
     margin: 0 0 8px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
   }
 
   &__result {
@@ -78,8 +78,8 @@ async function setEnabled(item: GeoBrandCompetitor, enabled: boolean) {
 
   &__counts {
     margin: 0 0 16px;
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
+    font-size: var(--ui-font-body);
+    color: var(--ui-label-2);
   }
 
   &__row {

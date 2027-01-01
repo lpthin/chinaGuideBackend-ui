@@ -69,14 +69,14 @@ const emit = defineEmits<{
 
     > label {
       width: 84px;
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-secondary);
+      font-size: var(--ui-font-caption);
+      color: var(--ui-label-2);
     }
   }
 
   &__muted {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-3);
   }
 }
 </style>

@@ -640,11 +640,11 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
 
 <style scoped lang="less">
 .report-sheet {
-  --rp-ink: #1f2937;
-  --rp-muted: #6b7280;
-  --rp-line: #e5e7eb;
-  --rp-accent: #1d4ed8;
-  background: #ffffff;
+  --rp-ink: var(--ui-label, #1d1d1f);
+  --rp-muted: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  --rp-line: var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  --rp-accent: var(--ui-accent-text, #0062ce);
+  background: var(--ui-surface, #ffffff);
   color: var(--rp-ink);
   border: 1px solid var(--rp-line);
   border-radius: 10px;
@@ -666,7 +666,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   h2 {
     font-size: 17px;
     font-weight: 700;
-    color: #111827;
+    color: var(--ui-label, #1d1d1f);
     padding-bottom: 8px;
     border-bottom: 2px solid var(--rp-accent);
     margin-bottom: 14px;
@@ -675,14 +675,14 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   h3 {
     font-size: 14px;
     font-weight: 600;
-    color: #111827;
+    color: var(--ui-label, #1d1d1f);
     margin: 16px 0 8px;
   }
 
   code {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 11.5px;
-    color: #374151;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
     word-break: break-all;
   }
 }
@@ -708,7 +708,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   &-name {
     font-size: 14px;
     font-weight: 600;
-    color: #111827;
+    color: var(--ui-label, #1d1d1f);
   }
 
   &-contact {
@@ -732,7 +732,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   font-size: 28px;
   font-weight: 800;
   line-height: 1.3;
-  color: #0f172a;
+  color: var(--ui-label, #1d1d1f);
   margin-bottom: 8px;
 }
 
@@ -765,7 +765,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   border: 1px solid var(--rp-line);
   border-radius: 8px;
   padding: 10px 14px;
-  background: #f8fafc;
+  background: var(--ui-surface-subtle, #f7f8fb);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -779,7 +779,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
 .rp-grade-value {
   font-size: 19px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--ui-label, #1d1d1f);
 
   em {
     font-style: normal;
@@ -793,12 +793,12 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
 .rp-headline {
   font-size: 15px;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--ui-label, #1d1d1f);
   margin-bottom: 6px;
 }
 
 .rp-verdict {
-  color: #374151;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   margin-bottom: 12px;
 }
 
@@ -818,7 +818,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
     display: flex;
     flex-direction: column;
     gap: 4px;
-    color: #374151;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 }
 
@@ -833,7 +833,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   border: 1px solid var(--rp-line);
   border-radius: 8px;
   padding: 8px 12px;
-  background: #f8fafc;
+  background: var(--ui-surface-subtle, #f7f8fb);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -842,7 +842,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
 .rp-kpi-value {
   font-size: 17px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--ui-label, #1d1d1f);
 }
 
 .rp-kpi-label {
@@ -851,7 +851,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
 }
 
 .rp-posture {
-  color: #374151;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   margin-bottom: 4px;
 }
 
@@ -885,14 +885,14 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
 .rp-dim-bar {
   height: 6px;
   border-radius: 3px;
-  background: #e5e7eb;
+  background: var(--ui-hairline, rgba(60, 60, 67, 0.14));
   overflow: hidden;
 
   i {
     display: block;
     height: 100%;
     border-radius: 3px;
-    background: linear-gradient(90deg, #2563eb, #22c55e);
+    background: linear-gradient(90deg, var(--ui-accent, #0071ec), var(--ui-green-text, #1f7a36));
   }
 }
 
@@ -908,7 +908,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   padding: 0;
   list-style: none;
   font-size: 12.5px;
-  color: #374151;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .rp-assets {
@@ -921,14 +921,14 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   font-size: 12px;
   padding: 2px 10px;
   border-radius: 999px;
-  background: #ecfdf5;
-  color: #047857;
-  border: 1px solid #a7f3d0;
+  background: var(--ui-surface-subtle, #f7f8fb);
+  color: var(--ui-green-text, #1f7a36);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
 
   &.is-missing {
-    background: #fef2f2;
-    color: #b91c1c;
-    border-color: #fecaca;
+    background: var(--ui-surface-subtle, #f7f8fb);
+    color: var(--ui-danger-text, #d70015);
+    border-color: var(--ui-hairline, rgba(60, 60, 67, 0.14));
   }
 }
 
@@ -954,8 +954,8 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   font-size: 11px;
   padding: 1px 7px;
   border-radius: 4px;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+  color: var(--ui-accent-text, #0062ce);
   margin-left: 6px;
   white-space: nowrap;
 }
@@ -970,7 +970,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   border: 1px solid var(--rp-line);
   border-radius: 8px;
   padding: 10px 12px;
-  background: #ffffff;
+  background: var(--ui-surface, #ffffff);
 }
 
 .rp-issue-head {
@@ -983,7 +983,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
 
 .rp-issue-row {
   font-size: 12.5px;
-  color: #374151;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   margin-top: 2px;
 }
 
@@ -996,9 +996,9 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   padding: 1px 5px;
   color: #fff;
 
-  &.is-high { background: #dc2626; }
-  &.is-medium { background: #d97706; }
-  &.is-low { background: #0284c7; }
+  &.is-high { background: var(--ui-danger-text, #d70015); }
+  &.is-medium { background: var(--ui-orange-text, #b76300); }
+  &.is-low { background: var(--ui-accent, #0071ec); }
 }
 
 .rp-verdict-chip {
@@ -1008,25 +1008,25 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   border: 1px solid transparent;
   white-space: nowrap;
 
-  &.is-pass { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
-  &.is-warn { background: #fffbeb; color: #b45309; border-color: #fde68a; }
-  &.is-fail { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
-  &.is-not_measured { background: #f3f4f6; color: #6b7280; border-color: #e5e7eb; }
+  &.is-pass { background: var(--ui-surface-subtle, #f7f8fb); color: var(--ui-green-text, #1f7a36); border-color: var(--ui-hairline, rgba(60, 60, 67, 0.14)); }
+  &.is-warn { background: var(--ui-surface-subtle, #f7f8fb); color: var(--ui-orange-text, #b76300); border-color: var(--ui-hairline, rgba(60, 60, 67, 0.14)); }
+  &.is-fail { background: var(--ui-surface-subtle, #f7f8fb); color: var(--ui-danger-text, #d70015); border-color: var(--ui-hairline, rgba(60, 60, 67, 0.14)); }
+  &.is-not_measured { background: var(--ui-fill, rgba(120, 120, 128, 0.12)); color: var(--ui-label-2, rgba(60, 60, 67, 0.73)); border-color: var(--ui-hairline, rgba(60, 60, 67, 0.14)); }
 }
 
 .rp-not-measured {
-  border: 1px dashed #cbd5e1;
+  border: 1px dashed var(--ui-separator, rgba(60, 60, 67, 0.24));
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--ui-surface-subtle, #f7f8fb);
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  color: #475569;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 
   strong {
     font-size: 15px;
-    color: #334155;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 }
 
@@ -1044,13 +1044,13 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   }
 
   th {
-    background: #f1f5f9;
+    background: var(--ui-surface-subtle, #f7f8fb);
     font-weight: 600;
-    color: #334155;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 
   tr.is-own td {
-    background: #eff6ff;
+    background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
     font-weight: 600;
   }
 }
@@ -1070,7 +1070,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   gap: 2px;
 
   span { font-size: 12px; color: var(--rp-muted); }
-  strong { font-size: 14px; color: #0f172a; }
+  strong { font-size: 14px; color: var(--ui-label, #1d1d1f); }
   em { font-style: normal; font-size: 11.5px; color: var(--rp-muted); }
 }
 
@@ -1081,11 +1081,11 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   border-radius: 999px;
   white-space: nowrap;
 
-  &.is-recommended { background: #dcfce7; color: #15803d; }
-  &.is-mentioned { background: #dbeafe; color: #1d4ed8; }
-  &.is-missed { background: #f3f4f6; color: #6b7280; }
-  &.is-failed { background: #fee2e2; color: #b91c1c; }
-  &.is-muted { background: #f3f4f6; color: #9ca3af; }
+  &.is-recommended { background: var(--ui-surface-subtle, #f7f8fb); color: var(--ui-green-text, #1f7a36); }
+  &.is-mentioned { background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1)); color: var(--ui-accent-text, #0062ce); }
+  &.is-missed { background: var(--ui-fill, rgba(120, 120, 128, 0.12)); color: var(--ui-label-2, rgba(60, 60, 67, 0.73)); }
+  &.is-failed { background: var(--ui-fill, rgba(120, 120, 128, 0.12)); color: var(--ui-danger-text, #d70015); }
+  &.is-muted { background: var(--ui-fill, rgba(120, 120, 128, 0.12)); color: var(--ui-label-3, rgba(60, 60, 67, 0.5)); }
 }
 
 .rp-evidence {
@@ -1105,8 +1105,8 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   blockquote {
     border-left: 3px solid var(--rp-accent);
     padding: 4px 10px;
-    background: #f8fafc;
-    color: #374151;
+    background: var(--ui-surface-subtle, #f7f8fb);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
     font-size: 12.5px;
   }
 }
@@ -1130,7 +1130,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
 }
 
 .rp-plan-item {
-  border-left: 3px solid #cbd5e1;
+  border-left: 3px solid var(--ui-separator, rgba(60, 60, 67, 0.24));
   padding: 4px 12px;
   margin-bottom: 8px;
   font-size: 12.5px;
@@ -1141,7 +1141,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   }
 
   p {
-    color: #374151;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 }
 
@@ -1154,7 +1154,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
 
   ul {
     padding-left: 18px;
-    color: #374151;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
     font-size: 12.5px;
   }
 }
@@ -1173,7 +1173,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
 
 .rp-limitations {
   padding-left: 18px;
-  color: #475569;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   font-size: 12.5px;
 }
 
@@ -1196,12 +1196,12 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   justify-content: space-between;
   gap: 14px;
   font-size: 12px;
-  color: #374151;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 
   strong {
     display: block;
     font-size: 13px;
-    color: #111827;
+    color: var(--ui-label, #1d1d1f);
   }
 }
 
@@ -1220,42 +1220,42 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
   margin-right: 6px;
 
   &.is-ahead {
-    background: #dcfce7;
-    color: #15803d;
+    background: var(--ui-surface-subtle, #f7f8fb);
+    color: var(--ui-green-text, #1f7a36);
   }
 
   &.is-behind {
-    background: #fee2e2;
-    color: #b91c1c;
+    background: var(--ui-fill, rgba(120, 120, 128, 0.12));
+    color: var(--ui-danger-text, #d70015);
   }
 
   &.is-even {
-    background: #e0e7ff;
-    color: #4338ca;
+    background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+    color: var(--ui-accent-text, #0062ce);
   }
 
   &.is-unmeasured {
-    background: #f1f5f9;
-    color: #64748b;
+    background: var(--ui-surface-subtle, #f7f8fb);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 }
 
 .cmp-diff {
   font-size: 12px;
-  color: #475569;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 
 .cmp-highlights {
   margin-top: 10px;
   padding: 10px 14px;
   border-radius: 8px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--ui-surface-subtle, #f7f8fb);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
 
   h3 {
     margin: 0 0 6px;
     font-size: 13px;
-    color: #0f172a;
+    color: var(--ui-label, #1d1d1f);
   }
 
   ul {
@@ -1263,7 +1263,7 @@ const geoPlatformCount = computed(() => geo.value.platformCount ?? geoPlatforms.
     padding-left: 18px;
     font-size: 12.5px;
     line-height: 1.8;
-    color: #334155;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 }
 </style>

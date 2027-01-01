@@ -55,8 +55,8 @@ describe('AI 补空项：只出草稿、确认才保存，来源章由服务端�
   it('不能补时不让人瞎点：按钮按 ready 置灰，并把后端原话（缺什么、去哪里补）摆在旁边', () => {
     expect(view).toMatch(/basisReady\(aiFillField\.key\)/);
     expect(view).toMatch(/blockedReason/);
-    // 02 的指引落到引用监测那一页（路由挂在 /workspace 下）
-    expect(view).toMatch(/to="\/workspace\/portal\/citations"/);
+    // 02 的指引落到「经营大盘 → 引用与来源」页签（独立菜单已并入 analytics）
+    expect(view).toMatch(/to="\/workspace\/portal\/analytics\?tab=citations"/);
   });
 
   it('依据可勾掉：被勾掉的条目 id 原样回传成 excludedBasis，前端不自己编资料', () => {

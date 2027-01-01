@@ -76,24 +76,24 @@ const openKeys = ref<string[]>([])
 <style scoped>
 .folded-text__line {
   margin: 0;
-  font-size: var(--admin-font-size-body);
+  font-size: var(--ui-font-body, 13px);
   line-height: 1.6;
-  color: var(--admin-text-primary);
+  color: var(--ui-label, #1d1d1f);
   word-break: break-word;
 }
 .folded-text--error .folded-text__line {
-  color: var(--admin-danger-text);
+  color: var(--ui-danger-text, #d70015);
 }
 .folded-text--empty .folded-text__line {
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
 }
 .folded-text__fold {
   margin-top: 4px;
 }
 .folded-text__fold :deep(.ant-collapse-header) {
   padding: 4px 0 4px 20px !important;
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  font-size: var(--ui-font-caption, 12.5px);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 }
 .folded-text__fold :deep(.ant-collapse-content-box) {
   padding: 4px 0 8px 20px !important;
@@ -103,9 +103,9 @@ const openKeys = ref<string[]>([])
   padding: 8px 10px;
   background: #f6f7f9;
   border-radius: 4px;
-  font-size: var(--admin-font-size-caption);
+  font-size: var(--ui-font-caption, 12.5px);
   line-height: 1.55;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 320px;

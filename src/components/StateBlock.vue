@@ -71,60 +71,60 @@ const rawDetail = computed(() => (props.state === 'error' ? errorRawDetail(props
 </template>
 
 <style scoped lang="less">
+/* 状态块是内嵌占位块（不是卡片）：保持轻量，不加强投影 / 卡片底，只做令牌迁移（--ui-*，Spec v1.1）。 */
 .admin-state-block {
-  padding: var(--admin-space-3, 24px);
+  padding: 24px;
   text-align: center;
-  color: var(--admin-text-secondary);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
 
-  /* 标题比正文深一档这件事靠令牌表达，不靠再抄一支 var(--admin-text-secondary)：
-     这一支原来和 82 个页面页头用的那支近黑不是同一支，同一屏里两种「深灰字」。 */
+  /* 标题比正文深一档：正文 --ui-label-2，标题 --ui-label。 */
   &__title {
-    font-size: var(--admin-font-size-body);
+    font-size: var(--ui-font-body, 13px);
     font-weight: 600;
-    color: var(--admin-text-primary);
+    color: var(--ui-label, #1d1d1f);
   }
 
   &__detail {
-    margin-top: var(--admin-space-1, 8px);
-    font-size: var(--admin-font-size-caption);
+    margin-top: 8px;
+    font-size: var(--ui-font-caption, 12.5px);
   }
 
   &__next {
-    margin-top: var(--admin-space-1, 8px);
-    font-size: var(--admin-font-size-caption);
+    margin-top: 8px;
+    font-size: var(--ui-font-caption, 12.5px);
   }
 
   &__help {
     margin-top: 4px;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption, 12.5px);
   }
 
   &__help-actions {
-    margin-top: var(--admin-space-1, 8px);
+    margin-top: 8px;
   }
 
   &__hint {
     margin-top: 4px;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
+    font-size: var(--ui-font-caption, 12.5px);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 
   &__extra {
-    margin-top: var(--admin-space-2, 16px);
+    margin-top: 16px;
   }
 
   &__raw {
-    margin-top: var(--admin-space-1, 8px);
+    margin-top: 8px;
     text-align: left;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption, 12.5px);
 
     summary {
       cursor: pointer;
-      color: var(--admin-text-secondary);
+      color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
     }
 
     summary:focus-visible {
-      outline: 2px solid var(--admin-primary);
+      outline: 2px solid var(--ui-accent, #0071ec);
       outline-offset: 2px;
     }
   }
@@ -134,8 +134,9 @@ const rawDetail = computed(() => (props.state === 'error' ? errorRawDetail(props
     padding: 8px;
     max-height: 160px;
     overflow: auto;
-    background: var(--admin-fill-secondary, var(--admin-border-soft));
-    font-size: var(--admin-font-size-caption);
+    background: var(--ui-fill, rgba(120, 120, 128, 0.12));
+    border-radius: var(--ui-radius-sm, 6px);
+    font-size: var(--ui-font-caption, 12.5px);
     white-space: pre-wrap;
     word-break: break-all;
   }

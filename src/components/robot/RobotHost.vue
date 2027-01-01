@@ -429,10 +429,10 @@ function onDragEnd(): void {
   width: 24px;
   height: 24px;
   padding: 0;
-  border: 1px solid var(--admin-border-soft, #f0f0f0);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 50%;
   background: #fff;
-  color: var(--admin-text-muted, #bfbfbf);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
@@ -440,8 +440,8 @@ function onDragEnd(): void {
 }
 
 .robot-host__reopen:hover {
-  color: var(--admin-primary, #1890ff);
-  border-color: var(--admin-primary, #1890ff);
+  color: var(--ui-accent-text, #0062ce);
+  border-color: var(--ui-accent, #0071ec);
 }
 
 /* 页头问号：常驻、极轻，不抢标题与操作按钮的位置（R-5） */
@@ -449,10 +449,10 @@ function onDragEnd(): void {
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 1px solid var(--admin-border-soft, #f0f0f0);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 50%;
   background: #fff;
-  color: var(--admin-text-secondary, #8c8c8c);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   font-size: 14px;
   line-height: 1;
   cursor: pointer;
@@ -460,12 +460,12 @@ function onDragEnd(): void {
 
 .robot-host__help:hover,
 .robot-host__help[aria-expanded='true'] {
-  color: var(--admin-primary, #1890ff);
-  border-color: var(--admin-primary, #1890ff);
+  color: var(--ui-accent-text, #0062ce);
+  border-color: var(--ui-accent, #0071ec);
 }
 
 .robot-host__help:focus-visible {
-  outline: 2px solid var(--admin-primary, #1890ff);
+  outline: 2px solid var(--ui-accent, #0071ec);
   outline-offset: 2px;
 }
 

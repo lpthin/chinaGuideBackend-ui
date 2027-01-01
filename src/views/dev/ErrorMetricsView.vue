@@ -178,30 +178,30 @@ onMounted(refresh)
 
   &__title {
     margin: 0;
-    font-family: var(--admin-font-family);
-    font-size: var(--admin-font-size-page);
+    font-family: var(--ui-font-family);
+    font-size: var(--ui-font-page-title, 24px);
     font-weight: 600;
     line-height: 28px;
     letter-spacing: 0;
-    color: var(--admin-text-primary, rgba(0, 0, 0, 0.88));
+    color: var(--ui-label, #1d1d1f);
   }
 
   &__note {
-    margin: 4px 0 var(--admin-space-3, 24px);
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-tertiary, var(--admin-text-muted));
+    margin: 4px 0 24px;
+    font-size: var(--ui-font-caption, 12.5px);
+    color: var(--ui-label-3);
   }
 
   &__cards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: var(--admin-space-2, 16px);
+    gap: 16px;
   }
 
   &__subtitle {
-    margin: var(--admin-space-4, 32px) 0 var(--admin-space-2, 16px);
-    font-size: var(--admin-font-size-body);
-    color: var(--admin-text-primary, rgba(0, 0, 0, 0.88));
+    margin: 32px 0 16px;
+    font-size: var(--ui-font-body);
+    color: var(--ui-label, #1d1d1f);
   }
 
   &__kinds {
@@ -215,43 +215,43 @@ onMounted(refresh)
     gap: 12px;
     align-items: center;
     padding: 6px 0;
-    font-size: var(--admin-font-size-dense);
+    font-size: var(--ui-font-body);
   }
 
   &__kind-label {
     width: 72px;
     flex: none;
-    color: var(--admin-text-primary, rgba(0, 0, 0, 0.88));
+    color: var(--ui-label, #1d1d1f);
   }
 
   &__kind-bar {
     flex: 1;
     height: 8px;
     border-radius: 4px;
-    background: var(--admin-fill-secondary, var(--admin-border-soft));
+    background: var(--ui-fill);
     overflow: hidden;
   }
 
   &__kind-fill {
     display: block;
     height: 100%;
-    background: var(--admin-color-primary, var(--admin-primary));
+    background: var(--ui-accent);
   }
 
   &__kind-count {
     width: 140px;
     flex: none;
     text-align: right;
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-2);
   }
 
   &__table {
-    background: var(--admin-bg-container, #fff);
+    background: var(--ui-surface, #ffffff);
   }
 
   &__empty {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-tertiary, var(--admin-text-muted));
+    font-size: var(--ui-font-body);
+    color: var(--ui-label-3);
   }
 
   &__errors {
@@ -261,8 +261,8 @@ onMounted(refresh)
   }
 
   &__error {
-    padding: var(--admin-space-2, 16px) 0;
-    border-bottom: 1px solid var(--admin-border-secondary, var(--admin-border-soft));
+    padding: 16px 0;
+    border-bottom: 1px solid var(--ui-hairline);
   }
 
   &__error-head {
@@ -273,13 +273,13 @@ onMounted(refresh)
   }
 
   &__error-text {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-primary, rgba(0, 0, 0, 0.88));
+    font-size: var(--ui-font-body);
+    color: var(--ui-label, #1d1d1f);
   }
 
   &__error-meta {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-tertiary, var(--admin-text-muted));
+    font-size: var(--ui-font-caption, 12.5px);
+    color: var(--ui-label-3);
   }
 
   &__raw {
@@ -287,44 +287,44 @@ onMounted(refresh)
     padding: 8px;
     max-height: 120px;
     overflow: auto;
-    background: var(--admin-fill-secondary, var(--admin-border-soft));
-    font-size: var(--admin-font-size-caption);
+    background: var(--ui-fill);
+    font-size: var(--ui-font-caption, 12.5px);
     white-space: pre-wrap;
     word-break: break-all;
   }
 }
 
 .metrics-card {
-  padding: var(--admin-space-2, 16px);
-  border: 1px solid var(--admin-border-secondary, var(--admin-border-soft));
-  border-radius: var(--admin-radius-lg, 8px);
-  background: var(--admin-bg-container, #fff);
+  padding: 16px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card, 16px);
+  background: var(--ui-surface, #ffffff);
 
   &__label {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-tertiary, var(--admin-text-muted));
+    font-size: var(--ui-font-caption, 12.5px);
+    color: var(--ui-label-3);
   }
 
   &__value {
     margin-top: 4px;
-    font-size: var(--admin-font-size-display);
+    font-size: var(--ui-font-metric, 22px);
     font-weight: 600;
-    color: var(--admin-text-primary, rgba(0, 0, 0, 0.88));
+    color: var(--ui-label, #1d1d1f);
   }
 
   &__hint {
     margin-top: 4px;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
+    font-size: var(--ui-font-caption, 12.5px);
+    color: var(--ui-label-2);
   }
 
   /** 过线：只把数字与描边标红，不整块变红，避免看板变成一片红 */
   &--alert {
-    border-color: var(--admin-color-error, var(--admin-danger-text));
+    border-color: var(--ui-danger-text);
 
     .metrics-card__value,
     .metrics-card__hint {
-      color: var(--admin-color-error, var(--admin-danger-text));
+      color: var(--ui-danger-text);
     }
   }
 }

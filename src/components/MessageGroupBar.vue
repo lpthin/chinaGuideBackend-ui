@@ -100,12 +100,12 @@ function badgeText(count: number): string {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--admin-space-1);
-  padding: var(--admin-space-2);
-  margin-bottom: var(--admin-space-2);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-control);
-  background: var(--admin-surface);
+  gap: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: 8px;
+  background: var(--ui-surface, #ffffff);
 }
 
 .message-group-bar__item {
@@ -120,35 +120,35 @@ function badgeText(count: number): string {
   gap: 6px;
   height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--admin-border-soft);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 15px;
-  background: var(--admin-surface-subtle);
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
+  background: var(--ui-surface-subtle, #f7f8fb);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
   line-height: 1;
   cursor: pointer;
   transition: all 0.15s ease;
 
   &:hover {
-    color: var(--admin-primary);
-    border-color: var(--admin-primary);
+    color: var(--ui-accent-text, #0062ce);
+    border-color: var(--ui-accent, #0071ec);
   }
 }
 
 .message-group-pill--active {
-  color: var(--admin-primary);
-  border-color: var(--admin-primary);
-  background: var(--admin-primary-soft);
+  color: var(--ui-accent-text, #0062ce);
+  border-color: var(--ui-accent, #0071ec);
+  background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
   font-weight: 600;
 }
 
 .message-group-pill__total {
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
   font-size: 12px;
 }
 
 .message-group-pill--active .message-group-pill__total {
-  color: var(--admin-primary);
+  color: var(--ui-accent-text, #0062ce);
 }
 
 .message-group-pill__unread {
@@ -156,7 +156,7 @@ function badgeText(count: number): string {
   height: 16px;
   padding: 0 4px;
   border-radius: 8px;
-  background: var(--admin-danger-text);
+  background: var(--ui-danger-text, #d70015);
   color: #fff;
   font-size: 11px;
   line-height: 16px;
@@ -169,16 +169,16 @@ function badgeText(count: number): string {
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--admin-primary);
+  color: var(--ui-accent-text, #0062ce);
   font-size: 12px;
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background: var(--admin-primary-soft);
+    background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
   }
 
   &:disabled {
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
     cursor: not-allowed;
   }
 }

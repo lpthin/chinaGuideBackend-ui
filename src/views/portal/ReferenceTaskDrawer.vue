@@ -1,8 +1,15 @@
 <template>
-  <a-drawer :open="open" :title="detailTitle" width="1080" placement="right" @update:open="emit('update:open', $event)">
+  <a-drawer
+    :open="open"
+    :title="detailTitle"
+    width="1080"
+    placement="right"
+    root-class-name="reference-task-drawer"
+    @update:open="emit('update:open', $event)"
+  >
     <a-spin :spinning="detailLoading">
       <template v-if="task">
-        <a-descriptions :column="3" size="small" bordered>
+        <a-descriptions class="reference-task-drawer__facts" :column="3" size="small" bordered>
           <a-descriptions-item label="状态">
             <a-tag :color="referenceStatusColor(task.status)">{{ statusLabel(task.status) }}</a-tag>
           </a-descriptions-item>
@@ -1030,8 +1037,8 @@ defineExpose({ open: openTask })
 <style scoped lang="less">
 .reference-site-page {
   &__muted {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+    font-size: var(--ui-font-caption, 12.5px);
   }
 
   &__primary {
@@ -1048,15 +1055,15 @@ defineExpose({ open: openTask })
   &__advanced {
     margin-top: 12px;
     padding: 8px 12px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card);
-    background: var(--admin-surface-subtle);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+    border-radius: var(--ui-radius-card, 16px);
+    background: var(--ui-surface-subtle, #f7f8fb);
 
     summary {
       cursor: pointer;
       font-weight: 600;
-      font-size: var(--admin-font-size-caption);
-      color: var(--admin-text-muted);
+      font-size: var(--ui-font-caption, 12.5px);
+      color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
     }
 
     p {
@@ -1068,9 +1075,9 @@ defineExpose({ open: openTask })
   &__outputs {
     margin-top: 12px;
     padding: 12px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card);
-    background: var(--admin-surface-subtle);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+    border-radius: var(--ui-radius-card, 16px);
+    background: var(--ui-surface-subtle, #f7f8fb);
   }
 
   &__outputs-head {
@@ -1099,7 +1106,7 @@ defineExpose({ open: openTask })
   }
 
   &__error {
-    color: var(--admin-danger-text);
+    color: var(--ui-danger-text, #d70015);
     display: inline-block;
     max-width: 240px;
     overflow: hidden;
@@ -1113,7 +1120,7 @@ defineExpose({ open: openTask })
      「会删掉这 12 行、不是只补缺的那几格」这种关键句截成半句
      （2026-10-15 浏览器截图现场发现，正档 §10.39） */
   &__error-block {
-    color: var(--admin-danger-text);
+    color: var(--ui-danger-text, #d70015);
   }
 }
 </style>

@@ -20,6 +20,7 @@ import notification from 'ant-design-vue/es/notification'
 import StateBlock from '../../components/StateBlock.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import TokenBasisNote from '../../components/TokenBasisNote.vue'
+import { UiCard } from '../../components/ui'
 import GeoOpportunityDrawer from './GeoOpportunityDrawer.vue'
 import {
   geoCampaignApi,
@@ -211,7 +212,7 @@ async function executeBatchFix() {
       pushBatchLog(`（${index}/${quotes.length}）产出失败：「${quote.row.questionText}」：${reason}`)
     }
   }
-  pushBatchLog(`批量修复完成：成功 ${ok} 条，失败 ${failures.length} 条（草稿≠已发布）`)
+  pushBatchLog(`批量修复完成：成功 ${ok} 条，失败 ${failures.length} 条（草稿尚未上线）`)
   batchWorking.value = false
   batchQuotes.value = []
   batchRejected.value = []
@@ -366,9 +367,20 @@ watch(includeResolved, () => void load())
 </script>
 
 <template>
-  <section class="geo-opp" data-card="opportunity">
-    <h3 class="geo-opp__title">机会问题（补哪一页）</h3>
-    <p v-if="list" class="geo-opp__summary">{{ summarySentence(list) }}</p>
+  <UiCard as="section" class="geo-opp" data-card="opportunity" padding="lg">
+    <div class="geo-opp__head">
+      <div class="geo-opp__head-main">
+        <h3 class="geo-opp__title">机会问题（补哪一页）</h3>
+        <p v-if="list" class="geo-opp__summary">{{ summarySentence(list) }}</p>
+      </div>
+      <!-- 玻璃工具条：开关与刷新收进右上角一条，窄屏自动折行 -->
+      <div class="geo-opp__toolbar">
+        <a-switch v-model:checked="includeResolved" size="small" />
+        <span class="geo-opp__toolbar-label">把「已达成」的那几行也列出来</span>
+        <a-button size="small" :loading="loading" :disabled="loading" @click="load">刷新</a-button>
+      </div>
+    </div>
+
     <p v-if="list && list.unmeasuredQuestions" class="geo-opp__unmeasured">{{ UNMEASURED_NOTE }}</p>
     <details class="geo-opp__notes">
       <summary>口径说明</summary>
@@ -377,18 +389,13 @@ watch(includeResolved, () => void load())
       </div>
     </details>
 
-    <div class="geo-opp__toolbar">
-      <a-switch v-model:checked="includeResolved" size="small" />
-      <span class="geo-opp__toolbar-label">把「已达成」的那几行也列出来</span>
-      <a-button size="small" :loading="loading" :disabled="loading" @click="load">刷新</a-button>
-    </div>
-
     <StateBlock v-if="loading && !list" state="not-measured" title="正在读这一份机会清单" />
     <StateBlock v-else-if="error" state="error" :detail="error" />
     <StateBlock v-else-if="list && !rows.length" state="empty"
       title="这一份清单里没有还差着的题"
       next="要么这一轮的题全被覆盖并被引用了（那是好事），要么这一轮的机会那一段没算出来——回报告「没测到的部分」看轮次上留的那句原因，或重跑一轮" />
 
+    <!-- 勾选工具条：玻璃浮条，唯一蓝色主按钮就在这一条上 -->
     <div v-if="list && rows.length" class="geo-opp__fixbar">
       <span data-action="select-all-opportunities">
         <a-checkbox
@@ -447,7 +454,7 @@ watch(includeResolved, () => void load())
         以下暂不受理：{{ batchRejected.map(item => `「${item.row.questionText}」：${item.reason}`).join('；') }}
       </p>
       <p class="geo-opp__panel-note">
-        合计预估 {{ batchTotalTokens }} token（估算不是账单）；确认后逐条产出草稿，草稿≠已发布。
+        合计预估 {{ batchTotalTokens }} token（估算不是账单）；确认后逐条产出草稿，草稿尚未上线。
       </p>
       <a-checkbox v-if="batchQuotes.length" v-model:checked="batchConfirmChecked">
         {{ DRAFT_CONFIRM_TEXT }}
@@ -455,7 +462,6 @@ watch(includeResolved, () => void load())
       <div class="geo-opp__confirm-actions">
         <a-button
           danger
-          type="primary"
           :disabled="!batchConfirmChecked || batchWorking"
           :loading="batchWorking"
           data-action="confirm-batch-fix"
@@ -467,56 +473,58 @@ watch(includeResolved, () => void load())
       </div>
     </div>
 
-    <table v-if="list && rows.length" class="geo-opp__table">
-      <thead>
-        <tr>
-          <th></th>
-          <th>用户会这么问 AI 的原话</th>
-          <th>差在哪一步</th>
-          <th>这一轮的观测</th>
-          <th>状态</th>
-          <th>产出对象</th>
-          <th>操作</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="row in rows" :key="row.id" :data-active="row.id === activeId ? '1' : '0'">
-          <td>
-            <a-checkbox
-              v-if="canBatchRow(row)"
-              :checked="isRowSelected(row)"
-              :disabled="batchWorking"
-              @change="() => toggleRowSelection(row)"
-            />
-          </td>
-          <td>
-            <div class="geo-opp__question">{{ row.questionText }}</div>
-            <div class="geo-opp__meta">核心词 {{ row.coreWord || PH_DASH }} · 第 {{ row.runId }} 轮算出</div>
-          </td>
-          <td>
-            <StatusTag domain="geoGapType" :status="row.gapType" :label="row.gapTypeLabel" />
-            <div class="geo-opp__definition">{{ row.gapDefinition || PH_DASH }}</div>
-          </td>
-          <td class="geo-opp__meta">{{ evidenceText(row) }}</td>
-          <td>
-            <StatusTag domain="geoOpportunityState" :status="row.state" :label="row.stateLabel" />
-            <!-- 「未验证」是一句话，不是第五个状态词：它说的不是「我们做到哪一步」，
-                 而是「下一轮跑到这道题没有」（§11.5 第四条） -->
-            <div v-if="row.verificationNote" class="geo-opp__unverified">{{ row.verificationNote }}</div>
-            <div v-if="row.dismissedReason" class="geo-opp__meta">理由：{{ row.dismissedReason }}</div>
-          </td>
-          <td class="geo-opp__meta">{{ draftRefText(row) }}</td>
-          <td>
-            <div class="geo-opp__row-actions">
-              <a-button size="small" @click="selectRow(row)">
-                {{ row.id === activeId ? '收起' : '怎么办' }}
-              </a-button>
-              <a-button size="small" type="link" @click="openTrace(row)">留痕</a-button>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <div v-if="list && rows.length" class="geo-opp__scroll">
+      <table class="geo-opp__table">
+        <thead>
+          <tr>
+            <th></th>
+            <th>用户会这么问 AI 的原话</th>
+            <th>差在哪一步</th>
+            <th>这一轮的观测</th>
+            <th>状态</th>
+            <th>产出对象</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in rows" :key="row.id" :data-active="row.id === activeId ? '1' : '0'">
+            <td>
+              <a-checkbox
+                v-if="canBatchRow(row)"
+                :checked="isRowSelected(row)"
+                :disabled="batchWorking"
+                @change="() => toggleRowSelection(row)"
+              />
+            </td>
+            <td>
+              <div class="geo-opp__question">{{ row.questionText }}</div>
+              <div class="geo-opp__meta">核心词 {{ row.coreWord || PH_DASH }} · 第 {{ row.runId }} 轮算出</div>
+            </td>
+            <td>
+              <StatusTag domain="geoGapType" :status="row.gapType" :label="row.gapTypeLabel" />
+              <div class="geo-opp__definition">{{ row.gapDefinition || PH_DASH }}</div>
+            </td>
+            <td class="geo-opp__meta">{{ evidenceText(row) }}</td>
+            <td>
+              <StatusTag domain="geoOpportunityState" :status="row.state" :label="row.stateLabel" />
+              <!-- 「未验证」是一句话，不是第五个状态词：它说的不是「我们做到哪一步」，
+                   而是「下一轮跑到这道题没有」（§11.5 第四条） -->
+              <div v-if="row.verificationNote" class="geo-opp__unverified">{{ row.verificationNote }}</div>
+              <div v-if="row.dismissedReason" class="geo-opp__meta">理由：{{ row.dismissedReason }}</div>
+            </td>
+            <td class="geo-opp__meta">{{ draftRefText(row) }}</td>
+            <td>
+              <div class="geo-opp__row-actions">
+                <a-button size="small" @click="selectRow(row)">
+                  {{ row.id === activeId ? '收起' : '怎么办' }}
+                </a-button>
+                <a-button size="small" type="link" @click="openTrace(row)">留痕</a-button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
     <!-- 预估与确认面板：只对【当前选中的那一行】开，换行就整块重置，不留一份过期价在下面 -->
     <div v-if="active" class="geo-opp__panel" :data-opportunity="active.id">
@@ -571,7 +579,7 @@ watch(includeResolved, () => void load())
              藏起按钮用户就只知道「没有这一发」，不知道「差哪一步」。 -->
         <a-checkbox v-if="estimate && !notice" v-model:checked="confirmChecked">{{ DRAFT_CONFIRM_TEXT }}</a-checkbox>
         <div class="geo-opp__confirm-actions">
-          <a-button danger type="primary" :disabled="submitting || gate.disabled" :loading="submitting" @click="submitDraft">
+          <a-button danger :disabled="submitting || gate.disabled" :loading="submitting" @click="submitDraft">
             {{ gate.text }}
           </a-button>
           <span class="geo-opp__meta">
@@ -596,52 +604,200 @@ watch(includeResolved, () => void load())
     </div>
 
     <GeoOpportunityDrawer v-model:open="drawerOpen" :opportunity="drawerRow" :vocabulary="vocabulary" />
-  </section>
+  </UiCard>
 </template>
 
 <style scoped lang="less">
 .geo-opp {
-  margin-bottom: var(--admin-space-2);
+  margin-bottom: 18px;
+  color: var(--ui-label, #1d1d1f);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body, 13px);
+  line-height: var(--ui-font-body-line, 1.45);
 
+  /* 动效：按下去的轻微回弹 + 颜色过渡（Apple HIG：短暂、可打断） */
+  :deep(.ant-btn) {
+    border-radius: var(--ui-radius-btn, 7px);
+    transition:
+      transform var(--ui-dur-press, 0.12s) var(--ui-ease-press, cubic-bezier(0.2, 0.8, 0.2, 1)),
+      background var(--ui-dur-fast, 0.16s) ease,
+      border-color var(--ui-dur-fast, 0.16s) ease;
+
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+  }
+
+  /* ── 页头：标题在左，玻璃工具条在右（窄屏折行） ── */
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px 18px;
+    flex-wrap: wrap;
+  }
+
+  &__head-main {
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 6px;
+    color: var(--ui-label, #1d1d1f);
+    font-size: var(--ui-font-section-title, 16px);
+    font-weight: 600;
+    line-height: 1.4;
+
+    &::before {
+      content: '';
+      flex: none;
+      width: 3px;
+      height: 14px;
+      border-radius: 2px;
+      background: var(--ui-accent, #0071ec);
+    }
+  }
+
+  &__summary {
+    margin: 0 0 4px;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    font-size: var(--ui-font-body, 13px);
+    font-weight: 500;
+    line-height: 1.6;
+  }
+
+  &__scope,
+  &__meta {
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: var(--ui-font-caption-line, 1.5);
+  }
+
+  &__scope {
+    margin: 6px 0 0;
+    line-height: 1.7;
+  }
+
+  /* 玻璃工具条：只允许工具条 / 抽屉 / 弹层 / Sheet，内容卡本身始终纯白不透明 */
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 5px 10px;
+    background: var(--ui-glass-popover-bg, rgba(255, 255, 255, 0.78));
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+    border-radius: var(--ui-radius-field, 9px);
+    box-shadow: var(--ui-shadow-control);
+    -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
+    backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
+  }
+
+  &__toolbar-label {
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    font-size: var(--ui-font-caption, 12.5px);
+  }
+
+  &__unmeasured {
+    margin: 12px 0 0;
+    padding: 8px 12px;
+    color: var(--ui-orange-text, #b76300);
+    background: var(--ui-surface-subtle, #f7f8fb);
+    border-left: 3px solid var(--ui-orange-text, #b76300);
+    border-radius: 0 8px 8px 0;
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: 1.7;
+  }
+
+  &__notes {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--ui-hairline, rgba(60, 60, 67, 0.14));
+
+    summary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+      font-size: var(--ui-font-caption, 12.5px);
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+
+      &::before {
+        content: '+';
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        border: 1px solid var(--ui-label-3, rgba(60, 60, 67, 0.5));
+        border-radius: 50%;
+        font-size: 11px;
+        line-height: 1;
+        transition: color var(--ui-dur-fast, 0.16s) ease, border-color var(--ui-dur-fast, 0.16s) ease;
+      }
+
+      &:hover {
+        color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+      }
+    }
+  }
+
+  &__notes[open] summary {
+    margin-bottom: 6px;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+
+    &::before {
+      content: '−';
+    }
+  }
+
+  &__notes-body {
+    p:first-child {
+      margin-top: 0;
+    }
+  }
+
+  /* ── 勾选工具条：玻璃浮条 + 唯一蓝色主按钮 ── */
   &__fixbar {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
-    margin: 8px 0;
-  }
-
-  &__batch-panel {
-    margin: 8px 0 12px;
-    padding: 12px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card, 12px);
-    background: var(--admin-surface-soft, #fafbfc);
-  }
-
-  &__batch-list {
-    margin: 8px 0;
-    padding-left: 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    gap: 8px 10px;
+    margin: 14px 0 8px;
+    padding: 8px 12px;
+    background: var(--ui-glass-popover-bg, rgba(255, 255, 255, 0.78));
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+    border-radius: var(--ui-radius-tile, 14px);
+    box-shadow: var(--ui-shadow-control);
+    -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
+    backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
   }
 
   &__current {
-    color: var(--admin-primary, #2563eb);
-    font-size: var(--admin-font-size-caption);
+    max-width: 100%;
+    color: var(--ui-accent-text, #0062ce);
+    font-size: var(--ui-font-caption, 12.5px);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 100%;
   }
 
   &__log {
-    border: 1px solid var(--admin-border-soft, #e5e7eb);
-    border-radius: 8px;
-    background: var(--admin-surface-soft, #fafbfc);
-    padding: 8px 10px;
     margin: 8px 0;
+    padding: 10px 12px;
+    background: var(--ui-surface-subtle, #f7f8fb);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+    border-radius: var(--ui-radius-field, 9px);
   }
 
   &__log-head {
@@ -653,161 +809,78 @@ watch(includeResolved, () => void load())
   }
 
   &__log-title {
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label, #1d1d1f);
+    font-size: var(--ui-font-caption, 12.5px);
     font-weight: 600;
-    color: var(--admin-text-primary, #1f2937);
   }
 
   &__log-status {
-    font-size: 12px;
-    color: var(--admin-text-muted, #8a94a6);
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+    font-size: var(--ui-font-micro, 11.5px);
+
     &.is-running {
-      color: var(--admin-primary, #2563eb);
+      color: var(--ui-accent-text, #0062ce);
     }
   }
 
   &__log-body {
-    max-height: 160px;
-    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 12px;
-    line-height: 1.5;
-    color: var(--admin-text-secondary, #4b5563);
+    max-height: 168px;
+    overflow-y: auto;
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: 1.55;
+    font-variant-numeric: tabular-nums;
   }
 
   &__log-line {
     word-break: break-all;
   }
-  padding: var(--admin-space-3);
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card, 14px);
-  box-shadow: var(--admin-shadow-soft);
 
-  &__title {
+  &__batch-panel {
+    margin: 10px 0 12px;
+    padding: 12px 14px;
+    background: var(--ui-surface-subtle, #f7f8fb);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+    border-radius: var(--ui-radius-tile, 14px);
+  }
+
+  &__batch-list {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 0 12px;
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-title);
-    font-weight: 600;
-    line-height: 1.4;
+    flex-direction: column;
+    gap: 6px;
+    margin: 8px 0;
+    padding-left: 18px;
 
-    &::before {
-      content: '';
-      flex: none;
-      width: 3px;
-      height: 14px;
-      border-radius: 2px;
-      background: var(--admin-primary);
+    li {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
     }
   }
 
-  &__summary {
-    margin: 0 0 4px;
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-dense);
-    font-weight: 600;
-  }
-
-  &__scope,
-  &__meta {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
-  }
-
-  &__scope {
-    margin: 6px 0 0;
-    line-height: 1.7;
-  }
-
-  &__notes {
-    margin-top: 10px;
-    padding-top: 10px;
-    border-top: 1px dashed var(--admin-border-soft);
-
-    summary {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      color: var(--admin-text-muted);
-      font-size: var(--admin-font-size-caption);
-      cursor: pointer;
-      list-style: none;
-      user-select: none;
-
-      &::-webkit-details-marker {
-        display: none;
-      }
-
-      &::before {
-        content: '?';
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 14px;
-        height: 14px;
-        border: 1px solid var(--admin-text-muted);
-        border-radius: 50%;
-        font-size: 10px;
-        line-height: 1;
-      }
-
-      &:hover {
-        color: var(--admin-text-secondary);
-      }
-    }
-  }
-
-  &__notes[open] summary {
-    margin-bottom: 4px;
-    color: var(--admin-text-secondary);
-  }
-
-  &__notes-body {
-    p:first-child {
-      margin-top: 0;
-    }
-  }
-
-  &__unmeasured {
-    margin: 4px 0;
-    padding: 6px 10px;
-    color: var(--admin-burn-text);
-    background: var(--admin-wait-bg, var(--admin-surface-subtle));
-    border-left: 3px solid var(--admin-burn-text);
-    border-radius: 0 8px 8px 0;
-    font-size: var(--admin-font-size-caption);
-  }
-
-  &__toolbar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin: 12px 0;
-  }
-
-  &__toolbar-label {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
+  /* ── 清单表：44px 行高、纯白卡内一张表、选中行落主色浅底 ── */
+  &__scroll {
+    margin-top: 14px;
+    overflow-x: auto;
   }
 
   &__table {
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    font-size: var(--ui-font-body, 13px);
+    font-variant-numeric: tabular-nums;
 
     th {
       padding: 8px 10px;
-      color: var(--admin-text-muted);
-      background: var(--admin-surface-subtle);
-      border-bottom: 1px solid var(--admin-border-soft);
-      font-size: var(--admin-font-size-caption);
+      color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+      background: var(--ui-surface-subtle, #f7f8fb);
+      border-bottom: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+      font-size: var(--ui-font-caption, 12.5px);
       font-weight: 500;
       text-align: left;
       white-space: nowrap;
@@ -825,9 +898,10 @@ watch(includeResolved, () => void load())
 
     td {
       padding: 11px 10px;
-      color: var(--admin-text-secondary);
-      border-bottom: 1px solid var(--admin-border-soft);
+      color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+      border-bottom: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
       vertical-align: top;
+      transition: background var(--ui-dur-fast, 0.16s) ease;
 
       &:first-child {
         padding-left: 12px;
@@ -843,24 +917,36 @@ watch(includeResolved, () => void load())
     }
 
     tbody tr:hover td {
-      background: var(--admin-fill-hover, var(--admin-surface-subtle));
+      background: var(--ui-fill-hover, rgba(120, 120, 128, 0.08));
+    }
+
+    tbody tr[data-active='1'] td,
+    tbody tr[data-active='1']:hover td {
+      background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+    }
+
+    tbody tr[data-active='1'] td:first-child {
+      box-shadow: inset 3px 0 0 var(--ui-accent, #0071ec);
     }
   }
 
   &__question {
+    color: var(--ui-label, #1d1d1f);
     font-weight: 600;
   }
 
   &__definition {
     margin-top: 4px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: 1.6;
   }
 
   &__unverified {
     margin-top: 4px;
-    color: var(--admin-burn-text);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-orange-text, #b76300);
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: 1.6;
   }
 
   &__row-actions {
@@ -870,22 +956,27 @@ watch(includeResolved, () => void load())
     white-space: nowrap;
   }
 
+  /* ── 单行预估与确认面板：灰底内嵌块，打开时 4px 上浮淡入 ── */
   &__panel {
     margin-top: 16px;
-    padding: 12px;
-    border: 1px dashed var(--admin-border-soft);
-    border-radius: var(--admin-radius-card, 12px);
+    padding: 14px 16px;
+    background: var(--ui-surface-subtle, #f7f8fb);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+    border-radius: var(--ui-radius-tile, 14px);
+    animation: geo-opp-rise var(--ui-dur-popover, 0.24s) var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1)) both;
   }
 
   &__panel-title {
-    font-size: var(--admin-font-size-body);
+    color: var(--ui-label, #1d1d1f);
+    font-size: var(--ui-font-body, 13px);
     font-weight: 600;
   }
 
   &__panel-note {
     margin: 6px 0 0;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: 1.7;
   }
 
   &__actions {
@@ -895,17 +986,40 @@ watch(includeResolved, () => void load())
     margin: 12px 0 0;
   }
 
+  /* 四个动作是可选砖块（不是按钮组）：灰底面板上的纯白小砖 */
   &__action {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    flex: 1 1 200px;
-    padding: 8px 10px;
+    gap: 3px;
+    flex: 1 1 190px;
+    padding: 9px 12px;
+    color: var(--ui-label, #1d1d1f);
+    font-family: inherit;
     text-align: left;
-    background: var(--admin-surface-subtle);
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 8px;
+    background: var(--ui-surface, #ffffff);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+    border-radius: var(--ui-radius-field, 9px);
+    box-shadow: var(--ui-shadow-control);
     cursor: pointer;
+    transition:
+      transform var(--ui-dur-press, 0.12s) var(--ui-ease-press, cubic-bezier(0.2, 0.8, 0.2, 1)),
+      border-color var(--ui-dur-fast, 0.16s) ease,
+      background var(--ui-dur-fast, 0.16s) ease,
+      box-shadow var(--ui-dur-fast, 0.16s) ease;
+
+    &:hover:not(:disabled) {
+      border-color: var(--ui-accent, #0071ec);
+      transform: translateY(-1px);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.985);
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--ui-shadow-focus, 0 0 0 3px var(--ui-focus-ring));
+    }
 
     &:disabled {
       cursor: not-allowed;
@@ -914,38 +1028,43 @@ watch(includeResolved, () => void load())
   }
 
   &__action--on {
-    /* 这两格原来抄的是 antd 默认那支蓝的色板（var(--admin-primary-soft) / #91caff = var(--admin-primary) 的 blue-1/blue-3），
-       而后台主色是 var(--admin-primary)（styles/theme.ts 唯一出处）⇒ 选中态跟全站其它地方差一档。
-       浏览器 UI 验收在 375/1440 两档都量到这一格（rgb(230,244,255)）。 */
-    background: var(--admin-primary-soft);
-    border-color: var(--admin-primary-line);
+    background: var(--ui-accent-soft);
+    border-color: var(--ui-accent);
+  }
+
+  &__action--on &__action-label {
+    color: var(--ui-accent-text, #0062ce);
   }
 
   &__action-label {
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label, #1d1d1f);
+    font-size: var(--ui-font-body, 13px);
     font-weight: 600;
   }
 
   &__action-def {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: 1.55;
   }
 
   &__quote {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-top: 12px;
+    flex-wrap: wrap;
+    margin-top: 14px;
   }
 
   &__estimate {
     margin-top: 12px;
     border-collapse: collapse;
-    font-size: var(--admin-font-size-dense);
+    font-size: var(--ui-font-body, 13px);
+    font-variant-numeric: tabular-nums;
 
     th {
       padding: 4px 12px 4px 0;
-      color: var(--admin-text-muted);
+      color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
       font-weight: 400;
       text-align: left;
       white-space: nowrap;
@@ -954,6 +1073,7 @@ watch(includeResolved, () => void load())
 
     td {
       padding: 4px 0;
+      color: var(--ui-label, #1d1d1f);
       vertical-align: top;
     }
   }
@@ -961,17 +1081,23 @@ watch(includeResolved, () => void load())
   // 「这一发不会受理」是数据不是异常：橙色明写，不改写成「操作失败」
   &__notice {
     margin: 12px 0 0;
-    padding: 8px 10px;
-    color: var(--admin-burn-text);
-    font-size: var(--admin-font-size-caption);
-    background: #fff7e6;
-    border: 1px solid var(--admin-warning-text);
-    border-radius: 8px;
+    padding: 8px 12px;
+    color: var(--ui-orange-text, #b76300);
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: 1.7;
+    background: var(--ui-surface-subtle, #f7f8fb);
+    border-left: 3px solid var(--ui-orange-text, #b76300);
+    border-radius: 0 8px 8px 0;
   }
 
-  &__confirm,
+  &__confirm {
+    margin-top: 14px;
+  }
+
   &__dismiss {
-    margin-top: 12px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--ui-hairline, rgba(60, 60, 67, 0.14));
   }
 
   &__confirm-actions {
@@ -979,13 +1105,56 @@ watch(includeResolved, () => void load())
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
-    margin-top: 8px;
+    margin-top: 10px;
   }
 
   &__dismiss-title {
     margin-bottom: 6px;
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label, #1d1d1f);
+    font-size: var(--ui-font-body, 13px);
     font-weight: 600;
+  }
+}
+
+@keyframes geo-opp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .geo-opp {
+    :deep(.ant-btn) {
+      transition: none;
+
+      &:active:not(:disabled) {
+        transform: none;
+      }
+    }
+
+    &__panel {
+      animation: none;
+    }
+
+    &__action {
+      transition: none;
+
+      &:hover:not(:disabled),
+      &:active:not(:disabled) {
+        transform: none;
+      }
+    }
+
+    &__table td,
+    &__notes summary::before {
+      transition: none;
+    }
   }
 }
 </style>

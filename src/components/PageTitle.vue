@@ -14,7 +14,7 @@
 import { computed, getCurrentInstance } from 'vue'
 import { useRoute } from 'vue-router'
 
-const props = defineProps<{ title?: string; description?: string; embedded?: boolean }>()
+const props = defineProps<{ title?: string; description?: string; summary?: string; embedded?: boolean }>()
 
 /** 单元测试里 mount 不带 router，这里先确认 router 存在；显式传入的 title 优先（详情/编辑这类动态屏名） */
 const instance = getCurrentInstance()
@@ -30,11 +30,12 @@ const title = computed(() => {
 </script>
 
 <template>
-  <div v-if="title || props.description || $slots.default || $slots.extra" class="page-title">
+  <div v-if="title || props.description || props.summary || $slots.default || $slots.extra" class="page-title">
     <div class="page-title__head">
       <div class="page-title__names">
         <h3 v-if="title" class="page-title__text">{{ title }}</h3>
         <p v-if="props.description" class="page-title__desc">{{ props.description }}</p>
+        <p v-if="props.summary" class="page-title__summary" :title="props.summary">{{ props.summary }}</p>
       </div>
       <div v-if="$slots.extra" class="page-title__extra">
         <slot name="extra" />
@@ -68,19 +69,27 @@ const title = computed(() => {
 
   &__text {
     margin: 0;
-    font-family: var(--admin-font-family);
-    font-size: var(--admin-font-size-page);
-    font-weight: 600;
-    line-height: 28px;
-    letter-spacing: 0;
-    color: var(--admin-text-primary);
+    font-family: var(--ui-font-family);
+    font-size: var(--ui-font-page-title, 24px);
+    font-weight: var(--ui-font-page-title-weight, 700);
+    line-height: var(--ui-font-page-title-line, 28px);
+    letter-spacing: -0.03em;
+    color: var(--ui-label, #1d1d1f);
   }
 
-  &__desc {
-    margin: 4px 0 0;
-    font-size: var(--admin-font-size-dense);
-    line-height: 20px;
-    color: var(--admin-text-secondary);
+  &__desc,
+  &__summary {
+    margin: 3px 0 0;
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: var(--ui-font-caption-line, 1.5);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  }
+
+  &__summary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: min(100%, 860px);
   }
 }
 </style>

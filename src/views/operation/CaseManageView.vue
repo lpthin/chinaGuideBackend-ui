@@ -3,120 +3,214 @@
     <PageTitle />
     <!-- 没选定客户：这一屏的统计与案例都按客户记，前置条件只占一行灰字（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
-    <a-spin :spinning="loading">
-      <a-row :gutter="16" style="margin-bottom: 16px">
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-primary-soft); color: var(--admin-primary)">
-                <TrophyOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ requestedTenantId === null ? '—' : formatNumber(stats.total) }}</div>
-                <div class="stat-title">案例总数</div>
-              </div>
+    <a-spin :spinning="loading || tableLoading">
+      <!-- 三张纯白指标卡：服务端全量统计，空态如实展示 0/'-' -->
+      <div class="stat-grid">
+        <UiCard radius="tile" padding="sm" class="stat-card stat-card--accent">
+          <div class="stat-content">
+            <span class="stat-icon"><TrophyOutlined /></span>
+            <div class="stat-info">
+              <div class="stat-value">{{ requestedTenantId === null ? '—' : formatNumber(stats.total) }}</div>
+              <div class="stat-title">案例总数</div>
             </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-success-bg); color: var(--admin-success-text)">
-                <EyeOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ requestedTenantId === null ? '—' : formatNumber(stats.totalViews) }}</div>
-                <div class="stat-title">总浏览量</div>
-              </div>
+          </div>
+        </UiCard>
+        <UiCard radius="tile" padding="sm" class="stat-card stat-card--green">
+          <div class="stat-content">
+            <span class="stat-icon"><EyeOutlined /></span>
+            <div class="stat-info">
+              <div class="stat-value">{{ requestedTenantId === null ? '—' : formatNumber(stats.totalViews) }}</div>
+              <div class="stat-title">总浏览量</div>
             </div>
-          </a-card>
-        </a-col>
-        <a-col :span="6">
-          <a-card class="stat-card" hoverable>
-            <div class="stat-content">
-              <div class="stat-icon" style="background: var(--admin-wait-bg); color: var(--admin-warning-text)">
-                <TagOutlined />
-              </div>
-              <div class="stat-info">
-                <div class="stat-value">{{ requestedTenantId === null ? '—' : formatNumber(stats.industryCount) }}</div>
-                <div class="stat-title">行业数</div>
-              </div>
+          </div>
+        </UiCard>
+        <UiCard radius="tile" padding="sm" class="stat-card stat-card--orange">
+          <div class="stat-content">
+            <span class="stat-icon"><TagOutlined /></span>
+            <div class="stat-info">
+              <div class="stat-value">{{ requestedTenantId === null ? '—' : formatNumber(stats.industryCount) }}</div>
+              <div class="stat-title">行业数</div>
             </div>
-          </a-card>
-        </a-col>
-      </a-row>
+          </div>
+        </UiCard>
+      </div>
 
-      <a-card :bordered="false">
-        <!-- 筛选原塞在卡片 #title 槽（.ant-card-head-title 是 overflow:hidden，窄容器被裁切堆行），改用 FilterBar：筛选靠左、动作靠右 -->
-        <filter-bar>
-          <a-select
-            v-if="siteOptions.length"
-            :value="siteFilter"
-            style="width: 160px"
-            placeholder="全部站点"
-            allow-clear
-            @change="onSiteFilterChange"
-          >
-            <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">{{ s.name }}</a-select-option>
-          </a-select>
-          <a-select
-            v-model:value="queryParams.industry"
-            style="width: 150px"
-            placeholder="选择行业"
-            allowClear
-            @change="handleQueryChange"
-          >
-            <a-select-option value="finance">金融科技</a-select-option>
-            <a-select-option value="ecommerce">电子商务</a-select-option>
-            <a-select-option value="education">在线教育</a-select-option>
-            <a-select-option value="health">医疗健康</a-select-option>
-            <a-select-option value="manufacture">智能制造</a-select-option>
-          </a-select>
-          <a-select
-            v-model:value="queryParams.status"
-            style="width: 120px"
-            placeholder="状态"
-            allowClear
-            @change="handleQueryChange"
-          >
-            <a-select-option value="PUBLISHED">已发布</a-select-option>
-            <a-select-option value="DRAFT">草稿</a-select-option>
-          </a-select>
-          <a-input-search
-            v-model:value="queryParams.keyword"
-            placeholder="搜索案例名称/客户名称"
-            style="width: 280px"
-            enter-button
-            @search="handleQueryChange"
-          />
-          <template #actions>
-            <a-space>
-              <a-button v-if="canManage" type="primary" :disabled="requestedTenantId === null" @click="showAddModal">
-                <template #icon><PlusOutlined /></template>
-                新建案例
-              </a-button>
-            </a-space>
-          </template>
-        </filter-bar>
-
-        <content-locale-filter
-          v-if="siteOptions.length && siteFilter"
-          :site-id="siteFilter ?? null"
-          :locale="localeFilter"
-          :translation-state="translationStateFilter"
-          :default-locale="currentSiteLocale.defaultLocale"
-          :enabled-locales="currentSiteLocale.enabledLocales"
-          :summary="localeSummary"
-          @update:locale="onLocaleChange"
-          @update:translation-state="onTranslationStateChange"
+      <!-- 工具栏：玻璃只用于工具控件，内容卡片保持纯白；右上唯一蓝色实心主操作「新建案例」 -->
+      <div class="gallery-toolbar">
+        <a-input-search
+          v-model:value="queryParams.keyword"
+          class="toolbar-search"
+          placeholder="搜索案例名称/客户名称"
+          allow-clear
+          @search="handleQueryChange"
         />
 
-        <!-- 后端这五张口（新增/编辑/删除/批量删除/AI 起草）挂的是 operation:case:manage，
-             缺码的人只摆「查看」；不说这句等于让人以为页面坏了 -->
-        <a-alert v-if="!canManage" type="info" show-icon style="margin-bottom: 12px"
-                 message="这个账号只有查看案例的权限（operation:case:view）"
-                 description="新建、编辑、删除和 AI 起草要 operation:case:manage，找有权限的同事或在角色页把这个码发给这个账号。" />
+        <UiSegmented
+          v-model="statusTab"
+          :options="statusOptions"
+          size="md"
+          aria-label="发布状态"
+        />
 
+        <a-select
+          v-if="siteOptions.length"
+          :value="siteFilter"
+          class="toolbar-select"
+          style="width: 160px"
+          placeholder="全部站点"
+          allow-clear
+          @change="onSiteFilterChange"
+        >
+          <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">{{ s.name }}</a-select-option>
+        </a-select>
+        <a-select
+          v-model:value="queryParams.industry"
+          class="toolbar-select"
+          style="width: 150px"
+          placeholder="选择行业"
+          allowClear
+          @change="handleQueryChange"
+        >
+          <a-select-option value="finance">金融科技</a-select-option>
+          <a-select-option value="ecommerce">电子商务</a-select-option>
+          <a-select-option value="education">在线教育</a-select-option>
+          <a-select-option value="health">医疗健康</a-select-option>
+          <a-select-option value="manufacture">智能制造</a-select-option>
+        </a-select>
+        <!-- 状态下拉的筛选口径与上面分段绑同一格（改条件回第一页再取）：这里保留同一条 @change 钩子，视觉交给分段 -->
+        <a-select
+          v-model:value="queryParams.status"
+          class="toolbar-select hook-only"
+          placeholder="状态"
+          allowClear
+          @change="handleQueryChange"
+        >
+          <a-select-option value="PUBLISHED">已发布</a-select-option>
+          <a-select-option value="DRAFT">草稿</a-select-option>
+        </a-select>
+
+        <span class="toolbar-spacer"></span>
+
+        <UiSegmented
+          v-model="viewMode"
+          :options="viewModeOptions"
+          size="sm"
+          aria-label="案例视图切换"
+        />
+
+        <a-button v-if="canManage" type="primary" :disabled="requestedTenantId === null" @click="showAddModal">
+          <template #icon><PlusOutlined /></template>
+          新建案例
+        </a-button>
+      </div>
+
+      <content-locale-filter
+        v-if="siteOptions.length && siteFilter"
+        :site-id="siteFilter ?? null"
+        :locale="localeFilter"
+        :translation-state="translationStateFilter"
+        :default-locale="currentSiteLocale.defaultLocale"
+        :enabled-locales="currentSiteLocale.enabledLocales"
+        :summary="localeSummary"
+        @update:locale="onLocaleChange"
+        @update:translation-state="onTranslationStateChange"
+      />
+
+      <!-- 后端这五张口（新增/编辑/删除/批量删除/AI 起草）挂的是 operation:case:manage，
+           缺码的人只摆「查看」；不说这句等于让人以为页面坏了 -->
+      <a-alert v-if="!canManage" type="info" show-icon class="permission-note"
+               message="这个账号只有查看案例的权限（operation:case:view）"
+               description="新建、编辑、删除和 AI 起草要 operation:case:manage，找有权限的同事或在角色页把这个码发给这个账号。" />
+
+      <!-- 画廊：3 列纯白卡片（16:10 封面、标题、行业标签、发布状态、更新时间），点卡片开右侧预览抽屉 -->
+      <div v-show="viewMode === 'card'" class="card-view">
+        <div v-if="caseList.length" class="case-grid">
+          <article
+            v-for="record in caseList"
+            :key="record.id"
+            class="case-card"
+            :class="{ 'is-selected': selectedRowKeys.includes(record.id) }"
+            tabindex="0"
+            @click="viewDetail(record)"
+            @keydown.enter="viewDetail(record)"
+          >
+            <div v-if="canManage" class="case-card__check" @click.stop>
+              <a-checkbox :checked="selectedRowKeys.includes(record.id)" @change="toggleSelect(record.id)" />
+            </div>
+
+            <div class="case-cover">
+              <img
+                v-if="record.coverImage"
+                :src="record.coverImage"
+                :alt="record.titleInLocale || record.title"
+                class="case-cover__img"
+                loading="lazy"
+              />
+              <div v-else class="case-cover__fallback">
+                <span v-if="record.customerLogo" class="case-cover__logo-wrap">
+                  <img :src="record.customerLogo" class="case-cover__logo" alt="" />
+                </span>
+                <span v-else class="case-cover__initial">{{ record.customerName?.charAt(0) || '案' }}</span>
+              </div>
+            </div>
+
+            <div class="case-card__body">
+              <div class="case-card__title-row">
+                <h3 class="case-card__title">{{ record.titleInLocale || record.title }}</h3>
+                <DemoFlag :is-demo="record.isDemo" />
+              </div>
+              <div class="case-card__client">
+                {{ record.customerName }}
+                <span v-if="record.translationState" class="locale-state-inline">{{ localeStateText(record.translationState) }}</span>
+              </div>
+              <p v-if="record.summary" class="case-card__summary">{{ record.summary }}</p>
+
+              <div class="case-card__tags">
+                <span v-if="record.industry" class="tag-chip tag-chip--accent">{{ getIndustryName(record.industry) }}</span>
+                <span class="status-pill" :class="record.status === 'PUBLISHED' ? 'is-published' : 'is-draft'">
+                  <i class="status-dot"></i>{{ getStatusName(record.status) }}
+                </span>
+              </div>
+
+              <div class="case-card__footer">
+                <span class="case-card__views"><EyeOutlined /> {{ formatNumber(record.viewCount) }}</span>
+                <span class="case-card__time">更新于 {{ formatDateTime(record.updatedAt) }}</span>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- 没行的那一句只认后端，话术在 EmptyListHint 与后端词表各一份（M-P53 拍板「只保人会看错的屏」）。
+             「真的没有」那一档下面摆的就是这一屏本就有的「新建案例」，同一条权限码守卫 -->
+        <div v-else class="empty-panel">
+          <empty-list-hint
+            :loading="tableLoading"
+            :read-failed="readFailed"
+            :retry="loadCaseList"
+            :empty-line="emptyLine"
+            :empty-reason="emptyReason"
+            :not-sent="notSentLine"
+            :can-create="canManage && requestedTenantId !== null"
+            create-label="新建案例"
+            @create="showAddModal"
+          />
+        </div>
+
+        <div v-if="paginationConfig.total > 0" class="pagination-wrapper">
+          <a-pagination
+            :current="paginationConfig.current"
+            :page-size="paginationConfig.pageSize"
+            :total="paginationConfig.total"
+            :show-size-changer="true"
+            :show-quick-jumper="true"
+            :show-total="formatTotalText"
+            @change="paginationConfig.onChange"
+          />
+        </div>
+      </div>
+
+      <!-- 列表视图：保留原来的表格口径（列、行内操作与空态），默认不占首屏 -->
+      <UiCard v-show="viewMode === 'list'" class="table-card" padding="none">
         <DataTable
           :scroll="{ x: 'max-content' }"
           :columns="columns"
@@ -125,8 +219,6 @@
           :loading="tableLoading"
           :row-key="(record: any) => record.id"
         >
-          <!-- 没行的那一句只认后端，话术在 EmptyListHint 与后端词表各一份（M-P53 拍板「只保人会看错的屏」）。
-               「真的没有」那一档下面摆的就是这一屏本就有的「新建案例」，同一条权限码守卫 -->
           <template #emptyText>
             <empty-list-hint
               :loading="tableLoading"
@@ -187,20 +279,163 @@
             </template>
           </template>
         </DataTable>
-      </a-card>
+      </UiCard>
     </a-spin>
 
-    <!-- 新增/编辑弹窗 -->
-    <a-modal
-      v-model:open="modalVisible"
-      :title="isEdit ? '编辑案例' : '新建案例'"
-      width="720px"
-      @ok="handleSave"
-      @cancel="modalVisible = false"
+    <!-- 批量上架 / 下架：选中卡片后从底部浮出（玻璃只用于浮层） -->
+    <Transition name="batch-bar">
+      <div v-if="canManage && selectedRowKeys.length > 0" class="batch-bar" role="region" aria-label="批量操作">
+        <span class="batch-bar__count">已选 {{ selectedRowKeys.length }} 个案例</span>
+        <button
+          type="button"
+          class="batch-bar__btn"
+          :disabled="batchLoading"
+          @click="batchSetStatus('PUBLISHED')"
+        >
+          批量上架
+        </button>
+        <button
+          type="button"
+          class="batch-bar__btn"
+          :disabled="batchLoading"
+          @click="batchSetStatus('DRAFT')"
+        >
+          批量下架
+        </button>
+        <button type="button" class="batch-bar__btn batch-bar__btn--ghost" @click="clearSelection">
+          取消选择
+        </button>
+      </div>
+    </Transition>
+
+    <!-- 案例预览 / 详情抽屉：点卡片打开，标题、摘要、正文、封面、SEO 全在 -->
+    <UiDrawer
+      v-model:open="detailVisible"
+      :title="detailTitle"
+      :subtitle="detailSubtitle"
+      :width="480"
     >
-      <a-form :model="editForm" layout="vertical">
+      <template v-if="detailCase">
+        <div v-if="detailCase.coverImage" class="preview-cover">
+          <img :src="detailCase.coverImage" :alt="detailCase.title || '案例封面'" class="preview-cover__img" />
+        </div>
+        <div v-else class="preview-cover preview-cover--empty">
+          <PictureOutlined />
+          <span>还没有封面图</span>
+        </div>
+
+        <div class="preview-meta">
+          <span class="status-pill" :class="detailCase.status === 'PUBLISHED' ? 'is-published' : 'is-draft'">
+            <i class="status-dot"></i>{{ getStatusName(detailCase.status) }}
+          </span>
+          <span v-if="detailCase.industry" class="tag-chip tag-chip--accent">{{ getIndustryName(detailCase.industry) }}</span>
+          <span v-if="detailCase.translationState" class="locale-state-inline">{{ localeStateText(detailCase.translationState) }}</span>
+          <DemoFlag :is-demo="detailCase.isDemo" />
+        </div>
+
+        <section class="preview-section">
+          <h4 class="preview-section__title">案例信息</h4>
+          <dl class="preview-facts">
+            <div>
+              <dt>案例标题</dt>
+              <dd>{{ detailCase.title || '-' }}</dd>
+            </div>
+            <div>
+              <dt>客户名称</dt>
+              <dd>
+                <img v-if="detailCase.customerLogo" :src="detailCase.customerLogo" class="preview-logo" alt="" />
+                {{ detailCase.customerName || '-' }}
+              </dd>
+            </div>
+            <div>
+              <dt>所属行业</dt>
+              <dd>{{ detailCase.industry ? getIndustryName(detailCase.industry) : '-' }}</dd>
+            </div>
+            <div>
+              <dt>标签</dt>
+              <dd>{{ detailCase.tags || '-' }}</dd>
+            </div>
+            <div>
+              <dt>浏览量</dt>
+              <dd>{{ formatNumber(detailCase.viewCount) }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="preview-section">
+          <h4 class="preview-section__title">案例摘要</h4>
+          <p class="preview-summary">{{ detailCase.summary || '-' }}</p>
+        </section>
+
+        <section class="preview-section">
+          <h4 class="preview-section__title">案例内容</h4>
+          <div class="detail-content">{{ detailCase.content || '-' }}</div>
+        </section>
+
+        <section class="preview-section">
+          <h4 class="preview-section__title">对外 SEO 与结构化数据</h4>
+          <dl class="preview-facts">
+            <div>
+              <dt>SEO 标题</dt>
+              <dd>{{ detailCase.seoTitle || '（未填，门户这一页退回案例标题）' }}</dd>
+            </div>
+            <div>
+              <dt>SEO 描述</dt>
+              <dd>{{ detailCase.seoDescription || '（未填，门户这一页退回案例摘要）' }}</dd>
+            </div>
+            <div>
+              <dt>SEO 关键词</dt>
+              <dd>{{ detailCase.seoKeywords || '（未填。关键词没有退回来源：库里没填就是不填）' }}</dd>
+            </div>
+            <div>
+              <dt>详情页结构化数据</dt>
+              <dd>
+                <pre v-if="detailCase.schemaJson" class="detail-schema">{{ detailCase.schemaJson }}</pre>
+                <span v-else>（未填，首包不输出 schema）</span>
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="preview-section">
+          <h4 class="preview-section__title">时间</h4>
+          <dl class="preview-facts">
+            <div>
+              <dt>创建时间</dt>
+              <dd>{{ formatDateTime(detailCase.createdAt) }}</dd>
+            </div>
+            <div>
+              <dt>更新时间</dt>
+              <dd>{{ formatDateTime(detailCase.updatedAt) }}</dd>
+            </div>
+          </dl>
+        </section>
+      </template>
+      <template #footer>
+        <template v-if="canManage && detailCase">
+          <button
+            v-if="siteFilter && localeFilter && (detailCase.translationState === 'missing' || detailCase.translationState === 'failed')"
+            type="button"
+            class="drawer-btn"
+            @click="translateFromPreview"
+          >去翻译</button>
+          <button type="button" class="drawer-btn drawer-btn--danger" @click="deleteFromPreview">删除</button>
+          <button type="button" class="drawer-btn" @click="draftFromPreview">AI 起草</button>
+          <button type="button" class="drawer-btn drawer-btn--accent" @click="editFromPreview">编辑</button>
+        </template>
+      </template>
+    </UiDrawer>
+
+    <!-- 新增 / 编辑抽屉：标题、摘要、正文、封面与基础字段 -->
+    <UiDrawer
+      v-model:open="editorVisible"
+      :title="isEdit ? '编辑案例' : '新建案例'"
+      :subtitle="editorSubtitle"
+      :width="520"
+    >
+      <a-form :model="editForm" layout="vertical" class="editor-form">
         <a-form-item v-if="siteOptions.length" label="所属站点" required>
-          <a-select v-model:value="editForm.siteId" placeholder="选择所属站点">
+          <a-select v-model:value="editForm.siteId" placeholder="选择所属站点" :get-popup-container="popupInDrawer">
             <a-select-option v-for="s in siteOptions" :key="s.id" :value="s.id">
               {{ s.name }}{{ s.primary ? '（主站）' : '' }}
             </a-select-option>
@@ -214,7 +449,7 @@
           </a-col>
           <a-col :span="12">
             <a-form-item label="所属行业">
-              <a-select v-model:value="editForm.industry" placeholder="选择行业">
+              <a-select v-model:value="editForm.industry" placeholder="选择行业" :get-popup-container="popupInDrawer">
                 <a-select-option value="finance">金融科技</a-select-option>
                 <a-select-option value="ecommerce">电子商务</a-select-option>
                 <a-select-option value="education">在线教育</a-select-option>
@@ -227,6 +462,14 @@
         <a-form-item label="案例标题" required>
           <a-input v-model:value="editForm.title" placeholder="请输入案例标题" />
         </a-form-item>
+        <a-form-item label="封面图片">
+          <div class="cover-field">
+            <MediaImagePicker v-model="editForm.coverImage" size="small" placeholder="案例列表与门户 case-card 用的那张图" />
+          </div>
+        </a-form-item>
+        <a-form-item label="客户Logo">
+          <MediaImagePicker v-model="editForm.customerLogo" size="small" placeholder="客户 Logo，可留空" />
+        </a-form-item>
         <a-form-item label="案例摘要">
           <a-textarea v-model:value="editForm.summary" :rows="3" placeholder="请输入案例摘要" />
         </a-form-item>
@@ -235,25 +478,13 @@
         </a-form-item>
         <a-row :gutter="16">
           <a-col :span="12">
-            <a-form-item label="客户Logo">
-              <MediaImagePicker v-model="editForm.customerLogo" size="small" placeholder="客户 Logo，可留空" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="12">
-            <a-form-item label="封面图片">
-              <MediaImagePicker v-model="editForm.coverImage" size="small" placeholder="案例列表与门户 case-card 用的那张图" />
-            </a-form-item>
-          </a-col>
-        </a-row>
-        <a-row :gutter="16">
-          <a-col :span="12">
             <a-form-item label="标签">
               <a-input v-model:value="editForm.tags" placeholder="多个标签用逗号分隔" />
             </a-form-item>
           </a-col>
           <a-col :span="12">
             <a-form-item label="状态">
-              <a-select v-model:value="editForm.status">
+              <a-select v-model:value="editForm.status" :get-popup-container="popupInDrawer">
                 <a-select-option value="PUBLISHED">已发布</a-select-option>
                 <a-select-option value="DRAFT">草稿</a-select-option>
               </a-select>
@@ -270,7 +501,13 @@
           message="对外 SEO 三件套不在这里改：这一组列由列表行的「AI 起草」写入，改正文与状态都不会动它"
         />
       </a-form>
-    </a-modal>
+      <template #footer>
+        <button type="button" class="drawer-btn" @click="editorVisible = false">取消</button>
+        <button type="button" class="drawer-btn drawer-btn--accent" :disabled="saving" @click="handleSave">
+          {{ isEdit ? '保存修改' : '创建案例' }}
+        </button>
+      </template>
+    </UiDrawer>
 
     <!--
       AI 起草弹窗。顺序是刻意的：先把预估拿到手才让勾确认，勾了才让点确定——
@@ -316,45 +553,6 @@
         </template>
       </a-spin>
     </a-modal>
-
-    <!-- 只读详情弹窗 -->
-    <a-modal v-model:open="detailVisible" title="案例详情" :footer="null" width="680px">
-      <a-descriptions v-if="detailCase" :column="1" bordered size="small">
-        <a-descriptions-item label="案例标题">{{ detailCase.title || '-' }}</a-descriptions-item>
-        <a-descriptions-item label="客户名称">{{ detailCase.customerName || '-' }}</a-descriptions-item>
-        <a-descriptions-item label="所属行业">
-          {{ detailCase.industry ? getIndustryName(detailCase.industry) : '-' }}
-        </a-descriptions-item>
-        <a-descriptions-item label="状态">
-          <a-tag :color="getStatusColor(detailCase.status)">{{ getStatusName(detailCase.status) }}</a-tag>
-        </a-descriptions-item>
-        <a-descriptions-item label="标签">{{ detailCase.tags || '-' }}</a-descriptions-item>
-        <a-descriptions-item label="浏览量">{{ formatNumber(detailCase.viewCount) }}</a-descriptions-item>
-        <a-descriptions-item label="案例摘要">{{ detailCase.summary || '-' }}</a-descriptions-item>
-        <a-descriptions-item label="案例内容">
-          <div class="detail-content">{{ detailCase.content || '-' }}</div>
-        </a-descriptions-item>
-        <a-descriptions-item label="封面图">
-          <img v-if="detailCase.coverImage" :src="detailCase.coverImage" class="detail-cover" />
-          <span v-else>-</span>
-        </a-descriptions-item>
-        <a-descriptions-item label="SEO 标题">
-          {{ detailCase.seoTitle || '（未填，门户这一页退回案例标题）' }}
-        </a-descriptions-item>
-        <a-descriptions-item label="SEO 描述">
-          {{ detailCase.seoDescription || '（未填，门户这一页退回案例摘要）' }}
-        </a-descriptions-item>
-        <a-descriptions-item label="SEO 关键词">
-          {{ detailCase.seoKeywords || '（未填。关键词没有退回来源：库里没填就是不填）' }}
-        </a-descriptions-item>
-        <a-descriptions-item label="详情页结构化数据">
-          <pre v-if="detailCase.schemaJson" class="detail-schema">{{ detailCase.schemaJson }}</pre>
-          <span v-else>（未填，首包不输出 schema）</span>
-        </a-descriptions-item>
-        <a-descriptions-item label="创建时间">{{ formatDateTime(detailCase.createdAt) }}</a-descriptions-item>
-        <a-descriptions-item label="更新时间">{{ formatDateTime(detailCase.updatedAt) }}</a-descriptions-item>
-      </a-descriptions>
-    </a-modal>
   </div>
 </template>
 
@@ -369,6 +567,7 @@ import {
   EyeOutlined,
   TagOutlined,
   PlusOutlined,
+  PictureOutlined,
 } from '@ant-design/icons-vue'
 import { customerCaseApi } from '../../api/operation'
 import { portalSitesApi } from '../../api/portalSites'
@@ -383,13 +582,13 @@ import { JUMP_BACK_NOTICE, asEmptyReason, shouldJumpBackToFirstPage, type EmptyR
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import DemoFlag from '../../components/DemoFlag.vue'
 import MediaImagePicker from '../../components/MediaImagePicker.vue'
-import FilterBar from '../../components/FilterBar.vue'
 import DataTable from '../../components/DataTable.vue'
 import TokenBasisNote from '../../components/TokenBasisNote.vue'
 import { useAuthStore } from '../../stores/auth'
 import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiSegmented, UiDrawer } from '../../components/ui'
 
 const authStore = useAuthStore()
 const route = useRoute()
@@ -418,10 +617,22 @@ const canManage = computed(() => authStore.hasPermission('operation:case:manage'
 
 const loading = ref(false)
 const tableLoading = ref(false)
-const modalVisible = ref(false)
+const editorVisible = ref(false)
+const saving = ref(false)
 const isEdit = ref(false)
 const detailVisible = ref(false)
 const detailCase = ref<CustomerCase | null>(null)
+
+// 画廊 / 列表两种形态：默认 3 列卡片画廊；列表保留原来的表格口径
+const viewMode = ref<string>('card')
+const viewModeOptions = [
+  { label: '卡片', value: 'card' },
+  { label: '列表', value: 'list' },
+]
+
+// 选中卡片后底部出现的批量上架 / 下架条
+const selectedRowKeys = ref<number[]>([])
+const batchLoading = ref(false)
 
 // AI 起草这一条案例的那扇弹窗
 const draftVisible = ref(false)
@@ -443,6 +654,21 @@ const queryParams = reactive({
   industry: undefined as string | undefined,
   status: undefined as string | undefined,
   keyword: '',
+})
+
+// 发布状态分段：与 queryParams.status 同口径，空表示「全部」
+const statusOptions = [
+  { label: '全部', value: 'all' },
+  { label: '已发布', value: 'PUBLISHED' },
+  { label: '草稿', value: 'DRAFT' },
+]
+const statusTab = computed({
+  get: () => queryParams.status || 'all',
+  set: (value: string | number) => {
+    const next = String(value)
+    queryParams.status = next === 'all' ? undefined : next
+    handleQueryChange()
+  },
 })
 
 /** P1 语言筛选：站点 + 查看语言 + 四态；未选语言时保持旧列表口径 */
@@ -526,6 +752,10 @@ const paginationConfig = reactive({
   },
 })
 
+function formatTotalText(total: number) {
+  return `共 ${total} 条`
+}
+
 // 条件一改就回第一页重新取：留着旧页码，人看到的是「改了条件、列表还是老那一页」，会以为筛选没生效
 function handleQueryChange() {
   paginationConfig.current = 1
@@ -564,6 +794,28 @@ const editForm = reactive<CustomerCaseForm>({
   status: 'draft',
 })
 
+const editorSubtitle = computed(() =>
+  isEdit.value
+    ? (editForm.customerName ? `正在修改「${editForm.customerName}」这一条案例` : '修改这一条案例')
+    : '填好封面、摘要、正文与基础信息'
+)
+
+const detailTitle = computed(() => {
+  const item = detailCase.value
+  return item ? (item.titleInLocale || item.title || '案例预览') : '案例预览'
+})
+
+const detailSubtitle = computed(() => {
+  const item = detailCase.value
+  if (!item) return ''
+  return [item.customerName, item.industry ? getIndustryName(item.industry) : ''].filter(Boolean).join(' · ')
+})
+
+/** 抽屉里的下拉要挂回抽屉里，否则弹层落在玻璃抽屉下面看不见 */
+function popupInDrawer(node: HTMLElement) {
+  return (node?.closest?.('.ui-drawer') as HTMLElement) || document.body
+}
+
 function getIndustryName(industry: string): string {
   const nameMap: Record<string, string> = {
     finance: '金融科技',
@@ -594,6 +846,8 @@ function getStatusName(status: string): string {
 
 async function loadCaseList() {
   const tenantId = requestedTenantId.value
+  // 换了一轮清单，上一轮的勾选不能继续算在头上
+  selectedRowKeys.value = []
   if (tenantId === null) {
     // 没选定客户：不发这一发，把上一家的行与总条数一起清掉，并说清「一条都不是」
     caseList.value = []
@@ -689,7 +943,7 @@ function showAddModal() {
   }
   isEdit.value = false
   resetForm()
-  modalVisible.value = true
+  editorVisible.value = true
 }
 
 function editCase(record: CustomerCase) {
@@ -713,12 +967,97 @@ function editCase(record: CustomerCase) {
     sort: record.sort,
     status: record.status,
   })
-  modalVisible.value = true
+  editorVisible.value = true
 }
 
 function viewDetail(record: CustomerCase) {
   detailCase.value = record
   detailVisible.value = true
+}
+
+function toggleSelect(id: number) {
+  const idx = selectedRowKeys.value.indexOf(id)
+  if (idx >= 0) {
+    selectedRowKeys.value.splice(idx, 1)
+  } else {
+    selectedRowKeys.value.push(id)
+  }
+}
+
+function clearSelection() {
+  selectedRowKeys.value = []
+}
+
+/** 选中案例批量上架 / 下架：沿用单条更新的接口与同一份表单字段，只改 status */
+function toFormPayload(record: CustomerCase): CustomerCaseForm {
+  return {
+    id: record.id,
+    tenantId: record.tenantId,
+    siteId: record.siteId ?? defaultFormSiteId(),
+    customerName: record.customerName,
+    customerLogo: record.customerLogo,
+    industry: record.industry,
+    title: record.title,
+    summary: record.summary,
+    content: record.content,
+    coverImage: record.coverImage,
+    tags: record.tags,
+    sort: record.sort,
+    status: record.status,
+  }
+}
+
+async function batchSetStatus(status: 'PUBLISHED' | 'DRAFT') {
+  if (batchLoading.value) return
+  if (requestedTenantId.value === null) {
+    message.warning('当前没有选定客户，批量改状态这一发没发出去。请在右上角选一家客户。')
+    return
+  }
+  const targets = caseList.value.filter(item => selectedRowKeys.value.includes(item.id))
+  if (!targets.length) return
+  const actionName = status === 'PUBLISHED' ? '上架' : '下架'
+  batchLoading.value = true
+  try {
+    for (const record of targets) {
+      await customerCaseApi.update(record.id, { ...toFormPayload(record), status })
+    }
+    message.success(`已${actionName} ${targets.length} 个案例`)
+    selectedRowKeys.value = []
+    await Promise.all([loadCaseList(), loadStats()])
+  } catch (error) {
+    message.error(`批量${actionName}失败：${describeHttpError(error)}`)
+    logError('operation/case-manage-view', error)
+  } finally {
+    batchLoading.value = false
+  }
+}
+
+function editFromPreview() {
+  const target = detailCase.value
+  if (!target) return
+  detailVisible.value = false
+  editCase(target)
+}
+
+function draftFromPreview() {
+  const target = detailCase.value
+  if (!target) return
+  detailVisible.value = false
+  void openDraftModal(target)
+}
+
+function deleteFromPreview() {
+  const target = detailCase.value
+  if (!target) return
+  detailVisible.value = false
+  void handleDelete(target.id)
+}
+
+function translateFromPreview() {
+  const target = detailCase.value
+  if (!target) return
+  detailVisible.value = false
+  void translateCase(target)
 }
 
 /** 打开这扇窗时只做一件事：取预估。这一发一次模型都不调，所以不存在「顺手把钱花了」 */
@@ -793,6 +1132,7 @@ function resetForm() {
 }
 
 async function handleSave() {
+  if (saving.value) return
   if (requestedTenantId.value === null) {
     message.warning('当前没有选定客户，保存这一发没发出去。请在右上角选一家客户。')
     return
@@ -801,6 +1141,7 @@ async function handleSave() {
     message.warning('请选择所属站点')
     return
   }
+  saving.value = true
   try {
     if (isEdit.value && editForm.id) {
       await customerCaseApi.update(editForm.id, editForm)
@@ -809,11 +1150,13 @@ async function handleSave() {
       await customerCaseApi.create(editForm)
       message.success('创建成功')
     }
-    modalVisible.value = false
+    editorVisible.value = false
     await Promise.all([loadCaseList(), loadStats()])
   } catch (error) {
     message.error(`保存失败：${describeHttpError(error)}`)
     logError('operation/case-manage-view', error)
+  } finally {
+    saving.value = false
   }
 }
 
@@ -852,7 +1195,7 @@ watch(requestedTenantId, () => {
   loadAll()
 })
 
-/** 从 SEO 诊断台「去修改」带 edit=案例id 进来：读到案例就直接开编辑弹窗（不在第一页时按 id 取详情） */
+/** 从 SEO 诊断台「去修改」带 edit=案例id 进来：读到案例就直接开编辑抽屉（不在第一页时按 id 取详情） */
 async function openEditFromQuery() {
   const editId = Number(route.query.edit)
   if (!Number.isFinite(editId) || editId <= 0) return
@@ -875,28 +1218,23 @@ onMounted(async () => {
 <style scoped lang="less">
 .case-manage-page {
   width: 100%;
-}
-
-.scope-alert {
-  margin-bottom: 16px;
+  padding-bottom: 24px;
 }
 
 /* 前置条件说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
-  margin-bottom: 16px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  margin: 0 0 var(--ui-gap);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
 }
 
-.stat-card {
-  cursor: pointer;
-  transition: all 0.3s;
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  }
+/* 三张纯白指标卡 */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ui-gap);
+  margin-bottom: var(--ui-gap);
 }
 
 .stat-content {
@@ -906,33 +1244,394 @@ onMounted(async () => {
 }
 
 .stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
+  display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
-  color: #fff;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 18px;
+}
+
+.stat-card--accent .stat-icon {
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-soft);
+}
+
+.stat-card--green .stat-icon {
+  color: var(--ui-green-text);
+  background: color-mix(in srgb, var(--ui-green-text) 12%, transparent);
+}
+
+.stat-card--orange .stat-icon {
+  color: var(--ui-orange-text);
+  background: color-mix(in srgb, var(--ui-orange-text) 12%, transparent);
 }
 
 .stat-info {
   flex: 1;
+  min-width: 0;
 }
 
 .stat-value {
-  font-size: var(--admin-font-size-display);
-  font-weight: 600;
-  color: var(--admin-text-primary);
-  line-height: 1.2;
+  color: var(--ui-label);
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
+  line-height: var(--ui-font-metric-line);
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-title {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-muted);
-  margin-top: 4px;
+  margin-top: 2px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 
+/* 工具栏：玻璃只用于工具控件，内容卡片保持纯白 */
+.gallery-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: var(--ui-gap);
+}
+
+.toolbar-search {
+  width: min(280px, 100%);
+
+  :deep(.ant-input) {
+    height: var(--ui-control-height-md);
+    padding: 0 10px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: var(--ui-radius-btn);
+    box-shadow: var(--ui-shadow-control);
+  }
+
+  :deep(.ant-input::placeholder) {
+    color: var(--ui-placeholder);
+  }
+}
+
+.toolbar-select {
+  :deep(.ant-select-selector) {
+    height: var(--ui-control-height-md) !important;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-control-bg) !important;
+    border-color: var(--ui-control-border) !important;
+    border-radius: var(--ui-radius-btn) !important;
+    box-shadow: var(--ui-shadow-control);
+  }
+
+  :deep(.ant-select-selection-item),
+  :deep(.ant-select-selection-placeholder) {
+    line-height: calc(var(--ui-control-height-md) - 2px) !important;
+  }
+}
+
+/* 状态下拉与分段同一格筛选口径：视觉交给分段，这里只留钩子 */
+.hook-only {
+  display: none;
+}
+
+.toolbar-spacer {
+  flex: 1;
+  min-width: 0;
+}
+
+.permission-note {
+  margin-bottom: var(--ui-gap);
+}
+
+/* 卡片画廊：内容卡片一律纯白、不透明、不模糊 */
+.card-view {
+  padding: 2px 0;
+}
+
+.case-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ui-gap);
+}
+
+.case-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ui-label);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+  cursor: pointer;
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring),
+    border-color var(--ui-dur-fast) ease;
+  animation: case-card-in 0.28s var(--ui-ease-spring) both;
+
+  &:hover,
+  &:focus-visible {
+    box-shadow: var(--ui-shadow-card-hover);
+    border-color: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+    transform: translateY(-2px);
+    outline: none;
+  }
+
+  &.is-selected {
+    border-color: var(--ui-accent);
+    box-shadow: var(--ui-shadow-control), 0 0 0 1px var(--ui-accent);
+  }
+}
+
+@keyframes case-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.case-card__check {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  padding: 2px 4px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-sm);
+}
+
+/* 封面固定 16:10 */
+.case-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--ui-surface-subtle);
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.case-cover__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.case-cover__fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.case-cover__initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  color: var(--ui-accent-text);
+  font-size: 20px;
+  font-weight: 600;
+  background: var(--ui-accent-soft);
+  border-radius: 50%;
+}
+
+.case-cover__logo-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  padding: 8px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.case-cover__logo {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.case-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 148px;
+  padding: 14px 16px 12px;
+}
+
+.case-card__title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.case-card__title {
+  margin: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.case-card__client {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.case-card__summary {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.case-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-pill);
+
+  &--accent {
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
+  }
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-pill);
+
+  &.is-published {
+    color: var(--ui-green-text);
+    background: color-mix(in srgb, var(--ui-green-text) 12%, transparent);
+  }
+
+  &.is-draft {
+    color: var(--ui-orange-text);
+    background: color-mix(in srgb, var(--ui-orange-text) 12%, transparent);
+  }
+}
+
+.status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+.case-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  border-top: 1px solid var(--ui-hairline);
+}
+
+.case-card__views {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.case-card__time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.locale-state-inline {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-micro);
+  line-height: 18px;
+  background: var(--ui-accent-soft);
+  border-radius: 4px;
+}
+
+.empty-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: 28px 20px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.pagination-wrapper {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--ui-gap);
+}
+
+.table-card {
+  overflow: hidden;
+}
+
+/* 列表视图里的旧行内样式（保留原表格口径） */
 .case-name {
   display: flex;
   align-items: center;
@@ -943,70 +1642,334 @@ onMounted(async () => {
   height: 48px;
   border-radius: 8px;
   object-fit: cover;
-  border: 1px solid var(--admin-border-soft);
+  border: 1px solid var(--ui-hairline);
 }
 
 .case-logo-placeholder {
-  width: 48px;
-  height: 48px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, var(--admin-primary) 0%, var(--admin-primary-2) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 48px;
+  height: 48px;
+  color: var(--ui-accent-text);
   font-size: 20px;
   font-weight: 600;
-  color: #fff;
-}
-
-.locale-state-inline {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 6px;
-  border-radius: 4px;
-  font-size: 12px;
-  line-height: 18px;
-  color: #1d39c4;
-  background: rgba(29, 57, 196, 0.08);
+  background: var(--ui-accent-soft);
+  border-radius: 8px;
 }
 
 .case-title {
-  font-size: var(--admin-font-size-body);
-  font-weight: 500;
-  color: var(--admin-text-primary);
   margin-bottom: 4px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 500;
 }
 
 .case-client {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+}
+
+/* 底部悬浮批量操作条（玻璃只用于浮层/工具条） */
+.batch-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  color: var(--ui-label);
+  background: var(--ui-glass-popover-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-pill);
+  box-shadow: var(--ui-shadow-overlay);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  transform: translateX(-50%);
+
+  &__count {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__btn {
+    height: 28px;
+    padding: 0 11px;
+    color: var(--ui-label);
+    font-family: inherit;
+    font-size: var(--ui-font-caption);
+    line-height: 1;
+    white-space: nowrap;
+    background: var(--ui-control-bg);
+    border: 1px solid var(--ui-control-border);
+    border-radius: var(--ui-radius-btn);
+    box-shadow: var(--ui-shadow-control);
+    cursor: pointer;
+    transition:
+      background var(--ui-dur-fast) ease,
+      transform var(--ui-dur-press) var(--ui-ease-press);
+
+    &:hover {
+      background: var(--ui-control-bg-hover);
+    }
+
+    &:active {
+      transform: scale(0.97);
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--ui-accent);
+      outline-offset: 2px;
+    }
+
+    &--ghost {
+      color: var(--ui-label-2);
+      background: transparent;
+      box-shadow: none;
+    }
+  }
+}
+
+.batch-bar-enter-active,
+.batch-bar-leave-active {
+  transition:
+    opacity var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring);
+}
+
+.batch-bar-enter-from,
+.batch-bar-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(12px);
+}
+
+/* 抽屉：案例预览 */
+.preview-cover {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  margin-bottom: 14px;
+  overflow: hidden;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+
+  &__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  &--empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+  }
+}
+
+.preview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.preview-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ui-hairline);
+
+  &__title {
+    margin: 0 0 8px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+  }
+}
+
+.preview-summary {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.preview-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  dt {
+    flex: none;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+  }
+
+  dd {
+    margin: 0;
+    min-width: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    text-align: right;
+    word-break: break-word;
+  }
+}
+
+.preview-logo {
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
+  object-fit: contain;
+  vertical-align: -4px;
+  border-radius: 4px;
 }
 
 .detail-content {
-  max-height: 240px;
+  max-height: 260px;
   overflow-y: auto;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  line-height: 1.7;
   white-space: pre-wrap;
-  word-break: break-all;
-}
-
-.detail-cover {
-  max-width: 200px;
-  border-radius: 6px;
+  word-break: break-word;
 }
 
 .detail-schema {
   margin: 0;
   max-height: 180px;
   overflow-y: auto;
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  text-align: left;
   white-space: pre-wrap;
   word-break: break-all;
 }
 
+/* 抽屉：编辑表单 */
+.editor-form {
+  :deep(.ant-form-item-label > label) {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+}
+
+/* 封面上传预览淡入 */
+.cover-field {
+  :deep(.media-field__preview) {
+    animation: cover-preview-in 0.24s var(--ui-ease-spring) both;
+  }
+}
+
+@keyframes cover-preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.drawer-btn {
+  height: 30px;
+  padding: 0 14px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover {
+    background: var(--ui-control-bg-hover);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  &--accent {
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
+    border-color: color-mix(in srgb, var(--ui-accent) 34%, transparent);
+    box-shadow: none;
+  }
+
+  &--danger {
+    color: var(--ui-danger-text);
+  }
+}
+
 .draft-scope {
   margin: 12px 0;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
   line-height: 1.6;
+}
+
+@media (max-width: 1180px) {
+  .case-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .stat-grid,
+  .case-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toolbar-spacer {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .case-card,
+  .cover-field :deep(.media-field__preview),
+  .batch-bar-enter-active,
+  .batch-bar-leave-active {
+    animation: none;
+    transition: none;
+  }
 }
 </style>

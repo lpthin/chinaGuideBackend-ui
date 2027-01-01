@@ -39,9 +39,9 @@
 
       <template #actions>
         <a-space wrap>
-          <a-button type="primary" :loading="loading" :disabled="loading" @click="loadRows">搜索</a-button>
+          <a-button :loading="loading" :disabled="loading" @click="loadRows">搜索</a-button>
           <a-button @click="resetQuery">重置</a-button>
-          <a-button @click="openCreate">
+          <a-button type="primary" @click="openCreate">
             <template #icon><PlusOutlined /></template>
             新增门店
           </a-button>
@@ -49,48 +49,71 @@
       </template>
 
       <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'name'">
-          <div class="store-name">{{ record.name }}</div>
-          <div v-if="record.businessHours" class="store-muted">营业时间 {{ record.businessHours }}</div>
-          <div v-if="record.phone" class="store-muted">电话 {{ record.phone }}</div>
-        </template>
-        <template v-if="column.key === 'location'">
-          <div v-if="record.address">{{ record.address }}</div>
-          <div v-if="hasCoord(record)" class="store-muted">
-            {{ record.longitude }}, {{ record.latitude }}
-          </div>
-          <div v-if="!record.address && !hasCoord(record)" class="store-warn">
-            既没地址也没经纬度：门户地图上指不出这一家
-          </div>
-          <div v-else-if="!hasCoord(record)" class="store-muted">没有经纬度：跳转按地址搜</div>
-        </template>
-        <template v-if="column.key === 'sort'">{{ record.sortOrder }}</template>
-        <template v-if="column.key === 'status'">
-          <a-tag :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
-          <div v-if="offPortalReason(record)" class="store-warn">{{ offPortalReason(record) }}</div>
-        </template>
-        <template v-if="column.key === 'updated'">
-          <div>{{ formatDateTime(record.updatedAt) }}</div>
-          <div v-if="record.updateBy" class="store-muted">{{ record.updateBy }}</div>
-        </template>
-        <template v-if="column.key === 'actions'">
-          <a-space>
-            <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
-            <a-popconfirm
-              :title="`确定删除「${record.name}」吗？门户地图上这一格会一起消失`"
-              @confirm="handleDelete(record)"
-            >
-              <a-button type="link" size="small" danger>删除</a-button>
-            </a-popconfirm>
-          </a-space>
+        <template v-if="column.key === 'card'">
+          <article
+            class="store-card"
+            tabindex="0"
+            @click="openEdit(record)"
+            @keydown.enter="openEdit(record)"
+          >
+            <header class="store-card__head">
+              <div class="store-card__identity">
+                <h3 class="store-name">{{ record.name }}</h3>
+                <div class="store-card__status">
+                  <a-tag :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
+                  <span class="store-visibility" :class="{ 'is-on': statusVisible(record.status) }">
+                    {{ statusVisible(record.status) ? '门户展示中' : '门户不展示' }}
+                  </span>
+                </div>
+              </div>
+              <span class="store-card__order">排序 {{ record.sortOrder }}</span>
+            </header>
+
+            <div class="store-card__lines">
+              <p class="store-line">
+                <span class="store-line__label">地址</span>
+                <span class="store-line__value store-ellipsis" :title="record.address || ''">{{ record.address || '未填地址' }}</span>
+              </p>
+              <div v-if="hasCoord(record)" class="store-muted">
+                {{ record.longitude }}, {{ record.latitude }}
+              </div>
+              <div v-if="!record.address && !hasCoord(record)" class="store-warn">
+                既没地址也没经纬度：门户地图上指不出这一家
+              </div>
+              <div v-else-if="!hasCoord(record)" class="store-muted">没有经纬度：跳转按地址搜</div>
+              <p class="store-line">
+                <span class="store-line__label">电话</span>
+                <span class="store-line__value">{{ record.phone || '—' }}</span>
+              </p>
+              <p v-if="record.businessHours" class="store-muted">营业时间 {{ record.businessHours }}</p>
+            </div>
+
+            <div v-if="offPortalReason(record)" class="store-warn store-card__warn">{{ offPortalReason(record) }}</div>
+
+            <footer class="store-card__foot">
+              <span class="store-updated">
+                {{ formatDateTime(record.updatedAt) }}<template v-if="record.updateBy"> · {{ record.updateBy }}</template>
+              </span>
+              <span class="store-card__actions" @click.stop>
+                <a-button type="link" size="small" @click.stop="openEdit(record)">编辑</a-button>
+                <a-popconfirm
+                  :title="`确定删除「${record.name}」吗？门户地图上这一格会一起消失`"
+                  @confirm="handleDelete(record)"
+                >
+                  <a-button type="link" size="small" danger @click.stop>删除</a-button>
+                </a-popconfirm>
+              </span>
+            </footer>
+          </article>
         </template>
       </template>
     </record-list-page>
 
     <a-modal
       v-model:open="formVisible"
+      wrap-class-name="store-editor-modal"
       :title="editingId ? '编辑门店' : '新增门店'"
-      width="640px"
+      width="480px"
       :confirm-loading="saving"
       ok-text="保存"
       @ok="submitForm"
@@ -119,34 +142,29 @@
         <p class="store-manage-page__hint">
           经纬度要么两个都填、要么两个都空着只填地址；两个都填时跳转用坐标，只有地址时跳转按地址搜。
         </p>
-        <a-row :gutter="16">
-          <a-col :span="12">
-            <a-form-item label="联系电话">
-              <a-input v-model:value="form.phone" placeholder="可选，如 0571-88886666" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="12">
+        <a-form-item label="联系电话">
+          <a-input v-model:value="form.phone" placeholder="可选，如 0571-88886666" />
+        </a-form-item>
+        <a-form-item label="营业状态">
+          <a-select v-model:value="form.status" :options="statusFormOptions" />
+          <p v-if="!statusVisibleOnPortal" class="store-manage-page__hint">
+            这一档不会出现在门户地图上，只是留着以后恢复用。
+          </p>
+        </a-form-item>
+
+        <!-- 高级字段折叠：营业时间与排序不常改，收起后表单更短 -->
+        <details class="store-advanced">
+          <summary class="store-advanced__summary">高级设置（营业时间 / 排序）</summary>
+          <div class="store-advanced__body">
             <a-form-item label="营业时间">
               <a-input v-model:value="form.businessHours" placeholder="可选，如 周一至周六 9:00–18:00" />
             </a-form-item>
-          </a-col>
-        </a-row>
-        <a-row :gutter="16">
-          <a-col :span="12">
-            <a-form-item label="营业状态">
-              <a-select v-model:value="form.status" :options="statusFormOptions" />
-              <p v-if="!statusVisibleOnPortal" class="store-manage-page__hint">
-                这一档不会出现在门户地图上，只是留着以后恢复用。
-              </p>
-            </a-form-item>
-          </a-col>
-          <a-col :span="12">
             <a-form-item label="排序">
               <a-input-number v-model:value="form.sortOrder" :min="0" style="width: 100%" />
               <p class="store-manage-page__hint">数字小的排在前面，地图的点位上限也按它取。</p>
             </a-form-item>
-          </a-col>
-        </a-row>
+          </div>
+        </details>
       </a-form>
     </a-modal>
   </div>
@@ -204,13 +222,12 @@ const emptyForm = (): Required<StoreForm> & { longitude: string; latitude: strin
 
 const form = reactive<Required<StoreForm> & { longitude: string; latitude: string }>(emptyForm())
 
+/**
+ * 一列「卡片」承载整条门店：a-table 仍是同一份 DataTable（三态与空/错语义不动），
+ * 列壳由样式铺成 2 列纯白卡片（窄屏降成 1 列）。
+ */
 const columns = [
-  { title: '门店', key: 'name', width: 240 },
-  { title: '位置', key: 'location', width: 320 },
-  { title: '排序', key: 'sort', width: 80, align: 'center' as const },
-  { title: '状态', key: 'status', width: 220 },
-  { title: '最后修改', key: 'updated', width: 180 },
-  { title: '操作', key: 'actions', fixed: 'right' as const, width: 140 }
+  { title: '', key: 'card' }
 ]
 
 function defaultStatus(): number {
@@ -400,26 +417,354 @@ onMounted(async () => {
 <style scoped lang="less">
 .store-manage-page {
   width: 100%;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+
+  :deep(.record-list-page .ant-card) {
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
+  }
+
+  :deep(.record-list-page .ant-card-head) {
+    border-bottom-color: var(--ui-hairline);
+  }
+
+  :deep(.admin-filter-bar) {
+    margin-bottom: var(--ui-gap);
+  }
+
+  :deep(.empty-line) {
+    padding: 16px 12px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-surface-subtle);
+    border: 1px dashed var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+  }
+
+  :deep(.record-list-page__count) {
+    display: inline-block;
+    margin: 0 0 var(--ui-gap);
+    padding: 4px 10px;
+    color: var(--ui-accent-text);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-accent-soft);
+    border-left: 3px solid var(--ui-accent);
+    border-radius: var(--ui-radius-sm);
+    font-variant-numeric: tabular-nums;
+  }
 
   &__hint {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
     margin: 4px 0 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+
+  /* 一张表仍由 DataTable 管三态与横向滚动；这里把行铺成两列纯白门店卡片 */
+  :deep(.ant-table) {
+    background: transparent;
+  }
+
+  :deep(.ant-table-container) {
+    border: 0;
+  }
+
+  :deep(.ant-table table) {
+    display: block;
+  }
+
+  :deep(.ant-table-thead) {
+    display: none;
+  }
+
+  :deep(.ant-table-tbody) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ui-gap);
+  }
+
+  :deep(.ant-table-tbody > tr.ant-table-row) {
+    display: block;
+    min-width: 0;
+    background: transparent;
+  }
+
+  :deep(.ant-table-tbody > tr.ant-table-row > td) {
+    display: block;
+    padding: 0;
+    background: transparent;
+    border: 0;
+  }
+
+  :deep(.ant-table-tbody > tr.ant-table-placeholder) {
+    display: block;
+    grid-column: 1 / -1;
+  }
+}
+
+.store-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  padding: 14px 16px 12px;
+  color: var(--ui-label);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+  cursor: pointer;
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring),
+    border-color var(--ui-dur-fast) ease;
+  animation: store-fade-in 0.26s var(--ui-ease-spring);
+
+  &:hover,
+  &:focus-visible {
+    border-color: color-mix(in srgb, var(--ui-accent) 26%, transparent);
+    box-shadow: var(--ui-shadow-card-hover);
+    outline: none;
+    transform: translateY(-2px);
+  }
+
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  &__identity {
+    min-width: 0;
+  }
+
+  &__status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+
+    :deep(.ant-tag) {
+      margin-right: 0;
+      border-radius: var(--ui-radius-pill);
+    }
+  }
+
+  &__order {
+    flex: none;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__lines {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  &__warn {
+    padding: 6px 9px;
+    background: color-mix(in srgb, var(--ui-orange-text) 10%, transparent);
+    border-radius: var(--ui-radius-sm);
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--ui-hairline);
+  }
+
+  &__actions {
+    flex: none;
+
+    :deep(.ant-btn-link) {
+      height: 26px;
+      padding: 0 6px;
+      color: var(--ui-accent-text);
+      font-size: var(--ui-font-caption);
+    }
+
+    :deep(.ant-btn-link.ant-btn-dangerous) {
+      color: var(--ui-danger-text);
+    }
+  }
+}
+
+@keyframes store-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
 .store-name {
-  font-weight: 500;
-  color: var(--admin-text-primary);
+  margin: 0;
+  overflow: hidden;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.store-visibility {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+
+  &.is-on {
+    color: var(--ui-green-text);
+  }
+}
+
+.store-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+
+  &__label {
+    flex: none;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+  }
+
+  &__value {
+    min-width: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+}
+
+.store-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .store-muted {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-secondary);
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 
 .store-warn {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-warning-text);
+  color: var(--ui-orange-text);
+  font-size: var(--ui-font-caption);
+}
+
+.store-updated {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.store-advanced {
+  margin-top: 4px;
+  padding: 10px 12px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
+
+  &__summary {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    cursor: pointer;
+  }
+
+  &__body {
+    margin-top: 10px;
+  }
+}
+
+@media (max-width: 920px) {
+  .store-manage-page :deep(.ant-table-tbody) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .store-card {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* 编辑表单从右侧滑入（仍是 a-modal：测试与关闭语义不变，外观收成右侧抽屉） */
+:global(.store-editor-modal .ant-modal) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding-bottom: 0;
+  max-width: calc(100vw - 12px);
+}
+
+:global(.store-editor-modal .ant-modal-content) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 0;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius-card) 0 0 var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-overlay);
+}
+
+:global(.store-editor-modal .ant-modal-header) {
+  flex: none;
+  margin: 0;
+  padding: 14px 18px;
+  background: transparent;
+  border-bottom: 1px solid var(--ui-hairline);
+  border-radius: 0;
+}
+
+:global(.store-editor-modal .ant-modal-title) {
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+:global(.store-editor-modal .ant-modal-body) {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 18px;
+  overflow-y: auto;
+}
+
+:global(.store-editor-modal .ant-modal-footer) {
+  flex: none;
+  margin: 0;
+  padding: 12px 18px;
+  border-top: 1px solid var(--ui-hairline);
+}
+
+:global(.store-editor-modal .ant-form-item-label > label) {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 </style>

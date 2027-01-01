@@ -1,6 +1,40 @@
 <template>
   <div class="company-info-page">
   <!-- 「维护企业信息与画像」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
+  <div class="company-info-layout" :class="{ 'has-preview': showPreview }">
+    <aside v-if="showPreview" class="company-info-preview" aria-label="企业信息即时预览">
+      <UiCard class="preview-card" radius="card" padding="md">
+        <template #header>
+          <div class="preview-head">
+            <span class="preview-kicker">即时预览</span>
+            <span class="preview-note">输入后自动更新</span>
+          </div>
+        </template>
+        <div class="preview-identity">
+          <div class="preview-logo">
+            <img v-if="preview.logoUrl" :src="preview.logoUrl" alt="公司 Logo" />
+            <span v-else class="preview-logo__initial">{{ previewInitial }}</span>
+          </div>
+          <div class="preview-name">
+            <h3 class="preview-name__main">{{ preview.companyName || '公司名称' }}</h3>
+            <p v-if="preview.englishName || preview.shortName" class="preview-name__sub">
+              {{ preview.englishName || preview.shortName }}
+            </p>
+          </div>
+        </div>
+        <p class="preview-intro" :class="{ 'is-empty': !preview.introduction }">
+          {{ preview.introduction || '还没有填写公司简介，右侧填写后会显示在这里。' }}
+        </p>
+        <dl v-if="previewContactRows.length" class="preview-contact">
+          <div v-for="row in previewContactRows" :key="row.label" class="preview-contact__row">
+            <dt>{{ row.label }}</dt>
+            <dd>{{ row.value }}</dd>
+          </div>
+        </dl>
+        <p v-else class="preview-contact__empty">填写联系方式后会显示在这里</p>
+      </UiCard>
+    </aside>
+    <div class="company-info-config">
   <SettingsPage
     :groups="groups"
     :progress-bands="PROGRESS_BANDS"
@@ -33,10 +67,17 @@
         >翻译企业信息</a-button>
         <a-button
           type="primary"
+          class="company-save-btn"
+          :class="{ 'is-saved': saveDone && !saving }"
           :loading="saving"
           :disabled="saving || !canEdit"
           @click="handleSave"
-        >保存修改</a-button>
+        >
+          <template #icon>
+            <CheckOutlined v-if="saveDone && !saving" />
+          </template>
+          保存修改
+        </a-button>
       </a-space>
     </template>
 
@@ -206,7 +247,19 @@
           <a-button size="small" type="link" @click="loadProfileVocabulary">重新取词表</a-button>
         </template>
       </a-alert>
-      <a-form layout="vertical" :model="form">
+      <div class="advanced-toggle-row">
+        <button
+          type="button"
+          class="advanced-toggle"
+          :aria-expanded="profileOpen"
+          @click="profileOpen = !profileOpen"
+        >
+          <span>{{ profileOpen ? '收起高级字段' : '展开高级字段' }}</span>
+          <DownOutlined class="advanced-toggle__chev" :class="{ 'is-open': profileOpen }" />
+        </button>
+        <span class="advanced-toggle__hint">行业画像与搜索语言，可选</span>
+      </div>
+      <a-form v-show="profileOpen" layout="vertical" :model="form">
         <a-row :gutter="16">
           <a-col :xs="24" :sm="12">
             <a-form-item label="行业分类">
@@ -290,7 +343,19 @@
     </template>
 
     <template #keywords>
-      <a-form layout="vertical" :model="form">
+      <div class="advanced-toggle-row">
+        <button
+          type="button"
+          class="advanced-toggle"
+          :aria-expanded="keywordsOpen"
+          @click="keywordsOpen = !keywordsOpen"
+        >
+          <span>{{ keywordsOpen ? '收起高级字段' : '展开高级字段' }}</span>
+          <DownOutlined class="advanced-toggle__chev" :class="{ 'is-open': keywordsOpen }" />
+        </button>
+        <span class="advanced-toggle__hint">竞品域名与关键词，可选</span>
+      </div>
+      <a-form v-show="keywordsOpen" layout="vertical" :model="form">
         <a-form-item label="竞品域名">
           <div class="list-editor">
             <div
@@ -454,6 +519,8 @@
       </a-form>
     </template>
   </SettingsPage>
+    </div>
+  </div>
 
   <a-modal
     v-model:open="translationModalOpen"
@@ -511,7 +578,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, watch, type Ref } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, type Ref } from 'vue'
 import { localeStateText } from '../../utils/localeStamps'
 import message from 'ant-design-vue/es/message'
 import {
@@ -521,6 +588,8 @@ import {
   PlayCircleOutlined,
   LinkedinFilled,
   GithubFilled,
+  CheckOutlined,
+  DownOutlined,
 } from '@ant-design/icons-vue'
 import { companyInfoApi } from '@/api/portal'
 import { portalTranslationApi } from '@/api/portalTranslations'
@@ -531,6 +600,7 @@ import type { CompanyInfo, CompanyInfoForm } from '@/types/portal'
 import { useAuthStore } from '../../stores/auth'
 import { logError } from '../../utils/errorLog'
 import SettingsPage from '../../components/SettingsPage.vue'
+import { UiCard } from '../../components/ui'
 import {
   COMPANY_GROUPS,
   COMPANY_MULTI_VALUE_KEYS,
@@ -791,6 +861,87 @@ const foundedDateVal = computed({
   }
 })
 
+/** 高级字段折叠（行业画像 / 竞品关键词默认收起） */
+const profileOpen = ref(false)
+const keywordsOpen = ref(false)
+
+/** 左侧 300px 即时预览：输入后 0.15s 刷新，不阻塞表单 */
+const preview = reactive({
+  companyName: '',
+  englishName: '',
+  shortName: '',
+  logoUrl: '',
+  introduction: '',
+  phone: '',
+  email: '',
+  website: '',
+  serviceHotline: '',
+  address: ''
+})
+let previewTimer: ReturnType<typeof setTimeout> | null = null
+
+function syncPreview() {
+  Object.assign(preview, {
+    companyName: form.companyName || '',
+    englishName: form.englishName || '',
+    shortName: form.shortName || '',
+    logoUrl: form.logoUrl || '',
+    introduction: form.introduction || '',
+    phone: form.phone || '',
+    email: form.email || '',
+    website: form.website || '',
+    serviceHotline: form.serviceHotline || '',
+    address: form.address || ''
+  })
+}
+
+watch(
+  () => [
+    form.companyName,
+    form.englishName,
+    form.shortName,
+    form.logoUrl,
+    form.introduction,
+    form.phone,
+    form.email,
+    form.website,
+    form.serviceHotline,
+    form.address
+  ],
+  () => {
+    if (previewTimer) clearTimeout(previewTimer)
+    previewTimer = setTimeout(syncPreview, 150)
+  }
+)
+
+const showPreview = computed(() => requestedTenantId.value !== null && !readFailed.value)
+
+const previewInitial = computed(() => {
+  const source = (preview.shortName || preview.companyName || '企').trim()
+  return source.charAt(0) || '企'
+})
+
+const previewContactRows = computed(() =>
+  [
+    { label: '联系电话', value: preview.phone },
+    { label: '电子邮箱', value: preview.email },
+    { label: '官方网站', value: preview.website },
+    { label: '客服热线', value: preview.serviceHotline },
+    { label: '公司地址', value: preview.address }
+  ].filter(row => row.value.trim() !== '')
+)
+
+/** 保存成功后的对勾反馈（短暂显示，按钮文案不变） */
+const saveDone = ref(false)
+let saveDoneTimer: ReturnType<typeof setTimeout> | null = null
+function markSaved() {
+  saveDone.value = true
+  if (saveDoneTimer) clearTimeout(saveDoneTimer)
+  saveDoneTimer = setTimeout(() => {
+    saveDone.value = false
+  }, 1800)
+}
+
 function parseList(value?: string): string[] {
   const items = (value || '')
     .split(/[，,\n]/)
@@ -850,6 +1001,7 @@ function clearForm() {
   logoFileList.value = []
   faviconFileList.value = []
   certificateFileList.value = []
+  syncPreview()
 }
 
 function fillFormFromData(data: CompanyInfo) {
@@ -888,6 +1040,7 @@ function fillFormFromData(data: CompanyInfo) {
     status: 'done',
     url
   }))
+  syncPreview()
 }
 
 async function loadCompanyInfo() {
@@ -948,6 +1101,7 @@ async function handleSave() {
     }
     await companyInfoApi.update(payload, requestedTenantId.value, activeSiteId.value)
     message.success('保存成功')
+    markSaved()
     await loadCompanyInfo()
   } catch (error) {
     message.error(`保存失败：${describeHttpError(error)}`)
@@ -1056,19 +1210,346 @@ onMounted(() => {
   loadProfileVocabulary()
   loadProvinces()
 })
+
+onBeforeUnmount(() => {
+  if (previewTimer) clearTimeout(previewTimer)
+  if (saveDoneTimer) clearTimeout(saveDoneTimer)
+})
 </script>
 
 <style scoped lang="less">
+.company-info-page {
+  width: 100%;
+  min-width: 0;
+}
+
+.company-info-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-gap);
+  align-items: start;
+
+  &.has-preview {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+}
+
+.company-info-preview {
+  position: sticky;
+  top: var(--ui-gap);
+  min-width: 0;
+}
+
+.preview-card {
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius-card);
+
+  :deep(.ui-card__header) {
+    align-items: center;
+    margin-bottom: 14px;
+  }
+}
+
+.preview-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.preview-kicker {
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.preview-note {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+}
+
+.preview-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.preview-logo {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  color: var(--ui-accent-text);
+  font-size: 20px;
+  font-weight: 650;
+  background: var(--ui-accent-soft);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.preview-name {
+  min-width: 0;
+}
+
+.preview-name__main {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ui-label);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-name__sub {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-intro {
+  max-height: 168px;
+  margin: 14px 0 0;
+  overflow: hidden;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+
+  &.is-empty {
+    color: var(--ui-label-3);
+  }
+}
+
+.preview-contact {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-hairline);
+
+  &__row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+  }
+
+  dt {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    line-height: 1.5;
+    word-break: break-all;
+  }
+}
+
+.preview-contact__empty {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-hairline);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+}
+
+.company-info-config {
+  min-width: 0;
+
+  :deep(.settings-page) {
+    width: 100%;
+    max-width: none;
+  }
+
+  :deep(.settings-page__card) {
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
+  }
+
+  :deep(.settings-page__card-title) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+  }
+
+  :deep(.settings-page__card-note) {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+  }
+
+  :deep(.ant-card-head) {
+    border-bottom-color: var(--ui-hairline);
+  }
+
+  :deep(.settings-page__bar) {
+    margin-bottom: var(--ui-gap);
+    padding: 14px 16px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
+  }
+
+  :deep(.settings-page__bands) {
+    margin-bottom: 8px;
+  }
+
+  :deep(.settings-page__band-label) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+  }
+
+  :deep(.settings-page__band-num) {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-micro);
+  }
+
+  :deep(.settings-page__band-track) {
+    background: var(--ui-fill);
+  }
+
+  :deep(.settings-page__band-fill) {
+    background: var(--ui-accent);
+  }
+
+  :deep(.settings-page__band-fill--done) {
+    background: var(--ui-green-text);
+  }
+
+  :deep(.settings-page__progress) {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+
+  :deep(.settings-page__progress-num) {
+    color: var(--ui-label);
+  }
+
+  :deep(.settings-page__required) {
+    color: var(--ui-danger-text);
+  }
+
+  :deep(.settings-page__jump) {
+    color: var(--ui-accent-text);
+  }
+
+  :deep(.settings-page__notice) {
+    border-radius: var(--ui-radius-tile);
+  }
+
+  :deep(.settings-page__state) {
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
+  }
+
+  :deep(.ant-form-item-label > label) {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+
+  :deep(.ant-input),
+  :deep(.ant-input-affix-wrapper),
+  :deep(.ant-select-selector),
+  :deep(.ant-picker) {
+    color: var(--ui-label);
+    background: var(--ui-control-bg) !important;
+    border-color: var(--ui-control-border) !important;
+    border-radius: var(--ui-radius-field) !important;
+  }
+}
+
+.advanced-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.advanced-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--ui-control-height-sm);
+  padding: 0 10px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  line-height: 1;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover {
+    background: var(--ui-control-bg-hover);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+}
+
+.advanced-toggle__chev {
+  color: var(--ui-label-3);
+  font-size: 11px;
+  transition: transform var(--ui-dur-fast) ease;
+
+  &.is-open {
+    transform: rotate(180deg);
+  }
+}
+
+.advanced-toggle__hint {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+}
+
 .list-editor {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-1);
+  gap: 8px;
 }
 
 .list-editor-row {
   display: flex;
-  gap: var(--admin-space-1);
+  gap: 8px;
   align-items: center;
 
   :deep(.ant-input) {
@@ -1078,20 +1559,37 @@ onMounted(() => {
 
 .logo-upload-section {
   .upload-item--gap {
-    margin-top: var(--admin-space-3);
+    margin-top: var(--ui-gap);
   }
 
   .upload-label {
-    font-size: var(--admin-font-size-body);
+    margin-bottom: 6px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
     font-weight: 500;
-    color: var(--admin-text-primary);
-    margin-bottom: var(--admin-space-1);
   }
 
   .upload-tip {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
-    margin-top: var(--admin-space-1);
+    margin-top: 6px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+  }
+}
+
+@media (max-width: 1180px) {
+  .company-info-layout.has-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .company-info-preview {
+    position: static;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .advanced-toggle,
+  .advanced-toggle__chev {
+    transition: none;
   }
 }
 </style>

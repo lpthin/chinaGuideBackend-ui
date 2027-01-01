@@ -9,6 +9,9 @@
  * <p>tab 与子视图都进 URL（`?tab=topics|writing|auto`、`?view=keywords|clusters`）：
  * 页面内部跳（聚类里点「生成单篇文章」、生成页点「去聚类选题」）只换 query，
  * 不再依赖已经删掉的旧路由；刷新后也停在同一处。</p>
+ *
+ * <p>2026-12-31：按设计 Spec 第 6 节换成「统一页头 + 纯白工具栏里的两层分段（UiSegmented）」，
+ * 去掉旧 a-tabs / a-segmented；主区仍是原子视图（继续传 embedded），两层面板切换带 6px 平移淡入。</p>
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -17,6 +20,7 @@ import KeywordLibraryView from './KeywordLibraryView.vue'
 import ClusterPanel from './ClusterPanel.vue'
 import ArticleGeneratePanel from './ArticleGeneratePanel.vue'
 import DailyOutputView from './DailyOutputView.vue'
+import { UiCard, UiSegmented } from '../../components/ui'
 import { useAuthStore } from '../../stores/auth'
 
 type StudioTab = 'topics' | 'writing' | 'auto'
@@ -40,6 +44,14 @@ const topicOptions = [
   { label: '热词', value: 'keywords' },
   { label: '聚类选题', value: 'clusters' },
 ]
+
+/** 顶层分段：找选题永远在，写文章 / 自动写稿按权限露出 */
+const tabOptions = computed(() => {
+  const options: Array<{ label: string; value: StudioTab }> = [{ label: '找选题', value: 'topics' }]
+  if (canWriteArticles.value) options.push({ label: '写文章', value: 'writing' })
+  if (canReadAuto.value) options.push({ label: '自动写稿', value: 'auto' })
+  return options
+})
 
 function readTab(): StudioTab {
   const tab = String(route.query.tab ?? '')
@@ -77,37 +89,84 @@ watch(() => [route.query.tab, route.query.view], syncFromQuery)
 
 <template>
   <div class="content-studio-page">
-    <PageTitle description="找选题、写文章、自动写稿，一条流水线" />
-    <a-tabs v-model:activeKey="activeTab" @change="onTabChange">
-      <a-tab-pane key="topics" tab="找选题">
-        <a-segmented
-          v-model:value="topicView"
-          class="topic-switch"
+    <PageTitle summary="找选题、写文章、自动写稿，一条流水线" />
+
+    <UiCard class="studio-bar" padding="sm">
+      <div class="studio-bar__row">
+        <UiSegmented
+          size="md"
+          :model-value="activeTab"
+          :options="tabOptions"
+          aria-label="写稿阶段"
+          @change="onTabChange"
+        />
+        <UiSegmented
+          v-if="activeTab === 'topics'"
+          size="md"
+          :model-value="topicView"
           :options="topicOptions"
+          aria-label="找选题视图"
           @change="onTopicViewChange"
         />
-        <KeywordLibraryView v-if="topicView === 'keywords'" embedded />
-        <ClusterPanel v-else embedded />
-      </a-tab-pane>
-      <a-tab-pane v-if="canWriteArticles" key="writing" tab="写文章">
-        <ArticleGeneratePanel embedded />
-      </a-tab-pane>
-      <a-tab-pane v-if="canReadAuto" key="auto" tab="自动写稿">
-        <DailyOutputView embedded />
-      </a-tab-pane>
-    </a-tabs>
+      </div>
+    </UiCard>
+
+    <div class="studio-stage">
+      <div :key="activeTab" class="studio-pane">
+        <template v-if="activeTab === 'topics'">
+          <div :key="topicView" class="studio-pane">
+            <KeywordLibraryView v-if="topicView === 'keywords'" embedded />
+            <ClusterPanel v-else embedded />
+          </div>
+        </template>
+        <ArticleGeneratePanel v-else-if="activeTab === 'writing' && canWriteArticles" embedded />
+        <DailyOutputView v-else-if="activeTab === 'auto' && canReadAuto" embedded />
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped lang="less">
-// 子视图原来都是独立页，嵌进来以后 tab 内容区自己承担左右留白
 .content-studio-page {
-  :deep(.ant-tabs-content-holder) {
-    padding: 0 4px;
+  :deep(.page-title) {
+    margin-bottom: 12px;
   }
 }
 
-.topic-switch {
-  margin-bottom: 16px;
+.studio-bar {
+  margin-bottom: var(--ui-gap);
+}
+
+.studio-bar__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.studio-stage {
+  min-width: 0;
+}
+
+.studio-pane {
+  animation: studio-pane-in 0.26s var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1)) both;
+}
+
+@keyframes studio-pane-in {
+  from {
+    opacity: 0;
+    transform: translateX(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-pane {
+    animation: none;
+  }
 }
 </style>

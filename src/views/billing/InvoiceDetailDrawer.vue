@@ -4,60 +4,79 @@
     title="账单详情"
     placement="right"
     :width="720"
+    class="invoice-detail-drawer"
+    root-class-name="invoice-detail-drawer"
     @update:open="emit('update:open', $event)"
     @close="handleClose"
   >
     <a-spin :spinning="loading">
       <div v-if="invoice" class="invoice-detail">
-        <!-- 账单头部信息 -->
-        <a-descriptions title="基本信息" :column="2" bordered>
-          <a-descriptions-item label="账单号">{{ invoice.invoiceNo }}</a-descriptions-item>
-          <a-descriptions-item label="状态">
+        <!-- 账单头部摘要：账单号、抬头与状态一眼可见，完整字段留在下面「基本信息」那一块 -->
+        <div class="invoice-hero">
+          <div class="invoice-hero__main">
+            <strong class="invoice-hero__no">{{ invoice.invoiceNo || '—' }}</strong>
+            <span class="invoice-hero__title">{{ invoice.title || '—' }}</span>
+          </div>
+          <div class="invoice-hero__side">
             <a-tag :color="getStatusColor(invoice.status)">
               {{ getStatusName(invoice.status) }}
             </a-tag>
-          </a-descriptions-item>
-          <a-descriptions-item label="账单标题">{{ invoice.title }}</a-descriptions-item>
-          <a-descriptions-item label="账期">{{ formatDate(invoice.billingStartDate) }} ~ {{ formatDate(invoice.billingEndDate) }}</a-descriptions-item>
-          <a-descriptions-item label="应付金额">
-            <span class="amount-highlight">¥{{ formatAmount(invoice.amount) }}</span>
-          </a-descriptions-item>
-          <a-descriptions-item label="实付金额">
-            <span v-if="invoice.paidAmount" class="amount-paid">¥{{ formatAmount(invoice.paidAmount) }}</span>
-            <span v-else>-</span>
-          </a-descriptions-item>
-          <a-descriptions-item label="支付方式">{{ paymentMethodLabel(invoice.paymentMethod) }}</a-descriptions-item>
-          <a-descriptions-item label="到期日">{{ formatDate(invoice.dueDate) }}</a-descriptions-item>
-          <a-descriptions-item label="支付时间" :span="1">{{ invoice.paidAt ? formatDateTime(invoice.paidAt, true) : '-' }}</a-descriptions-item>
-          <a-descriptions-item label="创建时间" :span="1">{{ formatDateTime(invoice.createdAt, true) }}</a-descriptions-item>
-        </a-descriptions>
+          </div>
+        </div>
+
+        <!-- 账单头部信息（纯白明细块，不做毛玻璃） -->
+        <section class="invoice-card">
+          <a-descriptions title="基本信息" :column="2" bordered>
+            <a-descriptions-item label="账单号">{{ invoice.invoiceNo }}</a-descriptions-item>
+            <a-descriptions-item label="状态">
+              <a-tag :color="getStatusColor(invoice.status)">
+                {{ getStatusName(invoice.status) }}
+              </a-tag>
+            </a-descriptions-item>
+            <a-descriptions-item label="账单标题">{{ invoice.title }}</a-descriptions-item>
+            <a-descriptions-item label="账期">{{ formatDate(invoice.billingStartDate) }} ~ {{ formatDate(invoice.billingEndDate) }}</a-descriptions-item>
+            <a-descriptions-item label="应付金额">
+              <span class="amount-highlight">¥{{ formatAmount(invoice.amount) }}</span>
+            </a-descriptions-item>
+            <a-descriptions-item label="实付金额">
+              <span v-if="invoice.paidAmount" class="amount-paid">¥{{ formatAmount(invoice.paidAmount) }}</span>
+              <span v-else>-</span>
+            </a-descriptions-item>
+            <a-descriptions-item label="支付方式">{{ paymentMethodLabel(invoice.paymentMethod) }}</a-descriptions-item>
+            <a-descriptions-item label="到期日">{{ formatDate(invoice.dueDate) }}</a-descriptions-item>
+            <a-descriptions-item label="支付时间" :span="1">{{ invoice.paidAt ? formatDateTime(invoice.paidAt, true) : '-' }}</a-descriptions-item>
+            <a-descriptions-item label="创建时间" :span="1">{{ formatDateTime(invoice.createdAt, true) }}</a-descriptions-item>
+          </a-descriptions>
+        </section>
 
         <!-- 账单明细 -->
-        <a-divider orientation="left">账单明细</a-divider>
-        <!-- 上一版这里摆的是后端编的三行（999 / 39 / 100），无论哪张账单都念这三个数。
-             库里没有存明细的地方，所以没有明细就直说，不再借三行假数填这一格。 -->
-        <p v-if="!(invoice.items || []).length" class="no-items-hint">
-          这一张账单只记了应付总额，系统里没有逐条明细可读。
-        </p>
-        <DataTable
-          v-else
-          :scroll="{ x: 'max-content' }"
-          :columns="itemColumns"
-          :data-source="invoice.items || []"
-          :pagination="false"
-          :row-key="(record: any) => record.id"
-          empty-line="这一栏还没有内容。"
-          size="small"
-        >
-          <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'amount'">
-              ¥{{ formatAmount(record.amount) }}
+        <section class="invoice-card">
+          <h4 class="invoice-card__title">账单明细</h4>
+          <!-- 上一版这里摆的是后端编的三行（999 / 39 / 100），无论哪张账单都念这三个数。
+               库里没有存明细的地方，所以没有明细就直说，不再借三行假数填这一格。 -->
+          <p v-if="!(invoice.items || []).length" class="no-items-hint">
+            这一张账单只记了应付总额，系统里没有逐条明细可读。
+          </p>
+          <DataTable
+            v-else
+            :scroll="{ x: 'max-content' }"
+            :columns="itemColumns"
+            :data-source="invoice.items || []"
+            :pagination="false"
+            :row-key="(record: any) => record.id"
+            empty-line="这一栏还没有内容。"
+            size="small"
+          >
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'amount'">
+                ¥{{ formatAmount(record.amount) }}
+              </template>
+              <template v-if="column.key === 'unitPrice'">
+                ¥{{ formatAmount(record.unitPrice) }}
+              </template>
             </template>
-            <template v-if="column.key === 'unitPrice'">
-              ¥{{ formatAmount(record.unitPrice) }}
-            </template>
-          </template>
-        </DataTable>
+          </DataTable>
+        </section>
 
         <!-- 金额汇总 -->
         <div class="amount-summary">
@@ -259,38 +278,202 @@ function getStatusColor(status: InvoiceStatus): string {
 </script>
 
 <style scoped lang="less">
+/* 抽屉里的内容：纯白明细块（--ui-surface + 发丝线 + 轻投影），不跟抽屉外层的玻璃叠在一起。 */
 .invoice-detail {
-  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+  animation: invoice-detail-in var(--ui-dur-popover, 0.24s) var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1)) both;
+}
+
+@keyframes invoice-detail-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 头部摘要卡：账单号、抬头、状态 */
+.invoice-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.invoice-hero__main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.invoice-hero__no {
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+
+.invoice-hero__title {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.invoice-hero__side {
+  flex: none;
+}
+
+/* 内容明细块：纯白不透明 */
+.invoice-card {
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+
+  &__title {
+    margin: 0 0 10px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+}
+
+/* 基本信息：描述表跟着令牌走 */
+.invoice-card :deep(.ant-descriptions-title) {
+  margin-bottom: 10px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.invoice-card :deep(.ant-descriptions-bordered .ant-descriptions-view) {
+  overflow: hidden;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
+}
+
+.invoice-card :deep(.ant-descriptions-bordered .ant-descriptions-row) {
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.invoice-card :deep(.ant-descriptions-bordered .ant-descriptions-row > th),
+.invoice-card :deep(.ant-descriptions-bordered .ant-descriptions-row > td) {
+  padding: 9px 12px;
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+  border-right: 1px solid var(--ui-hairline);
+}
+
+.invoice-card :deep(.ant-descriptions-bordered .ant-descriptions-item-label) {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  background: var(--ui-surface-subtle);
+}
+
+.invoice-card :deep(.ant-descriptions-bordered .ant-descriptions-item-content) {
+  color: var(--ui-label);
+  background: var(--ui-surface);
+}
+
+.invoice-card :deep(.ant-descriptions-item-content) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 明细表：表头浅灰底、行间发丝线，金额等宽数字 */
+.invoice-card :deep(.ant-table) {
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  background: var(--ui-surface);
+}
+
+.invoice-card :deep(.ant-table-thead > tr > th) {
+  padding: 9px 12px;
+  color: var(--ui-label-2) !important;
+  font-size: var(--ui-font-caption);
+  font-weight: 600;
+  background: var(--ui-surface-subtle) !important;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.invoice-card :deep(.ant-table-tbody > tr > td) {
+  padding: 8px 12px;
+  font-size: var(--ui-font-body);
+  vertical-align: middle;
+  border-bottom: 1px solid var(--ui-hairline);
+  transition: background var(--ui-dur-fast) ease;
+}
+
+.invoice-card :deep(.ant-table-tbody > tr:hover > td) {
+  background: var(--ui-fill-hover) !important;
+}
+
+.invoice-card :deep(.ant-table-cell) {
+  font-variant-numeric: tabular-nums;
 }
 
 .no-items-hint {
-  margin: 0 0 8px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+  background: var(--ui-fill-hover);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
 }
 
 .amount-highlight {
-  font-size: var(--admin-font-size-display);
+  color: var(--ui-danger-text);
+  font-size: var(--ui-font-section-title);
   font-weight: 600;
-  color: var(--admin-danger-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .amount-paid {
-  font-size: var(--admin-font-size-title);
-  font-weight: 500;
-  color: var(--admin-success-text);
+  color: var(--ui-green-text);
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
+/* 金额汇总：纯白卡，总额一行用大号等宽数字 */
 .amount-summary {
-  margin-top: 16px;
-  padding: 16px;
-  background: var(--admin-surface-subtle);
-  border-radius: 8px;
+  padding: 14px 16px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
 
   .summary-row {
     display: flex;
+    align-items: baseline;
     justify-content: flex-end;
-    align-items: center;
     margin-bottom: 8px;
 
     &:last-child {
@@ -298,46 +481,130 @@ function getStatusColor(status: InvoiceStatus): string {
     }
 
     .label {
-      font-size: var(--admin-font-size-body);
-      color: var(--admin-text-secondary);
       margin-right: 12px;
+      color: var(--ui-label-2);
+      font-size: var(--ui-font-body);
     }
 
     .value {
-      font-size: var(--admin-font-size-body);
-      color: var(--admin-text-primary);
-      font-weight: 500;
       min-width: 100px;
+      color: var(--ui-label);
+      font-size: var(--ui-font-body);
+      font-weight: 600;
       text-align: right;
+      font-variant-numeric: tabular-nums;
 
       &.discount {
-        color: var(--admin-success-text);
+        color: var(--ui-green-text);
       }
     }
 
     &.total {
       padding-top: 12px;
-      border-top: 1px solid var(--admin-border-soft);
+      border-top: 1px solid var(--ui-hairline);
 
       .label {
-        font-size: var(--admin-font-size-title);
-        font-weight: 500;
-        color: var(--admin-text-primary);
+        color: var(--ui-label);
+        font-size: var(--ui-font-body);
+        font-weight: 600;
       }
 
       .value {
-        font-size: var(--admin-font-size-display);
-        font-weight: 600;
-        color: var(--admin-danger-text);
+        color: var(--ui-danger-text);
+        font-size: var(--ui-font-metric);
+        font-weight: var(--ui-font-metric-weight);
+        line-height: var(--ui-font-metric-line);
+        letter-spacing: -0.02em;
       }
     }
   }
 }
 
+/* 唯一的主操作（蓝色实心）收在内容底部右侧 */
 .action-buttons {
-  margin-top: 24px;
   display: flex;
+  justify-content: flex-end;
   gap: 12px;
-  justify-content: center;
+  margin-top: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .invoice-detail {
+    animation: none;
+  }
+
+  .invoice-card :deep(.ant-table-tbody > tr > td) {
+    transition: none;
+  }
+}
+</style>
+
+<style lang="less">
+/* 账单详情抽屉：antd 抽屉挂在 body 下，本页 scoped 作用域够不着它的内层，这里按本页独有的类名收口。
+   外层是玻璃浮层（--ui-glass-popover-*），抽屉里的内容卡仍压在纯白（--ui-surface）上。 */
+.invoice-detail-drawer {
+  .ant-drawer-content-wrapper {
+    max-width: calc(100vw - 12px);
+  }
+
+  .ant-drawer-content {
+    background: var(--ui-glass-popover-bg, rgba(255, 255, 255, 0.78));
+    border-left: 1px solid var(--ui-glass-border, rgba(255, 255, 255, 0.82));
+    border-radius: var(--ui-radius-sheet, 16px) 0 0 var(--ui-radius-sheet, 16px);
+    box-shadow: var(--ui-shadow-overlay);
+    -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
+    backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
+  }
+
+  .ant-drawer-mask {
+    background: var(--ui-backdrop, rgba(20, 30, 50, 0.2));
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+  }
+
+  .ant-drawer-header {
+    padding: 14px 18px;
+    background: transparent;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  .ant-drawer-title {
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.35;
+    letter-spacing: -0.015em;
+  }
+
+  .ant-drawer-body {
+    padding: 16px 18px 20px;
+  }
+
+  .ant-drawer-close {
+    color: var(--ui-label-2);
+    border-radius: var(--ui-radius-btn);
+    transition:
+      background var(--ui-dur-fast) ease,
+      color var(--ui-dur-fast) ease;
+  }
+
+  .ant-drawer-close:hover {
+    color: var(--ui-label);
+    background: var(--ui-fill-hover);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .invoice-detail-drawer .ant-drawer-content {
+    background: var(--ui-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .invoice-detail-drawer .ant-drawer-close {
+    transition: none;
+  }
 }
 </style>

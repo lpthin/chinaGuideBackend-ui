@@ -286,6 +286,6 @@ onBeforeUnmount(clearAutoRetry)
 <style scoped lang="less">
 /* 分页尺寸上限由 mergedPagination 保证（100）；样式交给 antd 与主题 */
 .admin-data-table__stale {
-  margin-bottom: var(--admin-space-2, 16px);
+  margin-bottom: 16px;
 }
 </style>

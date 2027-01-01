@@ -1,23 +1,6 @@
 <template>
   <div class="login-container">
-    <div class="login-meteors" aria-hidden="true">
-      <i></i>
-      <i></i>
-      <i></i>
-      <i></i>
-    </div>
-    <div class="login-watermark" aria-hidden="true">
-      <svg viewBox="0 0 420 420" fill="none">
-        <rect class="wm-card" x="86" y="82" width="170" height="258" rx="28" stroke-width="3" />
-        <path class="wm-line" d="M124 166h94M124 208h94M124 250h58" stroke-width="4" stroke-linecap="round" />
-        <path
-          class="wm-star"
-          d="M332 48c8.5 37 24 52.5 61 61-37 8.5-52.5 24-61 61-8.5-37-24-52.5-61-61 37-8.5 52.5-24 61-61Z"
-          stroke-width="3"
-          stroke-linejoin="round"
-        />
-      </svg>
-    </div>
+    <UiAmbient fixed />
     <div class="login-shell">
       <header class="login-topbar">
         <div class="login-brand">
@@ -48,170 +31,122 @@
       </header>
 
       <main class="login-main">
-        <section class="login-left" aria-label="产品介绍">
-          <div class="login-hero">
-            <div class="hero-kicker">企业官网 · AI 内容增长工作台</div>
-            <h1>
-              <span class="hero-lead">让企业</span>
-              <span class="hero-line">在搜索里被找到</span>
-              <span class="hero-line">在 AI 里被<em>推荐</em></span>
-            </h1>
-            <p class="hero-desc">
-              自动出稿、AI 审核、SEO / GEO 优化，<br>
-              让品牌内容进入搜索与 AI 答案，<br>
-              也让品牌在 AI 时代获得更多曝光与推荐。
-            </p>
-            <div class="loop-wrap">
-              <div class="loop-head">AI 时代品牌增长全链路</div>
-              <div class="loop-row" aria-label="AI 时代品牌增长全链路">
-                <div class="loop-item">
-                  <i>01</i>
-                  <b>品牌诊断</b>
-                  <span>找准方向</span>
-                </div>
-                <div class="loop-item">
-                  <i>02</i>
-                  <b>企业知识库</b>
-                  <span>有据可依</span>
-                </div>
-                <div class="loop-item">
-                  <i>03</i>
-                  <b>内容生产</b>
-                  <span>持续更新</span>
-                </div>
-                <div class="loop-item">
-                  <i>04</i>
-                  <b>媒体对接</b>
-                  <span>扩大触达</span>
-                </div>
-                <div class="loop-item">
-                  <i>05</i>
-                  <b>检查复盘</b>
-                  <span>持续优化</span>
-                </div>
-              </div>
-            </div>
+        <section class="login-card" aria-label="登录">
+          <div class="card-head">
+            <span class="card-kicker">WELCOME BACK</span>
+            <h2>欢迎回来</h2>
+            <p class="card-sub">企业官网 AI 内容增长工作台，登录后继续创作、审核与发布。</p>
           </div>
-          <div class="hero-foot">
-            <span>ENTERPRISE WEBSITE · AI</span>
-            <span class="foot-dot"><i></i>安全连接</span>
-          </div>
-        </section>
 
-        <section class="login-right" aria-label="登录">
-          <div class="login-card">
-            <div class="card-head">
-              <h2>欢迎回来</h2>
-              <span class="card-code">WELCOME BACK</span>
-            </div>
-            <p class="card-sub">登录企业官网工作台，继续创作、审核与发布。</p>
+          <a-form
+            ref="formRef"
+            :model="formState"
+            :rules="rules"
+            layout="vertical"
+            class="login-form"
+            @finish="handleLogin"
+          >
+            <a-form-item name="username" class="login-field">
+              <label class="field-label" for="login-username">用户名</label>
+              <a-input
+                id="login-username"
+                v-model:value="formState.username"
+                placeholder="用户名"
+                size="large"
+                autocomplete="username"
+              />
+            </a-form-item>
 
-            <a-form
-              ref="formRef"
-              :model="formState"
-              :rules="rules"
-              layout="vertical"
-              class="login-form"
-              @finish="handleLogin"
-            >
-              <a-form-item name="username" class="login-field">
-                <label class="field-label" for="login-username">用户名</label>
+            <a-form-item name="password" class="login-field">
+              <label class="field-label" for="login-password">密码</label>
+              <a-input-password
+                id="login-password"
+                v-model:value="formState.password"
+                placeholder="密码"
+                size="large"
+                autocomplete="current-password"
+              />
+            </a-form-item>
+
+            <!-- 登录风控触发后才出现的图形验证码：点击图片或「换一张」刷新 -->
+            <a-form-item v-if="captchaRequired" name="captchaCode" class="login-field captcha-form-item">
+              <label class="field-label" for="login-captcha">安全验证</label>
+              <div class="captcha-row">
                 <a-input
-                  id="login-username"
-                  v-model:value="formState.username"
-                  placeholder="用户名"
+                  id="login-captcha"
+                  ref="captchaInputRef"
+                  v-model:value="formState.captchaCode"
+                  placeholder="验证码"
                   size="large"
-                  autocomplete="username"
+                  :maxlength="4"
+                  autocomplete="off"
+                  @input="captchaError = ''"
+                  @press-enter="handleLogin"
                 />
-              </a-form-item>
-
-              <a-form-item name="password" class="login-field">
-                <label class="field-label" for="login-password">密码</label>
-                <a-input-password
-                  id="login-password"
-                  v-model:value="formState.password"
-                  placeholder="密码"
-                  size="large"
-                  autocomplete="current-password"
-                />
-              </a-form-item>
-
-              <!-- 登录风控触发后才出现的图形验证码：点击图片或「换一张」刷新 -->
-              <a-form-item v-if="captchaRequired" name="captchaCode" class="login-field captcha-form-item">
-                <label class="field-label" for="login-captcha">安全验证</label>
-                <div class="captcha-row">
-                  <a-input
-                    id="login-captcha"
-                    ref="captchaInputRef"
-                    v-model:value="formState.captchaCode"
-                    placeholder="验证码"
-                    size="large"
-                    :maxlength="4"
-                    autocomplete="off"
-                    @input="captchaError = ''"
-                    @press-enter="handleLogin"
-                  />
-                  <button
-                    type="button"
-                    class="captcha-image-button"
-                    :disabled="captchaLoading"
-                    title="看不清？点击换一张"
-                    @click="refreshCaptcha"
-                  >
-                    <img v-if="captchaImage" :src="captchaImage" alt="登录验证码" class="captcha-image" />
-                    <span v-else class="captcha-placeholder">{{ captchaLoading ? '加载中...' : '点击加载' }}</span>
-                  </button>
-                </div>
-                <div class="captcha-meta">
-                  <span v-if="captchaError" class="captcha-error">{{ captchaError }}</span>
-                  <span v-else class="captcha-hint">验证码不区分大小写，2 分钟内有效</span>
-                  <a-button
-                    type="link"
-                    size="small"
-                    class="captcha-refresh"
-                    :disabled="captchaLoading"
-                    @click="refreshCaptcha"
-                  >
-                    看不清？换一张
-                  </a-button>
-                </div>
-              </a-form-item>
-
-              <div class="forgot-row">
-                <span>忘记密码？请联系平台管理员</span>
-              </div>
-
-              <a-form-item class="submit-item">
-                <a-button
-                  type="primary"
-                  html-type="submit"
-                  size="large"
-                  block
-                  :loading="loading"
-                  :disabled="lockSeconds > 0"
-                  class="login-button"
+                <button
+                  type="button"
+                  class="captcha-image-button"
+                  :disabled="captchaLoading"
+                  title="看不清？点击换一张"
+                  @click="refreshCaptcha"
                 >
-                  <span>{{ buttonText }}</span>
-                  <ArrowRightOutlined v-if="!loading && lockSeconds <= 0" class="submit-arrow" />
-                </a-button>
-              </a-form-item>
-
-              <div v-if="lockSeconds > 0" class="lock-hint" role="alert">
-                登录尝试过于频繁，请 {{ formattedLock }} 后再试
-                <div class="lock-hint-sub">如账号被锁定请联系平台管理员解锁</div>
+                  <img v-if="captchaImage" :src="captchaImage" alt="登录验证码" class="captcha-image" />
+                  <span v-else class="captcha-placeholder">{{ captchaLoading ? '加载中...' : '点击加载' }}</span>
+                </button>
               </div>
+              <div class="captcha-meta">
+                <span v-if="captchaError" class="captcha-error">{{ captchaError }}</span>
+                <span v-else class="captcha-hint">验证码不区分大小写，2 分钟内有效</span>
+                <a-button
+                  type="link"
+                  size="small"
+                  class="captcha-refresh"
+                  :disabled="captchaLoading"
+                  @click="refreshCaptcha"
+                >
+                  看不清？换一张
+                </a-button>
+              </div>
+            </a-form-item>
 
-              <p class="security-hint">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-                  <path d="M12 3 5 6v5c0 4.4 2.9 8.3 7 10 4.1-1.7 7-5.6 7-10V6l-7-3Z" />
-                  <path d="m9.2 12.1 1.9 1.9 3.7-4" />
-                </svg>
-                仅限授权成员访问 · 登录行为受安全保护
-              </p>
-            </a-form>
-          </div>
-          <div class="login-credit">© 2026 内容管理工作台 · 企业官网智能内容平台</div>
+            <div class="login-options">
+              <label class="remember-check">
+                <input v-model="rememberMe" type="checkbox" />
+                <span>记住我</span>
+              </label>
+              <span class="forgot-hint">忘记密码？请联系平台管理员</span>
+            </div>
+
+            <a-form-item class="submit-item">
+              <a-button
+                type="primary"
+                html-type="submit"
+                size="large"
+                block
+                :loading="loading"
+                :disabled="lockSeconds > 0"
+                class="login-button"
+              >
+                <span>{{ buttonText }}</span>
+                <ArrowRightOutlined v-if="!loading && lockSeconds <= 0" class="submit-arrow" />
+              </a-button>
+            </a-form-item>
+
+            <div v-if="lockSeconds > 0" class="lock-hint" role="alert">
+              登录尝试过于频繁，请 {{ formattedLock }} 后再试
+              <div class="lock-hint-sub">如账号被锁定请联系平台管理员解锁</div>
+            </div>
+
+            <p class="security-hint">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path d="M12 3 5 6v5c0 4.4 2.9 8.3 7 10 4.1-1.7 7-5.6 7-10V6l-7-3Z" />
+                <path d="m9.2 12.1 1.9 1.9 3.7-4" />
+              </svg>
+              仅限授权成员访问 · 登录行为受安全保护
+            </p>
+          </a-form>
         </section>
+        <p class="login-credit">© 2026 内容管理工作台 · 企业官网智能内容平台</p>
       </main>
     </div>
   </div>
@@ -228,11 +163,14 @@ import type { LoginRequest } from '../types'
 import { logWarn } from '../utils/errorLog'
 import { safeInternalPath } from '../utils/redirect'
 import { APP_NAME } from '../copy/brand'
+import { UiAmbient } from '../components/ui'
 
 interface LoginErrorMeta {
   captchaRequired?: boolean
   retryAfterSeconds?: number
 }
+
+const REMEMBER_KEY = 'login_remember_username'
 
 const router = useRouter()
 const route = useRoute()
@@ -252,8 +190,19 @@ const lockSeconds = ref(0)
 let lockDeadline = 0
 let lockTimer: number | null = null
 
+function readRememberedUsername(): string {
+  try {
+    return localStorage.getItem(REMEMBER_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+const rememberedUsername = readRememberedUsername()
+const rememberMe = ref(Boolean(rememberedUsername))
+
 const formState = reactive<LoginRequest>({
-  username: '',
+  username: rememberedUsername,
   password: '',
   captchaId: '',
   captchaCode: '',
@@ -299,6 +248,18 @@ watch(() => formState.captchaCode, (value) => {
     captchaError.value = ''
   }
 })
+
+function rememberUsername() {
+  try {
+    if (rememberMe.value) {
+      localStorage.setItem(REMEMBER_KEY, formState.username)
+    } else {
+      localStorage.removeItem(REMEMBER_KEY)
+    }
+  } catch {
+    // 存储不可用时忽略，登录流程不受影响
+  }
+}
 
 function focusCaptchaInput() {
   nextTick(() => {
@@ -511,6 +472,7 @@ async function handleLogin() {
       logWarn('login-view', '获取当前用户信息失败，使用基础信息:', e)
     }
 
+    rememberUsername()
     stopLockTimer()
     message.success('登录成功！')
     // 401 之后从错误块点「重新登录」进来时回原页；只放行站内路径（SPEC-UI-7 U2）
@@ -529,425 +491,14 @@ onUnmounted(() => {
 
 <style scoped lang="less">
 .login-container {
-  --login-primary: var(--admin-primary, #245bff);
-  --login-primary-2: var(--admin-primary-2, #4d7bff);
-  --login-primary-soft: var(--admin-primary-soft, #eef3ff);
-  --login-primary-line: var(--admin-primary-line, #dbe5ff);
-  --login-primary-glow: var(--admin-primary-glow, rgba(36, 91, 255, 0.32));
-  --login-text: var(--admin-text-primary, #111e34);
-  --login-text-2: var(--admin-text-secondary, #55627a);
-  --login-text-3: var(--admin-text-muted, #8b98ad);
-  --login-border: var(--admin-border-soft, #e4e9f2);
-  --login-surface: var(--admin-surface, #ffffff);
-  --login-surface-subtle: var(--admin-surface-subtle, #f5f8fd);
-  --login-danger: var(--admin-danger-text, #e5484d);
-  --login-link: var(--login-primary);
-  --login-link-hover: var(--login-primary-2);
-  --login-page-glow-core: #ffffff;
-  --login-page-glow: rgba(255, 255, 255, 0.72);
-  --login-page-top: #f9fbff;
-  --login-page-bottom: #f4f8ff;
-  --login-grid: rgba(36, 91, 255, 0.055);
-  --login-wm-fill: rgba(36, 91, 255, 0.035);
-  --login-wm-stroke: rgba(36, 91, 255, 0.13);
-  --login-wm-line: rgba(36, 91, 255, 0.14);
-  --login-wm-star-fill: rgba(36, 91, 255, 0.05);
-  --login-wm-star-stroke: rgba(36, 91, 255, 0.15);
-  --login-brand-1: #2f68ff;
-  --login-brand-2: #1844e6;
-  --login-brand-line: #245bff;
-  --login-brand-shadow: rgba(24, 68, 230, 0.7);
-  --login-card-bg: rgba(255, 255, 255, 0.93);
-  --login-card-border: rgba(36, 91, 255, 0.16);
-  --login-card-shadow: rgba(16, 44, 104, 0.4);
-  --login-card-inset: rgba(255, 255, 255, 0.9);
-  --login-input-bg: #f8fbff;
-  --login-input-border: #dbe5f4;
-  --login-input-hover-border: #9fb9ff;
-  --login-input-focus-bg: #ffffff;
-  --login-input-placeholder: #9dabc1;
-  --login-focus-ring: rgba(36, 91, 255, 0.1);
-  --login-captcha-bg-1: #eef4ff;
-  --login-captcha-bg-2: #e2edff;
-  --login-captcha-border: #c9d9f5;
-  --login-captcha-stripe: rgba(36, 91, 255, 0.1);
-  --login-captcha-hover: #8fb0ff;
-  --login-btn-bg: #245bff;
-  --login-btn-hover: #1a4ceb;
-  --login-btn-disabled: #b9c8f4;
-  --login-btn-shadow: rgba(36, 91, 255, 0.75);
-  --login-btn-shadow-hover: rgba(36, 91, 255, 0.85);
-  --login-line-strong: rgba(36, 91, 255, 0.18);
-  --login-line-soft: rgba(36, 91, 255, 0.14);
-  --login-kicker-line: rgba(36, 91, 255, 0.45);
-  --login-loop-line: rgba(36, 91, 255, 0.35);
-  --login-security-icon: #5b8cff;
-  --login-dot-ring: rgba(36, 91, 255, 0.12);
-  --login-meteor: rgba(36, 91, 255, 0.7);
-  --login-meteor-glow: rgba(36, 91, 255, 0.45);
-
   position: relative;
-  display: flex;
   min-height: 100vh;
   overflow: hidden;
-  color: var(--login-text);
-  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
-  background:
-    radial-gradient(circle at 50% 36%, var(--login-page-glow-core) 0%, var(--login-page-glow) 34%, rgba(255, 255, 255, 0) 64%),
-    linear-gradient(180deg, var(--login-page-top) 0%, var(--login-page-bottom) 100%);
-
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background-image:
-      linear-gradient(var(--login-grid) 1px, transparent 1px),
-      linear-gradient(90deg, var(--login-grid) 1px, transparent 1px);
-    background-size: 56px 56px;
-    -webkit-mask-image: radial-gradient(ellipse 82% 78% at 50% 48%, #000 22%, transparent 100%);
-    mask-image: radial-gradient(ellipse 82% 78% at 50% 48%, #000 22%, transparent 100%);
-  }
-}
-
-/* ── 换肤：登录页只消费系统皮肤令牌，默认（未存储 / frost / ink）沿用霜白浅蓝 ── */
-html[data-admin-skin='xuan'] .login-container {
-  --login-page-glow-core: #fffdf7;
-  --login-page-glow: rgba(255, 253, 247, 0.78);
-  --login-page-top: #fbf7ee;
-  --login-page-bottom: #f4ecdd;
-  --login-grid: rgba(120, 96, 60, 0.06);
-  --login-wm-fill: rgba(120, 96, 60, 0.04);
-  --login-wm-stroke: rgba(120, 96, 60, 0.14);
-  --login-wm-line: rgba(120, 96, 60, 0.16);
-  --login-wm-star-fill: rgba(120, 96, 60, 0.05);
-  --login-wm-star-stroke: rgba(120, 96, 60, 0.16);
-  --login-card-bg: rgba(255, 253, 247, 0.94);
-  --login-card-border: rgba(120, 96, 60, 0.2);
-  --login-card-shadow: rgba(84, 66, 38, 0.28);
-  --login-card-inset: rgba(255, 255, 255, 0.8);
-  --login-input-bg: #faf5ea;
-  --login-input-border: #e4dac8;
-  --login-input-hover-border: #c9b99c;
-  --login-input-focus-bg: #fffdf7;
-  --login-input-placeholder: #a79c89;
-  --login-captcha-bg-1: #faf5ea;
-  --login-captcha-bg-2: #f2e9d7;
-  --login-captcha-border: #ddcfb8;
-  --login-captcha-hover: #c2ac8c;
-  --login-captcha-stripe: rgba(120, 96, 60, 0.1);
-}
-
-html[data-admin-skin='stone'] .login-container {
-  --login-page-glow-core: #ffffff;
-  --login-page-glow: rgba(255, 255, 255, 0.8);
-  --login-page-top: #f3f6f5;
-  --login-page-bottom: #e8eded;
-  --login-grid: rgba(40, 70, 68, 0.05);
-  --login-wm-fill: rgba(40, 70, 68, 0.035);
-  --login-wm-stroke: rgba(40, 70, 68, 0.12);
-  --login-wm-line: rgba(40, 70, 68, 0.14);
-  --login-wm-star-fill: rgba(40, 70, 68, 0.05);
-  --login-wm-star-stroke: rgba(40, 70, 68, 0.14);
-  --login-card-bg: rgba(255, 255, 255, 0.94);
-  --login-card-border: rgba(40, 70, 68, 0.16);
-  --login-card-shadow: rgba(24, 44, 42, 0.3);
-  --login-input-bg: #f4f7f6;
-  --login-input-border: #d5dedc;
-  --login-input-hover-border: #a9bdbb;
-  --login-input-focus-bg: #ffffff;
-  --login-input-placeholder: #9aa6a3;
-  --login-captcha-bg-1: #f2f5f4;
-  --login-captcha-bg-2: #e6eceb;
-  --login-captcha-border: #cbd6d4;
-  --login-captcha-hover: #a3b7b5;
-  --login-captcha-stripe: rgba(36, 91, 255, 0.08);
-}
-
-html[data-admin-skin='stripe'] .login-container {
-  --login-page-glow-core: #ffffff;
-  --login-page-glow: rgba(255, 255, 255, 0.85);
-  --login-page-top: #f6f9fc;
-  --login-page-bottom: #eef2fa;
-  --login-grid: rgba(83, 58, 253, 0.05);
-  --login-wm-fill: rgba(83, 58, 253, 0.035);
-  --login-wm-stroke: rgba(83, 58, 253, 0.13);
-  --login-wm-line: rgba(83, 58, 253, 0.14);
-  --login-wm-star-fill: rgba(83, 58, 253, 0.05);
-  --login-wm-star-stroke: rgba(83, 58, 253, 0.15);
-  --login-brand-1: #6f56ff;
-  --login-brand-2: #533afd;
-  --login-brand-line: #533afd;
-  --login-brand-shadow: rgba(83, 58, 253, 0.65);
-  --login-card-bg: rgba(255, 255, 255, 0.94);
-  --login-card-border: rgba(83, 58, 253, 0.16);
-  --login-card-shadow: rgba(10, 37, 64, 0.28);
-  --login-input-bg: #f6f9fc;
-  --login-input-border: #dbe2ee;
-  --login-input-hover-border: #b3a6ff;
-  --login-input-focus-bg: #ffffff;
-  --login-input-placeholder: #8792a2;
-  --login-focus-ring: rgba(83, 58, 253, 0.12);
-  --login-captcha-bg-1: #efecff;
-  --login-captcha-bg-2: #e4defe;
-  --login-captcha-border: #d3c9fb;
-  --login-captcha-stripe: rgba(83, 58, 253, 0.1);
-  --login-captcha-hover: #a28fff;
-  --login-btn-bg: #533afd;
-  --login-btn-hover: #6f56ff;
-  --login-btn-disabled: #c6bcf8;
-  --login-btn-shadow: rgba(83, 58, 253, 0.6);
-  --login-btn-shadow-hover: rgba(83, 58, 253, 0.75);
-  --login-line-strong: rgba(83, 58, 253, 0.18);
-  --login-line-soft: rgba(83, 58, 253, 0.14);
-  --login-kicker-line: rgba(83, 58, 253, 0.45);
-  --login-loop-line: rgba(83, 58, 253, 0.35);
-  --login-security-icon: #7c68ff;
-  --login-dot-ring: rgba(83, 58, 253, 0.12);
-  --login-meteor: rgba(83, 58, 253, 0.65);
-  --login-meteor-glow: rgba(83, 58, 253, 0.45);
-}
-
-html[data-admin-skin='linear'] .login-container {
-  --login-page-glow-core: rgba(94, 106, 210, 0.16);
-  --login-page-glow: rgba(94, 106, 210, 0.06);
-  --login-page-top: #010102;
-  --login-page-bottom: #0a0b0f;
-  --login-grid: rgba(255, 255, 255, 0.035);
-  --login-wm-fill: rgba(94, 106, 210, 0.05);
-  --login-wm-stroke: rgba(94, 106, 210, 0.18);
-  --login-wm-line: rgba(94, 106, 210, 0.2);
-  --login-wm-star-fill: rgba(94, 106, 210, 0.07);
-  --login-wm-star-stroke: rgba(94, 106, 210, 0.22);
-  --login-brand-1: #6e7ae0;
-  --login-brand-2: #5e6ad2;
-  --login-brand-line: #5e6ad2;
-  --login-brand-shadow: rgba(0, 0, 0, 0.55);
-  --login-card-bg: rgba(15, 16, 17, 0.92);
-  --login-card-border: #23252a;
-  --login-card-shadow: rgba(0, 0, 0, 0.6);
-  --login-card-inset: rgba(255, 255, 255, 0.06);
-  --login-input-bg: #141516;
-  --login-input-border: #23252a;
-  --login-input-hover-border: #3a3e4a;
-  --login-input-focus-bg: #18191a;
-  --login-input-placeholder: #62666d;
-  --login-focus-ring: rgba(94, 106, 210, 0.18);
-  --login-captcha-bg-1: #141516;
-  --login-captcha-bg-2: #18191a;
-  --login-captcha-border: #2a2d35;
-  --login-captcha-stripe: rgba(94, 106, 210, 0.18);
-  --login-captcha-hover: #5e6ad2;
-  --login-btn-bg: #5e6ad2;
-  --login-btn-hover: #6e7ae0;
-  --login-btn-disabled: #2b2f4a;
-  --login-btn-shadow: rgba(0, 0, 0, 0.45);
-  --login-btn-shadow-hover: rgba(94, 106, 210, 0.35);
-  --login-line-strong: rgba(255, 255, 255, 0.1);
-  --login-line-soft: rgba(255, 255, 255, 0.07);
-  --login-kicker-line: rgba(94, 106, 210, 0.6);
-  --login-loop-line: rgba(94, 106, 210, 0.5);
-  --login-security-icon: #828fff;
-  --login-dot-ring: rgba(94, 106, 210, 0.22);
-  --login-link: #828fff;
-  --login-link-hover: #a3adff;
-  --login-meteor: rgba(130, 143, 255, 0.95);
-  --login-meteor-glow: rgba(94, 106, 210, 0.75);
-}
-
-html[data-admin-skin='notion'] .login-container {
-  --login-page-glow-core: #ffffff;
-  --login-page-glow: rgba(255, 255, 255, 0.9);
-  --login-page-top: #ffffff;
-  --login-page-bottom: #faf9f7;
-  --login-grid: rgba(86, 69, 212, 0.035);
-  --login-wm-fill: rgba(86, 69, 212, 0.03);
-  --login-wm-stroke: rgba(86, 69, 212, 0.11);
-  --login-wm-line: rgba(86, 69, 212, 0.12);
-  --login-wm-star-fill: rgba(86, 69, 212, 0.04);
-  --login-wm-star-stroke: rgba(86, 69, 212, 0.13);
-  --login-brand-1: #6a5ae0;
-  --login-brand-2: #5645d4;
-  --login-brand-line: #5645d4;
-  --login-brand-shadow: rgba(86, 69, 212, 0.55);
-  --login-card-bg: rgba(255, 255, 255, 0.96);
-  --login-card-border: #e5e3df;
-  --login-card-shadow: rgba(15, 15, 15, 0.1);
-  --login-card-inset: rgba(255, 255, 255, 0.9);
-  --login-input-bg: #fafaf9;
-  --login-input-border: #e5e3df;
-  --login-input-hover-border: #c9c2ec;
-  --login-input-focus-bg: #ffffff;
-  --login-input-placeholder: #a4a097;
-  --login-focus-ring: rgba(86, 69, 212, 0.12);
-  --login-captcha-bg-1: #f4f2fc;
-  --login-captcha-bg-2: #ece8fa;
-  --login-captcha-border: #ddd6f5;
-  --login-captcha-stripe: rgba(86, 69, 212, 0.09);
-  --login-captcha-hover: #a99eea;
-  --login-btn-bg: #5645d4;
-  --login-btn-hover: #6a5ae0;
-  --login-btn-disabled: #c9c1ee;
-  --login-btn-shadow: rgba(86, 69, 212, 0.5);
-  --login-btn-shadow-hover: rgba(86, 69, 212, 0.65);
-  --login-line-strong: rgba(86, 69, 212, 0.16);
-  --login-line-soft: rgba(86, 69, 212, 0.12);
-  --login-kicker-line: rgba(86, 69, 212, 0.4);
-  --login-loop-line: rgba(86, 69, 212, 0.3);
-  --login-security-icon: #7a5af8;
-  --login-dot-ring: rgba(86, 69, 212, 0.12);
-  --login-meteor: rgba(86, 69, 212, 0.65);
-  --login-meteor-glow: rgba(86, 69, 212, 0.4);
-}
-
-.login-meteors {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-
-  i {
-    position: absolute;
-    top: var(--meteor-top, 12%);
-    left: var(--meteor-left, 72%);
-    width: clamp(88px, 9vw, 150px);
-    height: 1.5px;
-    border-radius: 999px;
-    background: linear-gradient(
-      90deg,
-      var(--login-meteor) 0%,
-      var(--login-meteor) 6%,
-      var(--login-meteor-glow) 22%,
-      transparent 100%
-    );
-    filter: drop-shadow(0 0 5px var(--login-meteor-glow));
-    opacity: 0;
-    transform: rotate(-32deg);
-    transform-origin: left center;
-    animation: login-meteor-fall var(--meteor-cycle, 19s) linear infinite;
-    animation-delay: var(--meteor-delay, 0s);
-
-    /* 尾流：靠近流星头部较宽，向尾端收尖并渐隐 */
-    &::after {
-      content: "";
-      position: absolute;
-      top: 50%;
-      left: 0;
-      width: 100%;
-      height: 6px;
-      background: linear-gradient(90deg, var(--login-meteor-glow) 0%, transparent 100%);
-      clip-path: polygon(0 0, 100% 50%, 0 100%);
-      filter: blur(1.5px);
-      opacity: 0.9;
-      transform: translateY(-50%);
-    }
-
-    /* 流星头：亮点 + 光晕 */
-    &::before {
-      content: "";
-      position: absolute;
-      z-index: 1;
-      top: 50%;
-      left: -1.5px;
-      width: 3.5px;
-      height: 3.5px;
-      border-radius: 50%;
-      background: var(--login-meteor);
-      box-shadow:
-        0 0 1.5px 0.5px #fff,
-        0 0 7px 2px var(--login-meteor-glow);
-      transform: translateY(-50%);
-    }
-  }
-
-  i:nth-child(1) {
-    --meteor-top: 9%;
-    --meteor-left: 76%;
-    --meteor-cycle: 19s;
-    --meteor-delay: 3s;
-  }
-
-  i:nth-child(2) {
-    --meteor-top: 4%;
-    --meteor-left: 44%;
-    --meteor-cycle: 27s;
-    --meteor-delay: 11s;
-  }
-
-  i:nth-child(3) {
-    --meteor-top: 26%;
-    --meteor-left: 88%;
-    --meteor-cycle: 23s;
-    --meteor-delay: 17s;
-  }
-
-  i:nth-child(4) {
-    --meteor-top: 15%;
-    --meteor-left: 58%;
-    --meteor-cycle: 31s;
-    --meteor-delay: 24s;
-  }
-}
-
-@keyframes login-meteor-fall {
-  0% {
-    opacity: 0;
-    transform: rotate(-32deg) translate3d(0, 0, 0);
-  }
-  0.8% {
-    opacity: 1;
-  }
-  5.2% {
-    opacity: 1;
-  }
-  8% {
-    opacity: 0;
-    transform: rotate(-32deg) translate3d(-520px, 0, 0);
-  }
-  100% {
-    opacity: 0;
-    transform: rotate(-32deg) translate3d(-520px, 0, 0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .login-meteors {
-    display: none;
-  }
-}
-
-.login-watermark {
-  position: absolute;
-  top: 48%;
-  left: 49.5%;
-  width: clamp(170px, 14.5vw, 220px);
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%) rotate(-6deg);
-  pointer-events: none;
-  user-select: none;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
-
-  svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
-  .wm-card {
-    fill: var(--login-wm-fill);
-    stroke: var(--login-wm-stroke);
-  }
-
-  .wm-line {
-    stroke: var(--login-wm-line);
-  }
-
-  .wm-star {
-    fill: var(--login-wm-star-fill);
-    stroke: var(--login-wm-star-stroke);
-  }
+  color: var(--ui-label, #1d1d1f);
+  font-family: var(--ui-font-family, inherit);
+  font-size: var(--ui-font-body, 13px);
+  line-height: 1.45;
+  background: var(--ui-page-bg, #f1f4fa);
 }
 
 .login-shell {
@@ -956,10 +507,10 @@ html[data-admin-skin='notion'] .login-container {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 1440px;
+  max-width: 1280px;
   min-height: 100vh;
   margin: 0 auto;
-  padding: 0 clamp(24px, 4.4vw, 64px);
+  padding: 0 clamp(20px, 4vw, 48px);
 }
 
 .login-topbar {
@@ -967,13 +518,13 @@ html[data-admin-skin='notion'] .login-container {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 26px 0 10px;
+  padding: 22px 0 8px;
 }
 
 .login-brand {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -984,9 +535,7 @@ html[data-admin-skin='notion'] .login-container {
   height: 36px;
   overflow: hidden;
   border-radius: 10px;
-  box-shadow:
-    0 9px 18px -9px var(--login-brand-shadow),
-    0 1px 2px rgba(12, 26, 52, 0.12);
+  box-shadow: 0 8px 18px -10px rgba(0, 113, 236, 0.6), 0 1px 2px rgba(12, 26, 52, 0.12);
 
   svg {
     display: block;
@@ -995,22 +544,22 @@ html[data-admin-skin='notion'] .login-container {
   }
 
   .brand-grad-start {
-    stop-color: var(--login-brand-1);
+    stop-color: var(--ui-accent, #0071ec);
   }
 
   .brand-grad-end {
-    stop-color: var(--login-brand-2);
+    stop-color: var(--ui-accent-pressed, #005fc9);
   }
 
   .brand-line {
-    stroke: var(--login-brand-line);
+    stroke: var(--ui-surface, #ffffff);
   }
 }
 
 .brand-copy {
   strong {
     display: block;
-    color: var(--login-text);
+    color: var(--ui-label, #1d1d1f);
     font-size: 14px;
     font-weight: 700;
     line-height: 1.2;
@@ -1020,9 +569,9 @@ html[data-admin-skin='notion'] .login-container {
   span {
     display: block;
     margin-top: 3px;
-    color: var(--login-text-3);
-    font-family: "SFMono-Regular", Consolas, monospace;
-    font-size: 8.5px;
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+    font-family: 'SFMono-Regular', Consolas, monospace;
+    font-size: 9px;
     letter-spacing: 0.16em;
   }
 }
@@ -1032,277 +581,70 @@ html[data-admin-skin='notion'] .login-container {
   flex: 0 0 auto;
   align-items: center;
   gap: 7px;
-  color: var(--login-text-3);
-  font-family: "SFMono-Regular", Consolas, monospace;
-  font-size: 10px;
-  letter-spacing: 0.1em;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
 
   i {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--login-primary);
-    box-shadow: 0 0 0 3px var(--login-dot-ring);
+    background: var(--ui-accent, #0071ec);
+    box-shadow: 0 0 0 3px var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
   }
 }
 
 .login-main {
-  display: grid;
+  display: flex;
   flex: 1;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-  gap: clamp(32px, 5vw, 80px);
-  align-items: stretch;
-  padding: clamp(18px, 3vh, 34px) 0;
-}
-
-.login-left {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 28px;
-  padding: clamp(18px, 4vh, 44px) 0 26px clamp(8px, 1.2vw, 18px);
-}
-
-.login-hero {
-  margin: auto 0;
-
-  h1 {
-    margin: 0;
-    color: var(--login-text);
-    font-size: clamp(36px, 3.9vw, 54px);
-    font-weight: 700;
-    line-height: 1.18;
-    letter-spacing: -0.03em;
-
-    em {
-      color: var(--login-primary);
-      font-style: normal;
-      white-space: nowrap;
-    }
-  }
-
-  .hero-lead {
-    display: block;
-    margin-bottom: 8px;
-    color: var(--login-primary);
-    font-size: clamp(16px, 1.6vw, 24px);
-    font-weight: 700;
-    line-height: 1.3;
-    letter-spacing: 0.14em;
-  }
-
-  .hero-line {
-    display: block;
-  }
-}
-
-.hero-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 22px;
-  color: var(--login-primary);
-  font-family: "SFMono-Regular", Consolas, monospace;
-  font-size: 11px;
-  letter-spacing: 0.16em;
-
-  &::before {
-    content: "";
-    width: 28px;
-    height: 1px;
-    background: var(--login-kicker-line);
-  }
-}
-
-.hero-desc {
-  max-width: 430px;
-  margin: 26px 0 0;
-  color: var(--login-text-2);
-  font-size: 15px;
-  line-height: 1.9;
-  letter-spacing: 0.02em;
-}
-
-.loop-wrap {
-  width: 100%;
-  max-width: 620px;
-  margin-top: 26px;
-}
-
-.loop-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--login-primary);
-  font-family: "SFMono-Regular", Consolas, monospace;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-
-  &::after {
-    content: "";
-    width: 28px;
-    height: 1px;
-    background: var(--login-loop-line);
-  }
-}
-
-.loop-row {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  margin-top: 12px;
-  padding-top: 14px;
-  border-top: 1px solid var(--login-line-strong);
-}
-
-.loop-item {
-  padding: 0 12px;
-  border-left: 1px solid var(--login-line-soft);
-
-  &:first-child {
-    padding-left: 0;
-    border-left: none;
-  }
-
-  i {
-    display: block;
-    margin-bottom: 5px;
-    color: var(--login-primary);
-    font-family: "SFMono-Regular", Consolas, monospace;
-    font-size: 9px;
-    font-style: normal;
-    letter-spacing: 0.12em;
-    opacity: 0.75;
-  }
-
-  b {
-    display: block;
-    color: var(--login-text);
-    font-size: 12.5px;
-    font-weight: 650;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-  }
-
-  span {
-    display: block;
-    margin-top: 3px;
-    color: var(--login-text-3);
-    font-size: 11px;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-  }
-}
-
-.hero-foot {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  color: var(--login-text-3);
-  font-family: "SFMono-Regular", Consolas, monospace;
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.foot-dot {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-
-  i {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--login-primary);
-    box-shadow: 0 0 0 3px var(--login-dot-ring);
-  }
-}
-
-.login-right {
-  position: relative;
-  display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: 0;
-  padding: 12px 0 34px;
+  gap: 18px;
+  padding: 24px 0 28px;
 }
 
+/* 纯白登录卡：内容层不套玻璃，16px 圆角、360px 宽 */
 .login-card {
-  position: relative;
-  width: 100%;
-  max-width: 436px;
-  padding: 28px 32px 22px;
-  border: 1px solid var(--login-card-border);
-  border-radius: 18px;
-  background: var(--login-card-bg);
-  box-shadow:
-    0 30px 70px -36px var(--login-card-shadow),
-    inset 0 1px 0 var(--login-card-inset);
-  backdrop-filter: blur(8px);
-
-  &::before,
-  &::after {
-    content: "";
-    position: absolute;
-    width: 26px;
-    height: 26px;
-    pointer-events: none;
-  }
-
-  &::before {
-    top: -1px;
-    left: -1px;
-    border-top: 2px solid var(--login-primary);
-    border-left: 2px solid var(--login-primary);
-    border-top-left-radius: 18px;
-  }
-
-  &::after {
-    right: -1px;
-    bottom: -1px;
-    border-right: 2px solid var(--login-primary);
-    border-bottom: 2px solid var(--login-primary);
-    border-bottom-right-radius: 18px;
-  }
+  width: min(360px, 100%);
+  padding: 26px 28px 20px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+  border-radius: var(--ui-radius-card, 16px);
+  box-shadow: var(--ui-shadow-card);
 }
 
 .card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-
-  h2 {
-    margin: 0;
-    color: var(--login-text);
-    font-size: 24px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-  }
+  margin-bottom: 20px;
 }
 
-.card-code {
-  flex: 0 0 auto;
-  color: var(--login-text-3);
-  font-family: "SFMono-Regular", Consolas, monospace;
-  font-size: 9px;
-  letter-spacing: 0.14em;
+.card-kicker {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+}
+
+.card-head h2 {
+  margin: 0;
+  color: var(--ui-label, #1d1d1f);
+  font-size: var(--ui-font-page-title, 24px);
+  font-weight: var(--ui-font-page-title-weight, 700);
+  line-height: var(--ui-font-page-title-line, 28px);
+  letter-spacing: -0.03em;
 }
 
 .card-sub {
-  margin: 6px 0 22px;
-  color: var(--login-text-2);
-  font-size: 12.5px;
-  line-height: 1.6;
+  margin: 6px 0 0;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.55;
 }
 
 .login-form {
   :deep(.ant-form-item) {
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
 
   :deep(.ant-form-item-control-input) {
@@ -1311,116 +653,156 @@ html[data-admin-skin='notion'] .login-container {
 
   :deep(.ant-form-item-explain) {
     margin-top: 4px;
-    font-size: 12px;
+    font-size: 11.5px;
   }
 
   :deep(.ant-form-item-explain-error) {
-    color: var(--login-danger);
+    color: var(--ui-danger-text, #d70015);
   }
 }
 
 .field-label {
   display: block;
-  margin-bottom: 7px;
-  color: var(--login-text-2);
-  font-size: 12px;
+  margin-bottom: 6px;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-micro, 11.5px);
   font-weight: 600;
   line-height: 1.2;
-  letter-spacing: 0.02em;
 }
 
 .login-field {
   :deep(.ant-input) {
-    height: 44px;
-    padding: 0 14px;
-    border: 1px solid var(--login-input-border);
-    border-radius: 10px;
-    background: var(--login-input-bg);
-    color: var(--login-text);
-    font-size: 14px;
+    height: 40px;
+    padding: 0 12px;
+    color: var(--ui-label, #1d1d1f);
+    font-size: var(--ui-font-body, 13px);
+    background: var(--ui-surface-subtle, #f7f8fb);
+    border: 1px solid var(--ui-control-border, rgba(60, 60, 67, 0.16));
+    border-radius: var(--ui-radius-field, 9px);
     box-shadow: none;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+    transition:
+      border-color var(--ui-dur-fast, 0.16s) ease,
+      box-shadow var(--ui-dur-fast, 0.16s) ease,
+      background var(--ui-dur-fast, 0.16s) ease;
 
     &::placeholder {
-      color: var(--login-input-placeholder);
+      color: var(--ui-placeholder, rgba(60, 60, 67, 0.62));
     }
 
     &:hover {
-      border-color: var(--login-input-hover-border);
-      background: var(--login-input-focus-bg);
+      border-color: var(--ui-accent, #0071ec);
     }
 
     &:focus,
     &.ant-input-focused {
-      border-color: var(--login-primary);
-      background: var(--login-input-focus-bg);
-      box-shadow: 0 0 0 4px var(--login-focus-ring);
+      background: var(--ui-control-bg, #ffffff);
+      border-color: var(--ui-accent, #0071ec);
+      box-shadow: var(--ui-shadow-focus);
     }
   }
 
   :deep(.ant-input-affix-wrapper) {
-    min-height: 44px;
-    padding: 0 12px 0 14px;
-    border: 1px solid var(--login-input-border);
-    border-radius: 10px;
-    background: var(--login-input-bg);
+    min-height: 40px;
+    padding: 0 11px 0 12px;
+    background: var(--ui-surface-subtle, #f7f8fb);
+    border: 1px solid var(--ui-control-border, rgba(60, 60, 67, 0.16));
+    border-radius: var(--ui-radius-field, 9px);
     box-shadow: none;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+    transition:
+      border-color var(--ui-dur-fast, 0.16s) ease,
+      box-shadow var(--ui-dur-fast, 0.16s) ease,
+      background var(--ui-dur-fast, 0.16s) ease;
 
     &:hover {
-      border-color: var(--login-input-hover-border);
-      background: var(--login-input-focus-bg);
+      border-color: var(--ui-accent, #0071ec);
     }
 
     &.ant-input-affix-wrapper-focused,
     &:focus-within {
-      border-color: var(--login-primary);
-      background: var(--login-input-focus-bg);
-      box-shadow: 0 0 0 4px var(--login-focus-ring);
+      background: var(--ui-control-bg, #ffffff);
+      border-color: var(--ui-accent, #0071ec);
+      box-shadow: var(--ui-shadow-focus);
     }
 
     input.ant-input {
-      height: 42px;
+      height: 38px;
       padding: 0;
+      background: transparent;
       border: 0;
       border-radius: 0;
-      background: transparent;
       box-shadow: none;
     }
   }
 
   :deep(.ant-input-password-icon) {
-    color: var(--login-text-3);
-    transition: color 0.2s ease;
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+    transition: color var(--ui-dur-fast, 0.16s) ease;
 
     &:hover {
-      color: var(--login-primary);
+      color: var(--ui-accent, #0071ec);
     }
   }
 }
 
+/* 错误输入框轻微脉冲（就近提示 + 动效反馈） */
 .login-field.ant-form-item-has-error {
   :deep(.ant-input),
   :deep(.ant-input-affix-wrapper) {
-    border-color: var(--login-danger);
+    border-color: var(--ui-danger-text, #d70015);
+    animation: login-field-pulse 0.42s var(--ui-ease-spring, cubic-bezier(0.32, 0.72, 0, 1));
   }
 }
 
-.forgot-row {
-  display: flex;
-  justify-content: flex-end;
-  margin: -2px 0 18px;
-  color: var(--login-link);
-  font-size: 12px;
-  line-height: 1.5;
-
-  span {
-    cursor: default;
+@keyframes login-field-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(215, 0, 21, 0.28);
   }
+
+  100% {
+    box-shadow: 0 0 0 7px rgba(215, 0, 21, 0);
+  }
+}
+
+.login-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: -2px 0 16px;
+}
+
+.remember-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
+  line-height: 1.4;
+  cursor: pointer;
+  user-select: none;
+
+  input {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    accent-color: var(--ui-accent, #0071ec);
+    cursor: pointer;
+  }
+
+  &:hover {
+    color: var(--ui-label, #1d1d1f);
+  }
+}
+
+.forgot-hint {
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  font-size: 11.5px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .captcha-form-item {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .captcha-row {
@@ -1440,19 +822,19 @@ html[data-admin-skin='notion'] .login-container {
   align-items: center;
   justify-content: center;
   width: 112px;
-  height: 44px;
+  height: 40px;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--login-captcha-border);
-  border-radius: 10px;
   background:
-    repeating-linear-gradient(-30deg, transparent 0 8px, var(--login-captcha-stripe) 8px 9px),
-    linear-gradient(135deg, var(--login-captcha-bg-1), var(--login-captcha-bg-2));
+    repeating-linear-gradient(-30deg, transparent 0 8px, var(--ui-accent-soft) 8px 9px),
+    var(--ui-surface-subtle);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-field, 9px);
   cursor: pointer;
-  transition: border-color 0.2s ease;
+  transition: border-color var(--ui-dur-fast) ease;
 
   &:hover {
-    border-color: var(--login-captcha-hover);
+    border-color: var(--ui-accent);
   }
 
   &:disabled {
@@ -1468,7 +850,7 @@ html[data-admin-skin='notion'] .login-container {
 }
 
 .captcha-placeholder {
-  color: var(--login-text-3);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
   font-size: 11px;
 }
 
@@ -1488,22 +870,22 @@ html[data-admin-skin='notion'] .login-container {
 }
 
 .captcha-hint {
-  color: var(--login-text-3);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
 }
 
 .captcha-error {
-  color: var(--login-danger);
+  color: var(--ui-danger-text, #d70015);
 }
 
 .captcha-refresh.ant-btn-link {
   height: 22px;
   padding: 0;
-  color: var(--login-link);
+  color: var(--ui-accent-text, #0062ce);
   font-size: 11px;
   white-space: nowrap;
 
   &:hover {
-    color: var(--login-link-hover);
+    color: var(--ui-accent, #0071ec);
   }
 }
 
@@ -1516,47 +898,48 @@ html[data-admin-skin='notion'] .login-container {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 48px;
-  border: 0 !important;
-  border-radius: 10px;
-  background: var(--login-btn-bg) !important;
-  color: #fff !important;
-  font-size: 14.5px;
+  height: 40px;
+  color: #ffffff !important;
+  font-size: var(--ui-font-body, 13px);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  box-shadow:
-    0 14px 28px -14px var(--login-btn-shadow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  letter-spacing: 0.04em;
+  background: var(--ui-accent-fill, #0071ec) !important;
+  border: 0 !important;
+  border-radius: var(--ui-radius-btn, 7px);
+  box-shadow: 0 8px 18px -10px rgba(0, 113, 236, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition:
+    background var(--ui-dur-fast, 0.16s) ease,
+    transform var(--ui-dur-press, 0.12s) var(--ui-ease-press, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    box-shadow var(--ui-dur-fast, 0.16s) ease;
 
   &:hover,
   &:focus {
-    background: var(--login-btn-hover) !important;
-    color: #fff !important;
-    transform: translateY(-1px);
-    box-shadow: 0 18px 32px -14px var(--login-btn-shadow-hover);
+    color: #ffffff !important;
+    background: var(--ui-accent-hover, #0068dc) !important;
   }
 
   &:active {
-    transform: translateY(0);
+    background: var(--ui-accent-pressed, #005fc9) !important;
+    transform: scale(0.985);
   }
 
   &:disabled,
   &.ant-btn-disabled {
-    background: var(--login-btn-disabled) !important;
-    color: #fff !important;
+    color: #ffffff !important;
+    background: var(--ui-accent-fill, #0071ec) !important;
     box-shadow: none;
+    opacity: 0.55;
     transform: none;
   }
 
   :deep(.ant-btn-loading-icon) {
-    color: #fff;
+    color: #ffffff;
   }
 }
 
 .submit-arrow {
-  font-size: 14px;
-  transition: transform 0.2s ease;
+  font-size: 13px;
+  transition: transform var(--ui-dur-fast, 0.16s) ease;
 }
 
 .login-button:hover .submit-arrow {
@@ -1564,16 +947,16 @@ html[data-admin-skin='notion'] .login-container {
 }
 
 .lock-hint {
-  margin-top: 14px;
-  color: var(--login-danger);
-  font-size: 12px;
+  margin-top: 12px;
+  color: var(--ui-danger-text, #d70015);
+  font-size: var(--ui-font-caption, 12.5px);
   line-height: 1.6;
   text-align: center;
 }
 
 .lock-hint-sub {
   margin-top: 4px;
-  color: var(--login-text-3);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
   font-size: 11px;
 }
 
@@ -1582,8 +965,8 @@ html[data-admin-skin='notion'] .login-container {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin: 18px 0 0;
-  color: var(--login-text-3);
+  margin: 16px 0 0;
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
   font-size: 11px;
   line-height: 1.5;
 
@@ -1591,139 +974,51 @@ html[data-admin-skin='notion'] .login-container {
     flex: 0 0 auto;
     width: 13px;
     height: 13px;
-    color: var(--login-security-icon);
+    color: var(--ui-accent, #0071ec);
   }
 }
 
 .login-credit {
-  position: absolute;
-  right: 0;
-  bottom: 4px;
-  left: 0;
-  color: var(--login-text-3);
-  font-family: "SFMono-Regular", Consolas, monospace;
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
+  margin: 0;
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  font-size: 11px;
+  letter-spacing: 0.04em;
   text-align: center;
 }
 
-@media (max-width: 1080px) {
-  .login-main {
-    gap: 36px;
-  }
-
-  .login-hero h1 {
-    font-size: clamp(38px, 4.6vw, 58px);
-  }
-
-  .login-card {
-    padding: 26px 26px 22px;
-  }
-
-  .login-watermark {
-    display: none;
-  }
-}
-
-@media (max-width: 880px) {
-  .login-shell {
-    padding: 0 20px;
-  }
-
+@media (max-width: 640px) {
   .login-topbar {
-    padding: 18px 0 8px;
+    padding: 16px 0 4px;
   }
 
-  .login-main {
-    grid-template-columns: 1fr;
-    gap: 26px;
-    padding: 16px 0 28px;
-  }
-
-  .login-left {
-    gap: 18px;
-    padding: 4px 0 0;
-  }
-
-  .login-hero {
-    margin: 0;
-
-    h1 {
-      font-size: clamp(28px, 7.6vw, 42px);
-    }
-  }
-
-  .hero-kicker {
-    margin-bottom: 14px;
-    font-size: 10px;
-  }
-
-  .hero-desc {
-    max-width: none;
-    margin-top: 16px;
-    font-size: 13.5px;
-    line-height: 1.8;
-  }
-
-  .loop-wrap {
-    margin-top: 20px;
-  }
-
-  .loop-head {
-    gap: 6px;
-    font-size: 9px;
-    letter-spacing: 0.1em;
-
-    &::after {
-      width: 20px;
-    }
-  }
-
-  .loop-row {
-    margin-top: 10px;
-    padding-top: 12px;
-  }
-
-  .loop-item {
-    padding: 0 4px;
-
-    i {
-      margin-bottom: 4px;
-      font-size: 8px;
-    }
-
-    b {
-      font-size: clamp(9.5px, 2.7vw, 10.5px);
-    }
-
-    span {
-      margin-top: 2px;
-      font-size: 9.5px;
-    }
-  }
-
-  .hero-foot {
-    display: none;
-  }
-
-  .login-right {
-    padding: 0;
-  }
-
-  .login-card {
-    max-width: 436px;
-    padding: 24px 22px 20px;
-  }
-
-  .login-credit {
-    position: static;
-    margin-top: 18px;
-  }
-}
-
-@media (max-width: 560px) {
   .top-note {
     display: none;
+  }
+
+  .login-main {
+    padding: 16px 0 22px;
+  }
+
+  .login-card {
+    padding: 22px 20px 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-field.ant-form-item-has-error :deep(.ant-input),
+  .login-field.ant-form-item-has-error :deep(.ant-input-affix-wrapper) {
+    animation: none;
+  }
+
+  .submit-arrow,
+  .login-button.ant-btn {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .login-card {
+    background: var(--ui-surface, #ffffff);
   }
 }
 </style>

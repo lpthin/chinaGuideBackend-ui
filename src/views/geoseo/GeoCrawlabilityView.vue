@@ -3,8 +3,19 @@
     <!-- 「六项实测」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
     <PageTitle :embedded="props.embedded">
       <template #extra>
-        <a-space>
-          <a-button :loading="loading" :disabled="loading" @click="loadAll">刷新</a-button>
+        <div class="header-tools">
+          <button
+            type="button"
+            class="glass-control"
+            :class="{ 'is-spinning': loading }"
+            :disabled="loading"
+            aria-label="刷新"
+            title="刷新"
+            @click="loadAll"
+          >
+            <ReloadOutlined />
+            <span>刷新</span>
+          </button>
           <a-tooltip :title="BACKFILL_HINT">
             <a-button
               :disabled="!canRun || needsTenant || running || backfilling || !snapshot?.siteId"
@@ -17,7 +28,11 @@
           <a-tooltip :title="RUN_HINT">
             <a-button type="primary" :disabled="!canRun || needsTenant" :loading="running" @click="runOnce">跑一次</a-button>
           </a-tooltip>
-        </a-space>
+          <button type="button" class="glass-control" @click="basisSheetOpen = true">
+            <InfoCircleOutlined />
+            <span>口径说明</span>
+          </button>
+        </div>
       </template>
     </PageTitle>
 
@@ -28,261 +43,327 @@
     <state-block v-if="needsTenant" state="empty" :title="NO_TENANT_TITLE" :next="NO_TENANT_NEXT" />
 
     <a-spin v-else :spinning="loading">
-      <state-block v-if="loadError" state="error" :detail="loadError" />
+      <div class="crawl-content">
+        <state-block v-if="loadError" state="error" :detail="loadError" />
 
-      <template v-else>
-        <div v-if="snapshot && !snapshot.neverRun" class="audit-headline">{{ headline(snapshot) }}</div>
-        <div v-if="!canRun" class="audit-permission-note">
-          「跑一次」体检挂平台侧权限（seo:audit:run）；首包正文快照的缺失可由有页面管理权限
-          （portal:page:manage）的账号自行补齐或重建。
-        </div>
-
-        <div v-if="snapshot?.neverRun" class="audit-never-run">
-          <state-block state="empty" :title="NEVER_RUN_TITLE" :next="NEVER_RUN_NEXT" />
-        </div>
-
-        <div v-if="countChips.length" class="audit-counts">
-          <a-space wrap size="small">
-            <a-button
-              size="small"
-              :type="verdictFilter === null ? 'primary' : 'default'"
-              data-filter="ALL"
-              @click="verdictFilter = null"
-            >
-              全部 {{ rows.length }} 项
-            </a-button>
-            <a-button
-              v-for="chip in countChips"
-              :key="chip.key"
-              size="small"
-              :type="verdictFilter === chip.key ? 'primary' : 'default'"
-              :data-filter="chip.key"
-              @click="toggleVerdictFilter(chip.key)"
-            >
-              {{ chip.text }}
-            </a-button>
-          </a-space>
-          <span v-if="verdictFilter" class="audit-counts__hint">
-            当前只看「{{ activeVerdictText }}」，点同一项或「全部」取消筛选
-          </span>
-        </div>
-
-        <!-- 首包正文覆盖率（FR-08）：独立卡片，与六项并列；缺失清单 ≤50 条，每行都能自己补/重建 -->
-        <a-card v-if="coverage" class="audit-row audit-coverage" size="small">
-          <template #title>
-            <span class="audit-row__label">首包正文覆盖率</span>
-          </template>
-          <template #extra>
-            <a-tooltip :title="REBUILD_HINT">
-              <a-button
-                size="small"
-                :disabled="!canFixSnapshot || rebuilding || !coverage.snapshotEnabled"
-                :loading="rebuilding"
-                @click="rebuildSnapshots"
-              >
-                重建本站快照
-              </a-button>
-            </a-tooltip>
-          </template>
-          <div class="audit-coverage__stats">
-            <template v-if="coverage.snapshotEnabled">
-              <span>已发布页面 {{ coverage.publishedPages }} 页 × 语言 {{ coverage.locales.length }} 档</span>
-              <span>ok {{ coverage.ok }} / 已过期 {{ coverage.stale }} / 失败 {{ coverage.error }}</span>
-              <span class="audit-coverage__ratio">
-                覆盖率 {{ coverage.coverage == null ? PH_DASH : `${coverage.coverage}%` }}
-              </span>
-            </template>
-            <template v-else>
-              <span>
-                快照总开关没开，或这一站不在平台灰度名单里（app.portal.snapshot.enabled / site-ids）：
-                未启用时这里不列缺失项，避免把只能平台改的配置问题摆成客户的问题
-              </span>
-            </template>
+        <template v-else>
+          <div v-if="(snapshot && !snapshot.neverRun) || !canRun" class="crawl-lead">
+            <div v-if="snapshot && !snapshot.neverRun" class="audit-headline">{{ headline(snapshot) }}</div>
+            <div v-if="!canRun" class="audit-permission-note">
+              「跑一次」体检挂平台侧权限（seo:audit:run）；首包正文快照的缺失可由有页面管理权限
+              （portal:page:manage）的账号自行补齐或重建。
+            </div>
           </div>
 
-          <template v-if="coverage.snapshotEnabled">
-            <div v-if="coverage.missing.length" class="audit-coverage__fixbar">
-              <template v-if="canFixSnapshot">
-                <span data-action="select-all-missing">
-                  <a-checkbox
-                    :checked="allMissingSelected"
-                    :indeterminate="someMissingSelected"
-                    :disabled="healing || rebuilding || !!rebuildingEntryKey"
-                    @change="(e: any) => toggleSelectAllMissing(!!e.target.checked)"
+          <UiCard v-if="snapshot?.neverRun" class="audit-never-run" padding="md">
+            <state-block state="empty" :title="NEVER_RUN_TITLE" :next="NEVER_RUN_NEXT" />
+          </UiCard>
+
+          <!-- 四档计数工具条：玻璃只在这条筛选条与页头控件上，下面的内容卡仍是纯白不透明 -->
+          <div v-if="countChips.length" class="audit-counts">
+            <div class="audit-counts__chips">
+              <button
+                type="button"
+                class="filter-chip"
+                :class="{ 'is-active': verdictFilter === null }"
+                data-filter="ALL"
+                @click="verdictFilter = null"
+              >
+                全部 {{ rows.length }} 项
+              </button>
+              <button
+                v-for="chip in countChips"
+                :key="chip.key"
+                type="button"
+                class="filter-chip"
+                :class="{ 'is-active': verdictFilter === chip.key }"
+                :data-filter="chip.key"
+                @click="toggleVerdictFilter(chip.key)"
+              >
+                {{ chip.text }}
+              </button>
+            </div>
+            <span v-if="verdictFilter" class="audit-counts__hint">
+              当前只看「{{ activeVerdictText }}」，点同一项或「全部」取消筛选
+            </span>
+          </div>
+
+          <!-- 首包正文覆盖率（FR-08）：独立纯白卡片，与六项并列；缺失清单 ≤50 条，每行都能自己补/重建 -->
+          <UiCard v-if="coverage" class="audit-coverage" padding="none">
+            <template #header>
+              <div class="card-head">
+                <div class="card-head__names">
+                  <h3 class="card-title"><span class="audit-row__label">首包正文覆盖率</span></h3>
+                </div>
+                <a-tooltip :title="REBUILD_HINT">
+                  <a-button
+                    size="small"
+                    :disabled="!canFixSnapshot || rebuilding || !coverage.snapshotEnabled"
+                    :loading="rebuilding"
+                    @click="rebuildSnapshots"
                   >
-                    全选（{{ coverage.missing.length }} 条）
-                  </a-checkbox>
-                </span>
-                <a-button
-                  size="small"
-                  type="primary"
-                  :loading="healing"
-                  :disabled="!selectedMissingEntries.length || healing || rebuilding || !!rebuildingEntryKey"
-                  data-action="fix-selected-missing"
-                  @click="fixSelectedMissing"
-                >
-                  {{ fixMissingButtonText }}
-                </a-button>
-                <span v-if="healing" class="audit-coverage__current" data-testid="crawl-fix-current">
-                  {{ latestFixLog || '正在提交重建任务…' }}
-                </span>
-                <span v-else-if="!selectedMissingEntries.length" class="audit-coverage__missing-hint">
-                  勾选要修复的问题，或直接勾全选后再点一键修复
+                    重建本站快照
+                  </a-button>
+                </a-tooltip>
+              </div>
+            </template>
+
+            <div class="audit-coverage__stats">
+              <template v-if="coverage.snapshotEnabled">
+                <span class="coverage-stat">已发布页面 {{ coverage.publishedPages }} 页 × 语言 {{ coverage.locales.length }} 档</span>
+                <span class="coverage-stat">ok {{ coverage.ok }} / 已过期 {{ coverage.stale }} / 失败 {{ coverage.error }}</span>
+                <span class="audit-coverage__ratio">
+                  覆盖率 {{ coverage.coverage == null ? PH_DASH : `${coverage.coverage}%` }}
                 </span>
               </template>
-              <span v-else class="audit-coverage__missing-hint">
-                补齐快照需要页面管理权限（portal:page:manage）
-              </span>
-              <span class="audit-coverage__missing-hint">
-                只重新渲染已发布页面生成首包正文快照，幂等、不调模型、不花配额
-              </span>
+              <template v-else>
+                <span class="coverage-disabled">
+                  快照总开关没开，或这一站不在平台灰度名单里（app.portal.snapshot.enabled / site-ids）：
+                  未启用时这里不列缺失项，避免把只能平台改的配置问题摆成客户的问题
+                </span>
+              </template>
             </div>
 
-            <div v-if="healing || fixLogs.length" class="audit-coverage__log" data-testid="crawl-fix-log">
-              <div class="audit-coverage__log-head">
-                <span class="audit-coverage__log-title">修复步骤日志</span>
-                <span class="audit-coverage__log-status" :class="{ 'is-running': healing }">
-                  {{ healing ? '后端逐页重建中，实时更新…' : '已结束' }}
+            <template v-if="coverage.snapshotEnabled">
+              <div v-if="coverage.missing.length" class="audit-coverage__fixbar">
+                <template v-if="canFixSnapshot">
+                  <span data-action="select-all-missing">
+                    <a-checkbox
+                      :checked="allMissingSelected"
+                      :indeterminate="someMissingSelected"
+                      :disabled="healing || rebuilding || !!rebuildingEntryKey"
+                      @change="(e: any) => toggleSelectAllMissing(!!e.target.checked)"
+                    >
+                      全选（{{ coverage.missing.length }} 条）
+                    </a-checkbox>
+                  </span>
+                  <a-button
+                    size="small"
+                    :loading="healing"
+                    :disabled="!selectedMissingEntries.length || healing || rebuilding || !!rebuildingEntryKey"
+                    data-action="fix-selected-missing"
+                    @click="fixSelectedMissing"
+                  >
+                    {{ fixMissingButtonText }}
+                  </a-button>
+                  <span v-if="healing" class="audit-coverage__current" data-testid="crawl-fix-current">
+                    {{ latestFixLog || '正在提交重建任务…' }}
+                  </span>
+                  <span v-else-if="!selectedMissingEntries.length" class="audit-coverage__missing-hint">
+                    勾选要修复的问题，或直接勾全选后再点一键修复
+                  </span>
+                </template>
+                <span v-else class="audit-coverage__missing-hint">
+                  补齐快照需要页面管理权限（portal:page:manage）
+                </span>
+                <span class="audit-coverage__missing-hint">
+                  只重新渲染已发布页面生成首包正文快照，幂等、不调模型、不花配额
                 </span>
               </div>
-              <div ref="fixLogRef" class="audit-coverage__log-body">
-                <div v-for="(line, idx) in fixLogs" :key="idx" class="audit-coverage__log-line">{{ line }}</div>
-              </div>
-            </div>
 
-            <a-collapse
-              v-if="coverage.missing.length"
-              ghost
-              class="audit-coverage__missing"
-              :default-active-key="['missing']"
-            >
-              <a-collapse-panel key="missing" :header="`缺失与异常清单（${coverage.missing.length} 条）`">
-                <div v-if="missingChips.length > 1" class="audit-coverage__filters">
-                  <a-button
-                    v-for="chip in missingChips"
-                    :key="chip.key"
-                    size="small"
-                    :type="missingFilter === chip.key ? 'primary' : 'default'"
-                    :data-missing-filter="chip.key"
-                    @click="missingFilter = chip.key"
-                  >
-                    {{ chip.text }}
-                  </a-button>
-                </div>
-                <div
-                  v-for="entry in visibleMissing"
-                  :key="entryKey(entry)"
-                  class="audit-coverage__missing-line"
-                  :data-status="entry.status"
-                >
-                  <a-checkbox
-                    v-if="canFixSnapshot"
-                    class="audit-coverage__missing-check"
-                    :checked="isMissingSelected(entry)"
-                    :disabled="healing || rebuilding || !!rebuildingEntryKey"
-                    @change="() => toggleMissingSelection(entry)"
-                  />
-                  <a-tag :color="missingTagColor(entry.status)" class="audit-coverage__missing-status">
-                    {{ missingStatusLabel(entry.status) }}
-                  </a-tag>
-                  <span class="audit-coverage__missing-path">
-                    <template v-if="entry.title">{{ entry.title }} · </template>{{ entry.path }}
+              <div v-if="healing || fixLogs.length" class="audit-coverage__log" data-testid="crawl-fix-log">
+                <div class="audit-coverage__log-head">
+                  <span class="audit-coverage__log-title">修复步骤日志</span>
+                  <span class="audit-coverage__log-status" :class="{ 'is-running': healing }">
+                    {{ healing ? '后端逐页重建中，实时更新…' : '已结束' }}
                   </span>
-                  <span class="audit-coverage__missing-locale">{{ entry.locale }}</span>
-                  <span class="audit-coverage__missing-reason">{{ missingStatusHint(entry) }}</span>
-                  <a-button
-                    v-if="canFixSnapshot && entry.slug"
-                    size="small"
-                    type="link"
-                    class="audit-coverage__missing-action"
-                    :loading="rebuildingEntryKey === entryKey(entry)"
-                    :disabled="healing || rebuilding || !!rebuildingEntryKey"
-                    @click="rebuildEntry(entry)"
-                  >
-                    {{ missingActionLabel(entry.status) }}
-                  </a-button>
-                  <span v-else-if="!canFixSnapshot" class="audit-coverage__missing-hint">需要页面管理权限</span>
                 </div>
-              </a-collapse-panel>
-            </a-collapse>
-          </template>
-        </a-card>
-
-        <a-card
-          v-for="row in visibleRows"
-          :key="row.checkKey"
-          class="audit-row"
-          :data-check-key="row.checkKey"
-          :data-verdict="verdictOf(row) || 'absent'"
-          size="small"
-        >
-          <template #title>
-            <span class="audit-row__label">{{ row.label }}</span>
-          </template>
-          <template #extra>
-            <status-tag
-              domain="geoCrawlabilityVerdict"
-              :status="verdictOf(row)"
-              :label="verdictLabelOf(vocabulary, row)"
-            />
-          </template>
-
-          <div class="audit-row__observed">
-            <template v-if="row.kind === 'item'">
-              <span class="audit-row__observed-text">{{ row.item.observedValue || PH_DASH }}</span>
-              <span v-if="fractionText(row.item)" class="audit-row__fraction">{{ fractionText(row.item) }}</span>
-            </template>
-            <template v-else>
-              <span class="audit-row__observed-text">{{ PH_NOT_RUN }}</span>
-            </template>
-          </div>
-
-          <p v-if="reasonText(row.kind === 'item' ? row.item : null)" class="audit-row__reason">
-            {{ reasonText(row.kind === 'item' ? row.item : null) }}
-          </p>
-
-          <a-descriptions :column="1" size="small" class="audit-row__criteria">
-            <a-descriptions-item v-if="verdictDefinitionOf(vocabulary, row)" label="这一档说什么">
-              {{ verdictDefinitionOf(vocabulary, row) }}
-            </a-descriptions-item>
-            <a-descriptions-item v-if="howMeasuredOf(vocabulary, row)" label="怎么测的">
-              {{ howMeasuredOf(vocabulary, row) }}
-            </a-descriptions-item>
-            <a-descriptions-item v-if="passCriterionOf(vocabulary, row)" label="凭什么算通过">
-              {{ passCriterionOf(vocabulary, row) }}
-            </a-descriptions-item>
-            <a-descriptions-item v-if="whyItMattersOf(vocabulary, row)" label="为什么重要">
-              {{ whyItMattersOf(vocabulary, row) }}
-            </a-descriptions-item>
-            <a-descriptions-item v-if="row.kind === 'item' && row.item.measuredAt" label="测于">
-              {{ measuredAtText(row.item) }}
-            </a-descriptions-item>
-          </a-descriptions>
-
-          <a-collapse v-if="row.kind === 'item' && evidenceLines(row.item).length" ghost class="audit-row__evidence">
-            <a-collapse-panel key="evidence" header="证据（这一行的原始读数）">
-              <div v-for="line in evidenceLines(row.item)" :key="line.key" class="audit-row__evidence-line">
-                <span class="audit-row__evidence-key">{{ line.key }}</span>
-                <span class="audit-row__evidence-value">{{ line.value }}</span>
+                <div ref="fixLogRef" class="audit-coverage__log-body">
+                  <div v-for="(line, idx) in fixLogs" :key="idx" class="audit-coverage__log-line">{{ line }}</div>
+                </div>
               </div>
-            </a-collapse-panel>
-          </a-collapse>
 
-          <div v-if="fixActionLabel(row)" class="audit-row__fix">
-            <a-button
-              size="small"
-              type="primary"
-              :disabled="!canFixRow(row)"
-              :loading="(row.checkKey === 'schema_coverage' && backfilling) || (row.checkKey === 'ssr_first_packet' && rebuilding)"
-              @click="fixRow(row)"
+              <a-collapse
+                v-if="coverage.missing.length"
+                ghost
+                class="audit-coverage__missing"
+                :default-active-key="['missing']"
+              >
+                <a-collapse-panel key="missing" :header="`缺失与异常清单（${coverage.missing.length} 条）`">
+                  <div v-if="missingChips.length > 1" class="audit-coverage__filters">
+                    <button
+                      v-for="chip in missingChips"
+                      :key="chip.key"
+                      type="button"
+                      class="filter-chip"
+                      :class="{ 'is-active': missingFilter === chip.key }"
+                      :data-missing-filter="chip.key"
+                      @click="missingFilter = chip.key"
+                    >
+                      {{ chip.text }}
+                    </button>
+                  </div>
+                  <div
+                    v-for="entry in visibleMissing"
+                    :key="entryKey(entry)"
+                    class="audit-coverage__missing-line"
+                    :data-status="entry.status"
+                  >
+                    <a-checkbox
+                      v-if="canFixSnapshot"
+                      class="audit-coverage__missing-check"
+                      :checked="isMissingSelected(entry)"
+                      :disabled="healing || rebuilding || !!rebuildingEntryKey"
+                      @change="() => toggleMissingSelection(entry)"
+                    />
+                    <a-tag :color="missingTagColor(entry.status)" class="audit-coverage__missing-status">
+                      {{ missingStatusLabel(entry.status) }}
+                    </a-tag>
+                    <span class="audit-coverage__missing-path">
+                      <template v-if="entry.title">{{ entry.title }} · </template>{{ entry.path }}
+                    </span>
+                    <span class="audit-coverage__missing-locale">{{ entry.locale }}</span>
+                    <span class="audit-coverage__missing-reason">{{ missingStatusHint(entry) }}</span>
+                    <a-button
+                      v-if="canFixSnapshot && entry.slug"
+                      size="small"
+                      type="link"
+                      class="audit-coverage__missing-action"
+                      :loading="rebuildingEntryKey === entryKey(entry)"
+                      :disabled="healing || rebuilding || !!rebuildingEntryKey"
+                      @click="rebuildEntry(entry)"
+                    >
+                      {{ missingActionLabel(entry.status) }}
+                    </a-button>
+                    <span v-else-if="!canFixSnapshot" class="audit-coverage__missing-hint">需要页面管理权限</span>
+                  </div>
+                </a-collapse-panel>
+              </a-collapse>
+            </template>
+          </UiCard>
+
+          <!-- 六项实测：六格恒占六格，每格一张纯白卡；判据与证据按需展开，SSR 那一行不灰、不藏、不改档 -->
+          <div class="audit-grid">
+            <UiCard
+              v-for="row in visibleRows"
+              :key="row.checkKey"
+              class="audit-row"
+              :data-check-key="row.checkKey"
+              :data-verdict="verdictOf(row) || 'absent'"
+              padding="none"
             >
-              {{ fixActionLabel(row) }}
-            </a-button>
-            <span v-if="!canFixRow(row)" class="audit-row__fix-hint">{{ fixRowPermissionHint(row) }}</span>
+              <template #header>
+                <div class="audit-row__head">
+                  <span class="audit-row__label">{{ row.label }}</span>
+                  <status-tag
+                    domain="geoCrawlabilityVerdict"
+                    :status="verdictOf(row)"
+                    :label="verdictLabelOf(vocabulary, row)"
+                  />
+                </div>
+              </template>
+
+              <div class="audit-row__observed">
+                <template v-if="row.kind === 'item'">
+                  <span class="audit-row__observed-text">{{ row.item.observedValue || PH_DASH }}</span>
+                  <span v-if="fractionText(row.item)" class="audit-row__fraction">{{ fractionText(row.item) }}</span>
+                </template>
+                <template v-else>
+                  <span class="audit-row__observed-text">{{ PH_NOT_RUN }}</span>
+                </template>
+              </div>
+
+              <p v-if="reasonText(row.kind === 'item' ? row.item : null)" class="audit-row__reason">
+                {{ reasonText(row.kind === 'item' ? row.item : null) }}
+              </p>
+
+              <details
+                v-if="verdictDefinitionOf(vocabulary, row) || howMeasuredOf(vocabulary, row) || passCriterionOf(vocabulary, row) || whyItMattersOf(vocabulary, row) || (row.kind === 'item' && row.item.measuredAt)"
+                class="audit-row__criteria"
+              >
+                <summary>判据与口径</summary>
+                <dl class="criteria-list">
+                  <div v-if="verdictDefinitionOf(vocabulary, row)" class="criteria-item">
+                    <dt>这一档说什么</dt>
+                    <dd>{{ verdictDefinitionOf(vocabulary, row) }}</dd>
+                  </div>
+                  <div v-if="howMeasuredOf(vocabulary, row)" class="criteria-item">
+                    <dt>怎么测的</dt>
+                    <dd>{{ howMeasuredOf(vocabulary, row) }}</dd>
+                  </div>
+                  <div v-if="passCriterionOf(vocabulary, row)" class="criteria-item">
+                    <dt>凭什么算通过</dt>
+                    <dd>{{ passCriterionOf(vocabulary, row) }}</dd>
+                  </div>
+                  <div v-if="whyItMattersOf(vocabulary, row)" class="criteria-item">
+                    <dt>为什么重要</dt>
+                    <dd>{{ whyItMattersOf(vocabulary, row) }}</dd>
+                  </div>
+                  <div v-if="row.kind === 'item' && row.item.measuredAt" class="criteria-item">
+                    <dt>测于</dt>
+                    <dd>{{ measuredAtText(row.item) }}</dd>
+                  </div>
+                </dl>
+              </details>
+
+              <details
+                v-if="row.kind === 'item' && evidenceLines(row.item).length"
+                class="audit-row__evidence"
+              >
+                <summary>证据（这一行的原始读数）</summary>
+                <div class="audit-row__evidence-list">
+                  <div v-for="line in evidenceLines(row.item)" :key="line.key" class="audit-row__evidence-line">
+                    <span class="audit-row__evidence-key">{{ line.key }}</span>
+                    <span class="audit-row__evidence-value">{{ line.value }}</span>
+                  </div>
+                </div>
+              </details>
+
+              <div v-if="fixActionLabel(row)" class="audit-row__fix">
+                <a-button
+                  size="small"
+                  :disabled="!canFixRow(row)"
+                  :loading="(row.checkKey === 'schema_coverage' && backfilling) || (row.checkKey === 'ssr_first_packet' && rebuilding)"
+                  @click="fixRow(row)"
+                >
+                  {{ fixActionLabel(row) }}
+                </a-button>
+                <span v-if="!canFixRow(row)" class="audit-row__fix-hint">{{ fixRowPermissionHint(row) }}</span>
+              </div>
+            </UiCard>
           </div>
-        </a-card>
-      </template>
+        </template>
+      </div>
     </a-spin>
+
+    <!-- 口径说明：长提示与权限说明收进居中玻璃 Sheet，主屏只留一句读数与动作 -->
+    <UiSheet
+      v-model:open="basisSheetOpen"
+      title="口径说明"
+      :width="540"
+      confirm-text="知道了"
+      @confirm="basisSheetOpen = false"
+    >
+      <section class="sheet-section">
+        <h4 class="sheet-section__label">这一屏怎么读</h4>
+        <dl class="rule-list">
+          <div class="rule-row">
+            <dt>六项体检</dt>
+            <dd>
+              六项各占一格，库里缺哪项就写「未跑过」，不会静悄悄少一行；项名、判据、取数句与四档口径都来自后端词表与每行自带字段，界面不另抄一份中文。
+            </dd>
+          </div>
+          <div class="rule-row">
+            <dt>跑一次</dt>
+            <dd>{{ RUN_HINT }}</dd>
+          </div>
+          <div class="rule-row">
+            <dt>补齐结构化数据</dt>
+            <dd>{{ BACKFILL_HINT }}</dd>
+          </div>
+          <div class="rule-row">
+            <dt>重建首包正文快照</dt>
+            <dd>{{ REBUILD_HINT }}</dd>
+          </div>
+          <div class="rule-row">
+            <dt>权限</dt>
+            <dd>
+              「跑一次」体检挂平台侧权限（seo:audit:run）；首包正文快照的缺失可由有页面管理权限（portal:page:manage）的账号自行补齐或重建。
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </UiSheet>
   </div>
 </template>
 
@@ -305,6 +386,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import message from 'ant-design-vue/es/message'
 import Modal from 'ant-design-vue/es/modal'
+import { InfoCircleOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import StateBlock from '../../components/StateBlock.vue'
 import StatusTag from '../../components/StatusTag.vue'
 import {
@@ -352,6 +434,7 @@ import {
 import PageTitle from '../../components/PageTitle.vue'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
+import { UiCard, UiSheet } from '../../components/ui'
 
 // 2026-12-20：本页收编进「诊断工作台 → SEO 诊断台」的「抓取与索引」页签；
 // 内嵌时藏掉页头大标题，只保留右上角的「刷新 / 补齐 / 跑一次」动作，旧路由仍可直达。
@@ -395,6 +478,8 @@ const missingFilter = ref<MissingStatusFilter>('all')
 const selectedMissingKeys = ref<string[]>([])
 const fixLogs = ref<string[]>([])
 const fixLogRef = ref<HTMLElement | null>(null)
+/** 口径说明 Sheet：长提示与权限说明收在这里，主屏不常驻 */
+const basisSheetOpen = ref(false)
 const latestFixLog = computed(() =>
   fixLogs.value.length ? fixLogs.value[fixLogs.value.length - 1] : ''
 )
@@ -765,50 +850,222 @@ onMounted(() => {
 </script>
 
 <style scoped lang="less">
-.audit-headline {
-  margin-bottom: 12px;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+/* 留白归外壳（.workspace-area 给一次 32px）：本页只负责排版，不再叠第二层 padding */
+.geo-crawlability-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  width: 100%;
+  min-width: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+
+  :deep(.page-title) {
+    margin-bottom: 0;
+  }
 }
 
-.audit-permission-note,
-.audit-never-run {
-  margin-bottom: 12px;
+.header-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 页头玻璃控件（刷新 / 口径说明）：玻璃只在这类工具控件、筛选条与 Sheet 上，内容卡仍是纯白 */
+.glass-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--ui-control-height-md);
+  padding: 0 11px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-glass-popover-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  svg {
+    color: var(--ui-label-2);
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--ui-control-bg);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  &.is-spinning svg {
+    animation: crawl-spin 0.9s linear infinite;
+  }
+}
+
+@keyframes crawl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 筛选筹码：原生按钮，选中态用主色浅底而不是第二颗蓝色实心主按钮 */
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--ui-control-height-sm);
+  padding: 0 11px;
+  color: var(--ui-label-2);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-pill);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover {
+    background: var(--ui-control-bg-hover);
+    color: var(--ui-label);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  &.is-active {
+    color: var(--ui-accent-text);
+    font-weight: 600;
+    background: var(--ui-accent-soft);
+    border-color: var(--ui-accent);
+  }
+}
+
+.crawl-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  min-width: 0;
+}
+
+.crawl-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.audit-headline {
+  padding: 0 2px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
 .audit-permission-note {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  padding: 0 2px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
+/* 玻璃筛选工具条：玻璃只在这里，下面内容卡仍是纯白不透明 */
 .audit-counts {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: 8px 10px;
+  padding: 8px 10px;
+  background: var(--ui-glass-popover-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+
+  &__chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
 
   &__hint {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 }
 
-.audit-row__fix {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.audit-row__fix-hint {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
-}
-
-/* 首包正文覆盖率卡片（FR-08）：与六项并列的独立卡片，不在行内挤 */
+/* ── 首包正文覆盖率卡片（FR-08）：独立纯白卡，与六项并列 ── */
 .audit-coverage {
-  margin-bottom: 12px;
+  :deep(.ui-card__header) {
+    align-items: center;
+    padding: 12px 16px 10px;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ui-card__body) {
+    min-width: 0;
+    padding: 14px 16px 16px;
+  }
+
+  &__stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &__ratio {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    color: var(--ui-accent-text);
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+    background: var(--ui-accent-soft);
+    border-radius: var(--ui-radius-pill);
+  }
 
   &__fixbar {
     display: flex;
@@ -822,35 +1079,33 @@ onMounted(() => {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-
-  &__missing-fix {
+    gap: 6px;
     margin-bottom: 8px;
   }
 
   &__missing-hint,
   &__fix-hint {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__current {
-    color: var(--admin-primary, #2563eb);
-    font-size: var(--admin-font-size-caption);
     max-width: 100%;
     overflow: hidden;
+    color: var(--ui-accent-text);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   &__log {
-    margin-top: 8px;
-    border: 1px solid var(--admin-border-soft, #e5e7eb);
-    border-radius: 8px;
-    background: var(--admin-surface-soft, #fafbfc);
+    margin-top: 10px;
     padding: 8px 10px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-sm);
   }
 
   &__log-head {
@@ -862,137 +1117,377 @@ onMounted(() => {
   }
 
   &__log-title {
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
     font-weight: 600;
-    color: var(--admin-text-primary, #1f2937);
   }
 
   &__log-status {
-    font-size: 12px;
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+
     &.is-running {
-      color: var(--admin-primary, #2563eb);
+      color: var(--ui-accent-text);
     }
   }
 
   &__log-body {
-    max-height: 140px;
-    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 12px;
+    max-height: 160px;
+    overflow-y: auto;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
     line-height: 1.5;
-    color: var(--admin-text-secondary, #4b5563);
   }
 
   &__log-line {
     word-break: break-all;
   }
 
-  &__stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-dense);
-  }
-
-  &__ratio {
-    font-weight: 600;
-    color: var(--admin-text-primary);
-  }
-
   &__missing {
-    margin-top: 8px;
+    margin-top: 10px;
 
-    &-line {
-      display: flex;
-      align-items: baseline;
-      flex-wrap: wrap;
-      gap: 8px;
-      padding: 4px 0;
-      font-size: var(--admin-font-size-caption);
-      border-top: 1px dashed var(--admin-border-soft, #eef1f6);
+    :deep(.ant-collapse-header) {
+      align-items: center !important;
+      padding: 8px 2px !important;
+      color: var(--ui-label);
+      font-size: var(--ui-font-caption);
+      font-weight: 600;
     }
 
-    &-status {
-      flex-shrink: 0;
-      margin-right: 0;
+    :deep(.ant-collapse-content-box) {
+      padding: 0 2px !important;
     }
+  }
 
-    &-path {
-      color: var(--admin-text-primary);
-      word-break: break-all;
-    }
+  &__missing-line {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 0;
+    font-size: var(--ui-font-caption);
+    line-height: 1.5;
+    border-top: 1px solid var(--ui-hairline);
+  }
 
-    &-locale {
-      color: var(--admin-text-muted);
-      flex-shrink: 0;
-    }
+  &__missing-status {
+    flex-shrink: 0;
+    margin-right: 0;
+  }
 
-    &-reason {
-      color: var(--admin-burn-text);
-    }
+  &__missing-path {
+    color: var(--ui-label);
+    word-break: break-all;
+  }
 
-    &-action {
-      margin-left: auto;
-      padding: 0;
-      height: auto;
-      flex-shrink: 0;
-    }
+  &__missing-locale {
+    flex-shrink: 0;
+    color: var(--ui-label-3);
+  }
 
-    &-check {
-      flex-shrink: 0;
-    }
+  &__missing-reason {
+    color: var(--ui-orange-text);
+  }
+
+  &__missing-action {
+    flex-shrink: 0;
+    height: auto;
+    margin-left: auto;
+    padding: 0;
+  }
+
+  &__missing-check {
+    flex-shrink: 0;
+  }
+}
+
+.coverage-stat {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-pill);
+}
+
+.coverage-disabled {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.6;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.card-head__names {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.card-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+
+  .audit-row__label {
+    font-size: inherit;
+  }
+}
+
+/* ── 六项实测：两列纯白卡片（窄屏单列） ── */
+.audit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-gap);
+  align-items: start;
+
+  @media (max-width: 960px) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 .audit-row {
-  margin-bottom: 12px;
+  overflow: hidden;
+
+  :deep(.ui-card__header) {
+    align-items: center;
+    padding: 12px 14px 10px;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ui-card__body) {
+    min-width: 0;
+    padding: 12px 14px 14px;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+  }
 
   &__label {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: -0.01em;
   }
 
   &__observed {
     display: flex;
     align-items: baseline;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   &__observed-text {
-    color: var(--admin-text-primary);
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: -0.015em;
+    word-break: break-word;
   }
 
   &__fraction {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    flex: none;
+    padding: 1px 8px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-pill);
   }
 
   &__reason {
-    margin: 8px 0 0;
-    color: var(--admin-burn-text);
+    margin: 10px 0 0;
+    padding: 8px 10px;
+    color: var(--ui-orange-text);
+    font-size: var(--ui-font-caption);
+    line-height: 1.55;
+    background: var(--ui-surface-subtle);
+    border-left: 2px solid var(--ui-orange-text);
+    border-radius: var(--ui-radius-sm);
   }
 
-  &__criteria {
-    margin-top: 12px;
+  &__criteria,
+  &__evidence {
+    margin-top: 10px;
+    font-size: var(--ui-font-caption);
+    line-height: 1.5;
+
+    summary {
+      color: var(--ui-label-2);
+      font-weight: 500;
+      cursor: pointer;
+      transition: color var(--ui-dur-fast) ease;
+    }
+
+    summary:hover {
+      color: var(--ui-label);
+    }
+  }
+
+  &__evidence-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-sm);
   }
 
   &__evidence-line {
     display: flex;
     gap: 8px;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
   }
 
   &__evidence-key {
-    color: var(--admin-text-muted);
     flex-shrink: 0;
+    color: var(--ui-label-3);
   }
 
   &__evidence-value {
-    color: var(--admin-text-primary);
+    color: var(--ui-label-2);
     word-break: break-all;
+  }
+
+  &__fix {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  &__fix-hint {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+  }
+}
+
+.criteria-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-sm);
+}
+
+.criteria-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+
+  dt {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.55;
+    word-break: break-word;
+  }
+}
+
+/* ── 口径说明 Sheet ── */
+.sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sheet-section__label {
+  margin: 0 0 0 2px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  font-weight: 500;
+}
+
+.rule-list {
+  margin: 0;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.rule-row {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px 12px;
+
+  & + & {
+    border-top: 1px solid var(--ui-hairline);
+  }
+
+  dt {
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.55;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-control,
+  .audit-counts {
+    background: var(--ui-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-control,
+  .filter-chip,
+  .audit-row__criteria summary,
+  .audit-row__evidence summary {
+    transition: none;
+  }
+
+  .glass-control.is-spinning svg {
+    animation: none;
   }
 }
 </style>

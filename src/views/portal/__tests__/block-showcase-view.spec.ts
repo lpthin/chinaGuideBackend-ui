@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { Button, Input, InputNumber, Select, Textarea } from 'ant-design-vue'
 import BlockShowcaseView from '../BlockShowcaseView.vue'
 import { blockDefsApi, type BlockDefRow, type BlockUsageRow } from '../../../api/blockDefs'
+import { portalSkeletonsApi } from '../../../api/portalSkeletons'
 
 /** 参考站「已沉淀成 X」的回指会带 ?blockKey=：组件库要把关键词填好，只剩那一行 */
 const routeQuery = vi.hoisted(() => ({ current: {} as Record<string, string> }))
@@ -49,6 +50,11 @@ vi.mock('../../../api/blockDefs', () => ({
     remove: vi.fn()
   },
   default: { blockDefsApi: {} }
+}))
+
+// 模板状态中文只认 /admin/portal/skeletons/statuses 这一份词表
+vi.mock('../../../api/portalSkeletons', () => ({
+  portalSkeletonsApi: { statusLabels: vi.fn() }
 }))
 
 const PASS_THROUGH = (name: string) => ({
@@ -326,6 +332,11 @@ beforeEach(() => {
   document.body.innerHTML = ''
   vi.clearAllMocks()
   routeQuery.current = {}
+  vi.mocked(portalSkeletonsApi.statusLabels).mockResolvedValue({
+    published: '已发布',
+    draft: '草稿',
+    retired: '已退役'
+  } as any)
 })
 
 describe('来自参考站的 ?blockKey= 深链', () => {

@@ -195,15 +195,17 @@ defineExpose({ loadEstimate, loadRuns, reset })
       next="回到本步往上填好平台与重复次数并保存计划，这里才有可预估的对象" />
 
     <template v-else>
-      <table v-if="estimate" class="geo-run-panel__estimate">
-        <tbody>
-          <tr v-for="line in lines" :key="line.label">
-            <th>{{ line.label }}</th>
-            <td class="geo-run-panel__estimate-value">{{ line.value }}</td>
-            <td class="geo-run-panel__estimate-note">{{ line.note }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div v-if="estimate" class="geo-run-panel__receipt">
+        <table class="geo-run-panel__estimate">
+          <tbody>
+            <tr v-for="line in lines" :key="line.label">
+              <th>{{ line.label }}</th>
+              <td class="geo-run-panel__estimate-value">{{ line.value }}</td>
+              <td class="geo-run-panel__estimate-note">{{ line.note }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p v-else class="geo-run-panel__empty-estimate">还没有取到预估：按上面那个按钮先看价。</p>
 
       <!-- 上面那几行 token 是字数除以 4 这把尺量出来的下界；它和「这一轮受不受理」是两件事，各占一行 -->
@@ -248,7 +250,6 @@ defineExpose({ loadEstimate, loadRuns, reset })
       <div class="geo-run-panel__actions">
         <a-button
           type="primary"
-          danger
           :disabled="gate.disabled"
           :loading="starting"
           @click="startRun"
@@ -278,19 +279,20 @@ defineExpose({ loadEstimate, loadRuns, reset })
             <div class="geo-run-panel__run-head">
               <StatusTag domain="geoRun" :status="run.status" :label="statusLabel(run)" />
               <StatusTag domain="geoJudgeState" :status="run.judgeState" :label="run.judgeStateLabel" />
-              <span class="geo-run-panel__run-meta">
-                第 {{ run.id }} 轮 · {{ formatDateTimeWithZone(run.createdAt) }} ·
-                取到 {{ run.callCount ?? 0 }} 次、未取到 {{ run.failedCallCount ?? 0 }} 次 ·
-                提问 {{ run.promptTokens ?? 0 }} + {{ run.completionTokens ?? 0 }} Token ·
-                判定 {{ run.judgeCallCount ?? 0 }} 条 {{ (run.judgePromptTokens ?? 0) + (run.judgeCompletionTokens ?? 0) }} Token
-              </span>
               <a-button
                 v-if="run.status === 'SUCCEEDED' || run.status === 'PARTIAL'"
+                class="geo-run-panel__run-report"
                 size="small"
                 type="link"
                 @click="emit('view-report', run.id)"
               >看报告</a-button>
             </div>
+            <span class="geo-run-panel__run-meta">
+              第 {{ run.id }} 轮 · {{ formatDateTimeWithZone(run.createdAt) }} ·
+              取到 {{ run.callCount ?? 0 }} 次、未取到 {{ run.failedCallCount ?? 0 }} 次 ·
+              提问 {{ run.promptTokens ?? 0 }} + {{ run.completionTokens ?? 0 }} Token ·
+              判定 {{ run.judgeCallCount ?? 0 }} 条 {{ (run.judgePromptTokens ?? 0) + (run.judgeCompletionTokens ?? 0) }} Token
+            </span>
             <div v-if="run.stageText" class="geo-run-panel__run-stage">{{ run.stageText }}</div>
             <a-progress
               v-if="geoRunIsInFlight(run.status)"
@@ -313,190 +315,395 @@ defineExpose({ loadEstimate, loadRuns, reset })
 <style scoped lang="less">
 .geo-run-panel {
   margin-top: 16px;
-  padding: 16px;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card, 12px);
+  padding: 20px 22px;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+
+  :deep(.ant-btn) {
+    border-radius: var(--ui-radius-btn);
+    transition:
+      transform var(--ui-dur-press) var(--ui-ease-press),
+      background var(--ui-dur-fast) ease,
+      border-color var(--ui-dur-fast) ease;
+
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+  }
 
   &__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 10px 14px;
   }
 
   &__title {
     margin: 0;
-    font-size: var(--admin-font-size-body);
-    font-weight: 600;
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.3;
+    letter-spacing: -0.01em;
   }
 
   &__head-actions {
     display: flex;
+    align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
   }
 
   &__note {
-    margin: 8px 0 16px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    margin: 10px 0 16px;
+    padding: 10px 12px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.7;
+    background: var(--ui-surface-subtle);
+    border-left: 3px solid var(--ui-accent);
+    border-radius: 0 var(--ui-radius-field) var(--ui-radius-field) 0;
+  }
+
+  &__receipt {
+    padding: 4px 14px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
   }
 
   &__estimate {
     width: 100%;
     border-collapse: collapse;
-    font-size: var(--admin-font-size-dense);
+    font-size: var(--ui-font-body);
 
     th {
-      width: 96px;
-      padding: 6px 8px 6px 0;
-      color: var(--admin-text-muted);
-      font-weight: 400;
+      width: 128px;
+      padding: 10px 10px 10px 0;
+      color: var(--ui-label-2);
+      font-weight: 500;
       text-align: left;
       vertical-align: top;
+      white-space: nowrap;
     }
 
     td {
-      padding: 6px 8px;
+      padding: 10px 8px;
       vertical-align: top;
+    }
+
+    tbody tr + tr th,
+    tbody tr + tr td {
+      border-top: 1px solid var(--ui-hairline);
     }
   }
 
   &__estimate-value {
-    width: 132px;
+    width: 156px;
+    color: var(--ui-label);
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   &__estimate-note {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__empty-estimate {
     margin: 0 0 12px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    padding: 12px 14px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    background: var(--ui-surface-subtle);
+    border: 1px dashed var(--ui-hairline);
+    border-radius: var(--ui-radius-field);
   }
 
   &__billing {
-    margin: 8px 0 0;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
+    margin: 10px 0 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__terms {
+    margin-top: 8px;
+    padding: 10px 12px;
+    line-height: 1.7;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-field);
   }
 
   &__notice {
     margin-top: 12px;
+    border-radius: var(--ui-radius-field);
   }
 
   /* 与上面那条 notice 分得开：那一条是「不受理」，这一条是「受理，但有一段拿不到数」 */
   &__unmeasurable {
     margin-top: 12px;
-    padding: 12px;
-    border: 1px solid var(--admin-warning-text);
-    border-left: 3px solid var(--admin-warning-text);
-    background: var(--admin-wait-bg);
+    padding: 12px 14px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-left: 3px solid var(--ui-orange-text);
+    border-radius: 0 var(--ui-radius-field) var(--ui-radius-field) 0;
   }
 
   &__unmeasurable-title {
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
-    color: var(--admin-text-secondary);
+    line-height: 1.4;
   }
 
   &__unmeasurable-body {
     margin: 6px 0 0;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.7;
   }
 
   &__unmeasurable-hint {
     margin: 6px 0 0;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: 1.7;
   }
 
   &__confirm {
-    margin-top: 12px;
+    margin-top: 14px;
+    padding: 12px 14px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+    animation: geo-run-reveal var(--ui-dur-popover) var(--ui-ease-spring) both;
+
+    :deep(.ant-checkbox-wrapper) {
+      align-items: flex-start;
+      color: var(--ui-label);
+      font-size: var(--ui-font-body);
+      line-height: var(--ui-font-body-line);
+    }
+
+    :deep(.ant-checkbox) {
+      margin-top: 2px;
+    }
   }
 
   &__confirm-note {
     margin: 6px 0 0;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    padding-left: 24px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: 1.7;
   }
 
   &__actions {
     display: flex;
     align-items: center;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 10px 12px;
     margin-top: 16px;
+
+    :deep(.ant-btn-primary) {
+      min-width: 136px;
+    }
   }
 
   &__denied {
-    color: var(--admin-danger-text);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-danger-text);
+    font-size: var(--ui-font-caption);
+    line-height: 1.65;
   }
 
   &__runs {
     margin-top: 20px;
-    padding-top: 16px;
-    border-top: 1px dashed var(--admin-border-soft);
+    padding-top: 18px;
+    border-top: 1px solid var(--ui-hairline);
   }
 
   &__runs-title {
-    margin: 0 0 8px;
-    font-size: var(--admin-font-size-dense);
+    margin: 0 0 10px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
+    line-height: 1.4;
   }
 
   &__run-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
   &__run {
-    padding: 8px 0;
-    border-bottom: 1px solid var(--admin-surface-subtle);
+    padding: 12px 14px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+    animation: geo-run-reveal var(--ui-dur-popover) var(--ui-ease-spring) both;
+    transition:
+      border-color var(--ui-dur-fast) ease,
+      box-shadow var(--ui-dur-fast) ease;
+
+    &:hover {
+      border-color: var(--ui-accent);
+      box-shadow: var(--ui-shadow-control);
+    }
+
+    :deep(.ant-progress) {
+      margin-top: 8px;
+    }
   }
 
   &__run-head {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
+
+    :deep(.ant-tag) {
+      margin-inline-end: 0;
+    }
+  }
+
+  &__run-report {
+    margin-left: auto;
   }
 
   &__run-meta,
   &__run-stage {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    display: block;
+    margin-top: 8px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    font-variant-numeric: tabular-nums;
   }
 
+  &__run-stage {
+    color: var(--ui-label-2);
+  }
+
+  &__run-queued,
+  &__run-stalled,
   &__run-error {
-    margin-top: 4px;
-    color: var(--admin-danger-text);
-    font-size: var(--admin-font-size-caption);
+    margin-top: 8px;
+    padding: 6px 10px;
+    font-size: var(--ui-font-caption);
+    line-height: 1.65;
+    background: var(--ui-surface);
+    border-left-width: 3px;
+    border-left-style: solid;
+    border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0;
   }
 
-  &__waiting {
-    color: var(--admin-burn-text);
-    font-size: var(--admin-font-size-caption);
+  &__run-queued {
+    color: var(--ui-label-2);
+    border-left-color: var(--ui-hairline);
   }
 
   // 「停着不动」是警告不是失败：这一轮的状态词一个字没改（#108），界面只补一句出路
   &__run-stalled {
-    margin-top: 4px;
-    color: var(--admin-burn-text);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-orange-text);
+    border-left-color: var(--ui-orange-text);
   }
 
-  /*
-   * 排队（#143）不是坏事，所以它不能用 stalled 那套橙色：橙色说的是「线程没了、要人决定重跑」，
-   * 而这一句说的是「还没轮到它，等就行」。两种颜色各指一件事，操作的人一眼能分清该等还是该动手。
-   */
-  &__run-queued {
-    margin-top: 4px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+  &__run-error {
+    color: var(--ui-danger-text);
+    border-left-color: var(--ui-danger-text);
+  }
+
+  &__waiting {
+    flex: 1 1 260px;
+    min-width: 0;
+    padding: 8px 12px;
+    color: var(--ui-orange-text);
+    font-size: var(--ui-font-caption);
+    line-height: 1.65;
+    background: var(--ui-surface-subtle);
+    border-left: 3px solid var(--ui-orange-text);
+    border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0;
+  }
+}
+
+@keyframes geo-run-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .geo-run-panel {
+    padding: 16px;
+
+    &__receipt {
+      padding: 4px 10px;
+    }
+
+    &__estimate {
+      th {
+        width: 104px;
+        white-space: normal;
+      }
+
+      td {
+        padding: 9px 6px;
+      }
+    }
+
+    &__estimate-value {
+      width: auto;
+      white-space: normal;
+    }
+
+    &__confirm-note {
+      padding-left: 0;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .geo-run-panel {
+    :deep(.ant-btn) {
+      transition: none;
+
+      &:active:not(:disabled) {
+        transform: none;
+      }
+    }
+
+    &__confirm,
+    &__run {
+      animation: none;
+      transition: none;
+    }
+
+    &__run:hover {
+      box-shadow: none;
+    }
   }
 }
 </style>

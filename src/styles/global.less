@@ -16,7 +16,7 @@ form.ant-form-inline {
 }
 
 /* 3. 全站滚动条收窄：默认系统滚动条在暗色皮肤下会露出白色轨道，这里统一 6px 细条 + 透明轨道，
-      滑块颜色走 --admin-scrollbar-* 令牌（Linear 暗色皮肤单独覆盖），表格横向滚动条同样收细。 */
+      滑块颜色走 --ui-scrollbar-* 令牌（定义在 admin-tokens.less，含 Linear 暗色皮肤覆盖），表格横向滚动条同样收细。 */
 *::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -28,20 +28,20 @@ form.ant-form-inline {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: var(--admin-scrollbar-thumb, rgba(86, 100, 124, 0.32));
+  background: var(--ui-scrollbar-thumb, rgba(86, 100, 124, 0.32));
   border-radius: 999px;
   border: none;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: var(--admin-scrollbar-thumb-hover, rgba(86, 100, 124, 0.56));
+  background: var(--ui-scrollbar-thumb-hover, rgba(86, 100, 124, 0.56));
 }
 
 /* Firefox 不认 webkit 伪元素：仅在它自己支持的语法里启用标准细滚动条，避免 Chrome 121+ 用标准属性覆盖 6px 设置 */
 @supports (-moz-appearance: none) {
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--admin-scrollbar-thumb, rgba(86, 100, 124, 0.32)) transparent;
+    scrollbar-color: var(--ui-scrollbar-thumb, rgba(86, 100, 124, 0.32)) transparent;
   }
 }
 
@@ -76,7 +76,7 @@ form.ant-form-inline > .ant-form-item.toolbar-actions {
       只补 family、不动 size：antd 控件的字号由 theme.ts 的 fontSize=14 管，
       而页面里那些裸文字的 16→14 是一次全站可见的改动，不该混在「补字体」这一批里。 */
 body {
-  font-family: var(--admin-font-family);
+  font-family: var(--ui-font-family);
 }
 
 /* 6b. 标题必须显式 inherit：ant-design-vue 的静态 reset.css 里 `h1..h6` 自带一支
@@ -96,5 +96,5 @@ h6 {
 /* 7. 数字用等宽字面：列表页的读数行与表格里的条数、金额要能上下对齐着读。
       中文默认字面的数字是比例宽度，「1 条」和「11 条」不同宽，一眼扫不下去。 */
 .admin-nums {
-  font-variant-numeric: var(--admin-font-nums);
+  font-variant-numeric: tabular-nums;
 }

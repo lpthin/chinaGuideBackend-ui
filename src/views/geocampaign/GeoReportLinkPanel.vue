@@ -104,9 +104,17 @@ async function revoke(link: GeoReportLinkSummary) {
   }
 }
 
+/** 列表里那一格状态的三档（只给样式挂点，口径仍由下面 stateText 一处念出） */
+function stateKey(link: GeoReportLinkSummary): 'active' | 'expired' | 'revoked' {
+  if (link.revokedAt) return 'revoked'
+  if (!link.active) return 'expired'
+  return 'active'
+}
+
 function stateText(link: GeoReportLinkSummary): string {
-  if (link.revokedAt) return '已撤销'
-  if (!link.active) return '已过期'
+  const key = stateKey(link)
+  if (key === 'revoked') return '已撤销'
+  if (key === 'expired') return '已过期'
   return '有效'
 }
 
@@ -121,12 +129,17 @@ watch(() => props.runId, () => {
     <h3 class="geo-report-link__title">给客户看的只读链接</h3>
 
     <div class="geo-report-link__row">
-      <a-input v-model:value="label" placeholder="备注名（可选，例如「给张总的第三季度报告」）" allow-clear />
+      <a-input
+        v-model:value="label"
+        class="geo-report-link__field"
+        placeholder="备注名（可选，例如「给张总的第三季度报告」）"
+        allow-clear
+      />
       <a-button type="primary" :loading="issuing" :disabled="!runId" @click="issue">发一条只读链接</a-button>
     </div>
 
     <div v-if="issued" class="geo-report-link__issued" data-testid="issued-link">
-      <a-input :value="issuedUrl" readonly data-testid="issued-url" />
+      <a-input :value="issuedUrl" readonly class="geo-report-link__url" data-testid="issued-url" />
       <a-button size="small" @click="copyIssued">复制</a-button>
       <span class="geo-report-link__until">
         到 {{ formatDateTimeWithZone(issued.expiresAt) }} 失效 · 此后打开就是「链接无效或已过期」
@@ -135,32 +148,36 @@ watch(() => props.runId, () => {
 
     <p v-if="error" class="geo-report-link__error">{{ error }}</p>
 
-    <table v-if="links.length" class="geo-report-link__table" data-testid="link-table">
-      <thead>
-        <tr>
-          <th>备注名</th>
-          <th>谁发的</th>
-          <th>发出时间</th>
-          <th>到什么时候</th>
-          <th>状态</th>
-          <th>操作</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="link in links" :key="link.sessionId">
-          <td>{{ link.label || '—' }}</td>
-          <td>{{ link.createdBy || '—' }}</td>
-          <td>{{ formatDateTimeWithZone(link.createdAt) }}</td>
-          <td>{{ formatDateTimeWithZone(link.expiresAt) }}</td>
-          <td>{{ stateText(link) }}</td>
-          <td>
-            <!-- 已经失效的没有「撤销」可点：那一发什么都改变不了，摆着就是假入口 -->
-            <a-button v-if="link.active" size="small" danger @click="revoke(link)">撤销</a-button>
-            <span v-else>—</span>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <div v-if="links.length" class="geo-report-link__table-wrap">
+      <table class="geo-report-link__table" data-testid="link-table">
+        <thead>
+          <tr>
+            <th>备注名</th>
+            <th>谁发的</th>
+            <th>发出时间</th>
+            <th>到什么时候</th>
+            <th>状态</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="link in links" :key="link.sessionId">
+            <td>{{ link.label || '—' }}</td>
+            <td>{{ link.createdBy || '—' }}</td>
+            <td>{{ formatDateTimeWithZone(link.createdAt) }}</td>
+            <td>{{ formatDateTimeWithZone(link.expiresAt) }}</td>
+            <td>
+              <span class="geo-report-link__state" :data-state="stateKey(link)">{{ stateText(link) }}</span>
+            </td>
+            <td>
+              <!-- 已经失效的没有「撤销」可点：那一发什么都改变不了，摆着就是假入口 -->
+              <a-button v-if="link.active" size="small" danger @click="revoke(link)">撤销</a-button>
+              <span v-else>—</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <p v-else-if="loading" class="geo-report-link__hint">正在读这一轮发过哪几条链接…</p>
     <!-- 读失败时上面那一句就是全部实话：这里再补一句「还没发过」就是把「我读不到」说成「没有」 -->
     <p v-else-if="!error" class="geo-report-link__hint">
@@ -185,22 +202,38 @@ watch(() => props.runId, () => {
 </template>
 
 <style scoped lang="less">
+@keyframes geo-report-link-issued-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .geo-report-link {
-  margin-bottom: var(--admin-space-2);
-  padding: var(--admin-space-3);
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
-  border-radius: var(--admin-radius-card, 14px);
-  box-shadow: var(--admin-shadow-soft);
+  margin-bottom: 16px;
+  padding: 20px 24px;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
 
   &__title {
     display: flex;
     align-items: center;
     gap: 8px;
     margin: 0 0 14px;
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-title);
-    font-weight: 600;
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
     line-height: 1.4;
 
     &::before {
@@ -209,22 +242,33 @@ watch(() => props.runId, () => {
       width: 3px;
       height: 14px;
       border-radius: 2px;
-      background: var(--admin-primary);
+      background: var(--ui-accent);
     }
   }
 
   &__hint,
   &__note {
     margin: 6px 0;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
-    line-height: 1.7;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+
+    b {
+      color: var(--ui-label-2);
+      font-weight: 600;
+    }
   }
 
   &__row {
     display: flex;
     gap: 8px;
     align-items: center;
+    flex-wrap: wrap;
+  }
+
+  &__field {
+    flex: 1 1 260px;
+    min-width: 0;
   }
 
   &__issued {
@@ -232,67 +276,74 @@ watch(() => props.runId, () => {
     gap: 8px;
     align-items: center;
     flex-wrap: wrap;
-    margin-top: 10px;
-    padding: 10px 12px;
-    background: var(--admin-surface-subtle);
-    border-radius: 10px;
+    margin-top: 12px;
+    padding: 12px 14px;
+    background: var(--ui-accent-soft);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+    animation: geo-report-link-issued-in var(--ui-dur-popover) var(--ui-ease-spring) both;
+  }
+
+  &__url {
+    flex: 1 1 320px;
+    min-width: 0;
   }
 
   &__until {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    flex: 1 1 100%;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    font-variant-numeric: tabular-nums;
   }
 
   &__error {
-    margin-top: 8px;
-    color: var(--admin-danger-text);
-    font-size: var(--admin-font-size-caption);
+    margin: 10px 0 0;
+    padding: 8px 12px;
+    color: var(--ui-danger-text);
+    background: var(--ui-fill-hover);
+    border-radius: var(--ui-radius-field);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+  }
+
+  &__table-wrap {
+    margin-top: 14px;
+    overflow-x: auto;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
   }
 
   &__table {
     width: 100%;
-    margin-top: 14px;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: var(--admin-font-size-dense);
-    font-variant-numeric: var(--admin-font-nums);
+    font-size: var(--ui-font-body);
+    font-variant-numeric: tabular-nums;
 
     th {
-      padding: 8px 10px;
-      color: var(--admin-text-muted);
-      background: var(--admin-surface-subtle);
-      border-bottom: 1px solid var(--admin-border-soft);
-      font-size: var(--admin-font-size-caption);
-      font-weight: 500;
+      padding: 9px 12px;
+      color: var(--ui-label-2);
+      background: var(--ui-surface-subtle);
+      border-bottom: 1px solid var(--ui-hairline);
+      font-size: var(--ui-font-caption);
+      font-weight: 600;
       text-align: left;
       white-space: nowrap;
-
-      &:first-child {
-        padding-left: 12px;
-        border-radius: 8px 0 0 8px;
-      }
-
-      &:last-child {
-        padding-right: 12px;
-        border-radius: 0 8px 8px 0;
-      }
     }
 
     td {
-      padding: 10px;
-      color: var(--admin-text-secondary);
-      border-bottom: 1px solid var(--admin-border-soft);
+      padding: 10px 12px;
+      color: var(--ui-label-2);
+      border-bottom: 1px solid var(--ui-hairline);
       text-align: left;
       white-space: nowrap;
+      transition: background var(--ui-dur-fast) ease;
 
       &:first-child {
-        padding-left: 12px;
-        color: var(--admin-text-primary);
+        color: var(--ui-label);
         font-weight: 500;
-      }
-
-      &:last-child {
-        padding-right: 12px;
       }
     }
 
@@ -301,28 +352,64 @@ watch(() => props.runId, () => {
     }
 
     tbody tr:hover td {
-      background: var(--admin-fill-hover, var(--admin-surface-subtle));
+      background: var(--ui-fill-hover);
     }
 
     td:nth-child(1) {
       white-space: normal;
+      min-width: 140px;
+    }
+  }
+
+  &__state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 1px 9px;
+    color: var(--ui-label-2);
+    background: var(--ui-fill);
+    border-radius: var(--ui-radius-pill);
+    font-size: var(--ui-font-caption);
+    line-height: 20px;
+
+    &::before {
+      content: '';
+      flex: none;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    &[data-state='active'] {
+      color: var(--ui-green-text);
+    }
+
+    &[data-state='expired'] {
+      color: var(--ui-orange-text);
+    }
+
+    &[data-state='revoked'] {
+      color: var(--ui-label-3);
     }
   }
 
   &__notes {
-    margin-top: 14px;
-    padding-top: 12px;
-    border-top: 1px dashed var(--admin-border-soft);
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--ui-hairline);
 
     summary {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      color: var(--admin-text-muted);
-      font-size: var(--admin-font-size-caption);
+      color: var(--ui-label-2);
+      font-size: var(--ui-font-caption);
+      line-height: var(--ui-font-caption-line);
       cursor: pointer;
       list-style: none;
       user-select: none;
+      transition: color var(--ui-dur-fast) ease;
 
       &::-webkit-details-marker {
         display: none;
@@ -333,28 +420,75 @@ watch(() => props.runId, () => {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 14px;
-        height: 14px;
-        border: 1px solid var(--admin-text-muted);
+        width: 15px;
+        height: 15px;
+        border: 1px solid var(--ui-separator);
         border-radius: 50%;
         font-size: 10px;
         line-height: 1;
       }
 
+      &::after {
+        content: '展开';
+        color: var(--ui-label-3);
+        font-size: var(--ui-font-caption);
+      }
+
       &:hover {
-        color: var(--admin-text-secondary);
+        color: var(--ui-label);
       }
     }
   }
 
   &__notes[open] summary {
-    margin-bottom: 4px;
-    color: var(--admin-text-secondary);
+    margin-bottom: 6px;
+    color: var(--ui-label);
+
+    &::after {
+      content: '收起';
+    }
   }
 
   &__notes-body {
     p:first-child {
       margin-top: 0;
+    }
+  }
+
+  :deep(.ant-btn) {
+    transition:
+      transform var(--ui-dur-press) var(--ui-ease-press),
+      color var(--ui-dur-fast) ease,
+      background var(--ui-dur-fast) ease,
+      border-color var(--ui-dur-fast) ease,
+      box-shadow var(--ui-dur-fast) ease;
+  }
+
+  :deep(.ant-btn):active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+@media (max-width: 760px) {
+  .geo-report-link {
+    padding: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .geo-report-link {
+    &__issued {
+      animation: none;
+    }
+
+    &__table td,
+    &__notes summary,
+    :deep(.ant-btn) {
+      transition: none;
+    }
+
+    :deep(.ant-btn):active:not(:disabled) {
+      transform: none;
     }
   }
 }

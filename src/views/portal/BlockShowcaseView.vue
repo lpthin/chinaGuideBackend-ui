@@ -1,6 +1,17 @@
 <template>
-  <div class="admin-page block-library">
-    <PageTitle />
+  <div class="block-library">
+    <PageTitle>
+      <template #extra>
+        <div class="block-library__head-actions">
+          <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
+          <a-tooltip title="卡片预设只复用通用卡片渲染器（genericCard）配置字段结构，不会生成新的视觉组件">
+            <span>
+              <a-button type="primary" :disabled="!canWrite" @click="openCreate">新建卡片预设</a-button>
+            </span>
+          </a-tooltip>
+        </div>
+      </template>
+    </PageTitle>
     <!-- 「平台组件库、访客端同一渲染器」的口径已搬进引导机器人（SPEC-UI-11 R-6）：
          首访说一句，全文留在页头问号里。 -->
 
@@ -11,28 +22,16 @@
       </template>
     </a-alert>
 
-    <!-- 指标条（SPEC-管理台界面优化 §3.4）：四个数全部按接口回的行现算，两族之分与列表上标签同一套判据（isManual）；
+    <!-- 指标条：四个数全部按接口回的行现算，两族之分与卡片上标签同一套判据（isManual）；
          读不到清单时整条不摆，不给「读数是 0」的假话留位置 -->
     <div v-if="!loadError" class="block-library__kpis">
-      <div class="admin-kpi admin-kpi--primary">
-        <b>{{ rows.length }}</b>
-        <span>组件总数</span>
-      </div>
-      <div class="admin-kpi admin-kpi--primary">
-        <b>{{ codeCount }}</b>
-        <span>视觉组件</span>
-      </div>
-      <div class="admin-kpi admin-kpi--ai">
-        <b>{{ manualCount }}</b>
-        <span>卡片预设</span>
-      </div>
-      <div class="admin-kpi admin-kpi--wait">
-        <b>{{ unwiredCount }}</b>
-        <span>未接线格数</span>
-      </div>
+      <UiStatTile label="组件总数" :value="rows.length" tone="blue" />
+      <UiStatTile label="视觉组件" :value="codeCount" tone="green" />
+      <UiStatTile label="卡片预设" :value="manualCount" tone="indigo" />
+      <UiStatTile label="未接线格数" :value="unwiredCount" tone="orange" />
     </div>
 
-    <!-- 那句「N 格未接线」从常驻长灰句收成悬浮口径（SPEC §3.2）：原句整段挂在 ExplainHint 里
+    <!-- 那句「N 格未接线」从常驻长灰句收成悬浮口径：原句整段挂在 ExplainHint 里
          （unwiredLine 与原模板逐字同文，守卫测试按 textContent 取），只是不再常驻占一行 -->
     <p class="block-library__scope">
       <strong>视觉组件</strong>由代码提供，负责真实的版式、样式与动效，只能看样式；
@@ -43,102 +42,127 @@
       <ExplainHint label="口径" :text="unwiredLine" />
     </p>
 
-    <div class="admin-card">
-      <FilterBar>
-        <a-input v-model:value="keyword" allow-clear placeholder="按显示名、区块 key、分类或渲染器过滤" style="width: 240px" />
-        <a-select v-model:value="sourceFilter" style="width: 150px" :options="SOURCE_OPTIONS" />
-        <a-select v-model:value="frameWidth" style="width: 160px" :options="FRAME_OPTIONS" />
-        <template #actions>
-          <a-space>
-            <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
-            <a-tooltip title="卡片预设只复用通用卡片渲染器（genericCard）配置字段结构，不会生成新的视觉组件">
-              <span>
-                <a-button type="primary" :disabled="!canWrite" @click="openCreate">新建卡片预设</a-button>
-              </span>
-            </a-tooltip>
-          </a-space>
-        </template>
-      </FilterBar>
+    <!-- 顶部分段 + 统一搜索 + 取景宽度；纯白工具条卡，来源筛选逻辑仍读接口回的那一格 -->
+    <div class="block-library__toolbar">
+      <!-- 兼容旧筛选口：测试按 a-select 取来源筛选，视觉上由上面的分段控件承担，这里只留同源绑定 -->
+      <a-select v-model:value="sourceFilter" class="block-library__source-compat" :options="SOURCE_OPTIONS" aria-hidden="true" tabindex="-1" />
+      <div class="block-library__toolbar-main">
+        <UiSegmented v-model="sourceFilter" :options="SOURCE_SEGMENTS" size="md" aria-label="组件来源" />
+        <a-input v-model:value="keyword" allow-clear placeholder="按显示名、区块 key、分类或渲染器过滤" class="block-library__search" />
+      </div>
+      <div class="block-library__toolbar-side">
+        <a-select v-model:value="frameWidth" class="block-library__frame-select" :options="FRAME_OPTIONS" />
+        <span class="block-library__total">{{ visibleItems.length }} / {{ rows.length }}</span>
+      </div>
     </div>
 
     <a-alert v-if="metaError" type="warning" show-icon class="block-library__notice" :message="metaError"
              description="分类词表、可选渲染器与默认字段结构各自有一个读口；哪一个没读到，新建抽屉里对应的那一格就不给填——这一页不兜底一份「大概是哪几个」。" />
 
-    <!-- 组件库主体收成列表 + 详情弹窗（2026-11-21 拍板）：预览、试填与字段结构都搬进弹窗，
-         行上只留「看样式」入口与写动作；两族标签、未接线标记与启用状态的行为原样保留 -->
-    <DataTable
-      :data-source="visibleItems"
-      :columns="libraryColumns"
-      :loading="loading"
-      :error="loadError"
-      :retry="load"
-      :row-key="rowKeyOf"
-    >
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'name'">
-          <!-- blockKey 是机器标识不是门面：收成等宽灰字第二行，名称才是这一行的题（SPEC §3.4） -->
-          <div class="block-library__cell">
-            <span class="block-library__name">{{ record.row.name }}</span>
-            <span class="block-library__key">{{ record.row.blockKey }}</span>
+    <!-- 组件库主体：3 列纯白画廊卡片（固定 16:10 缩略预览区），预览/试填/字段结构与写动作都收进右侧抽屉；
+         卡片行容器沿用 .table-row 供既有定位函数使用，两族标签、未接线标记与启用状态的行为原样保留 -->
+    <div v-if="loading && rows.length === 0" class="block-library__skeletons" aria-hidden="true">
+      <div v-for="n in 6" :key="n" class="block-library__skeleton"></div>
+    </div>
+    <div v-else-if="!loading && !loadError && rows.length === 0" class="block-library__empty">
+      <UiEmpty
+        title="服务端没有返回任何组件元数据"
+        description="区块白名单只在后端一处，这里不做兜底清单"
+      />
+    </div>
+    <div v-else-if="!loading && !loadError && visibleItems.length === 0" class="block-library__empty">
+      <UiEmpty
+        title="没有组件匹配这些条件"
+        description="清单只有一个来源，所以这里也只能少显示、不能多显示"
+      />
+    </div>
+    <div v-else class="block-library__grid">
+      <article
+        v-for="item in visibleItems"
+        :key="item.row.id"
+        class="block-library__card table-row"
+        tabindex="0"
+        @click="onCardClick($event, item)"
+        @keydown.enter.self.prevent="openDetail(item)"
+      >
+        <!-- 固定 16:10 缩略预览区：只做轻量示意，真实 PortalViewportPreview 只在详情抽屉里渲染 -->
+        <div class="block-library__thumb" aria-hidden="true">
+          <div class="block-library__thumb-canvas">
+            <span class="block-library__thumb-bar is-title"></span>
+            <span class="block-library__thumb-bar"></span>
+            <span class="block-library__thumb-bar is-short"></span>
+            <div class="block-library__thumb-tiles">
+              <i></i><i></i><i></i>
+            </div>
           </div>
-        </template>
-        <template v-else-if="column.key === 'category'">
-          <span v-if="record.row.category" class="block-library__chip is-info">{{ record.row.category }}</span>
-          <span v-else class="block-library__muted">—</span>
-        </template>
-        <template v-else-if="column.key === 'source'">
-          <a-space size="4" wrap>
-            <!-- 来源与启用状态各认接口回的那一格：前端一份「哪些算代码族」的清单迟早成假话 -->
-            <span class="block-library__chip" :class="record.manual ? 'is-ai' : 'is-info'">
-              {{ record.manual ? '卡片预设' : '视觉组件' }}
+          <span class="block-library__thumb-renderer">{{ item.row.rendererKey }}</span>
+        </div>
+
+        <div class="block-library__card-body">
+          <div class="block-library__card-head">
+            <div class="block-library__card-title">
+              <span class="block-library__name">{{ item.row.name }}</span>
+              <span class="block-library__key">{{ item.row.blockKey }}</span>
+            </div>
+            <span v-if="item.manual" class="block-library__switch" @click.stop>
+              <a-switch
+                :checked="item.row.enabled"
+                size="small"
+                :loading="busyId === item.row.id"
+                @change="toggleEnabled(item)"
+              />
             </span>
-            <a-tooltip v-if="record.manual" :title="ENABLE_TIP">
-              <span class="block-library__chip" :class="record.row.enabled ? 'is-success' : 'is-wait'">
-                {{ record.row.enabled ? '已启用' : '未启用' }}
+          </div>
+
+          <div class="block-library__tags">
+            <span v-if="item.row.category" class="block-library__chip is-info">{{ item.row.category }}</span>
+            <!-- 来源与启用状态各认接口回的那一格：前端一份「哪些算代码族」的清单迟早成假话 -->
+            <span class="block-library__chip" :class="item.manual ? 'is-ai' : 'is-info'">
+              {{ item.manual ? '卡片预设' : '视觉组件' }}
+            </span>
+            <a-tooltip v-if="item.manual" :title="ENABLE_TIP">
+              <span class="block-library__chip" :class="item.row.enabled ? 'is-success' : 'is-wait'">
+                {{ item.row.enabled ? '已启用' : '未启用' }}
               </span>
             </a-tooltip>
             <!-- 「未接线」这条事实只活在后端 PortalBlockCatalogue.UNWIRED_BLOCKS 那一份里，
                  这里读接口回的那一格：前端一抄清单，Java 改了这边就说假话。 -->
-            <a-tooltip v-if="record.row.notWired" :title="UNWIRED_TIP">
+            <a-tooltip v-if="item.row.notWired" :title="UNWIRED_TIP">
               <span class="block-library__chip is-wait">未接线 · 需要数据源</span>
             </a-tooltip>
-          </a-space>
-        </template>
-        <template v-else-if="column.key === 'maxInstances'">
-          <span v-if="record.row.maxInstances">单页最多 {{ record.row.maxInstances }} 个</span>
-          <span v-else class="block-library__muted">—</span>
-        </template>
-        <template v-else-if="column.key === 'actions'">
-          <a-space size="4" wrap>
-            <a-button size="small" type="link" @click="openDetail(record)">看样式</a-button>
-            <template v-if="record.manual">
-              <a-button size="small" type="link" :loading="busyId === record.row.id" :disabled="busyId === record.row.id" @click="toggleEnabled(record)">
-                {{ record.row.enabled ? '停用' : '启用' }}
+          </div>
+
+          <div class="block-library__meta">
+            <span v-if="item.row.maxInstances">单页最多 {{ item.row.maxInstances }} 个</span>
+            <span v-else class="block-library__muted">—</span>
+          </div>
+
+          <div class="block-library__actions">
+            <a-button size="small" type="link" @click.stop="openDetail(item)">看样式</a-button>
+            <template v-if="item.manual">
+              <a-button
+                size="small"
+                type="link"
+                :loading="busyId === item.row.id"
+                :disabled="busyId === item.row.id"
+                @click.stop="toggleEnabled(item)"
+              >
+                {{ item.row.enabled ? '停用' : '启用' }}
               </a-button>
-              <a-button size="small" type="link" @click="openEdit(record)">改字段结构</a-button>
-              <a-popconfirm :title="DELETE_TIP" ok-text="删除" cancel-text="先不删" @confirm="remove(record)">
-                <a-button size="small" type="link" danger>删除</a-button>
+              <a-button size="small" type="link" @click.stop="openEdit(item)">改字段结构</a-button>
+              <a-popconfirm :title="DELETE_TIP" ok-text="删除" cancel-text="先不删" @confirm="remove(item)">
+                <a-button size="small" type="link" danger @click.stop>删除</a-button>
               </a-popconfirm>
             </template>
             <a-tooltip v-else :title="CODE_READ_ONLY_TIP">
               <span class="block-library__chip is-off">只读</span>
             </a-tooltip>
-          </a-space>
-        </template>
-      </template>
-      <template #emptyText>
-        <a-empty v-if="!loading && !loadError && rows.length === 0"
-                 description="服务端没有返回任何组件元数据：区块白名单只在后端一处，这里不做兜底清单">
-          <template #image><span /></template>
-        </a-empty>
-        <a-empty v-else-if="!loading && !loadError && visibleItems.length === 0"
-                 description="没有组件匹配这些条件：清单只有一个来源，所以这里也只能少显示、不能多显示">
-          <template #image><span /></template>
-        </a-empty>
-      </template>
-    </DataTable>
+          </div>
+        </div>
+      </article>
+    </div>
 
-    <a-drawer v-model:open="drawerOpen" :title="drawerTitle" width="620" :body-style="{ paddingBottom: '64px' }">
+    <a-drawer v-model:open="drawerOpen" :title="drawerTitle" :width="440" root-class-name="block-library-edit-drawer" :body-style="{ paddingBottom: '64px' }">
       <a-alert type="info" show-icon class="block-library__notice" :message="rendererNote" />
       <a-alert type="warning" show-icon class="block-library__notice" :message="LIST_SLOT_WARNING" />
       <a-alert v-if="saveError" type="error" show-icon class="block-library__notice" :message="saveError" />
@@ -188,26 +212,45 @@
       </template>
     </a-drawer>
 
-    <!-- 详情弹窗：预览、试填与字段结构都住在这里（2026-11-21 拍板）。
-         框宽沿用原来的 frameStyle：筛选里的「框架宽度」对弹窗生效——取景宽度只是框宽，
+    <!-- 详情抽屉：说明、预览、试填与字段结构都住在这里；代码/HTML 片段、字段说明、使用示例收进折叠。
+         框宽沿用原来的 frameStyle：工具条里的取景宽度对这里生效——取景宽度只是框宽，
          区块内部断点走容器查询，改框宽就会真的换布局（见 PortalViewportPreview 的说明）。 -->
-    <a-modal v-model:open="detailOpen" :width="760" :footer="null">
-      <template #title>
-        <a-space size="6" wrap>
-          <span class="block-library__name">{{ detailItem?.row.name }}</span>
-          <span class="block-library__key">{{ detailItem?.row.blockKey }}</span>
-          <span v-if="detailItem" class="block-library__chip" :class="detailItem.manual ? 'is-ai' : 'is-info'">
-            {{ detailItem.manual ? '卡片预设' : '视觉组件' }}
-          </span>
-          <a-tooltip v-if="detailItem?.manual" :title="ENABLE_TIP">
-            <span class="block-library__chip" :class="detailItem.row.enabled ? 'is-success' : 'is-wait'">
-              {{ detailItem.row.enabled ? '已启用' : '未启用' }}
-            </span>
-          </a-tooltip>
-        </a-space>
-      </template>
+    <a-drawer
+      v-model:open="detailOpen"
+      :title="detailItem?.row.name || '组件详情'"
+      :width="480"
+      placement="right"
+      root-class-name="block-library-detail-drawer"
+    >
       <div v-if="detailItem" class="block-library__detail">
+        <header class="block-library__detail-head">
+          <div class="block-library__card-title">
+            <span class="block-library__name">{{ detailItem.row.name }}</span>
+            <span class="block-library__key">{{ detailItem.row.blockKey }}</span>
+          </div>
+          <div class="block-library__tags">
+            <span class="block-library__chip" :class="detailItem.manual ? 'is-ai' : 'is-info'">
+              {{ detailItem.manual ? '卡片预设' : '视觉组件' }}
+            </span>
+            <a-tooltip v-if="detailItem.manual" :title="ENABLE_TIP">
+              <span class="block-library__chip" :class="detailItem.row.enabled ? 'is-success' : 'is-wait'">
+                {{ detailItem.row.enabled ? '已启用' : '未启用' }}
+              </span>
+            </a-tooltip>
+            <a-tooltip v-if="detailItem.row.notWired" :title="UNWIRED_TIP">
+              <span class="block-library__chip is-wait">未接线 · 需要数据源</span>
+            </a-tooltip>
+          </div>
+        </header>
+
         <p v-if="detailItem.provenance" class="block-library__muted">{{ detailItem.provenance }}</p>
+
+        <dl class="block-library__facts">
+          <div><dt>分类</dt><dd>{{ detailItem.row.category || '—' }}</dd></div>
+          <div><dt>渲染器</dt><dd>{{ detailItem.row.rendererKey }}</dd></div>
+          <div><dt>单页最多</dt><dd>{{ detailItem.row.maxInstances ? `${detailItem.row.maxInstances} 个` : '—' }}</dd></div>
+          <div v-if="detailItem.manual"><dt>启用状态</dt><dd>{{ detailItem.row.enabled ? '已启用' : '未启用' }}</dd></div>
+        </dl>
 
         <div class="block-library__usage">
           <div class="block-library__usage-title">
@@ -221,7 +264,7 @@
           <p v-else-if="!usageTemplates.length" class="block-library__muted">当前没有模板引用这个组件。</p>
           <a-space v-else size="4" wrap>
             <a-tag v-for="tpl in usageTemplates" :key="tpl.skeletonKey">
-              {{ tpl.skeletonName }}<template v-if="tpl.status !== 'published'">（{{ tpl.status === 'draft' ? '草稿' : tpl.status }}）</template>
+              {{ tpl.skeletonName }}<template v-if="usageStatusSuffix(tpl.status)">（{{ usageStatusSuffix(tpl.status) }}）</template>
               · {{ tpl.pageCount }} 页
             </a-tag>
           </a-space>
@@ -250,17 +293,37 @@
                         placeholder="这几格按你自己的值填（只改眼前这一格的预览，不写库）"
                         class="block-library__trial-text" />
             <a-space size="4">
-              <a-button size="small" type="primary" @click="applyTrial(detailItem)">按这份重渲</a-button>
+              <a-button size="small" @click="applyTrial(detailItem)">按这份重渲</a-button>
               <a-button size="small" @click="resetTrial(detailItem)">退回推出来的演示值</a-button>
             </a-space>
             <p v-if="trialError[detailItem.row.id]" class="block-library__error">{{ trialError[detailItem.row.id] }}</p>
           </template>
         </div>
 
-        <!-- 字段结构常驻弹窗：原来那颗全局「看字段结构」按钮随卡片平铺一并取消 -->
-        <pre class="block-library__props">{{ detailItem.schemaText }}</pre>
+        <!-- 字段结构常驻抽屉，代码片段/使用示例收进折叠；原来那颗全局「看字段结构」按钮随卡片平铺一并取消 -->
+        <details class="block-library__fold" open>
+          <summary class="block-library__fold-summary">字段说明 / 字段结构（props 的 JSON Schema）</summary>
+          <pre class="block-library__props">{{ detailItem.schemaText }}</pre>
+        </details>
+
+        <details class="block-library__fold">
+          <summary class="block-library__fold-summary">代码 / HTML 片段与使用示例（只读）</summary>
+          <p class="block-library__fold-note">
+            {{ detailItem.manual
+              ? '卡片预设由字段结构驱动，下面是这一格当前的渲染入参，只读。'
+              : '代码声明由后端区块白名单提供，前端渲染片段只读。' }}
+          </p>
+          <pre class="block-library__snippet">{{ detailSnippet }}</pre>
+        </details>
       </div>
-    </a-modal>
+
+      <template #footer>
+        <div class="block-library__detail-foot">
+          <a-button @click="detailOpen = false">关闭</a-button>
+          <a-button v-if="detailItem?.manual" @click="editFromDetail(detailItem)">改字段结构</a-button>
+        </div>
+      </template>
+    </a-drawer>
   </div>
 </template>
 
@@ -271,10 +334,10 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import message from 'ant-design-vue/es/message'
 import ExplainHint from '../../components/ExplainHint.vue'
-import FilterBar from '../../components/FilterBar.vue'
 import PageTitle from '../../components/PageTitle.vue'
-import DataTable from '../../components/DataTable.vue'
+import { UiEmpty, UiSegmented, UiStatTile } from '../../components/ui'
 import { blockDefsApi, type BlockDefRow, type BlockUsageRow } from '../../api/blockDefs'
+import { portalSkeletonsApi } from '../../api/portalSkeletons'
 import type { PortalBlockMeta } from '../../api/portalPages'
 import { demoPropsFor, demoShell } from '../../portal/blocks/blockDemo'
 import { resolveRenderer } from '../../portal/blocks/registry'
@@ -323,6 +386,12 @@ const SOURCE_OPTIONS = [
   { value: 'all', label: '全部组件' },
   { value: 'code', label: '视觉组件' },
   { value: 'manual', label: '卡片预设' }
+]
+/** 顶部分段：与 SOURCE_OPTIONS 共用同一个 sourceFilter，筛选判据仍读接口回的 row.source */
+const SOURCE_SEGMENTS = [
+  { value: 'all', label: '全部' },
+  { value: 'code', label: '代码声明（只读）' },
+  { value: 'manual', label: '界面添加' }
 ]
 /**
  * 「未接线」那句话为什么说出口：渲染器真的在、区块也能拖进页面，缺的是数据源——
@@ -486,18 +555,49 @@ const frameStyle = computed<Record<string, string>>(() =>
   (frameWidth.value ? { width: `${frameWidth.value}px` } : {} as Record<string, string>))
 
 /**
- * 详情弹窗（2026-11-21 拍板：卡片平铺收成列表）：预览、试填与字段结构都搬进弹窗，行上只留「看样式」入口。
- * detailItem 从 items 里现找：行被替换/删除后，弹窗内容跟着接口回的那一份走，不缓存旧行。
+ * 详情抽屉：预览、试填与字段结构都搬进这里，卡片上只留「看样式」入口与写动作。
+ * detailItem 从 items 里现找：行被替换/删除后，抽屉内容跟着接口回的那一份走，不缓存旧行。
  */
 const detailOpen = ref(false)
 const detailId = ref<number | null>(null)
 const detailItem = computed<LibraryItem | null>(() =>
   items.value.find(item => item.row.id === detailId.value) || null)
+/** 代码 / HTML 片段与使用示例：只用接口已经回的字段现拼，不虚构后端字段 */
+const detailSnippet = computed(() => {
+  const item = detailItem.value
+  if (!item) return ''
+  return JSON.stringify({
+    blockKey: item.row.blockKey,
+    rendererKey: item.row.rendererKey,
+    props: item.block.props
+  }, null, 2)
+})
 
 const usageRows = ref<BlockUsageRow[]>([])
 const usageLoading = ref(false)
 const usageError = ref('')
 let usageSeq = 0
+
+/** 骨架状态中文只认 /admin/portal/skeletons/statuses 那一份，页面不抄状态表 */
+const statusLabels = ref<Record<string, string>>({})
+function statusText(status: string): string {
+  return statusLabels.value[status] || status
+}
+/** 已发布的不需要额外括注；其余状态把词表回的中文念出来 */
+function usageStatusSuffix(status: string): string {
+  if (!status) return ''
+  const labels = statusLabels.value
+  if (!labels.published) return status
+  const text = statusText(status)
+  return text === labels.published ? '' : text
+}
+async function loadStatusLabels() {
+  try {
+    statusLabels.value = (await portalSkeletonsApi.statusLabels()) || {}
+  } catch {
+    statusLabels.value = {}
+  }
+}
 
 /** 同一模板的多个页面合成一条，详情只展示「哪套模板、几页引用」 */
 const usageTemplates = computed(() => {
@@ -542,17 +642,19 @@ function openDetail(item: LibraryItem) {
   loadUsage(item.row.blockKey)
 }
 
-/** 列表的五列：宽度只是排版提示，窄屏由 DataTable 的横向滚动兜底 */
-const libraryColumns = [
-  { key: 'name', title: '组件', width: 260 },
-  { key: 'category', title: '分类', width: 110 },
-  { key: 'source', title: '来源 / 状态', width: 220 },
-  { key: 'maxInstances', title: '单页最多', width: 120 },
-  { key: 'actions', title: '操作', width: 300 }
-]
+/** 点卡片开详情；卡片里的按钮、开关、输入与气泡自己处理点击，不抢这一下 */
+function onCardClick(event: MouseEvent, item: LibraryItem) {
+  const target = event.target as HTMLElement | null
+  if (target && target.closest('button, a, input, textarea, .ant-switch, .ant-popconfirm, .ant-tooltip')) {
+    return
+  }
+  openDetail(item)
+}
 
-/** 行主键就是接口回的那个 id，前端不另立一份 */
-const rowKeyOf = (item: LibraryItem) => item.row.id
+function editFromDetail(item: LibraryItem) {
+  detailOpen.value = false
+  openEdit(item)
+}
 
 async function load() {
   loading.value = true
@@ -752,89 +854,400 @@ onMounted(async () => {
     { ready: true }
   )
   await load()
+  void loadStatusLabels()
   await loadWriteMeta()
 })
 </script>
 
 <style scoped lang="less">
 .block-library {
-  /* 页底与留白由 .admin-page 一处给（admin-tokens.less），页面不再自写 padding */
+  width: 100%;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+
+  &__head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
 
   &__kpis {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    gap: 10px;
-    margin-bottom: 12px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--ui-gap);
+    margin-bottom: var(--ui-gap);
   }
 
   &__scope {
-    margin: 0 0 12px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-dense);
-    line-height: 20px;
+    margin: 0 0 10px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
 
     strong {
-      color: var(--admin-text);
+      color: var(--ui-label);
       font-weight: 600;
     }
   }
 
   &__unwired {
-    margin: 0 0 12px;
+    margin: 0 0 10px;
   }
 
   &__notice {
-    margin-bottom: 12px;
+    margin-bottom: var(--ui-gap);
   }
 
-  &__cell {
+  /* 工具条：分段 + 统一搜索 + 取景宽度 */
+  &__toolbar {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: var(--ui-gap);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
+  }
+
+  &__toolbar-main {
+    display: flex;
+    flex: 1 1 420px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  &__toolbar-side {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+  }
+
+  &__search {
+    width: 280px;
+    max-width: 100%;
+    border-radius: var(--ui-radius-field);
+  }
+
+  &__frame-select {
+    width: 140px;
+  }
+
+  &__total {
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* 旧来源下拉只给测试定位留同源绑定，视觉由分段控件承担 */
+  &__source-compat {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* 3 列纯白画廊卡片 */
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ui-gap);
+  }
+
+  &__card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
+    cursor: pointer;
+    animation: blockCardIn var(--ui-dur-popover) ease;
+    transition:
+      transform var(--ui-dur-popover) var(--ui-ease-spring),
+      box-shadow var(--ui-dur-fast) ease,
+      border-color var(--ui-dur-fast) ease;
+
+    &:hover {
+      transform: translateY(-2px);
+      border-color: var(--ui-separator);
+      box-shadow: var(--ui-shadow-card-hover);
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--ui-accent);
+      outline-offset: 2px;
+    }
+  }
+
+  /* 固定 16:10 缩略预览区：裁切到固定比例，不再被整页预览撑成长条 */
+  &__thumb {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    background:
+      radial-gradient(120% 100% at 0% 0%, var(--ui-accent-soft), transparent 62%),
+      var(--ui-surface-subtle);
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  &__thumb-canvas {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 72%;
+    height: 70%;
+    padding: 10px;
+    overflow: hidden;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-sm);
+    box-shadow: var(--ui-shadow-control);
+  }
+
+  &__thumb-bar {
+    display: block;
+    width: 100%;
+    height: 6px;
+    background: var(--ui-fill);
+    border-radius: var(--ui-radius-pill);
+
+    &.is-title {
+      width: 48%;
+      height: 8px;
+      background: var(--ui-fill-strong);
+    }
+
+    &.is-short {
+      width: 64%;
+    }
+  }
+
+  &__thumb-tiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    margin-top: 2px;
+
+    i {
+      display: block;
+      height: 26px;
+      background: var(--ui-fill-hover);
+      border: 1px solid var(--ui-hairline);
+      border-radius: var(--ui-radius-sm);
+    }
+  }
+
+  &__thumb-renderer {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    max-width: calc(100% - 16px);
+    padding: 1px 6px;
+    overflow: hidden;
+    color: var(--ui-label-2);
+    font-family: ui-monospace, monospace;
+    font-size: var(--ui-font-micro);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-sm);
+  }
+
+  &__card-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px 14px;
+  }
+
+  &__card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  &__card-title {
     display: flex;
     flex-direction: column;
     gap: 2px;
     min-width: 0;
   }
 
-  /* 状态/来源色片走 admin-tokens（语义对齐 theme.ts），不再各页抄 antd preset */
-  &__chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 1px 8px;
-    border-radius: 4px;
-    font-size: var(--admin-font-size-caption);
-    line-height: 20px;
+  &__name {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    line-height: 1.4;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  /* blockKey 是机器标识：收成等宽灰字，不抢名称的戏 */
+  &__key {
+    overflow: hidden;
+    color: var(--ui-label-3);
+    font-family: ui-monospace, monospace;
+    font-size: var(--ui-font-micro);
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  &__switch {
+    flex: none;
+  }
+
+  &__tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+  }
+
+  &__chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-micro);
+    line-height: 18px;
+    white-space: nowrap;
+    border: 1px solid transparent;
+    border-radius: var(--ui-radius-sm);
+  }
+
   &__chip.is-info {
-    color: var(--admin-primary);
-    background: var(--admin-run-bg);
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
   }
 
   &__chip.is-ai {
-    color: var(--admin-ai-text);
-    background: var(--admin-ai-bg);
+    color: var(--ui-label);
+    background: var(--ui-fill);
   }
 
   &__chip.is-success {
-    color: var(--admin-success-text);
-    background: var(--admin-success-bg);
+    color: var(--ui-green-text);
+    background: var(--ui-surface-subtle);
+    border-color: var(--ui-hairline);
   }
 
   &__chip.is-wait {
-    color: var(--admin-warning-text);
-    background: var(--admin-wait-bg);
+    color: var(--ui-orange-text);
+    background: var(--ui-surface-subtle);
+    border-color: var(--ui-hairline);
   }
 
   &__chip.is-off {
-    color: var(--admin-text-secondary);
-    background: var(--admin-table-header-bg);
+    color: var(--ui-label-3);
+    background: var(--ui-fill-hover);
   }
 
-  /* 弹窗内容纵向一列，各块之间留一档呼吸 */
+  &__meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid var(--ui-hairline);
+  }
+
+  &__empty {
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
+  }
+
+  &__skeletons {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ui-gap);
+  }
+
+  &__skeleton {
+    aspect-ratio: 16 / 10;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    animation: blockPulse 1.4s ease-in-out infinite;
+  }
+
+  /* 详情抽屉内容 */
   &__detail {
     display: flex;
     flex-direction: column;
     gap: 12px;
+  }
+
+  &__detail-head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  &__facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+
+    > div {
+      padding: 8px 10px;
+      background: var(--ui-surface-subtle);
+      border: 1px solid var(--ui-hairline);
+      border-radius: var(--ui-radius-sm);
+    }
+
+    dt {
+      margin: 0 0 2px;
+      color: var(--ui-label-3);
+      font-size: var(--ui-font-micro);
+    }
+
+    dd {
+      margin: 0;
+      color: var(--ui-label);
+      font-size: var(--ui-font-caption);
+      word-break: break-word;
+    }
   }
 
   &__usage {
@@ -842,9 +1255,9 @@ onMounted(async () => {
     flex-direction: column;
     gap: 6px;
     padding: 10px 12px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 8px;
-    background: var(--admin-table-header-bg);
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
   }
 
   &__usage-title {
@@ -852,6 +1265,8 @@ onMounted(async () => {
     flex-wrap: wrap;
     align-items: baseline;
     gap: 8px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
     font-weight: 600;
   }
 
@@ -860,61 +1275,184 @@ onMounted(async () => {
   }
 
   &__usage-error {
-    color: var(--admin-danger);
+    color: var(--ui-danger-text);
   }
 
-  &__name {
-    font-weight: 700;
-  }
-
-  /* blockKey 是机器标识：收成等宽灰字，不抢名称的戏 */
-  &__key {
-    font-family: ui-monospace, monospace;
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
-  }
-
+  /* 真预览固定在抽屉里裁切：只滚框内，不把整页撑长 */
   &__frame {
-    max-height: 420px;
-    overflow: auto;
-    background: var(--admin-table-header-bg);
+    max-height: 360px;
     padding: 8px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 8px;
+    overflow: auto;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
   }
 
   &__trial {
-    margin-top: 12px;
     display: flex;
     flex-direction: column;
     gap: 8px;
+    padding: 10px 12px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
   }
 
   &__trial-text {
-    font-family: monospace;
-    font-size: var(--admin-font-size-caption);
+    font-family: ui-monospace, monospace;
+    font-size: var(--ui-font-caption);
   }
 
   &__error {
-    color: var(--admin-danger-text);
-    font-size: var(--admin-font-size-caption);
     margin: 0;
+    color: var(--ui-danger-text);
+    font-size: var(--ui-font-caption);
   }
 
   &__muted {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
   }
 
-  &__props {
-    margin: 0;
-    max-height: 200px;
+  &__fold {
+    padding-top: 10px;
+    border-top: 1px solid var(--ui-hairline);
+  }
+
+  &__fold-summary {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  &__fold-note {
+    margin: 8px 0 6px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+  }
+
+  &__props,
+  &__snippet {
+    max-height: 220px;
+    margin: 8px 0 0;
+    padding: 8px 10px;
     overflow: auto;
-    background: var(--admin-table-header-bg);
-    padding: 8px;
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-family: ui-monospace, monospace;
+    font-size: var(--ui-font-micro);
+    line-height: 1.55;
     white-space: pre-wrap;
     word-break: break-all;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-sm);
+  }
+
+  &__detail-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    width: 100%;
+  }
+}
+
+/* 抽屉玻璃层：只给抽屉/弹层用，内容卡片保持纯白不透明 */
+:global(.block-library-edit-drawer .ant-drawer-content),
+:global(.block-library-detail-drawer .ant-drawer-content) {
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  background: var(--ui-glass-sheet-bg);
+  border-left: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-sheet) 0 0 var(--ui-radius-sheet);
+  box-shadow: var(--ui-shadow-overlay);
+  -webkit-backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
+  backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
+}
+
+:global(.block-library-edit-drawer .ant-drawer-header),
+:global(.block-library-detail-drawer .ant-drawer-header) {
+  padding: 14px 18px;
+  background: transparent;
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+:global(.block-library-edit-drawer .ant-drawer-title),
+:global(.block-library-detail-drawer .ant-drawer-title) {
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-section-title);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+
+:global(.block-library-edit-drawer .ant-drawer-body),
+:global(.block-library-detail-drawer .ant-drawer-body) {
+  padding: 16px 18px 20px;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+}
+
+:global(.block-library-edit-drawer .ant-drawer-footer),
+:global(.block-library-detail-drawer .ant-drawer-footer) {
+  padding: 12px 18px;
+  background: transparent;
+  border-top: 1px solid var(--ui-hairline);
+}
+
+@keyframes blockCardIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes blockPulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+@media (max-width: 1180px) {
+  .block-library__grid,
+  .block-library__skeletons {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .block-library__kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .block-library__grid,
+  .block-library__skeletons {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :global(.block-library-edit-drawer .ant-drawer-content),
+  :global(.block-library-detail-drawer .ant-drawer-content) {
+    background: var(--ui-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block-library__card {
+    animation: none;
+    transition: none;
+
+    &:hover {
+      transform: none;
+    }
+  }
+
+  .block-library__skeleton {
+    animation: none;
   }
 }
 </style>

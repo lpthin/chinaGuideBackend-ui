@@ -1,112 +1,130 @@
 <template>
-  <div class="admin-page alert-record">
-    <div class="admin-card">
-      <div class="admin-sec">报警记录</div>
+  <div class="alert-record">
+    <!-- SEC-05：这组数得先说自己是谁的数，否则平台合计会被念成「本客户」 -->
+    <p v-if="statsScope" class="stats-scope">
+      <template v-if="statsScope === 'platform'">
+        这五张卡是所有客户的合计（平台全局视角），不是某一家的数；点卡片可快速筛选。
+      </template>
+      <template v-else>
+        这五张卡只算当前选中的客户{{ statsScopeTenantId ? `（编号 ${statsScopeTenantId}）` : '' }}；点卡片可快速筛选。
+      </template>
+    </p>
 
-      <!-- SEC-05：这组数得先说自己是谁的数，否则平台合计会被念成「本客户」 -->
-      <p v-if="statsScope" class="stats-scope">
-        <template v-if="statsScope === 'platform'">
-          这五张卡是所有客户的合计（平台全局视角），不是某一家的数；点卡片可快速筛选。
-        </template>
-        <template v-else>
-          这五张卡只算当前选中的客户{{ statsScopeTenantId ? `（编号 ${statsScopeTenantId}）` : '' }}；点卡片可快速筛选。
-        </template>
-      </p>
-
-      <!-- 统计卡片：一行五张，可点击当快捷筛选；当前生效的卡片高亮 -->
-      <div class="alert-record__stats">
-        <button
-          v-for="card in statCards"
-          :key="card.key"
-          type="button"
-          class="stat-card"
-          :class="[`stat-card--${card.tone}`, { 'is-active': activeStatKey === card.key }]"
-          :title="card.tip"
-          :aria-pressed="activeStatKey === card.key"
-          @click="applyStatFilter(card.key)"
-        >
-          <span class="stat-card__title">
-            <component :is="card.icon" class="stat-card__icon" />
-            {{ card.title }}
-          </span>
+    <!-- 统计卡：一行五块纯白指标卡，全部可点击当快捷筛选；当前生效的那块描蓝边 -->
+    <div class="alert-record__stats">
+      <button
+        v-for="card in statCards"
+        :key="card.key"
+        type="button"
+        class="stat-card"
+        :class="[`stat-card--${card.tone}`, { 'is-active': activeStatKey === card.key }]"
+        :title="card.tip"
+        :aria-pressed="activeStatKey === card.key"
+        @click="applyStatFilter(card.key)"
+      >
+        <span class="stat-card__icon" aria-hidden="true">
+          <component :is="card.icon" />
+        </span>
+        <span class="stat-card__body">
+          <span class="stat-card__title">{{ card.title }}</span>
           <span class="stat-card__value">{{ card.value }}</span>
-        </button>
+        </span>
+      </button>
+    </div>
+
+    <!-- 玻璃工具条：级别 / 状态 / 类型 / 时间四格收进「筛选」Popover，右侧唯一蓝色主按钮是「搜索」；
+         玻璃只在这条工具条、弹层与抽屉上，下面的内容卡仍是纯白不透明 -->
+    <div class="record-toolbar">
+      <div class="record-toolbar__row">
+        <UiFilterPopover
+          label="筛选"
+          title="筛选报警记录"
+          :active-count="activeFilterCount"
+          :width="320"
+          :show-reset="false"
+          @apply="handleSearch"
+        >
+          <div class="filter-field">
+            <span class="filter-field__label">严重级别</span>
+            <a-select
+              v-model:value="filterForm.severity"
+              placeholder="严重级别"
+              allowClear
+              style="width: 100%"
+            >
+              <a-select-option value="info">提示</a-select-option>
+              <a-select-option value="low">低</a-select-option>
+              <a-select-option value="medium">中</a-select-option>
+              <a-select-option value="warning">警告</a-select-option>
+              <a-select-option value="high">高</a-select-option>
+              <a-select-option value="critical">严重</a-select-option>
+            </a-select>
+          </div>
+          <div class="filter-field">
+            <span class="filter-field__label">状态</span>
+            <a-select
+              v-model:value="filterForm.status"
+              placeholder="状态"
+              allowClear
+              style="width: 100%"
+            >
+              <a-select-option value="pending">待处理</a-select-option>
+              <a-select-option value="processing">处理中</a-select-option>
+              <a-select-option value="resolved">已解决</a-select-option>
+              <a-select-option value="ignored">已忽略</a-select-option>
+              <a-select-option value="unread">未读</a-select-option>
+              <a-select-option value="read">已读</a-select-option>
+            </a-select>
+          </div>
+          <div class="filter-field">
+            <span class="filter-field__label">类型</span>
+            <a-select
+              v-model:value="filterForm.alertType"
+              placeholder="类型"
+              allowClear
+              showSearch
+              option-filter-prop="label"
+              style="width: 100%"
+            >
+              <a-select-option v-for="type in alertTypeOptions" :key="type" :value="type">
+                {{ type }}
+              </a-select-option>
+            </a-select>
+          </div>
+          <div class="filter-field">
+            <span class="filter-field__label">触发时间</span>
+            <a-range-picker
+              v-model:value="filterForm.dateRange"
+              :placeholder="['开始日期', '结束日期']"
+              value-format="YYYY-MM-DD"
+              style="width: 100%"
+            />
+          </div>
+        </UiFilterPopover>
+        <a-button @click="handleReset">
+          <template #icon><ReloadOutlined /></template>
+          重置
+        </a-button>
+        <span class="record-toolbar__spacer"></span>
+        <a-button type="primary" :loading="loading" :disabled="loading" @click="handleSearch">
+          <template #icon><SearchOutlined /></template>
+          搜索
+        </a-button>
       </div>
+    </div>
 
-      <!-- 筛选区：四个条件与搜索/重置保持同一行，控件随容器宽度自适应 -->
-      <FilterBar class="filter-form" style="flex-wrap: nowrap">
-        <a-select
-          v-model:value="filterForm.severity"
-          class="filter-control"
-          placeholder="严重级别"
-          allowClear
-        >
-          <a-select-option value="info">提示</a-select-option>
-          <a-select-option value="low">低</a-select-option>
-          <a-select-option value="medium">中</a-select-option>
-          <a-select-option value="warning">警告</a-select-option>
-          <a-select-option value="high">高</a-select-option>
-          <a-select-option value="critical">严重</a-select-option>
-        </a-select>
-        <a-select
-          v-model:value="filterForm.status"
-          class="filter-control"
-          placeholder="状态"
-          allowClear
-        >
-          <a-select-option value="pending">待处理</a-select-option>
-          <a-select-option value="processing">处理中</a-select-option>
-          <a-select-option value="resolved">已解决</a-select-option>
-          <a-select-option value="ignored">已忽略</a-select-option>
-          <a-select-option value="unread">未读</a-select-option>
-          <a-select-option value="read">已读</a-select-option>
-        </a-select>
-        <a-select
-          v-model:value="filterForm.alertType"
-          class="filter-control"
-          placeholder="类型"
-          allowClear
-          showSearch
-          option-filter-prop="label"
-        >
-          <a-select-option v-for="type in alertTypeOptions" :key="type" :value="type">
-            {{ type }}
-          </a-select-option>
-        </a-select>
-        <a-range-picker
-          v-model:value="filterForm.dateRange"
-          class="filter-range"
-          :placeholder="['开始日期', '结束日期']"
-          value-format="YYYY-MM-DD"
-        />
-        <template #actions>
-          <a-space :size="8">
-            <a-button type="primary" :loading="loading" :disabled="loading" @click="handleSearch">
-              <template #icon><SearchOutlined /></template>
-              搜索
-            </a-button>
-            <a-button @click="handleReset">
-              <template #icon><ReloadOutlined /></template>
-              重置
-            </a-button>
-          </a-space>
-        </template>
-      </FilterBar>
-
-      <!-- 批量处理：报警行标已解决，待办行标已读；全选包含当前页所有行，两类分别计数 -->
-      <div class="alert-record__batch-bar">
-        <span v-if="selectedRowKeys.length" class="alert-record__batch-hint">
+    <!-- 批量处理：报警行标已解决，待办行标已读；全选包含当前页所有行，两类分别计数。
+         选中行之后底部悬浮条上滑出现（Spec v1.1 §17 动效），没选中时不占版面 -->
+    <transition name="batch-rise">
+      <div v-if="selectedRowKeys.length" class="batch-bar" role="region" aria-label="批量处理">
+        <span class="batch-bar__hint">
           已选 {{ selectedRowKeys.length }} 条
           <template v-if="selectedCounts.alert || selectedCounts.todo">
             （报警 {{ selectedCounts.alert }} / 待办 {{ selectedCounts.todo }}）
           </template>
         </span>
-        <span v-else class="alert-record__batch-hint alert-record__batch-hint--muted">
-          勾选下方行后可批量处理（表头复选框可全选本页）
-        </span>
         <a-space :size="8">
           <a-button
-            type="primary"
             :disabled="!selectedTodoIds.length || batchLoading"
             :loading="batchLoading && batchAction === 'read'"
             @click="handleBatchRead"
@@ -122,193 +140,236 @@
           </a-button>
         </a-space>
       </div>
+    </transition>
 
-      <!-- 表格 -->
-      <DataTable
-        :scroll="{ x: 'max-content' }"
-        :columns="columns"
-        :data-source="recordList"
-        :pagination="pagination"
-        :loading="loading"
-        row-key="id"
-        :row-selection="rowSelection"
-        @change="handleTableChange"
-      >
-        <!--
-          这一页没行的那一句只认后端（M-P50 拍板 ④，M-P53 按「只保人会看错的屏」收进共用组件）。
-          antd 默认那句「暂无数据」是把几种不同的空混成一种的万能词：真没有、这一档读不到、
-          这一页翻过了头——后两种说成「没有」都是谎报。话术与那三种摆法在 EmptyListHint 一份。
-          「这一页翻过了头」那一档界面还会多做一件事：自己翻回第一页再读一遍，见 fetchRecords。
-          报警记录是系统产生的，这一屏没有新建动作，所以不传 canCreate。
-        -->
-        <template #emptyText>
-          <empty-list-hint
-            :loading="loading"
-            :read-failed="readFailed"
-            :retry="fetchRecords"
-            :empty-line="emptyLine"
-            :empty-reason="emptyReason"
-          />
-        </template>
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'severity'">
-            <a-tag :color="getSeverityColor(record.severity)">
-              {{ getSeverityName(record.severity) }}
-            </a-tag>
+    <!-- 纯白内容卡：紧凑记录表；点任意一行开右侧抽屉看详情与处理记录 -->
+    <UiCard class="record-card" padding="none">
+      <template #header>
+        <div class="record-card__head">
+          <div class="panel-title-group">
+            <h3 class="panel-title">报警记录</h3>
+            <p class="panel-sub">
+              点击任意一行打开右侧抽屉看详情与处理记录；勾选下方行后可批量处理（表头复选框可全选本页）
+            </p>
+          </div>
+          <span class="record-card__count">共 {{ pagination.total }} 条</span>
+        </div>
+      </template>
+
+      <div class="record-table-wrap">
+        <DataTable
+          :scroll="{ x: 'max-content' }"
+          :columns="columns"
+          :data-source="recordList"
+          :pagination="pagination"
+          :loading="loading"
+          row-key="id"
+          :row-selection="rowSelection"
+          :custom-row="recordRow"
+          @change="handleTableChange"
+        >
+          <!--
+            这一页没行的那一句只认后端（M-P50 拍板 ④，M-P53 按「只保人会看错的屏」收进共用组件）。
+            antd 默认那句「暂无数据」是把几种不同的空混成一种的万能词：真没有、这一档读不到、
+            这一页翻过了头——后两种说成「没有」都是谎报。话术与那三种摆法在 EmptyListHint 一份。
+            「这一页翻过了头」那一档界面还会多做一件事：自己翻回第一页再读一遍，见 fetchRecords。
+            报警记录是系统产生的，这一屏没有新建动作，所以不传 canCreate。
+          -->
+          <template #emptyText>
+            <empty-list-hint
+              :loading="loading"
+              :read-failed="readFailed"
+              :retry="fetchRecords"
+              :empty-line="emptyLine"
+              :empty-reason="emptyReason"
+            />
           </template>
-          <template v-if="column.key === 'status'">
-            <a-tag :color="getStatusColor(record.status)">
-              {{ getStatusName(record.status) }}
-            </a-tag>
-          </template>
-          <template v-if="column.key === 'actions'">
-            <a-space>
-              <template v-if="record.kind === 'TODO'">
-                <a-button
-                  v-if="record.status === 'unread'"
-                  type="link"
-                  size="small"
-                  @click="handleMarkRead(record)"
-                >
-                  标为已读
-                </a-button>
-                <a-button type="link" size="small" @click="viewDetail(record)">
-                  查看
-                </a-button>
-              </template>
-              <template v-else>
-                <a-button type="link" size="small" @click="viewDetail(record)">
-                  详情
-                </a-button>
-                <a-dropdown>
-                  <a-button type="link" size="small">
-                    更新状态
-                    <template #icon><DownOutlined /></template>
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'severity'">
+              <a-tag :color="getSeverityColor(record.severity)">
+                {{ getSeverityName(record.severity) }}
+              </a-tag>
+            </template>
+            <template v-if="column.key === 'status'">
+              <a-tag :color="getStatusColor(record.status)">
+                {{ getStatusName(record.status) }}
+              </a-tag>
+            </template>
+            <template v-if="column.key === 'actions'">
+              <a-space>
+                <template v-if="record.kind === 'TODO'">
+                  <a-button
+                    v-if="record.status === 'unread'"
+                    type="link"
+                    size="small"
+                    @click="handleMarkRead(record)"
+                  >
+                    标为已读
                   </a-button>
-                  <template #overlay>
-                    <a-menu @click="({ key }: { key: string }) => handleUpdateStatus(record, key)">
-                      <a-menu-item key="pending">待处理</a-menu-item>
-                      <a-menu-item key="processing">处理中</a-menu-item>
-                      <a-menu-item key="resolved">已解决</a-menu-item>
-                      <a-menu-item key="ignored">已忽略</a-menu-item>
-                    </a-menu>
-                  </template>
-                </a-dropdown>
-              </template>
-            </a-space>
+                  <a-button type="link" size="small" @click="viewDetail(record)">
+                    查看
+                  </a-button>
+                </template>
+                <template v-else>
+                  <a-button type="link" size="small" @click="viewDetail(record)">
+                    详情
+                  </a-button>
+                  <a-dropdown>
+                    <a-button type="link" size="small">
+                      更新状态
+                      <template #icon><DownOutlined /></template>
+                    </a-button>
+                    <template #overlay>
+                      <a-menu @click="({ key }: { key: string }) => handleUpdateStatus(record, key)">
+                        <a-menu-item key="pending">待处理</a-menu-item>
+                        <a-menu-item key="processing">处理中</a-menu-item>
+                        <a-menu-item key="resolved">已解决</a-menu-item>
+                        <a-menu-item key="ignored">已忽略</a-menu-item>
+                      </a-menu>
+                    </template>
+                  </a-dropdown>
+                </template>
+              </a-space>
+            </template>
           </template>
-        </template>
-      </DataTable>
-    </div>
+        </DataTable>
+      </div>
+    </UiCard>
 
-    <!-- 详情抽屉 -->
+    <!-- 右侧玻璃抽屉（480px）：报警 / 待办的完整字段、正文、元数据与处理动作都收在这一层 -->
     <a-drawer
       v-model:open="detailDrawerVisible"
       :title="currentRecord?.kind === 'TODO' ? '待办详情' : '报警详情'"
       placement="right"
-      :width="600"
+      :width="480"
+      class="alert-detail-drawer"
+      root-class-name="alert-detail-drawer"
     >
-      <a-descriptions v-if="currentRecord" :column="1" bordered>
-        <a-descriptions-item label="归属">
-          {{ currentRecord.tenantLabel || '-' }}
-        </a-descriptions-item>
-        <a-descriptions-item label="类别">
-          {{ currentRecord.kind === 'TODO' ? '待办' : '报警' }}
-        </a-descriptions-item>
-        <a-descriptions-item label="标题">
-          {{ currentRecord.title }}
-        </a-descriptions-item>
-        <a-descriptions-item label="严重级别">
-          <a-tag :color="getSeverityColor(currentRecord.severity)">
-            {{ getSeverityName(currentRecord.severity) }}
-          </a-tag>
-        </a-descriptions-item>
-        <a-descriptions-item label="状态">
-          <a-tag :color="getStatusColor(currentRecord.status)">
-            {{ getStatusName(currentRecord.status) }}
-          </a-tag>
-        </a-descriptions-item>
-        <a-descriptions-item label="类型">
-          {{ currentRecord.alertType || '-' }}
-        </a-descriptions-item>
-        <a-descriptions-item label="规则ID">
-          {{ currentRecord.ruleId || '-' }}
-        </a-descriptions-item>
-        <a-descriptions-item label="站点" v-if="currentRecord.kind === 'TODO'">
-          {{ currentRecord.siteId ?? '不绑站点' }}
-        </a-descriptions-item>
-        <a-descriptions-item label="请求路径">
-          {{ currentRecord.requestPath || '-' }}
-        </a-descriptions-item>
-        <a-descriptions-item label="Trace ID">
-          <a-typography-text v-if="currentRecord.traceId" copyable>
-            {{ currentRecord.traceId }}
-          </a-typography-text>
-          <span v-else>-</span>
-        </a-descriptions-item>
-        <a-descriptions-item label="用户ID">
-          {{ currentRecord.userId || '-' }}
-        </a-descriptions-item>
-        <a-descriptions-item label="触发时间">
-          {{ formatDateTime(currentRecord.triggeredAt) }}
-        </a-descriptions-item>
-        <a-descriptions-item label="已读时间" v-if="currentRecord.kind === 'TODO'">
-          {{ formatDateTime(currentRecord.readAt) }}
-        </a-descriptions-item>
-        <a-descriptions-item label="解决时间" v-if="currentRecord.kind !== 'TODO'">
-          {{ formatDateTime(currentRecord.resolvedAt) }}
-        </a-descriptions-item>
-        <a-descriptions-item :label="currentRecord.kind === 'TODO' ? '待办内容' : '报警内容'">
-          <div style="white-space: pre-wrap; word-break: break-all;">
-            {{ currentRecord.content }}
+      <div v-if="currentRecord" class="record-detail">
+        <div class="record-hero">
+          <strong class="record-hero__title">{{ currentRecord.title }}</strong>
+          <div class="record-hero__tags">
+            <a-tag :color="getSeverityColor(currentRecord.severity)">
+              {{ getSeverityName(currentRecord.severity) }}
+            </a-tag>
+            <a-tag :color="getStatusColor(currentRecord.status)">
+              {{ getStatusName(currentRecord.status) }}
+            </a-tag>
           </div>
-        </a-descriptions-item>
-        <a-descriptions-item label="元数据" v-if="currentRecord.metadata">
-          <div style="white-space: pre-wrap; word-break: break-all;">
-            {{ formatMetadata(currentRecord.metadata) }}
+        </div>
+
+        <section class="detail-section">
+          <h4 class="detail-section__title">详情</h4>
+          <dl class="detail-list">
+            <div class="detail-list__row">
+              <dt>归属</dt>
+              <dd>{{ currentRecord.tenantLabel || '-' }}</dd>
+            </div>
+            <div class="detail-list__row">
+              <dt>类别</dt>
+              <dd>{{ currentRecord.kind === 'TODO' ? '待办' : '报警' }}</dd>
+            </div>
+            <div class="detail-list__row">
+              <dt>类型</dt>
+              <dd>{{ currentRecord.alertType || '-' }}</dd>
+            </div>
+            <div class="detail-list__row">
+              <dt>规则ID</dt>
+              <dd>{{ currentRecord.ruleId || '-' }}</dd>
+            </div>
+            <div v-if="currentRecord.kind === 'TODO'" class="detail-list__row">
+              <dt>站点</dt>
+              <dd>{{ currentRecord.siteId ?? '不绑站点' }}</dd>
+            </div>
+            <div class="detail-list__row">
+              <dt>请求路径</dt>
+              <dd>{{ currentRecord.requestPath || '-' }}</dd>
+            </div>
+            <div class="detail-list__row">
+              <dt>Trace ID</dt>
+              <dd>
+                <a-typography-text v-if="currentRecord.traceId" copyable>
+                  {{ currentRecord.traceId }}
+                </a-typography-text>
+                <span v-else>-</span>
+              </dd>
+            </div>
+            <div class="detail-list__row">
+              <dt>用户ID</dt>
+              <dd>{{ currentRecord.userId || '-' }}</dd>
+            </div>
+            <div class="detail-list__row">
+              <dt>触发时间</dt>
+              <dd>{{ formatDateTime(currentRecord.triggeredAt) }}</dd>
+            </div>
+            <div v-if="currentRecord.kind === 'TODO'" class="detail-list__row">
+              <dt>已读时间</dt>
+              <dd>{{ formatDateTime(currentRecord.readAt) }}</dd>
+            </div>
+            <div v-if="currentRecord.kind !== 'TODO'" class="detail-list__row">
+              <dt>解决时间</dt>
+              <dd>{{ formatDateTime(currentRecord.resolvedAt) }}</dd>
+            </div>
+            <div class="detail-list__row">
+              <dt>创建时间</dt>
+              <dd>{{ formatDateTime(currentRecord.createdAt) }}</dd>
+            </div>
+            <div class="detail-list__row">
+              <dt>ID</dt>
+              <dd>{{ currentRecord.id }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="detail-section">
+          <h4 class="detail-section__title">{{ currentRecord.kind === 'TODO' ? '待办内容' : '报警内容' }}</h4>
+          <div class="detail-block">{{ currentRecord.content }}</div>
+        </section>
+
+        <section v-if="currentRecord.metadata" class="detail-section">
+          <h4 class="detail-section__title">元数据</h4>
+          <div class="detail-block">{{ formatMetadata(currentRecord.metadata) }}</div>
+        </section>
+
+        <section class="detail-section">
+          <h4 class="detail-section__title">处理</h4>
+          <div class="detail-actions">
+            <template v-if="currentRecord.kind === 'TODO'">
+              <a-select
+                v-model:value="updateStatusValue"
+                placeholder="更新状态"
+                style="width: 150px"
+              >
+                <a-select-option value="unread">未读</a-select-option>
+                <a-select-option value="read">已读</a-select-option>
+              </a-select>
+              <a-button :loading="statusUpdateLoading" :disabled="statusUpdateLoading" @click="handleStatusUpdate">
+                确认更新
+              </a-button>
+              <a-button v-if="detailTarget" @click="goSolve">
+                {{ detailTarget.action }}
+              </a-button>
+              <span v-else-if="detailUnreachable" class="alert-record__unreachable">
+                这条待办对应平台侧页面，当前账号没有处理权限，请转交平台管理员处理。
+              </span>
+            </template>
+            <template v-else>
+              <a-select
+                v-model:value="updateStatusValue"
+                placeholder="更新状态"
+                style="width: 150px"
+              >
+                <a-select-option value="pending">待处理</a-select-option>
+                <a-select-option value="processing">处理中</a-select-option>
+                <a-select-option value="resolved">已解决</a-select-option>
+                <a-select-option value="ignored">已忽略</a-select-option>
+              </a-select>
+              <a-button :loading="statusUpdateLoading" :disabled="statusUpdateLoading" @click="handleStatusUpdate">
+                确认更新
+              </a-button>
+            </template>
           </div>
-        </a-descriptions-item>
-        <a-descriptions-item label="创建时间">
-          {{ formatDateTime(currentRecord.createdAt) }}
-        </a-descriptions-item>
-      </a-descriptions>
-      <div v-if="currentRecord" style="margin-top: 24px">
-        <a-space wrap>
-          <template v-if="currentRecord.kind === 'TODO'">
-            <a-select
-              v-model:value="updateStatusValue"
-              placeholder="更新状态"
-              style="width: 150px"
-            >
-              <a-select-option value="unread">未读</a-select-option>
-              <a-select-option value="read">已读</a-select-option>
-            </a-select>
-            <a-button type="primary" :loading="statusUpdateLoading" :disabled="statusUpdateLoading" @click="handleStatusUpdate">
-              确认更新
-            </a-button>
-            <a-button v-if="detailTarget" type="primary" @click="goSolve">
-              {{ detailTarget.action }}
-            </a-button>
-            <span v-else-if="detailUnreachable" class="alert-record__unreachable">
-              这条待办对应平台侧页面，当前账号没有处理权限，请转交平台管理员处理。
-            </span>
-          </template>
-          <template v-else>
-            <a-select
-              v-model:value="updateStatusValue"
-              placeholder="更新状态"
-              style="width: 150px"
-            >
-              <a-select-option value="pending">待处理</a-select-option>
-              <a-select-option value="processing">处理中</a-select-option>
-              <a-select-option value="resolved">已解决</a-select-option>
-              <a-select-option value="ignored">已忽略</a-select-option>
-            </a-select>
-            <a-button type="primary" :loading="statusUpdateLoading" :disabled="statusUpdateLoading" @click="handleStatusUpdate">
-              确认更新
-            </a-button>
-          </template>
-        </a-space>
+        </section>
       </div>
     </a-drawer>
   </div>
@@ -333,7 +394,7 @@ import { describeHttpError } from '../../api/http'
 import { formatDateTime } from '../../utils/format'
 import EmptyListHint from '../../components/EmptyListHint.vue'
 import DataTable from '../../components/DataTable.vue'
-import FilterBar from '../../components/FilterBar.vue'
+import { UiCard, UiFilterPopover } from '../../components/ui'
 import { JUMP_BACK_NOTICE, asEmptyReason, shouldJumpBackToFirstPage, type EmptyReason } from '../../utils/emptyPage'
 import { notificationTargetKind, notificationTargetOf } from '../../utils/notificationTarget'
 import { useAuthStore } from '../../stores/auth'
@@ -464,23 +525,43 @@ const pagination = reactive<TablePaginationConfig>({
   showTotal: (total) => `共 ${total} 条`
 })
 
+/** 筛选 Popover 的角标：级别 / 状态 / 类型 / 时间四格里有几格正在生效（纯展示） */
+const activeFilterCount = computed(() => {
+  let count = 0
+  if (filterForm.severity) count += 1
+  if (filterForm.status && filterForm.status !== DEFAULT_STATUS) count += 1
+  if (filterForm.alertType) count += 1
+  if (filterForm.dateRange && filterForm.dateRange.length === 2) count += 1
+  return count
+})
+
+// 紧凑记录表（Spec v1.1 §17 报警记录）：时间 / 归属 / 标题（一行省略）/ 类型 / 级别 / 状态 / 操作；
+// 完整字段（请求路径、Trace、元数据、正文）都在右侧抽屉里看，不再摊在表里
 const columns = [
-  { title: 'ID', dataIndex: 'id', key: 'id', width: 70 },
+  { title: '触发时间', dataIndex: 'triggeredAt', key: 'triggeredAt', width: 170, customRender: ({ text }: { text: string }) => formatDateTime(text) },
   {
     title: '归属',
     dataIndex: 'tenantLabel',
     key: 'tenantLabel',
-    width: 140,
+    width: 130,
     customRender: ({ text }: { text: string }) => text || '-'
   },
-  { title: '标题', dataIndex: 'title', key: 'title', ellipsis: true },
-  { title: '类型', dataIndex: 'alertType', key: 'alertType', width: 140, customRender: ({ text }: { text: string }) => text || '-' },
-  { title: '严重级别', key: 'severity', dataIndex: 'severity', width: 100 },
-  { title: '状态', key: 'status', dataIndex: 'status', width: 100 },
-  { title: '请求路径', dataIndex: 'requestPath', key: 'requestPath', ellipsis: true },
-  { title: '触发时间', dataIndex: 'triggeredAt', key: 'triggeredAt', width: 180, customRender: ({ text }: { text: string }) => formatDateTime(text) },
-  { title: '操作', key: 'actions', fixed: 'right' as const, width: 180 }
+  { title: '标题', dataIndex: 'title', key: 'title', ellipsis: true, width: 260 },
+  { title: '类型', dataIndex: 'alertType', key: 'alertType', width: 130, customRender: ({ text }: { text: string }) => text || '-' },
+  { title: '严重级别', key: 'severity', dataIndex: 'severity', width: 92 },
+  { title: '状态', key: 'status', dataIndex: 'status', width: 88 },
+  { title: '操作', key: 'actions', fixed: 'right' as const, width: 150 }
 ]
+
+/** 点整行开右侧详情抽屉；行内按钮 / 下拉 / 勾选框不算点行（它们各有各的动作） */
+const recordRow = (record: AlertRecord) => ({
+  class: `alert-record-row${record.kind === 'TODO' && record.status === 'read' ? ' is-read' : ''}`,
+  onClick: (event: MouseEvent) => {
+    const target = event.target as HTMLElement | null
+    if (target?.closest('button, a, input, label, .ant-tag, .ant-checkbox-wrapper, .ant-table-selection-column')) return
+    viewDetail(record)
+  }
+})
 
 const formatMetadata = (metadata: unknown) => {
   if (!metadata) return '-'
@@ -792,132 +873,477 @@ onMounted(() => {
 
 <style scoped lang="less">
 .alert-record {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  min-width: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
 
-  /* 卡片里不再垫灰底：.admin-card 已经是白卡（Spec-Q 那支 var(--admin-surface-subtle) 收进 --admin-table-header-bg） */
+  /* SEC-05 的口径说明：一行 12.5px 次级字，不占版面也不抢读数 */
   .stats-scope {
-    margin: -4px 0 12px;
-    font-size: 12px;
-    color: var(--admin-text-secondary, #8c8c8c);
+    margin: 0;
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    color: var(--ui-label-3);
   }
 
-  /* 五张统计卡一行摆开，全部可点击当快捷筛选 */
+  /* 五张统计卡一行摆开：纯白、1px hairline、card 投影（内容层不模糊），全部可点击当快捷筛选 */
   &__stats {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 12px;
-    margin-bottom: 16px;
+    gap: var(--ui-gap);
   }
 
   .stat-card {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 14px 16px;
-    border: 1px solid var(--admin-border-soft, #e8e8e8);
-    border-radius: 10px;
-    background: var(--admin-surface, #fff);
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 11px 13px;
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+    background: var(--ui-surface);
+    box-shadow: var(--ui-shadow-card);
     color: inherit;
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+    transition:
+      box-shadow var(--ui-dur-fast) ease,
+      border-color var(--ui-dur-fast) ease,
+      transform var(--ui-dur-popover) var(--ui-ease-spring);
 
     &:hover {
-      border-color: var(--admin-primary, #1677ff);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+      box-shadow: var(--ui-shadow-card-hover);
       transform: translateY(-1px);
     }
 
+    &:active {
+      transform: translateY(0) scale(0.995);
+    }
+
     &:focus-visible {
-      outline: 2px solid var(--admin-primary, #1677ff);
-      outline-offset: 2px;
+      outline: none;
+      box-shadow: var(--ui-shadow-card), var(--ui-shadow-focus);
     }
 
     &.is-active {
-      border-color: var(--admin-primary, #1677ff);
-      box-shadow: inset 0 0 0 1px var(--admin-primary, #1677ff);
-      background: var(--admin-primary-bg, rgba(22, 119, 255, 0.05));
-    }
-
-    &__title {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 13px;
-      color: var(--admin-text-secondary, #8c8c8c);
+      border-color: var(--ui-accent);
+      box-shadow: var(--ui-shadow-card), var(--ui-shadow-focus);
     }
 
     &__icon {
-      font-size: 14px;
-      color: var(--admin-primary, #1677ff);
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: var(--ui-radius-field);
+      background: var(--ui-accent-soft);
+      color: var(--ui-accent-text);
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    &__body {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    &__title {
+      font-size: var(--ui-font-caption);
+      line-height: var(--ui-font-caption-line);
+      color: var(--ui-label-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     &__value {
-      font-size: 26px;
-      font-weight: 600;
-      line-height: 1.2;
+      font-size: var(--ui-font-metric);
+      font-weight: var(--ui-font-metric-weight);
+      line-height: var(--ui-font-metric-line);
+      font-variant-numeric: tabular-nums;
+      color: var(--ui-label);
     }
 
     &--warning {
-      .stat-card__icon,
+      .stat-card__icon {
+        background: var(--ui-fill);
+        color: var(--ui-orange-text);
+      }
+
       .stat-card__value {
-        color: var(--admin-warning-text, #d48806);
+        color: var(--ui-orange-text);
       }
     }
 
     &--danger {
-      .stat-card__icon,
+      .stat-card__icon {
+        background: var(--ui-fill);
+        color: var(--ui-danger-text);
+      }
+
       .stat-card__value {
-        color: var(--admin-danger-text, #cf1322);
+        color: var(--ui-danger-text);
       }
     }
   }
 
-  /* 筛选条件与搜索/重置必须同一行：用网格把宽度按比例摊开，控件随容器收缩 */
-  .filter-form {
-    margin-bottom: 12px;
+  /* 玻璃工具条：全页只此一条玻璃（外加弹层 / 抽屉 / 底部批量悬浮条），内容卡仍是纯白不透明 */
+  .record-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding: 7px 10px;
+    border: 1px solid var(--ui-glass-border);
+    border-radius: var(--ui-radius-card);
+    background: var(--ui-glass-nav-bg);
+    -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+    backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+    box-shadow: var(--ui-shadow-control);
 
-    :deep(.admin-filter-bar__fields) {
-      flex: 1 1 auto;
-      min-width: 0;
-      display: grid;
-      grid-template-columns: minmax(88px, 1fr) minmax(88px, 1fr) minmax(104px, 1.1fr) minmax(180px, 1.9fr);
+    &__row {
+      display: flex;
+      align-items: center;
       gap: 8px;
-      flex-wrap: nowrap;
-
-      > * {
-        width: 100%;
-        min-width: 0;
-      }
-
-      :deep(.ant-select),
-      :deep(.ant-picker) {
-        width: 100%;
-      }
+      min-height: calc(var(--ui-control-height-md) + 2px);
     }
 
-    :deep(.admin-filter-bar__actions) {
-      flex: 0 0 auto;
+    &__spacer {
+      flex: 1 1 auto;
     }
   }
 
-  &__batch-bar {
+  .filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+
+    &__label {
+      font-size: var(--ui-font-micro);
+      color: var(--ui-label-3);
+      letter-spacing: 0.01em;
+    }
+  }
+
+  /* 底部悬浮批量条：选中行之后才上滑出现（没选中时连占位都没有） */
+  .batch-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    max-width: calc(100vw - 48px);
+    padding: 10px 14px 10px 18px;
+    border: 1px solid var(--ui-glass-border);
+    border-radius: var(--ui-radius-sheet);
+    background: var(--ui-glass-sheet-bg);
+    -webkit-backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
+    backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
+    box-shadow: var(--ui-shadow-overlay);
+    transform: translateX(-50%);
+
+    &__hint {
+      font-size: var(--ui-font-caption);
+      line-height: var(--ui-font-caption-line);
+      color: var(--ui-label-2);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+  }
+
+  .batch-rise-enter-active,
+  .batch-rise-leave-active {
+    transition:
+      transform var(--ui-dur-sheet) var(--ui-ease-spring),
+      opacity var(--ui-dur-fast) ease;
+  }
+
+  .batch-rise-enter-from,
+  .batch-rise-leave-to {
+    transform: translate(-50%, 18px);
+    opacity: 0;
+  }
+
+  /* 纯白内容卡：报警记录表 */
+  .record-card {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .record-card__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    min-height: 32px;
-    margin-bottom: 12px;
+    width: 100%;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ui-hairline);
   }
 
-  &__batch-hint {
-    font-size: 12px;
-    color: var(--admin-text-secondary, #8c8c8c);
+  .panel-title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .panel-title {
+    margin: 0;
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.3;
+    color: var(--ui-label);
+  }
+
+  .panel-sub {
+    margin: 0;
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    color: var(--ui-label-3);
+  }
+
+  .record-card__count {
+    flex: none;
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .record-table-wrap {
+    min-width: 0;
+
+    /* 紧凑行：36px 行高口径，12px 左右内边距；表头底色沿用全站那支浅灰（与 --ui-surface-subtle 同值） */
+    :deep(.ant-table-tbody > tr > td) {
+      padding: 9px 12px;
+      font-size: var(--ui-font-body);
+      line-height: var(--ui-font-body-line);
+      color: var(--ui-label);
+      transition: color var(--ui-dur-fast) ease, background var(--ui-dur-fast) ease;
+    }
+
+    :deep(.ant-table-thead > tr > th) {
+      padding: 9px 12px;
+      font-size: var(--ui-font-caption);
+      border-bottom: 1px solid var(--ui-hairline);
+    }
+
+    /* 整行可点：点一下就在右侧抽屉里看详情与处理记录 */
+    :deep(.ant-table-tbody > tr.alert-record-row) {
+      cursor: pointer;
+    }
+
+    /* 已读的待办行淡一档：状态一变，字色跟着淡变 */
+    :deep(.ant-table-tbody > tr.is-read > td) {
+      color: var(--ui-label-2);
+    }
+
+    :deep(.ant-pagination) {
+      padding: 0 12px;
+    }
   }
 
   &__unreachable {
-    color: var(--admin-text-secondary);
-    font-size: 12px;
+    display: inline-block;
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    color: var(--ui-label-2);
+  }
+
+  /* 抽屉里的正文（插槽内容仍带本组件作用域，材质另见下方全局块） */
+  .record-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .record-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+    background: var(--ui-surface);
+    box-shadow: var(--ui-shadow-card);
+
+    &__title {
+      font-size: var(--ui-font-section-title);
+      font-weight: 600;
+      line-height: 1.35;
+      color: var(--ui-label);
+      word-break: break-word;
+    }
+
+    &__tags {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+  }
+
+  .detail-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+
+    &__title {
+      margin: 0;
+      font-size: var(--ui-font-micro);
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--ui-label-3);
+    }
+  }
+
+  .detail-list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+
+    &__row {
+      display: grid;
+      grid-template-columns: 78px minmax(0, 1fr);
+      gap: 10px;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--ui-hairline);
+      font-size: var(--ui-font-body);
+      line-height: var(--ui-font-body-line);
+
+      &:last-child {
+        border-bottom: 0;
+      }
+
+      dt {
+        color: var(--ui-label-3);
+      }
+
+      dd {
+        margin: 0;
+        color: var(--ui-label);
+        word-break: break-all;
+      }
+    }
+  }
+
+  .detail-block {
+    max-height: 220px;
+    overflow: auto;
+    padding: 10px 12px;
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-field);
+    background: var(--ui-fill-hover);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    line-height: var(--ui-font-body-line);
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .detail-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 1180px) {
+  .alert-record__stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .alert-record__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 系统要求减少透明度时，工具条与批量条退回纯色（内容本来就不透明，这里只补两处玻璃） */
+@media (prefers-reduced-transparency: reduce) {
+  .alert-record {
+    .record-toolbar,
+    .batch-bar {
+      background: var(--ui-surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alert-record {
+    .stat-card,
+    .batch-rise-enter-active,
+    .batch-rise-leave-active {
+      transition: none;
+    }
+
+    .batch-rise-enter-from,
+    .batch-rise-leave-to {
+      transform: translate(-50%, 0);
+    }
+  }
+}
+</style>
+
+<style lang="less">
+/* 详情抽屉：antd 抽屉挂在 body 下，本页的 scoped 作用域够不着它的内层，这里按本页独有的类名收口。
+   材质走 --ui-glass-sheet-* 那一套「中等玻璃」，与 UiDrawer 同一口径——玻璃只用在抽屉这一层，
+   抽屉里的详情列表仍压在纯白（--ui-surface）的卡面上。 */
+.alert-detail-drawer {
+  .ant-drawer-content {
+    background: var(--ui-glass-sheet-bg);
+    border-left: 1px solid var(--ui-glass-border);
+    border-radius: var(--ui-radius-sheet) 0 0 var(--ui-radius-sheet);
+    box-shadow: var(--ui-shadow-overlay);
+    -webkit-backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
+    backdrop-filter: blur(var(--ui-glass-sheet-blur)) saturate(var(--ui-glass-sheet-saturate));
+  }
+
+  .ant-drawer-mask {
+    background: var(--ui-backdrop);
+  }
+
+  .ant-drawer-header {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--ui-hairline);
+    background: transparent;
+  }
+
+  .ant-drawer-title {
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    color: var(--ui-label);
+  }
+
+  .ant-drawer-body {
+    padding: 16px 18px 20px;
+  }
+
+  .ant-drawer-close {
+    border-radius: var(--ui-radius-btn);
+    color: var(--ui-label-2);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .alert-detail-drawer .ant-drawer-content {
+    background: var(--ui-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 </style>

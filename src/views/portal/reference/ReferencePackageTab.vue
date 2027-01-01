@@ -221,14 +221,14 @@ const vocabularyRows = computed(() =>
 <style scoped lang="less">
 .reference-site-page {
   &__muted {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+    font-size: var(--ui-font-caption, 12.5px);
   }
 
   /* 这句讲的就是「后面那些没显示」，自己再被省略号截半等于把那两个数也藏起来；列表页那格的截断有 tooltip 兜着，这一格没有 */
   &__slot-note {
-    color: var(--admin-danger-text);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-danger-text, #d70015);
+    font-size: var(--ui-font-caption, 12.5px);
     line-height: 1.6;
   }
 

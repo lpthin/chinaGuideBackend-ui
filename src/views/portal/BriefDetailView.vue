@@ -38,6 +38,7 @@ import { formatDateTime } from '@/utils/format'
 import type { Site } from '@/types'
 import type { Tenant } from '@/types/workspace'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard } from '../../components/ui'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 import DataTable from '../../components/DataTable.vue'
@@ -814,7 +815,7 @@ onUnmounted(stopPolling)
   <div class="brief-detail">
     <!-- 「这一页看什么」的口径已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号里 -->
     <PageTitle>
-      <div class="brief-detail__head">
+      <template #extra>
         <div class="brief-detail__head-actions">
           <a-space wrap>
             <a-tag>{{ statusText }}</a-tag>
@@ -822,12 +823,12 @@ onUnmounted(stopPolling)
             <!-- 后端状态机允许改才给编辑入口：不许摆一张填完保存必然被拒的表单（那等于骗人填一遍） -->
             <a-button v-if="editable" type="primary" @click="goIntake">{{ intakeLabel }}</a-button>
           </a-space>
-          <p v-if="brief && !editable" class="brief-detail__locked">
-            这一单现在是「{{ statusText }}」，已经不在可编辑状态里（后端只收 {{ editableStatusNames }} 两种状态的修改），
-            所以上面没有编辑按钮：把 13 题改一遍保存会被整单拒掉，这里不摆那种入口。要看答了什么就在下面两格里看。
-          </p>
         </div>
-      </div>
+      </template>
+      <p v-if="brief && !editable" class="brief-detail__locked brief-detail__locked--head">
+        这一单现在是「{{ statusText }}」，已经不在可编辑状态里（后端只收 {{ editableStatusNames }} 两种状态的修改），
+        所以上面没有编辑按钮：把 13 题改一遍保存会被整单拒掉，这里不摆那种入口。要看答了什么就在下面两格里看。
+      </p>
     </PageTitle>
 
     <a-alert v-if="loadError" type="error" show-icon class="brief-detail__alert">
@@ -846,7 +847,10 @@ onUnmounted(stopPolling)
     </a-alert>
 
     <template v-if="brief">
-      <a-card size="small" title="这一单的抬头三件事" class="brief-detail__panel">
+      <UiCard class="brief-detail__panel" padding="md">
+        <template #header>
+          <h3 class="brief-detail__panel-title">这一单的抬头三件事</h3>
+        </template>
         <a-descriptions :column="2" size="small" bordered>
           <a-descriptions-item label="客户">{{ tenantText }}</a-descriptions-item>
           <a-descriptions-item label="状态">{{ statusText }}</a-descriptions-item>
@@ -862,10 +866,12 @@ onUnmounted(stopPolling)
               || '这张单作废时还没有存原因的位置（那一列是 2026-10-21 之后加的），当时的原因只在服务端日志里' }}
           </a-descriptions-item>
         </a-descriptions>
-      </a-card>
+      </UiCard>
 
-      <a-card size="small" class="brief-detail__panel">
-        <template #title>AI 将理解的这段话（后端渲染、落库留痕的那一份）</template>
+      <UiCard class="brief-detail__panel" padding="md">
+        <template #header>
+          <h3 class="brief-detail__panel-title">AI 将理解的这段话（后端渲染、落库留痕的那一份）</h3>
+        </template>
         <div v-if="brief.requirementsSummary" class="brief-detail__summary">
           <!-- 这一格以前是整段 1871 字的墙：默认只念它的第一句，剩下的逐字进展开；
                字数那一行说的是库里这一份，展开在不在都成立（短到只有一句时不该谎称「全文在展开里」） -->
@@ -881,10 +887,12 @@ onUnmounted(stopPolling)
           模型拿到的就是上面这一句原话——界面不改写、不另拼一份（这一页也没有第二段话可拼）。
           要换这段话只能改上面的选择再保存，由后端重新渲染。
         </p>
-      </a-card>
+      </UiCard>
 
-      <a-card size="small" class="brief-detail__panel">
-        <template #title>前采 13 题答了什么（按词表读回）</template>
+      <UiCard class="brief-detail__panel" padding="md">
+        <template #header>
+          <h3 class="brief-detail__panel-title">前采 13 题答了什么（按词表读回）</h3>
+        </template>
         <p v-if="vocabularyFailed" class="brief-detail__muted">词表没取到，这一格现在是空的：上面那条「重新取词表」修好它就回来了。</p>
         <template v-else>
           <p v-if="vocabularyPending" class="brief-detail__muted">词表正在取，取回来才知道这 13 题答了什么。</p>
@@ -927,15 +935,17 @@ onUnmounted(stopPolling)
             </template>
           </DataTable>
         </template>
-      </a-card>
+      </UiCard>
 
       <!-- Spec-D D4：栏目建议挂在这里——它是按这张需求单读出来的，超管看完建议再决定要不要动栏目。
            写库仍然只有卡上那一条「保存到站点」，模型只出主意（拍板 N2）。 -->
       <SectionAdviceCard class="brief-detail__panel" mode="save" :brief-id="brief.id"
                          :site-id="brief.siteId ?? null" />
 
-      <a-card size="small" class="brief-detail__panel">
-        <template #title>② 出方案：预估 → 勾选确认 → 执行（花钱的门禁，一步都不合并）</template>
+      <UiCard class="brief-detail__panel" padding="md">
+        <template #header>
+          <h3 class="brief-detail__panel-title">② 出方案：预估 → 勾选确认 → 执行（花钱的门禁，一步都不合并）</h3>
+        </template>
         <p class="brief-detail__muted">
           出方案会按套建候选站并真的调模型，{{ tenantBearsCost
             ? '扣这个客户的 Token 配额'
@@ -947,18 +957,18 @@ onUnmounted(stopPolling)
           这一单现在是「{{ statusText }}」，出方案的门禁只对 {{ editableStatusNames }} 两种状态开放：
           钱要么已经在花、要么已经花完，轮不到在这里再按一次。
         </p>
-        <a-space wrap class="brief-detail__actions">
+        <div class="brief-detail__actions">
           <a-button @click="goSpec">建站说明书（喂 AI 的那七段）</a-button>
           <a-button :disabled="!canEstimate" :loading="estimating" @click="runEstimate">先估算消耗（不调模型）</a-button>
           <a-checkbox v-model:checked="confirmChecked" :disabled="!canConfirm">
             我已看过这次预估，确认出方案{{ tenantBearsCost ? '会消耗客户配额' : '的这次消耗由平台承担' }}
           </a-checkbox>
-          <a-button type="primary" :disabled="!canGenerate" :loading="generating" @click="runGenerate">
+          <a-button :disabled="!canGenerate" :loading="generating" @click="runGenerate">
             开始出方案（建 {{ brief?.candidateCount ?? '?' }} 套候选）
           </a-button>
           <a-button @click="goGallery">候选画廊：并排比较每一套</a-button>
           <a-button :loading="loadingProgress" :disabled="loadingProgress" @click="loadProgress">刷新进度</a-button>
-        </a-space>
+        </div>
         <p v-if="!estimate && gateOpen" class="brief-detail__muted">
           还没有预估，确认框与「开始出方案」都是灭的：这是门禁，不是忘了做。
         </p>
@@ -1039,7 +1049,7 @@ onUnmounted(stopPolling)
             （客户手里的链接不会因为这一趟失效）。价格另算一张——它只数这一趟真会跑的那几套，
             所以整轮那张价签在这里<b>不能</b>用，反之亦然。
           </p>
-          <a-space wrap class="brief-detail__actions">
+          <div class="brief-detail__actions">
             <a-button :disabled="!canRerunEstimate" :loading="rerunEstimating" @click="runRerunEstimate">
               只补失败的那几套：先估算（不调模型）
             </a-button>
@@ -1047,10 +1057,10 @@ onUnmounted(stopPolling)
               我已看过补跑这一趟的预估，确认只重跑失败的那几套{{
                 tenantBearsCost ? '会消耗客户配额' : '的这次消耗由平台承担' }}
             </a-checkbox>
-            <a-button type="primary" danger :disabled="!canRerun" :loading="rerunning" @click="runRerunFailed">
+            <a-button danger :disabled="!canRerun" :loading="rerunning" @click="runRerunFailed">
               只补失败的那几套：开始跑（{{ rerunTargetLine }}）
             </a-button>
-          </a-space>
+          </div>
           <p v-if="rerunBlockedLine" class="brief-detail__muted">{{ rerunBlockedLine }}</p>
           <a-alert v-if="rerunEstimate" type="info" show-icon class="brief-detail__alert"
                    :message="`这张价签只算补跑这一趟：${rerunEstimateText}`" />
@@ -1059,10 +1069,12 @@ onUnmounted(stopPolling)
           </ul>
           <p v-if="rerunNotice" class="brief-detail__muted">{{ rerunNotice }}</p>
         </div>
-      </a-card>
+      </UiCard>
 
-      <a-card size="small" class="brief-detail__panel">
-        <template #title>③ 客户答复留痕 → ④ 转正交棒（重跑收口在同一格）</template>
+      <UiCard class="brief-detail__panel" padding="md">
+        <template #header>
+          <h3 class="brief-detail__panel-title">③ 客户答复留痕 → ④ 转正交棒（重跑收口在同一格）</h3>
+        </template>
 
         <a-alert v-if="decisionsError" type="error" show-icon class="brief-detail__alert">
           <template #message>
@@ -1098,7 +1110,7 @@ onUnmounted(stopPolling)
           后端回的是空清单：这一单还没有客户答复（选择页一次都没交过，或答复被服务端的静默失败口径丢掉了）。
         </p>
 
-        <a-space wrap class="brief-detail__actions">
+        <div class="brief-detail__actions">
           <!-- 判据是「留痕里真有一条选定了的」，不是状态看着像：客户只提意见时这里就该没有按钮 -->
           <a-input
             v-if="canPromote"
@@ -1114,7 +1126,7 @@ onUnmounted(stopPolling)
             cancel-text="先不"
             @confirm="runPromote"
           >
-            <a-button type="primary" :loading="promoting">转正交棒（按最近一条客户选定的答复）</a-button>
+            <a-button :loading="promoting">转正交棒（按最近一条客户选定的答复）</a-button>
           </a-popconfirm>
           <a-popconfirm
             v-if="canRegenerate"
@@ -1154,7 +1166,7 @@ onUnmounted(stopPolling)
             />
           </a-modal>
           <a-button :loading="loadingDecisions" :disabled="loadingDecisions" @click="loadDecisions">刷新留痕</a-button>
-        </a-space>
+        </div>
 
         <p v-if="!canPromote && !canRegenerate" class="brief-detail__muted">
           这一格今天没有转正与收口重跑那两颗动作可点：转正要等客户答复留痕里有一条真的选了某一套；
@@ -1237,10 +1249,12 @@ onUnmounted(stopPolling)
         </p>
         <p v-if="regenerateReceipt" class="brief-detail__muted">{{ regenerateReceipt.nextStepNotice }}</p>
         <p v-if="cancelReceipt" class="brief-detail__muted">{{ cancelReceipt.notice }}</p>
-      </a-card>
+      </UiCard>
 
-      <a-card size="small" class="brief-detail__panel">
-        <template #title>这一单名下的站点</template>
+      <UiCard class="brief-detail__panel" padding="md">
+        <template #header>
+          <h3 class="brief-detail__panel-title">这一单名下的站点</h3>
+        </template>
         <template v-if="linkedSites.length">
           <p class="brief-detail__muted">
             候选与转正的站都在这儿；「第几套」是建它时记的候选号，归档的也照样列出来（客户否掉了什么是要留证的）。
@@ -1276,9 +1290,9 @@ onUnmounted(stopPolling)
               </template>
             </template>
           </DataTable>
-          <a-space wrap class="brief-detail__actions">
+          <div class="brief-detail__actions">
             <a-button @click="goSites">到站点清单只看这一单的站</a-button>
-          </a-space>
+          </div>
           <p v-if="promotedSiteMissing" class="brief-detail__muted">
             上面有一行是需求单回填的转正站号，但站点列表里查不到它：可能是列表没取全，也可能这个站已经不在了。
           </p>
@@ -1288,49 +1302,94 @@ onUnmounted(stopPolling)
           上面②那一格走完门禁才会发生。若刚提交过，先点「刷新进度」看排上了没有。
           <template v-if="sitesUnavailable">（另外：站点列表这次没取到，即使有绑站也显示不出来，请刷新重试。）</template>
         </p>
-      </a-card>
+      </UiCard>
+
+      <UiCard class="brief-detail__panel brief-detail__timeline-card" padding="md">
+        <template #header>
+          <h3 class="brief-detail__panel-title">最近动作</h3>
+        </template>
+        <ol class="brief-detail__timeline">
+          <li class="brief-detail__timeline-item">
+            <span class="brief-detail__timeline-dot" aria-hidden="true"></span>
+            <div class="brief-detail__timeline-body">
+              <b>{{ brief.createdBy || '—' }} 创建了这张需求单</b>
+              <span class="brief-detail__muted">{{ formatDateTime(brief.createdAt) }}</span>
+            </div>
+          </li>
+          <li class="brief-detail__timeline-item is-latest">
+            <span class="brief-detail__timeline-dot" aria-hidden="true"></span>
+            <div class="brief-detail__timeline-body">
+              <b>最近一次更新：现在状态是「{{ statusText }}」</b>
+              <span class="brief-detail__muted">{{ formatDateTime(brief.updatedAt) }}</span>
+            </div>
+          </li>
+        </ol>
+      </UiCard>
     </template>
 
-    <a-card v-else-if="!loadError" size="small" class="brief-detail__panel">
+    <UiCard v-else-if="!loadError" class="brief-detail__panel" padding="md">
       <p class="brief-detail__muted">正在读这一单…</p>
-    </a-card>
+    </UiCard>
   </div>
 </template>
 
 <style scoped>
-.brief-detail__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
 .brief-detail__head-actions {
+  max-width: 520px;
   text-align: right;
-  max-width: 460px;
 }
 .brief-detail__muted {
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 .brief-detail__locked {
   margin: 8px 0 0;
-  color: var(--admin-burn-text);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-orange-text);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+.brief-detail__locked--head {
+  margin: 0 0 var(--ui-gap);
 }
 .brief-detail__alert {
-  margin-bottom: 16px;
+  margin-bottom: var(--ui-gap);
 }
 .brief-detail__panel {
-  margin-bottom: 16px;
+  margin-bottom: var(--ui-gap);
+}
+.brief-detail__panel-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.012em;
+}
+.brief-detail__panel :deep(.ant-descriptions-view) {
+  overflow: hidden;
+  border-color: var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
+}
+.brief-detail__panel :deep(.ant-descriptions-item-label) {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  background: var(--ui-surface-subtle);
+}
+.brief-detail__panel :deep(.ant-descriptions-item-content) {
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
 }
 .brief-detail__summary {
   margin: 0 0 8px;
-  padding: 12px;
+  padding: 12px 14px;
   white-space: pre-wrap;
   word-break: break-word;
-  background: var(--admin-success-bg);
-  border: 1px solid #b7eb8f;
-  border-radius: 6px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
 }
 .brief-detail__line {
   margin: 6px 0;
@@ -1351,9 +1410,9 @@ onUnmounted(stopPolling)
 }
 .brief-detail__summary-inline {
   padding: 2px 6px;
-  background: var(--admin-success-bg);
-  border: 1px solid #b7eb8f;
-  border-radius: 4px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-sm);
   font-family: monospace;
   overflow-wrap: anywhere;
 }
@@ -1361,14 +1420,18 @@ onUnmounted(stopPolling)
   word-break: break-word;
 }
 .brief-detail__unknown {
-  color: var(--admin-burn-text);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-orange-text);
+  font-size: var(--ui-font-caption);
 }
 .brief-detail__actions {
-  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: var(--ui-gap);
 }
 .brief-detail__progress {
-  margin-top: 12px;
+  margin-top: var(--ui-gap);
 }
 .brief-detail__progress-list {
   margin: 4px 0 0;
@@ -1377,5 +1440,44 @@ onUnmounted(stopPolling)
 .brief-detail__progress-list li {
   margin-bottom: 6px;
   line-height: 1.7;
+}
+.brief-detail__timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.brief-detail__timeline-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 36px;
+}
+.brief-detail__timeline-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-fill-strong);
+}
+.brief-detail__timeline-item.is-latest .brief-detail__timeline-dot {
+  background: var(--ui-accent);
+  box-shadow: 0 0 0 3px var(--ui-accent-soft);
+}
+.brief-detail__timeline-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.brief-detail__timeline-body b {
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  line-height: var(--ui-font-body-line);
 }
 </style>

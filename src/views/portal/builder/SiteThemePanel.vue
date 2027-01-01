@@ -223,15 +223,15 @@ async function apply(call: () => Promise<unknown>, success: string) {
 /* 样式源口径：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 12px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-body);
   line-height: 20px;
 }
 
 .site-theme {
   &__muted {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-3);
   }
 
   &__actions {

@@ -84,17 +84,31 @@ onMounted(loadContext)
 </template>
 
 <style scoped lang="less">
+/* 只读公开报告外壳：内容卡本体由 GeoCampaignReportView 提供（纯白不透明）；
+   这里只包一条玻璃顶栏，与售前诊断公开报告（DiagnosticPublicReportView）同一阅读骨架 */
 .geo-public {
+  min-height: 100vh;
   max-width: 1180px;
   margin: 0 auto;
   padding: 16px 20px 40px;
+  background: var(--ui-page-bg, #f1f4fa);
+  color: var(--ui-label, #1d1d1f);
+  font-family: var(--ui-font-family, sans-serif);
+  font-size: var(--ui-font-body, 13px);
+  line-height: var(--ui-font-body-line, 1.45);
 
   &__bar {
+    position: sticky;
+    top: 8px;
+    z-index: 6;
     padding: 12px 16px;
     margin-bottom: 12px;
-    border: 1px solid var(--admin-border, #e5e7eb);
-    border-radius: 8px;
-    background: var(--admin-bg-soft, #fafafa);
+    background: var(--ui-glass-popover-bg, rgba(255, 255, 255, 0.78));
+    border: 1px solid var(--ui-glass-border, rgba(255, 255, 255, 0.82));
+    border-radius: var(--ui-radius-card, 16px);
+    box-shadow: var(--ui-shadow-control, 0 2px 8px rgba(31, 64, 120, 0.06));
+    -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
+    backdrop-filter: blur(var(--ui-glass-popover-blur, 22px)) saturate(var(--ui-glass-popover-saturate, 160%));
   }
 
   &__brand {
@@ -105,43 +119,63 @@ onMounted(loadContext)
   }
 
   &__title {
-    font-size: 15px;
+    font-size: var(--ui-font-section-title, 16px);
     font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ui-label, #1d1d1f);
   }
 
   &__run,
   &__until {
-    font-size: 12px;
-    color: rgba(0, 0, 0, 0.55);
+    padding: 1px 8px;
+    font-size: var(--ui-font-micro, 11.5px);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+    background: var(--ui-fill-hover, rgba(120, 120, 128, 0.08));
+    border-radius: var(--ui-radius-pill, 999px);
+    font-variant-numeric: tabular-nums;
   }
 
   &__note {
     margin: 8px 0 0;
-    font-size: 12px;
-    line-height: 1.7;
-    color: rgba(0, 0, 0, 0.65);
+    font-size: var(--ui-font-caption, 12.5px);
+    line-height: var(--ui-font-caption-line, 1.5);
+    color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
   }
 
   &__error {
     margin: 6px 0 0;
-    font-size: 12px;
-    color: #cf1322;
+    font-size: var(--ui-font-caption, 12.5px);
+    color: var(--ui-danger-text, #d70015);
   }
 
   &__empty {
-    padding: 32px 16px;
+    padding: 40px 16px;
     text-align: center;
+    background: var(--ui-surface, #ffffff);
+    border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
+    border-radius: var(--ui-radius-card, 16px);
+    box-shadow: var(--ui-shadow-card);
 
     &-title {
       margin: 0 0 8px;
-      font-size: 16px;
+      font-size: var(--ui-font-section-title, 16px);
+      font-weight: 600;
+      color: var(--ui-label, #1d1d1f);
     }
 
     &-text {
       margin: 0;
-      font-size: 12px;
-      color: rgba(0, 0, 0, 0.55);
+      font-size: var(--ui-font-caption, 12.5px);
+      color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
     }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .geo-public__bar {
+    background: var(--ui-surface, #ffffff);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 </style>

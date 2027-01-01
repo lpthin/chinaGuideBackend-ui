@@ -266,46 +266,72 @@ function jump(groupKey: string) {
   }
 
   &__notice {
-    margin-bottom: var(--admin-space-2);
+    margin-bottom: var(--ui-gap);
+    border-radius: var(--ui-radius-tile);
   }
 
+  /* 三态块与内容卡同一份材质：纯白、不透明、1px 描边 + 卡片投影（Spec v1.1） */
   &__state {
-    background: var(--admin-fill-hover);
-    border-radius: var(--admin-radius-card);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
   }
 
   &__bar {
-    margin-bottom: var(--admin-space-2);
+    margin-bottom: var(--ui-gap);
   }
 
   &__anchors {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--admin-space-1) var(--admin-space-2);
+    gap: 8px var(--ui-gap);
   }
 
   &__anchor {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-primary);
+    font-size: var(--ui-font-body);
+    color: var(--ui-accent-text);
+    border-radius: var(--ui-radius-sm);
+    transition: color var(--ui-dur-fast) ease;
+
+    &:hover {
+      color: var(--ui-accent);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ui-accent);
+      outline-offset: 2px;
+    }
   }
 
   &__anchor-count {
     margin-left: 4px;
-    color: var(--admin-text-secondary);
-    font-variant-numeric: var(--admin-font-nums);
+    color: var(--ui-label-2);
+    font-variant-numeric: tabular-nums;
   }
 
   /* 分组进度条（批 2 UI 收敛）：一条信息域一条彩条，齐了的走绿，没齐的走主色；
-     色只取 tokens 变量，不抄十六进制（theme.spec 的 P3 禁令管着这一组页） */
+     色只取 --ui-* 令牌，不抄十六进制（theme.spec 的 P3 禁令管着这一组页） */
   &__bands {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: var(--admin-space-2);
-    margin-bottom: var(--admin-space-2);
+    gap: var(--ui-gap);
+    margin-bottom: 8px;
   }
 
   &__band {
     display: block;
+    border-radius: var(--ui-radius-sm);
+    transition: opacity var(--ui-dur-fast) ease;
+
+    &:hover {
+      opacity: 0.8;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ui-accent);
+      outline-offset: 2px;
+    }
   }
 
   &__band-head {
@@ -316,69 +342,81 @@ function jump(groupKey: string) {
   }
 
   &__band-label {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-primary);
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label);
   }
 
   &__band-num {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
-    font-variant-numeric: var(--admin-font-nums);
+    font-size: var(--ui-font-micro);
+    color: var(--ui-label-2);
+    font-variant-numeric: tabular-nums;
   }
 
   &__band-track {
     display: block;
     height: 6px;
-    border-radius: 999px;
-    background: var(--admin-border-soft);
+    border-radius: var(--ui-radius-pill);
+    background: var(--ui-fill);
     overflow: hidden;
   }
 
   &__band-fill {
     display: block;
     height: 100%;
-    border-radius: 999px;
-    background: var(--admin-primary);
-    transition: width 0.2s ease;
+    border-radius: var(--ui-radius-pill);
+    background: var(--ui-accent);
+    transition: width var(--ui-dur-popover) var(--ui-ease-spring);
   }
 
   &__band-fill--done {
-    background: var(--admin-success-text);
+    background: var(--ui-green-text);
   }
 
   &__progress {
-    margin: var(--admin-space-1) 0 0;
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
+    margin: 8px 0 0;
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    color: var(--ui-label-2);
   }
 
   &__progress-num {
-    /* 读数是数字，要能上下对齐；这一族数字原来各抄各的字号，同一屏两种「小灰字」 */
-    font-variant-numeric: var(--admin-font-nums);
-    color: var(--admin-text-primary);
+    /* 读数是数字，要能上下对齐；同一屏不再各抄各的字号 */
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-label);
   }
 
   &__required {
-    margin-left: var(--admin-space-2);
-    color: var(--admin-danger-text);
+    margin-left: var(--ui-gap);
+    color: var(--ui-danger-text);
   }
 
   &__missing {
-    margin: var(--admin-space-1) 0 0;
+    margin: 8px 0 0;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--admin-space-1) var(--admin-space-2);
-    font-size: var(--admin-font-size-dense);
+    gap: 8px var(--ui-gap);
+    font-size: var(--ui-font-caption);
   }
 
   &__jump {
-    color: var(--admin-primary);
+    color: var(--ui-accent-text);
+    border-radius: var(--ui-radius-sm);
+    transition: color var(--ui-dur-fast) ease;
+
+    &:hover {
+      color: var(--ui-accent);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ui-accent);
+      outline-offset: 2px;
+    }
   }
 
   &__body {
     display: flex;
     align-items: flex-start;
-    gap: var(--admin-space-3);
+    gap: var(--ui-gap);
   }
 
   &__main {
@@ -391,19 +429,32 @@ function jump(groupKey: string) {
     min-width: 0;
   }
 
+  /* 内容卡：纯白不透明 + 1px hairline + 卡片投影 + --ui-radius-card（Spec v1.1）。
+     a-card 带 :bordered="false"，描边由这里补上；全局 .ant-card 那层投影被本类盖住。 */
   &__card {
-    margin-bottom: var(--admin-space-2);
-    border-radius: var(--admin-radius-card);
-    /* 浏览器实测这一组卡「圆角 8px、边框宽度 0」；圆角走令牌，边框仍不给——
-       无边框 + 圆角 + 白底就是这一组卡片的样子，加边框等于把 12 页一起改样式。 */
-    scroll-margin-top: var(--admin-space-4);
+    margin-bottom: var(--ui-gap);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
+    scroll-margin-top: var(--ui-gap);
+  }
+
+  &__card-title {
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
   }
 
   &__card-note {
-    margin-left: var(--admin-space-1);
-    font-size: var(--admin-font-size-dense);
+    margin-left: 8px;
+    font-size: var(--ui-font-caption);
     font-weight: 400;
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-3);
+  }
+
+  :deep(.ant-card-head) {
+    border-bottom-color: var(--ui-hairline);
   }
 
   /* antd 的卡标题默认 nowrap + 截断。站点设置那一屏的卡名是后端回的站点名，
@@ -434,6 +485,16 @@ function jump(groupKey: string) {
     flex: 1 1 auto;
     width: 100%;
     min-width: 0;
+  }
+}
+
+/* 尊重系统「减少动态」偏好：进度条生长与链接换色的过渡一并关掉 */
+@media (prefers-reduced-motion: reduce) {
+  .settings-page__anchor,
+  .settings-page__jump,
+  .settings-page__band,
+  .settings-page__band-fill {
+    transition: none;
   }
 }
 </style>

@@ -1,6 +1,98 @@
 <template>
-  <div class="billing-stats-page admin-page">
-    <PageTitle />
+  <div class="billing-stats-page">
+    <PageTitle>
+      <template #extra>
+        <div class="header-tools">
+          <UiPopover v-model:open="rangeOpen" placement="bottom-end" :width="264" aria-label="时间范围">
+            <template #trigger="{ open: isOpen }">
+              <button
+                type="button"
+                class="glass-control"
+                :class="{ 'is-active': isOpen }"
+                :aria-expanded="isOpen"
+                aria-haspopup="dialog"
+              >
+                <span>时间范围 · {{ trendPeriodLabel }}</span>
+                <DownOutlined class="glass-control__chev" />
+              </button>
+            </template>
+            <div class="popover-panel">
+              <div class="popover-panel__head">
+                <strong>时间范围</strong>
+                <small>只作用于「消费趋势」的取数区间</small>
+              </div>
+              <UiSegmented
+                :model-value="trendPeriod"
+                :options="trendPeriodOptions"
+                size="md"
+                aria-label="消费趋势时间范围"
+                @update:model-value="onTrendPeriodChange"
+              />
+              <p class="popover-note">
+                趋势图按所选天数向 /billing/stats/trend 取数（近 7 / 30 / 90 天）；本月、上月这类指标来自自然月统计口径，不随这里变化。
+              </p>
+              <div class="popover-panel__foot">
+                <button type="button" class="ghost-control" @click="rangeOpen = false">收起</button>
+              </div>
+            </div>
+          </UiPopover>
+
+          <UiPopover v-model:open="exportOpen" placement="bottom-end" :width="292" aria-label="导出设置">
+            <template #trigger="{ open: isOpen }">
+              <button
+                type="button"
+                class="glass-control"
+                :class="{ 'is-active': isOpen }"
+                :aria-expanded="isOpen"
+                aria-haspopup="dialog"
+                :disabled="!hasAnyExportData"
+              >
+                <DownloadOutlined />
+                <span>导出</span>
+                <DownOutlined class="glass-control__chev" />
+              </button>
+            </template>
+            <div class="popover-panel">
+              <div class="popover-panel__head">
+                <strong>导出设置</strong>
+                <small>用这一屏已取到的真实数据生成 CSV</small>
+              </div>
+              <div class="export-options">
+                <label v-for="option in exportOptions" :key="option.key" class="export-option">
+                  <input
+                    v-model="option.enabled"
+                    type="checkbox"
+                    :disabled="!hasExportData(option.key)"
+                  />
+                  <span>{{ option.label }}</span>
+                  <em>{{ exportRowCount(option.key) }} 条</em>
+                </label>
+              </div>
+              <p class="popover-note">只导出当前已加载的数据，不会另发请求，也不会改后端任何状态。</p>
+              <div class="popover-panel__foot">
+                <button type="button" class="ghost-control" @click="exportOpen = false">取消</button>
+                <button
+                  type="button"
+                  class="primary-control"
+                  :disabled="exporting || !canExport"
+                  :aria-busy="exporting || undefined"
+                  @click="handleExport"
+                >
+                  <span v-if="exporting" class="btn-spinner" aria-hidden="true" />
+                  {{ exporting ? '导出中…' : '导出 CSV' }}
+                </button>
+              </div>
+            </div>
+          </UiPopover>
+
+          <button type="button" class="glass-control" @click="billingSheetOpen = true">
+            <InfoCircleOutlined />
+            <span>计费口径</span>
+          </button>
+        </div>
+      </template>
+    </PageTitle>
+
     <!-- 这一屏每一个数都是按客户分开记的。不写清是谁的账，读的人会把「登录账号所属那一家」的数
          当成自己正在看的那一家（改前超管没选客户时，屏上悄悄摆的就是 admin 账号名下租户 1 的账）。 -->
     <div class="scope-line" data-testid="scope-line">{{ scopeSentence }}</div>
@@ -20,80 +112,139 @@
     />
 
     <a-spin v-else :spinning="loading">
-      <!-- 统计概览四片（SPEC 批3）：统计卡统一 .admin-kpi，消费金额类走费用橙、待付走等待橙；
-           读不到就摆「—」，不许摆 ¥0.00。.stat-value/.stat-trend 类名保留，守卫测试按它们取读数 -->
-      <a-row :gutter="16" style="margin-bottom: 16px">
-        <a-col :span="6">
-          <div class="admin-kpi admin-kpi--burn">
-            <div class="stat-value" data-testid="card-this-month">{{ fmtMoney(cards.thisMonth) }}</div>
-            <div class="stat-title">本月消费</div>
-            <div class="stat-trend" :class="growthClass">
-              <span v-if="growthArrow" :data-testid="'growth-' + growthClass">
-                <ArrowUpOutlined v-if="growthArrow === 'up'" />
-                <ArrowDownOutlined v-else />
-                {{ growthText }}
-              </span>
-              <span v-else class="trend-label" data-testid="growth-line">{{ growthText }}</span>
-              <span v-if="growthArrow" class="trend-label">较上月</span>
+      <div class="stats-body">
+        <!-- 指标条：总消费（累计，取自 /billing/stats 的 totalExpense）+ 四张读数卡。
+             .stat-value/.stat-trend/testid 是守卫测试的取数口，读数一律取自后端真回的字段，读不到摆「—」 -->
+        <section class="metric-strip" aria-label="消费指标">
+          <div class="metric-strip__head">
+            <div class="metric-strip__total">
+              <span class="metric-strip__caption">总消费（累计）</span>
+              <strong class="metric-total">{{ fmtMoney(cards.totalExpense) }}</strong>
             </div>
+            <span class="metric-strip__note">本月按自然月统计；日均与到月底是前端推算，不是账单数</span>
           </div>
-        </a-col>
-        <a-col :span="6">
-          <div class="admin-kpi admin-kpi--burn">
-            <div class="stat-value" data-testid="card-last-month">{{ fmtMoney(cards.lastMonth) }}</div>
-            <div class="stat-title">上月消费</div>
-            <div class="stat-trend">
-              <span class="trend-label">账单数量: {{ fmtCount(cards.lastMonthInvoices) }}</span>
-            </div>
-          </div>
-        </a-col>
-        <a-col :span="6">
-          <div class="admin-kpi admin-kpi--burn">
-            <div class="stat-value" data-testid="card-daily">{{ fmtMoney(cards.averageDaily) }}</div>
-            <div class="stat-title">日均消费</div>
-            <div class="stat-trend">
-              <span class="trend-label" data-testid="card-projected">{{ projectedLine }}</span>
-            </div>
-          </div>
-        </a-col>
-        <a-col :span="6">
-          <div class="admin-kpi admin-kpi--wait">
-            <div class="stat-value" data-testid="card-pending">{{ fmtCount(cards.pendingInvoices) }}</div>
-            <div class="stat-title">待付账单</div>
-            <div class="stat-trend pending">
-              <span class="trend-label">待付金额: {{ fmtMoney(cards.pendingAmount) }}</span>
-            </div>
-          </div>
-        </a-col>
-      </a-row>
 
-      <!-- 消费趋势图表 -->
-      <a-row :gutter="16" style="margin-bottom: 16px">
-        <a-col :span="16">
-          <a-card title="消费趋势" :bordered="false">
+          <div class="kpi-grid">
+            <div class="stat-tile">
+              <div class="stat-label">本月消费</div>
+              <div class="stat-value" data-testid="card-this-month">{{ fmtMoney(cards.thisMonth) }}</div>
+              <div class="stat-trend" :class="growthClass">
+                <span v-if="growthArrow" :data-testid="'growth-' + growthClass">
+                  <ArrowUpOutlined v-if="growthArrow === 'up'" />
+                  <ArrowDownOutlined v-else />
+                  {{ growthText }}
+                </span>
+                <span v-else class="trend-label" data-testid="growth-line">{{ growthText }}</span>
+                <span v-if="growthArrow" class="trend-label">较上月</span>
+              </div>
+            </div>
+            <div class="stat-tile">
+              <div class="stat-label">上月消费</div>
+              <div class="stat-value" data-testid="card-last-month">{{ fmtMoney(cards.lastMonth) }}</div>
+              <div class="stat-trend">
+                <span class="trend-label">账单数量: {{ fmtCount(cards.lastMonthInvoices) }}</span>
+              </div>
+            </div>
+            <div class="stat-tile">
+              <div class="stat-label">日均消费</div>
+              <div class="stat-value" data-testid="card-daily">{{ fmtMoney(cards.averageDaily) }}</div>
+              <div class="stat-trend">
+                <span class="trend-label" data-testid="card-projected">{{ projectedLine }}</span>
+              </div>
+            </div>
+            <div class="stat-tile">
+              <div class="stat-label">待付账单</div>
+              <div class="stat-value" data-testid="card-pending">{{ fmtCount(cards.pendingInvoices) }}</div>
+              <div class="stat-trend">
+                <span class="trend-label">待付金额: {{ fmtMoney(cards.pendingAmount) }}</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 主区：左 2/3 消费趋势，右 1/3 类别占比列表 -->
+        <div class="main-grid">
+          <a-card title="消费趋势" :bordered="false" class="trend-card">
             <template #extra>
-              <a-radio-group v-model:value="trendPeriod" size="small">
-                <a-radio-button value="7">近7天</a-radio-button>
-                <a-radio-button value="30">近30天</a-radio-button>
-                <a-radio-button value="90">近90天</a-radio-button>
-              </a-radio-group>
+              <span class="card-extra-text">{{ trendPeriodLabel }}</span>
             </template>
             <StateBlock v-if="blockState('trend')" v-bind="blockAttrs('trend')" />
-            <div v-show="!blockState('trend')" ref="trendChartRef" class="chart-container"></div>
+            <div
+              v-show="!blockState('trend')"
+              ref="trendChartRef"
+              class="chart-container"
+              :class="{ 'is-fading': trendFading }"
+            ></div>
           </a-card>
-        </a-col>
-        <a-col :span="8">
-          <a-card title="消费构成" :bordered="false">
-            <StateBlock v-if="blockState('breakdown')" v-bind="blockAttrs('breakdown')" />
-            <div v-show="!blockState('breakdown')" ref="breakdownChartRef" class="chart-container"></div>
-          </a-card>
-        </a-col>
-      </a-row>
 
-      <!-- 服务用量排行 -->
-      <a-row :gutter="16">
-        <a-col :span="12">
-          <a-card title="服务用量排行" :bordered="false">
+          <UiCard class="ratio-card" padding="md">
+            <template #header>
+              <div class="panel-title-group">
+                <h3 class="panel-title">类别占比</h3>
+                <p class="panel-sub">按产品类别统计的消费金额与占比</p>
+              </div>
+            </template>
+            <StateBlock v-if="blockState('breakdown')" v-bind="blockAttrs('breakdown')" />
+            <ul v-show="!blockState('breakdown')" class="ratio-list">
+              <li
+                v-for="(item, index) in breakdownData"
+                :key="item.productType || item.productName || index"
+                class="ratio-item"
+              >
+                <div class="ratio-line">
+                  <span class="ratio-name" :title="item.productName">{{ item.productName }}</span>
+                  <span class="ratio-amount">¥{{ formatAmount(item.amount) }}</span>
+                </div>
+                <div class="ratio-bar">
+                  <i :style="{ width: `${ratioPercent(item)}%` }"></i>
+                </div>
+                <div class="ratio-meta">
+                  <span>{{ item.productType || '未分类' }}</span>
+                  <span class="ratio-pct">{{ fmtPercent(ratioPercent(item)) }}</span>
+                </div>
+              </li>
+            </ul>
+          </UiCard>
+        </div>
+
+        <!-- 最近消费记录：取消费趋势区间内的最新几条（真实按天记录），完整记录进右侧抽屉 -->
+        <UiCard class="recent-card" padding="md">
+          <template #header>
+            <div class="panel-head">
+              <div class="panel-title-group">
+                <h3 class="panel-title">最近消费记录</h3>
+                <p class="panel-sub">消费趋势区间内的最新几条按天记录，完整记录进右侧抽屉</p>
+              </div>
+              <button
+                type="button"
+                class="ghost-control"
+                :disabled="trendData.length === 0"
+                @click="openDetailDrawer"
+              >
+                查看全部
+              </button>
+            </div>
+          </template>
+          <div v-if="recentNotice" class="recent-empty">
+            <UiEmpty size="sm" :title="recentNotice.title" :description="recentNotice.desc" />
+          </div>
+          <ul v-else class="recent-list">
+            <li v-for="(row, index) in recentRecords" :key="`${row.date}-${index}`" class="recent-row">
+              <span class="recent-date">{{ row.date }}</span>
+              <span class="recent-amount">¥{{ formatAmount(row.amount) }}</span>
+            </li>
+          </ul>
+        </UiCard>
+
+        <!-- 服务用量排行 + 月度消费对比 -->
+        <div class="sub-grid">
+          <UiCard class="rank-card" padding="md">
+            <template #header>
+              <div class="panel-title-group">
+                <h3 class="panel-title">服务用量排行</h3>
+                <p class="panel-sub">按业务类型汇总的调用量与消费金额</p>
+              </div>
+            </template>
             <StateBlock v-if="blockState('topServices')" v-bind="blockAttrs('topServices')" />
             <a-list v-show="!blockState('topServices')" :data-source="topServicesData" :split="false">
               <template #renderItem="{ item, index }">
@@ -117,16 +268,112 @@
                 </a-list-item>
               </template>
             </a-list>
-          </a-card>
-        </a-col>
-        <a-col :span="12">
-          <a-card title="月度消费对比" :bordered="false">
+          </UiCard>
+
+          <UiCard class="compare-card" padding="md">
+            <template #header>
+              <div class="panel-title-group">
+                <h3 class="panel-title">月度消费对比</h3>
+                <p class="panel-sub">今年与去年同月消费金额对比</p>
+              </div>
+            </template>
             <StateBlock v-if="blockState('compare')" v-bind="blockAttrs('compare')" />
-            <div v-show="!blockState('compare')" ref="compareChartRef" class="chart-container"></div>
-          </a-card>
-        </a-col>
-      </a-row>
+            <div v-show="!blockState('compare')" ref="compareChartRef" class="chart-container chart-container--compare"></div>
+          </UiCard>
+        </div>
+      </div>
     </a-spin>
+
+    <!-- 完整消费明细：右侧玻璃抽屉 -->
+    <UiDrawer
+      v-model:open="detailDrawerOpen"
+      title="完整消费明细"
+      :subtitle="detailSubtitle"
+      :width="440"
+    >
+      <div class="drawer-summary">
+        <div class="drawer-summary__cell">
+          <small>区间内合计</small>
+          <strong>{{ fmtMoney(trendTotal) }}</strong>
+        </div>
+        <div class="drawer-summary__cell">
+          <small>记录条数</small>
+          <strong>{{ trendData.length }}</strong>
+        </div>
+      </div>
+      <div v-if="trendData.length === 0" class="drawer-empty">
+        <UiEmpty
+          size="sm"
+          title="这个区间里还没有消费记录"
+          description="换一个更长的时间范围，或在页面顶部切换客户后再看"
+        />
+      </div>
+      <ul v-else class="drawer-list">
+        <li v-for="(row, index) in trendDataDesc" :key="`${row.date}-${index}`" class="drawer-row">
+          <span class="drawer-row__date">{{ row.date }}</span>
+          <span class="drawer-row__amount">¥{{ formatAmount(row.amount) }}</span>
+        </li>
+      </ul>
+    </UiDrawer>
+
+    <!-- 计费口径：居中玻璃 Sheet -->
+    <UiSheet
+      v-model:open="billingSheetOpen"
+      title="计费口径"
+      :width="520"
+      confirm-text="知道了"
+      @confirm="billingSheetOpen = false"
+    >
+      <section class="sheet-section">
+        <h4 class="sheet-section__label">这一屏每个数从哪来</h4>
+        <dl class="rule-list">
+          <div class="rule-row">
+            <dt>数据归属</dt>
+            <dd>{{ scopeSentence }}</dd>
+          </div>
+          <div class="rule-row">
+            <dt>总消费（累计）</dt>
+            <dd>取自消费统计接口返回的累计消费字段，与余额里的收支不是同一本账；读不到时摆「—」。</dd>
+          </div>
+          <div class="rule-row">
+            <dt>本月 / 上月消费</dt>
+            <dd>来自消费统计接口的自然月汇总；环比 = 本月较上月涨跌，上月为 0 时后端不返回百分比，界面写「上月没有消费，比不出涨跌」。</dd>
+          </div>
+          <div class="rule-row">
+            <dt>日均消费</dt>
+            <dd>本月消费 ÷ 本月已过天数，属于前端推算，不是账单上的数。</dd>
+          </div>
+          <div class="rule-row">
+            <dt>预计月底</dt>
+            <dd>日均 × 本月自然天数（大小月按实际天数），同样是推算，不是账单数。</dd>
+          </div>
+          <div class="rule-row">
+            <dt>待付账单</dt>
+            <dd>未支付账单的张数与金额，来自同一份消费统计回包。</dd>
+          </div>
+          <div class="rule-row">
+            <dt>消费趋势</dt>
+            <dd>按所选时间范围（近 7 / 30 / 90 天）取按天消费金额；切换范围会重新取数并淡入图表。</dd>
+          </div>
+          <div class="rule-row">
+            <dt>类别占比</dt>
+            <dd>按产品类别汇总的消费金额与占比，口径为该客户的全部消费流水。</dd>
+          </div>
+          <div class="rule-row">
+            <dt>服务用量排行</dt>
+            <dd>按业务类型汇总的调用量与消费金额，口径为该客户的全部消费流水。</dd>
+          </div>
+          <div class="rule-row">
+            <dt>月度消费对比</dt>
+            <dd>近 6 个月今年与去年同月的消费金额对比。</dd>
+          </div>
+          <div class="rule-row">
+            <dt>读不到 ≠ 没有消费</dt>
+            <dd>选中的身份在计费表里没有行时，界面摆「—」并原样显示后端给的成因，不会摆成 0，也不会说「没有消费」。</dd>
+          </div>
+        </dl>
+      </section>
+    </UiSheet>
   </div>
 </template>
 
@@ -138,6 +385,9 @@ import { loadECharts } from '../../utils/echartsLoader'
 import {
   ArrowUpOutlined,
   ArrowDownOutlined,
+  DownOutlined,
+  DownloadOutlined,
+  InfoCircleOutlined,
 } from '@ant-design/icons-vue'
 import { topServicesApi, statsApi } from '../../api/billing'
 import { useAuthStore } from '../../stores/auth'
@@ -145,18 +395,34 @@ import { logError } from '../../utils/errorLog'
 import { PH_DASH } from '../../utils/display'
 import StateBlock from '../../components/StateBlock.vue'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiSegmented, UiDrawer, UiSheet, UiPopover, UiEmpty } from '../../components/ui'
 
 const authStore = useAuthStore()
 
 const loading = ref(false)
 const trendPeriod = ref('30')
 
+const TREND_PERIOD_OPTIONS = [
+  { label: '近7天', value: '7' },
+  { label: '近30天', value: '30' },
+  { label: '近90天', value: '90' },
+]
+const trendPeriodOptions = TREND_PERIOD_OPTIONS
+const trendPeriodLabel = computed(
+  () => TREND_PERIOD_OPTIONS.find(option => option.value === trendPeriod.value)?.label ?? '近30天'
+)
+
+const rangeOpen = ref(false)
+const exportOpen = ref(false)
+const billingSheetOpen = ref(false)
+const detailDrawerOpen = ref(false)
+const exporting = ref(false)
+const trendFading = ref(false)
+
 const trendChartRef = ref<HTMLElement>()
-const breakdownChartRef = ref<HTMLElement>()
 const compareChartRef = ref<HTMLElement>()
 
 let trendChart: ECharts | null = null
-let breakdownChart: ECharts | null = null
 let compareChart: ECharts | null = null
 
 /**
@@ -187,8 +453,9 @@ const scopeSentence = computed(() => {
 
 type StatsState = 'idle' | 'ok' | 'failed' | 'unreadable'
 
-/** 四张卡的本月/上月/账单数都从 `/billing/stats` 一格一格来；读不到或没取到一律 null（界面摆「—」） */
+/** 指标读数的唯一出处：本月/上月/账单数/总消费都从 `/billing/stats` 一格一格来；读不到或没取到一律 null（界面摆「—」） */
 const cards = reactive({
+  totalExpense: null as number | null,
   thisMonth: null as number | null,
   lastMonth: null as number | null,
   growth: null as number | null,
@@ -256,6 +523,13 @@ function fmtCount(value: number | null): string {
   return value === null ? PH_DASH : String(value)
 }
 
+/** 百分比读数：整数不拖 .0（100 就是 100%，不是 100.0%），非整数留一位小数 */
+function fmtPercent(value: number): string {
+  if (!Number.isFinite(value)) return PH_DASH
+  const rounded = Math.round(value * 10) / 10
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}%`
+}
+
 function asNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
@@ -290,6 +564,163 @@ const projectedLine = computed(() => {
   }
   return `本月已过 ${cards.daysElapsed} 天；照这个平均到月底约 ${fmtMoney(cards.projected)}（推算，不是账单数）`
 })
+
+/** 类别占比：后端给了 percentage 就用它，没给就按金额在合计里的份额算（真实数据，不编数） */
+const breakdownTotal = computed(() =>
+  breakdownData.value.reduce((sum, item) => sum + (Number.isFinite(item.amount) ? item.amount : 0), 0)
+)
+
+function ratioPercent(item: { amount: number; percentage: number | null }): number {
+  if (typeof item.percentage === 'number' && Number.isFinite(item.percentage)) {
+    return Math.max(0, Math.min(100, item.percentage))
+  }
+  if (breakdownTotal.value <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round((item.amount / breakdownTotal.value) * 1000) / 10))
+}
+
+/** 最近消费记录：取消费趋势区间内最新的 6 条按天记录（真实数据） */
+const recentRecords = computed(() => trendData.value.slice(-6).reverse())
+const trendDataDesc = computed(() => [...trendData.value].reverse())
+const trendTotal = computed(() =>
+  trendData.value.reduce((sum, item) => sum + (Number.isFinite(item.amount) ? item.amount : 0), 0)
+)
+const detailSubtitle = computed(
+  () => `消费趋势 · ${trendPeriodLabel.value} · 共 ${trendData.value.length} 条按天记录`
+)
+
+/** 最近消费记录卡的空/错态用轻量空态块（不是 StateBlock：StateBlock 只留给四块取数口，测试按它计数） */
+const recentNotice = computed<{ title: string; desc: string } | null>(() => {
+  const state = blockState('trend')
+  if (state === 'unreadable') {
+    return { title: '这一家读不到，不是没有消费', desc: '上面那句是后端给的成因。' }
+  }
+  if (state === 'error') {
+    return { title: '最近消费记录没取到', desc: failed.trend ?? '' }
+  }
+  if (state === 'empty') {
+    return { title: '这个区间里还没有消费记录', desc: '想看这一家花过什么，页面顶部先切到这一家，再去「我的钱包」那一屏看「消费明细」那张卡' }
+  }
+  return null
+})
+
+function openDetailDrawer() {
+  detailDrawerOpen.value = true
+}
+
+function onTrendPeriodChange(value: string | number) {
+  trendPeriod.value = String(value)
+}
+
+/** 导出设置：只把这一屏已经取到的真实数据拼成 CSV，不另发请求、不发明字段 */
+type ExportKey = 'trend' | 'breakdown' | 'topServices' | 'compare'
+
+const exportOptions = reactive<{ key: ExportKey; label: string; enabled: boolean }[]>([
+  { key: 'trend', label: '消费趋势（按天）', enabled: true },
+  { key: 'breakdown', label: '类别占比', enabled: true },
+  { key: 'topServices', label: '服务用量排行', enabled: true },
+  { key: 'compare', label: '月度消费对比', enabled: true },
+])
+
+function exportRowCount(key: ExportKey): number {
+  if (key === 'trend') return trendData.value.length
+  if (key === 'breakdown') return breakdownData.value.length
+  if (key === 'topServices') return topServicesData.value.length
+  return monthlyCompareData.value.months.length
+}
+
+function hasExportData(key: ExportKey): boolean {
+  return exportRowCount(key) > 0
+}
+
+const hasAnyExportData = computed(() => exportOptions.some(option => hasExportData(option.key)))
+const canExport = computed(() => exportOptions.some(option => option.enabled && hasExportData(option.key)))
+
+function csvCell(value: unknown): string {
+  const text = value === null || value === undefined ? '' : String(value)
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+function buildExportCsv(): string {
+  const enabled = (key: ExportKey) => exportOptions.some(option => option.key === key && option.enabled)
+  const blocks: string[] = []
+  const addBlock = (title: string, header: string[], rows: unknown[][]) => {
+    if (rows.length === 0) return
+    blocks.push(
+      [`# ${title}`, header.map(csvCell).join(','), ...rows.map(row => row.map(csvCell).join(','))].join('\n')
+    )
+  }
+
+  if (enabled('trend')) {
+    addBlock(
+      '消费趋势（按天）',
+      ['日期', '消费金额（元）'],
+      trendData.value.map(row => [row.date, row.amount])
+    )
+  }
+  if (enabled('breakdown')) {
+    addBlock(
+      '类别占比',
+      ['产品类别', '产品名称', '消费金额（元）', '占比'],
+      breakdownData.value.map(item => [
+        item.productType,
+        item.productName,
+        item.amount,
+        fmtPercent(ratioPercent(item)),
+      ])
+    )
+  }
+  if (enabled('topServices')) {
+    addBlock(
+      '服务用量排行',
+      ['服务名称', '用量', '单位', '消费金额（元）', '占比'],
+      topServicesData.value.map(item => [item.name, item.usage, item.unit, item.amount, item.percent])
+    )
+  }
+  if (enabled('compare')) {
+    const { months, currentYear, lastYear } = monthlyCompareData.value
+    addBlock(
+      '月度消费对比',
+      ['月份', '今年（元）', '去年（元）'],
+      months.map((month, index) => [month, currentYear[index] ?? '', lastYear[index] ?? ''])
+    )
+  }
+  return blocks.join('\n\n')
+}
+
+function downloadCsv(csv: string) {
+  const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  const tenantId = requestedTenantId.value
+  const code = authStore.selectedTenantCode || (tenantId !== null ? `tenant-${tenantId}` : 'tenant')
+  link.href = url
+  link.download = `消费统计-${code}-${new Date().toISOString().slice(0, 10)}.csv`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}
+
+async function handleExport() {
+  if (exporting.value || !canExport.value) return
+  exporting.value = true
+  try {
+    await nextTick()
+    const csv = buildExportCsv()
+    if (!csv) {
+      message.warning('当前没有可导出的数据')
+      return
+    }
+    downloadCsv(csv)
+    exportOpen.value = false
+    message.success('已导出当前消费数据')
+  } catch (error) {
+    logError('billing/billing-stats-view', 'Failed to export stats csv:', error)
+    message.error('导出失败，请稍后重试')
+  } finally {
+    exporting.value = false
+  }
+}
 
 function rowCount(key: SectionKey): number {
   if (key === 'trend') return trendData.value.length
@@ -356,9 +787,10 @@ async function initTrendChart() {
       },
     },
     grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
+      left: 8,
+      right: 16,
+      top: 16,
+      bottom: 4,
       containLabel: true,
     },
     xAxis: {
@@ -366,16 +798,18 @@ async function initTrendChart() {
       boundaryGap: false,
       data: trendData.value.map(d => d.date),
       axisLine: {
-        lineStyle: { color: '#e8e8e8' },
+        lineStyle: { color: 'rgba(60, 60, 67, 0.18)' },
       },
+      axisTick: { show: false },
+      axisLabel: { color: 'rgba(60, 60, 67, 0.5)', fontSize: 11 },
     },
     yAxis: {
       type: 'value',
-      axisLine: {
-        lineStyle: { color: '#e8e8e8' },
-      },
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: 'rgba(60, 60, 67, 0.5)', fontSize: 11 },
       splitLine: {
-        lineStyle: { color: '#f0f0f0' },
+        lineStyle: { color: 'rgba(60, 60, 67, 0.1)' },
       },
     },
     series: [
@@ -383,87 +817,27 @@ async function initTrendChart() {
         name: '消费金额',
         type: 'line',
         smooth: true,
+        symbol: 'circle',
+        symbolSize: 5,
         data: trendData.value.map(d => d.amount),
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(24, 144, 255, 0.3)' },
-            { offset: 1, color: 'rgba(24, 144, 255, 0.05)' },
+            { offset: 0, color: 'rgba(0, 113, 236, 0.24)' },
+            { offset: 1, color: 'rgba(0, 113, 236, 0.03)' },
           ]),
         },
         lineStyle: {
-          width: 3,
-          color: '#1890ff',
+          width: 2,
+          color: '#0071ec',
         },
         itemStyle: {
-          color: '#1890ff',
+          color: '#0071ec',
         },
       },
     ],
   }
 
   trendChart.setOption(option)
-}
-
-const BREAKDOWN_COLORS = ['#1890ff', '#52c41a', '#fa8c16', '#722ed1', '#13c2c2', '#eb2f96', '#faad14', '#8c8c8c']
-
-async function initBreakdownChart() {
-  if (blockState('breakdown')) return
-  if (!breakdownChartRef.value) return
-  const echarts = await loadECharts()
-  if (blockState('breakdown') || !breakdownChartRef.value) return
-
-  if (!breakdownChart) {
-    breakdownChart = echarts.init(breakdownChartRef.value)
-  }
-
-  const pieData = breakdownData.value.map((item, index) => ({
-    value: item.amount,
-    name: item.productName,
-    itemStyle: { color: BREAKDOWN_COLORS[index % BREAKDOWN_COLORS.length] },
-  }))
-
-  const option: EChartsOption = {
-    tooltip: {
-      trigger: 'item',
-      formatter: (params: any) => `${params.name}: ¥${formatAmount(params.value)} (${params.percent}%)`,
-    },
-    legend: {
-      orient: 'vertical',
-      right: 10,
-      top: 'center',
-    },
-    series: [
-      {
-        type: 'pie',
-        radius: ['40%', '70%'],
-        center: ['40%', '50%'],
-        avoidLabelOverlap: false,
-        itemStyle: {
-          borderRadius: 8,
-          borderColor: '#fff',
-          borderWidth: 2,
-        },
-        label: {
-          show: false,
-          position: 'center',
-        },
-        emphasis: {
-          label: {
-            show: true,
-            fontSize: 16,
-            fontWeight: 'bold',
-            formatter: '{b}\n{d}%',
-          },
-        },
-        labelLine: {
-          show: false,
-        },
-        data: pieData,
-      },
-    ],
-  }
-
-  breakdownChart.setOption(option)
 }
 
 async function initCompareChart() {
@@ -495,27 +869,35 @@ async function initCompareChart() {
     legend: {
       data: ['今年', '去年'],
       top: 0,
+      left: 0,
+      itemWidth: 10,
+      itemHeight: 10,
+      itemGap: 16,
+      textStyle: { color: 'rgba(60, 60, 67, 0.73)', fontSize: 11.5 },
     },
     grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
+      left: 8,
+      right: 16,
+      top: 36,
+      bottom: 4,
       containLabel: true,
     },
     xAxis: {
       type: 'category',
       data: months,
       axisLine: {
-        lineStyle: { color: '#e8e8e8' },
+        lineStyle: { color: 'rgba(60, 60, 67, 0.18)' },
       },
+      axisTick: { show: false },
+      axisLabel: { color: 'rgba(60, 60, 67, 0.5)', fontSize: 11 },
     },
     yAxis: {
       type: 'value',
-      axisLine: {
-        lineStyle: { color: '#e8e8e8' },
-      },
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: 'rgba(60, 60, 67, 0.5)', fontSize: 11 },
       splitLine: {
-        lineStyle: { color: '#f0f0f0' },
+        lineStyle: { color: 'rgba(60, 60, 67, 0.1)' },
       },
     },
     series: [
@@ -525,8 +907,8 @@ async function initCompareChart() {
         data: currentYear,
         itemStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#1890ff' },
-            { offset: 1, color: '#36cfc9' },
+            { offset: 0, color: '#0071ec' },
+            { offset: 1, color: '#6aa9ff' },
           ]),
           borderRadius: [4, 4, 0, 0],
         },
@@ -537,8 +919,8 @@ async function initCompareChart() {
         data: lastYear,
         itemStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#d9d9d9' },
-            { offset: 1, color: '#f5f5f5' },
+            { offset: 0, color: '#c7c7cc' },
+            { offset: 1, color: '#e5e5ea' },
           ]),
           borderRadius: [4, 4, 0, 0],
         },
@@ -551,7 +933,6 @@ async function initCompareChart() {
 
 function handleResize() {
   trendChart?.resize()
-  breakdownChart?.resize()
   compareChart?.resize()
 }
 
@@ -570,11 +951,12 @@ async function loadTrendData() {
   const tenantId = requestedTenantId.value
   if (tenantId === null) return
   failed.trend = null
+  trendFading.value = true
 
   try {
     const res = await statsApi.getTrend(tenantId, parseInt(trendPeriod.value, 10))
     trendData.value = Array.isArray(res) ? res : []
-    initTrendChart()
+    await initTrendChart()
   } catch (error) {
     trendData.value = []
     failed.trend = errorMessage(error)
@@ -582,6 +964,7 @@ async function loadTrendData() {
     message.error('加载消费趋势数据失败')
   }
   await nextTick()
+  trendFading.value = false
   handleResize()
 }
 
@@ -593,15 +976,12 @@ async function loadBreakdownData() {
   try {
     const res = await statsApi.getBreakdown(tenantId)
     breakdownData.value = Array.isArray(res) ? res : []
-    initBreakdownChart()
   } catch (error) {
     breakdownData.value = []
     failed.breakdown = errorMessage(error)
     logError('billing/billing-stats-view', 'Failed to load breakdown data:', error)
     message.error('加载消费构成数据失败')
   }
-  await nextTick()
-  handleResize()
 }
 
 async function loadMonthlyCompareData() {
@@ -612,7 +992,7 @@ async function loadMonthlyCompareData() {
   try {
     const res = await statsApi.getMonthlyCompare(tenantId, 6)
     monthlyCompareData.value = res ?? { months: [], currentYear: [], lastYear: [] }
-    initCompareChart()
+    await initCompareChart()
   } catch (error) {
     monthlyCompareData.value = { months: [], currentYear: [], lastYear: [] }
     failed.compare = errorMessage(error)
@@ -624,6 +1004,7 @@ async function loadMonthlyCompareData() {
 }
 
 function clearCards() {
+  cards.totalExpense = null
   cards.thisMonth = null
   cards.lastMonth = null
   cards.growth = null
@@ -662,6 +1043,7 @@ async function loadBillingStats(): Promise<boolean> {
     }
 
     statsState.value = 'ok'
+    cards.totalExpense = asNumber(res.totalExpense)
     cards.thisMonth = asNumber(res.thisMonthExpense)
     cards.lastMonth = asNumber(res.lastMonthExpense)
     cards.growth = asNumber(res.monthOverMonthGrowth)
@@ -744,165 +1126,828 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
   trendChart?.dispose()
-  breakdownChart?.dispose()
   compareChart?.dispose()
 })
+
 </script>
 
 <style scoped lang="less">
 .billing-stats-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
   width: 100%;
+  min-width: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
 
-  /* 卡片骨架（SPEC 批3）：四块图/列表的 a-card 收进 .admin-card 的圆角 + 描边 */
-  :deep(.ant-card) {
-    border: 1px solid var(--admin-border-soft);
-    border-radius: var(--admin-radius-card);
+  :deep(.page-title) {
+    margin-bottom: 0;
+  }
+}
+
+.header-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.glass-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover:not(:disabled) {
+    background: var(--ui-control-bg);
   }
 
-  /* .admin-kpi 的数字位由 .stat-value 承担（类名与 testid 是守卫测试的取数口） */
-  .admin-kpi .stat-value {
-    font-size: var(--admin-font-size-display);
-    font-weight: 700;
-    font-variant-numeric: var(--admin-font-nums);
-    color: var(--admin-text-primary);
+  &:active:not(:disabled) {
+    transform: scale(0.97);
   }
 
-  .admin-kpi--burn .stat-value {
-    color: var(--admin-burn-text);
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 
-  .admin-kpi--wait .stat-value {
-    color: var(--admin-warning-text);
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  &.is-active {
+    color: var(--ui-accent-text);
+    border-color: var(--ui-accent);
+  }
+
+  &__chev {
+    flex: none;
+    font-size: 10px;
+    color: var(--ui-label-3);
+  }
+}
+
+.ghost-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  color: var(--ui-label-2);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-btn);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease;
+
+  &:hover:not(:disabled) {
+    color: var(--ui-label);
+    background: var(--ui-fill-hover);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+}
+
+.primary-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 14px;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-accent-fill);
+  border: 0;
+  border-radius: var(--ui-radius-btn);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover:not(:disabled) {
+    background: var(--ui-accent-hover);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+}
+
+.btn-spinner {
+  width: 11px;
+  height: 11px;
+  border: 1.6px solid rgba(255, 255, 255, 0.45);
+  border-top-color: #ffffff;
+  border-radius: var(--ui-radius-pill);
+  animation: billing-stats-spin 0.7s linear infinite;
+}
+
+@keyframes billing-stats-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.popover-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 4px 2px;
+
+  &__head {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+
+    strong {
+      color: var(--ui-label);
+      font-size: var(--ui-font-body);
+      font-weight: 600;
+    }
+
+    small {
+      color: var(--ui-label-2);
+      font-size: var(--ui-font-micro);
+    }
+  }
+
+  &__foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--ui-hairline);
+  }
+}
+
+.popover-note {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  line-height: 1.55;
+}
+
+.export-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.export-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 6px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-caption);
+  border-radius: var(--ui-radius-btn);
+  cursor: pointer;
+  transition: background var(--ui-dur-fast) ease;
+
+  input {
+    width: 14px;
+    height: 14px;
+    accent-color: var(--ui-accent);
+    cursor: pointer;
+  }
+
+  em {
+    margin-left: auto;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &:hover {
+    background: var(--ui-fill-hover);
   }
 }
 
 .scope-line {
-  margin-bottom: 12px;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-secondary);
+  padding: 0 2px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 
   &--warn {
-    color: var(--admin-warning-text);
+    color: var(--ui-orange-text);
   }
 }
 
-.stat-title {
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-secondary);
-  margin-top: 4px;
+.stats-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+}
+
+.metric-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.metric-strip__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 14px;
+  padding: 0 2px;
+}
+
+.metric-strip__total {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.metric-strip__caption {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+}
+
+.metric-total {
+  color: var(--ui-label);
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
+  line-height: var(--ui-font-metric-line);
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-strip__note {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-gap);
+}
+
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+  transition:
+    box-shadow var(--ui-dur-fast) ease,
+    transform var(--ui-dur-popover) var(--ui-ease-spring);
+
+  &:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--ui-shadow-popover);
+  }
+}
+
+.stat-label {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+}
+
+.stat-value {
+  color: var(--ui-label);
+  font-size: var(--ui-font-metric);
+  font-weight: var(--ui-font-metric-weight);
+  line-height: var(--ui-font-metric-line);
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-trend {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--admin-border-soft);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  font-size: var(--admin-font-size-dense);
+  gap: 6px;
+  margin-top: 2px;
+  padding-top: 8px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--ui-hairline);
 
   &.up {
-    color: var(--admin-success-text);
+    color: var(--ui-green-text);
   }
 
   &.down {
-    color: var(--admin-danger-text);
-  }
-
-  &.pending {
-    color: var(--admin-warning-text);
+    color: var(--ui-danger-text);
   }
 
   .trend-label {
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-2);
   }
+}
+
+.main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: var(--ui-gap);
+  align-items: stretch;
+}
+
+.sub-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--ui-gap);
+  align-items: stretch;
+}
+
+.trend-card {
+  overflow: hidden;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+
+  :deep(.ant-card-head) {
+    min-height: 46px;
+    padding: 0 18px;
+    background: transparent;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-card-head-title) {
+    padding: 12px 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    letter-spacing: -0.015em;
+  }
+
+  :deep(.ant-card-extra) {
+    padding: 0;
+  }
+
+  :deep(.ant-card-body) {
+    padding: 16px 18px;
+  }
+}
+
+.card-extra-text {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-head {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.panel-title-group {
+  min-width: 0;
+}
+
+.panel-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.panel-sub {
+  margin: 3px 0 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
 }
 
 .chart-container {
   width: 100%;
   height: 300px;
+  opacity: 1;
+  transition: opacity var(--ui-dur-fast) ease;
+
+  &.is-fading {
+    opacity: 0;
+  }
+
+  &--compare {
+    height: 240px;
+  }
+}
+
+.ratio-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ratio-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: var(--ui-row-height);
+  padding: 8px 2px;
+
+  & + & {
+    border-top: 1px solid var(--ui-hairline);
+  }
+}
+
+.ratio-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ratio-name {
+  overflow: hidden;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ratio-amount {
+  flex: none;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ratio-bar {
+  height: 5px;
+  overflow: hidden;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-pill);
+
+  i {
+    display: block;
+    height: 100%;
+    background: var(--ui-accent);
+    border-radius: var(--ui-radius-pill);
+    transition: width var(--ui-dur-popover) var(--ui-ease-spring);
+  }
+}
+
+.ratio-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.ratio-pct {
+  color: var(--ui-label-2);
+}
+
+.recent-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--ui-row-height);
+  padding: 0 2px;
+
+  & + & {
+    border-top: 1px solid var(--ui-hairline);
+  }
+}
+
+.recent-date {
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-amount {
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
 }
 
 .service-item {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   width: 100%;
+  min-height: var(--ui-row-height);
 }
 
 .service-rank {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  font-size: var(--admin-font-size-body);
+  width: 24px;
+  height: 24px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
   font-weight: 600;
-  color: #fff;
+  font-variant-numeric: tabular-nums;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-pill);
 
-  /* 三甲色块走 tokens（SPEC 批3：不再写渐变 hex） */
   &.rank-1 {
-    background: var(--admin-burn-text);
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
   }
 
-  &.rank-2 {
-    background: var(--admin-text-muted);
-  }
-
+  &.rank-2,
   &.rank-3 {
-    background: var(--admin-warning-text);
+    color: var(--ui-label);
+    background: var(--ui-fill);
   }
 
   &.rank-4,
   &.rank-5 {
-    background: var(--admin-table-header-bg);
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-3);
+    background: transparent;
   }
 }
 
 .service-info {
   flex: 1;
+  min-width: 0;
+}
 
-  .service-name {
-    font-size: var(--admin-font-size-body);
-    font-weight: 500;
-    color: var(--admin-text-primary);
-    margin-bottom: 4px;
-  }
+.service-name {
+  overflow: hidden;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  .service-usage {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-secondary);
-  }
+.service-usage {
+  margin-top: 2px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  font-variant-numeric: tabular-nums;
 }
 
 .service-amount {
-  text-align: right;
-  min-width: 150px;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  min-width: 96px;
 
-  /* 金额数字统一费用橙（SPEC 批3：--admin-burn-text） */
   .amount {
-    font-size: var(--admin-font-size-title);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
-    color: var(--admin-burn-text);
-    font-variant-numeric: var(--admin-font-nums);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.progress-bar {
+  width: 96px;
+  height: 4px;
+  overflow: hidden;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-pill);
+}
+
+.progress-inner {
+  height: 100%;
+  background: var(--ui-accent);
+  border-radius: var(--ui-radius-pill);
+  transition: width var(--ui-dur-popover) var(--ui-ease-spring);
+}
+
+.drawer-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.drawer-summary__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+
+  small {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-micro);
   }
 
-  .progress-bar {
-    width: 100%;
-    height: 4px;
-    background: var(--admin-border-soft);
-    border-radius: 2px;
-    margin-top: 4px;
-    overflow: hidden;
+  strong {
+    color: var(--ui-label);
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    font-variant-numeric: tabular-nums;
+  }
+}
 
-    .progress-inner {
-      height: 100%;
-      background: var(--admin-primary);
-      border-radius: 2px;
-      transition: width 0.3s;
-    }
+.drawer-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drawer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--ui-row-height);
+  padding: 0 2px;
+
+  & + & {
+    border-top: 1px solid var(--ui-hairline);
+  }
+
+  &__date {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-body);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__amount {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.drawer-empty {
+  padding: 12px 0;
+}
+
+.sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sheet-section__label {
+  margin: 0 0 0 2px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  font-weight: 500;
+}
+
+.rule-list {
+  margin: 0;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+}
+
+.rule-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px 12px;
+
+  & + & {
+    border-top: 1px solid var(--ui-hairline);
+  }
+
+  dt {
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.55;
+  }
+}
+
+@media (max-width: 1100px) {
+  .main-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sub-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-tile,
+  .chart-container,
+  .ratio-bar i,
+  .progress-inner,
+  .glass-control,
+  .ghost-control,
+  .primary-control {
+    transition: none;
+  }
+
+  .btn-spinner {
+    animation: none;
   }
 }
 </style>

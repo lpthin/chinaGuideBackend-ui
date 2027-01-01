@@ -1,19 +1,39 @@
 <template>
   <div class="section-admin-page">
-    <PageTitle />
-    <a-form layout="inline" class="section-admin-page__filter">
-      <a-form-item label="站点">
-        <!-- 宽到能装下整条「站名 #编号 · 状态 · 租户」：这一列原来只有 220px，站名一长就只剩省略号，
-             而超管选站靠的就是那三个读数（2026-10-27 流程评审拍板③）。 -->
-        <a-select v-model:value="siteId" style="width: 460px" :options="siteOptions"
-                  :placeholder="sitePlaceholder" @change="load" />
-      </a-form-item>
-      <a-form-item class="toolbar-actions">
-        <a-space>
-          <a-button :loading="loading" :disabled="loading" @click="refresh">刷新</a-button>
-        </a-space>
-      </a-form-item>
-    </a-form>
+    <PageTitle :summary="pageSummary" />
+    <!-- 玻璃工具栏：站点范围选择 + 栏目权限/依赖说明 + 刷新；内容区仍是纯白卡片 -->
+    <div class="section-admin-page__toolbar-shell">
+      <a-form layout="inline" class="section-admin-page__filter">
+        <a-form-item label="站点">
+          <!-- 宽到能装下整条「站名 #编号 · 状态 · 租户」：这一列原来只有 220px，站名一长就只剩省略号，
+               而超管选站靠的就是那三个读数（2026-10-27 流程评审拍板③）。 -->
+          <a-select v-model:value="siteId" style="width: 460px" :options="siteOptions"
+                    :placeholder="sitePlaceholder" @change="load" />
+        </a-form-item>
+        <a-form-item class="toolbar-actions">
+          <a-space>
+            <UiPopover placement="bottom-end" :width="320" aria-label="栏目权限与依赖说明">
+              <template #trigger="{ open }">
+                <button type="button" class="section-admin-page__rule-trigger" :aria-expanded="open">
+                  <InfoCircleOutlined />
+                  栏目权限与依赖
+                </button>
+              </template>
+              <div class="section-rule-panel">
+                <strong class="section-rule-panel__title">栏目权限与依赖</strong>
+                <ul class="section-rule-panel__list">
+                  <li>栏目归超管：栏目集合、显示名、对外地址与内容入口都来自接口，这一页不维护第二份栏目清单。</li>
+                  <li>关掉栏目时「进顶部导航」会一起收掉，库里不留「关着却上导航」的状态；两个值仍分开落库。</li>
+                  <li>关掉只影响访客看不到这一栏，不等于删内容；示例页要有已发布落地页才渲得出来。</li>
+                  <li>改完点「保存到站点」整批原子写入：后端整批拒绝时一条都不会写进去，下面草稿也保留。</li>
+                </ul>
+              </div>
+            </UiPopover>
+            <a-button :loading="loading" :disabled="loading" @click="refresh">刷新</a-button>
+          </a-space>
+        </a-form-item>
+      </a-form>
+    </div>
 
     <!-- 「关掉栏目不等于页面下线」的口径已搬进引导机器人（SPEC-UI-11 R-6）：
          首访说一句，全文留在页头问号里。 -->
@@ -53,6 +73,8 @@
           保存到站点{{ dirtyCount ? `（${dirtyCount} 处改动）` : '' }}
         </a-button>
         <a-button :disabled="!dirtyCount" @click="resetAll">全部还原</a-button>
+        <a-button v-if="orderedRows.length" :disabled="saving" @click="askBulk('enable')">全选开通</a-button>
+        <a-button v-if="orderedRows.length" :disabled="saving" @click="askBulk('disable')">全选停用</a-button>
         <span v-if="!dirtyCount" class="section-admin-page__muted">
           草稿和库里一模一样，没有可保存的改动——这一句是状态，不是按钮坏了。
         </span>
@@ -148,6 +170,17 @@
         </div>
       </a-spin>
     </a-modal>
+
+    <!-- 全选开通 / 停用的确认 Sheet：只改这一页草稿，不直接写库 -->
+    <UiSheet
+      v-model:open="bulkSheetOpen"
+      :title="bulkSheetTitle"
+      :confirm-text="bulkSheetMode === 'enable' ? '全部开通' : '全部停用'"
+      @confirm="applyBulk"
+    >
+      <p class="section-bulk-sheet__desc">{{ bulkSheetDesc }}</p>
+      <p class="section-bulk-sheet__note">确认只改这一页草稿，写库仍需点「保存到站点」。</p>
+    </UiSheet>
   </div>
 </template>
 
@@ -155,6 +188,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import message from 'ant-design-vue/es/message'
+import { InfoCircleOutlined } from '@ant-design/icons-vue'
 import { portalSectionsApi, type SectionAdviceItem, type SectionBulkItem, type SectionState } from '../../api/portalSections'
 import { portalPagesApi, type PreviewPage } from '../../api/portalPages'
 import { siteApi, tenantApi } from '../../api/workspace'
@@ -164,6 +198,7 @@ import { useAuthStore } from '../../stores/auth'
 import PortalViewportPreview from '../../portal/blocks/PortalViewportPreview.vue'
 import SectionAdviceCard from './SectionAdviceCard.vue'
 import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiPopover, UiSheet } from '../../components/ui'
 // 示例页用的是访客端同一个渲染框；区块/设计包的全局样式也必须一起进来，
 // 否则后台里的示例页只有零散 scoped 样式、没有 flight-path 这类整站版式（河南祈飞就是这一档）。
 import '@/styles/portal-preview.less'
@@ -295,6 +330,16 @@ const navPreview = computed<SectionState[]>(() =>
 )
 
 const dirtyCount = computed(() => rows.value.filter(row => dirty(row.key)).length)
+
+/** 整页顶部那句已开通数量：读的是草稿里的开通态，与卡片开关同步 */
+const enabledCount = computed(() => orderedRows.value.filter(row => draft(row.key)?.enabled).length)
+
+const pageSummary = computed(() => {
+  if (!siteChosen.value) return '先选一个站点，这里会显示这一站的栏目开通数量与顶部导航'
+  if (loading.value) return '正在读取这一站的栏目…'
+  if (loadError.value) return '这一站栏目没读上来，可点「刷新」重试'
+  return `已开通 ${enabledCount.value} / ${orderedRows.value.length} 个栏目 · 顶部导航 ${navPreview.value.length} 个`
+})
 
 function sortOf(key: string): number {
   return drafts[key]?.navSort ?? 0
@@ -429,6 +474,35 @@ function resetAll() {
       navSort: row.navSort
     }
   })
+}
+
+/* ---------------- 全选开通 / 停用：先弹 Sheet 确认，确认后只改草稿，写库仍是「保存到站点」 ---------------- */
+
+const bulkSheetOpen = ref(false)
+const bulkSheetMode = ref<'enable' | 'disable'>('enable')
+const bulkSheetTitle = computed(() => (bulkSheetMode.value === 'enable' ? '全选开通栏目' : '全选停用栏目'))
+const bulkSheetDesc = computed(() => {
+  const total = orderedRows.value.length
+  return bulkSheetMode.value === 'enable'
+    ? `会把全部 ${total} 个栏目的「开通」打开；各栏「进顶部导航」保留各自草稿里的设置。`
+    : `会把全部 ${total} 个栏目的「开通」关掉，同时收掉它们的「进顶部导航」。`
+})
+
+function askBulk(mode: 'enable' | 'disable') {
+  if (!orderedRows.value.length) return
+  bulkSheetMode.value = mode
+  bulkSheetOpen.value = true
+}
+
+function applyBulk() {
+  orderedRows.value.forEach(row => {
+    if (bulkSheetMode.value === 'enable') {
+      draft(row.key).enabled = true
+    } else {
+      onEnabledChange(row.key, false)
+    }
+  })
+  bulkSheetOpen.value = false
 }
 
 /**
@@ -573,9 +647,71 @@ onMounted(() => {
 /* 前置条件与清单说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin-bottom: 16px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
   line-height: 20px;
+}
+
+/* 玻璃工具栏：只包站点选择与说明入口，下面的内容仍是纯白卡片 */
+.section-admin-page__toolbar-shell {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-glass-popover-bg);
+  background: color-mix(in srgb, var(--ui-surface) 78%, transparent);
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  box-shadow: var(--ui-shadow-control);
+}
+
+.section-admin-page__rule-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--ui-control-height-md);
+  padding: 0 10px;
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  background: var(--ui-control-bg);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  cursor: pointer;
+}
+
+.section-admin-page__rule-trigger:hover {
+  background: var(--ui-control-bg-hover);
+  color: var(--ui-label);
+}
+
+.section-rule-panel__title {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+}
+
+.section-rule-panel__list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.7;
+}
+
+.section-bulk-sheet__desc {
+  margin: 0 0 8px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+  line-height: 1.6;
+}
+
+.section-bulk-sheet__note {
+  margin: 0;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: 1.6;
 }
 
 .section-admin-page {
@@ -588,8 +724,8 @@ onMounted(() => {
   }
 
   &__muted {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   // 页头那一排的名字是超管最想要的反馈，所以摆在卡上面，不是等保存完再刷新看
@@ -600,14 +736,15 @@ onMounted(() => {
     flex-wrap: wrap;
     padding: 12px 16px;
     margin-bottom: 16px;
-    background: var(--admin-surface);
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 8px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-field);
+    box-shadow: var(--ui-shadow-card);
   }
 
   &__nav-label {
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__nav-item {
@@ -615,7 +752,7 @@ onMounted(() => {
   }
 
   &__nav-empty {
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3);
   }
 
   &__toolbar {
@@ -625,7 +762,7 @@ onMounted(() => {
   &__grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 16px;
+    gap: var(--ui-gap);
   }
 
   &__advice {
@@ -638,14 +775,27 @@ onMounted(() => {
 }
 
 .section-card {
+  border-color: var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
+  transition: box-shadow var(--ui-dur-fast) ease, border-color var(--ui-dur-fast) ease;
+
+  &:hover {
+    box-shadow: var(--ui-shadow-card-hover);
+  }
+
   &--off {
-    background: var(--admin-surface-subtle);
+    background: var(--ui-surface-subtle);
+    box-shadow: none;
   }
 
   &__title {
     display: inline-flex;
     align-items: center;
     gap: 8px;
+    color: var(--ui-label);
+    font-weight: 600;
   }
 
   &__meta {
@@ -661,41 +811,42 @@ onMounted(() => {
 
   &__field-label {
     width: 84px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   // 换序后当前值要看得见：只有两个箭头的按钮，点完不知道自己在第几名
   &__sort {
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3);
     font-variant-numeric: tabular-nums;
   }
 
   &__preview {
     margin-top: 12px;
     padding-top: 12px;
-    border-top: 1px dashed var(--admin-border-soft);
+    border-top: 1px dashed var(--ui-hairline);
   }
 
   &__preview-hint {
     margin: 8px 0 0;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 }
 
 /* 示例页弹窗：取景尽量给满，页面本身在弹窗内滚动 */
 .section-preview-modal__error {
   margin: 8px 0;
-  color: #cf1322;
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-danger-text);
+  font-size: var(--ui-font-caption);
 }
 
 .section-preview-modal__body {
   height: calc(100vh - 130px);
   overflow: auto;
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 8px;
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-field);
+  background: var(--ui-surface);
 }
 
 .section-preview-modal__body :deep(.pbv) {

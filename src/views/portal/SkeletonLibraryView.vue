@@ -1,5 +1,5 @@
 <template>
-  <div class="admin-page skeleton-library">
+  <div class="skeleton-library" :class="{ 'skeleton-library--embedded': embedded }">
     <PageTitle :embedded="embedded">
       <template #extra>
         <a-space size="8">
@@ -13,18 +13,15 @@
     <!-- 指标条（SPEC-管理台界面优化 §3.4）：三个数全部按接口回的行现算（页数走 pageCountOf 同一判据，
          可建站只数「发布」那一档状态）；读不到清单时整条不摆，不给「读数是 0」的假话留位置 -->
     <div v-if="!loadError" class="skeleton-library__kpis">
-      <div class="admin-kpi admin-kpi--primary">
-        <b>{{ skeletons.length }}</b>
-        <span>骨架总数</span>
-      </div>
-      <div class="admin-kpi admin-kpi--ai">
-        <b>{{ totalPages }}</b>
-        <span>页面合计</span>
-      </div>
-      <div class="admin-kpi admin-kpi--success">
-        <b>{{ publishableCount ?? '—' }}</b>
-        <span>可建站骨架数</span>
-      </div>
+      <UiStatTile label="骨架总数" :value="skeletons.length" tone="blue">
+        <template #icon><AppstoreOutlined /></template>
+      </UiStatTile>
+      <UiStatTile label="页面合计" :value="totalPages" tone="indigo">
+        <template #icon><FileTextOutlined /></template>
+      </UiStatTile>
+      <UiStatTile label="可建站骨架数" :value="publishableCount ?? '—'" tone="green">
+        <template #icon><CheckCircleOutlined /></template>
+      </UiStatTile>
     </div>
 
     <a-alert v-if="loadError" type="error" show-icon class="skeleton-library__notice" :message="loadError">
@@ -35,19 +32,18 @@
       <template #message>{{ buildMetaNote }}</template>
     </a-alert>
 
-    <!-- 主列表：一眼一屏只有这一张卡；预览与建站都从行操作进弹窗/抽屉 -->
-    <div class="admin-card">
-      <FilterBar>
-        <a-form-item label="关键字">
-          <a-input v-model:value="keyword" allow-clear placeholder="按骨架名称或 key 过滤" style="width: 220px" />
-        </a-form-item>
-        <template #actions>
-          <a-space>
-            <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
-          </a-space>
-        </template>
-      </FilterBar>
+    <!-- 资产画廊：顶部一条统一工具条（搜索 + 刷新），主体 3 列纯白卡片；点卡片或「预览」开右侧预览抽屉 -->
+    <section class="skeleton-library__gallery">
+      <div class="skeleton-library__toolbar">
+        <a-input v-model:value="keyword" allow-clear placeholder="按骨架名称或 key 过滤"
+                 class="skeleton-library__search" />
+        <div class="skeleton-library__toolbar-actions">
+          <span class="skeleton-library__muted">共 {{ visibleSkeletons.length }} 套骨架</span>
+          <a-button :loading="loading" :disabled="loading" @click="load">刷新</a-button>
+        </div>
+      </div>
 
+      <div class="skeleton-library__grid">
       <DataTable
         :data-source="visibleSkeletons"
         :columns="columns"
@@ -58,48 +54,72 @@
         row-key="skeletonKey"
         size="middle"
         :pagination="false"
-        :scroll="{ x: 900 }"
+        :show-header="false"
+        :scroll="false"
       >
         <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'name'">
-            <div>{{ record.name }}</div>
-            <span class="skeleton-library__muted">{{ record.skeletonKey }}</span>
-          </template>
-          <template v-else-if="column.key === 'pageCount'">
-            {{ pageCountOf(record) }}
-          </template>
-          <template v-else-if="column.key === 'status'">
-            <a-tag :color="statusTagColor(record.status)">{{ statusText(record.status) }}</a-tag>
-          </template>
-          <template v-else-if="column.key === 'version'">
-            <div>v{{ record.version }}</div>
-            <span class="skeleton-library__muted">{{ record.origin || '来路没写' }}</span>
-          </template>
-          <template v-else-if="column.key === 'actions'">
-            <a-space size="6" class="skeleton-library__row-actions">
-              <a-button size="small" type="primary" ghost
-                        :loading="pagesLoadingKey === record.skeletonKey"
-                        :disabled="pagesLoadingKey === record.skeletonKey"
-                        @click="openPreview(record)">预览</a-button>
-              <a-button size="small" :disabled="!canManage || pageCountOf(record) === 0"
-                        @click="openApply(record)">建站</a-button>
-            </a-space>
+          <template v-if="column.key === 'card'">
+            <article class="skeleton-library__card" role="button" tabindex="0"
+                     @click="openPreview(record)"
+                     @keydown.enter="openPreview(record)"
+                     @keydown.space.prevent="openPreview(record)">
+              <div class="skeleton-library__cover" aria-hidden="true">
+                <div class="skeleton-library__wire">
+                  <span class="skeleton-library__wire-bar skeleton-library__wire-bar--title" />
+                  <span class="skeleton-library__wire-bar" />
+                  <span class="skeleton-library__wire-bar skeleton-library__wire-bar--short" />
+                  <div class="skeleton-library__wire-tiles">
+                    <span /><span /><span />
+                  </div>
+                </div>
+                <div v-if="swatchesOf(record).length" class="skeleton-library__cover-swatches">
+                  <i v-for="swatch in swatchesOf(record)" :key="swatch.label"
+                     :style="{ background: swatch.color }" :title="`${swatch.label} ${swatch.color}`" />
+                </div>
+              </div>
+              <div class="skeleton-library__card-body">
+                <div class="skeleton-library__card-head">
+                  <h3 class="skeleton-library__card-name">{{ record.name }}</h3>
+                  <a-tag :color="statusTagColor(record.status)">{{ statusText(record.status) }}</a-tag>
+                </div>
+                <p class="skeleton-library__card-key">{{ record.skeletonKey }}</p>
+                <p class="skeleton-library__card-desc">{{ record.description || '这套骨架没写说明' }}</p>
+                <div class="skeleton-library__card-meta">
+                  <span class="skeleton-library__chip">{{ pageCountOf(record) }} 页</span>
+                  <span class="skeleton-library__chip">v{{ record.version }}</span>
+                  <span class="skeleton-library__chip">{{ record.origin || '来路没写' }}</span>
+                </div>
+              </div>
+              <div class="skeleton-library__card-foot">
+                <a-space size="6">
+                  <a-button size="small"
+                            :loading="pagesLoadingKey === record.skeletonKey"
+                            :disabled="pagesLoadingKey === record.skeletonKey"
+                            @click.stop="openPreview(record)">预览</a-button>
+                  <a-button size="small" :disabled="!canManage || pageCountOf(record) === 0"
+                            @click.stop="openApply(record)">建站</a-button>
+                </a-space>
+              </div>
+            </article>
           </template>
         </template>
       </DataTable>
-    </div>
+      </div>
+    </section>
 
-    <!-- 逐页预览收进宽弹窗：不再把主页面撑长（2026-11-22 拍板「列表 + 弹窗」模式） -->
-    <a-modal :open="previewKey !== ''" :width="1080" :footer="null"
-             :title="previewSkeleton ? `「${previewSkeleton.name}」逐页预览` : '逐页预览'"
-             @cancel="closePreview">
+    <!-- 逐页预览收进右侧预览抽屉：结构摘要、风格色卡、行业配置与逐页预览在同一格，主页面不再被撑长 -->
+    <a-drawer :open="previewKey !== ''" placement="right" :width="720"
+              :title="previewSkeleton ? `「${previewSkeleton.name}」逐页预览` : '逐页预览'"
+              @close="closePreview">
       <div v-if="previewSkeleton" class="skeleton-library__bundle">
         <div class="skeleton-library__bundle-head">
-          <b>整套模板</b>
-          <span class="skeleton-library__muted">结构（骨架）+ 风格（tokens）+ 行业配置（配方）在同一处看</span>
-          <a-space size="6" style="margin-left: auto">
+          <div class="skeleton-library__bundle-title">
+            <b>整套模板</b>
+            <span class="skeleton-library__muted">结构（骨架）+ 风格（tokens）+ 行业配置（配方）在同一处看</span>
+          </div>
+          <a-space size="6" wrap>
             <a-button size="small" @click="goTab('presets')">去风格主题</a-button>
-            <a-button size="small" type="primary" ghost @click="goTab('recipes')">去行业配置</a-button>
+            <a-button size="small" @click="goTab('recipes')">去行业配置</a-button>
           </a-space>
         </div>
         <div class="skeleton-library__bundle-row">
@@ -125,6 +145,12 @@
           <span v-else class="skeleton-library__muted">
             {{ previewRecipesLoading ? '正在查引用这套骨架的配方…' : previewRecipesError || '还没有配方引用这套骨架' }}
           </span>
+        </div>
+        <div class="skeleton-library__bundle-foot">
+          <span class="skeleton-library__muted">把这一套补到某个站点：先出新增计划（不写库），确认之后才真的写页面。</span>
+          <a-button size="small" type="primary"
+                    :disabled="!canManage || pageCountOf(previewSkeleton) === 0"
+                    @click="applyFromPreview(previewSkeleton)">应用到站点</a-button>
         </div>
       </div>
       <p class="skeleton-library__muted skeleton-library__modal-note">
@@ -163,7 +189,7 @@
           </template>
         </a-card>
       </a-spin>
-    </a-modal>
+    </a-drawer>
 
     <!-- 应用到站点收进右侧抽屉：两段式（先看计划 → 确认执行）与后果警示原样保留 -->
     <a-drawer v-model:open="applyOpen" placement="right" :width="560" title="应用到站点">
@@ -369,10 +395,12 @@ import '@/styles/portal-preview.less'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import message from 'ant-design-vue/es/message'
+import { AppstoreOutlined, CheckCircleOutlined, FileTextOutlined } from '@ant-design/icons-vue'
 import PageTitle from '../../components/PageTitle.vue'
 import DataTable from '../../components/DataTable.vue'
 import FilterBar from '../../components/FilterBar.vue'
 import ExplainHint from '../../components/ExplainHint.vue'
+import { UiStatTile } from '../../components/ui'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 import { portalPagesApi, type PortalBlockMeta } from '../../api/portalPages'
@@ -387,6 +415,7 @@ import {
 import { siteApi } from '../../api/workspace'
 import { portalReferenceApi, type ReferenceSite } from '../../api/referenceSites'
 import { recipesApi, type RecipeSummary } from '../../api/recipes'
+import { themeSwatchesFromJson } from '../../portal/designTokens'
 import { useAuthStore } from '../../stores/auth'
 import {
   blockMetaMap,
@@ -417,13 +446,9 @@ import PortalViewportPreview from '../../portal/blocks/PortalViewportPreview.vue
  *    发完也不会自动接一步（发布之后再退役仍然是另一次确认）。
  */
 
-/** 主列表只留一眼能扫完的 5 列：说明收进预览弹窗，来路并进版本列（2026-11-22 重构拍板） */
+/** 资产画廊只留一列：整张纯白卡片在 bodyCell 里画，表头隐藏，tbody 排成 3 列（见样式 __grid） */
 const columns = [
-  { title: '骨架', dataIndex: 'name', key: 'name' },
-  { title: '页数', key: 'pageCount' },
-  { title: '状态', dataIndex: 'status', key: 'status' },
-  { title: '版本 / 来路', key: 'version' },
-  { title: '操作', key: 'actions', width: 168, align: 'right', fixed: 'right' }
+  { title: '骨架', dataIndex: 'name', key: 'card' }
 ]
 
 const planColumns = [
@@ -596,34 +621,12 @@ const previewRecipesLoading = ref(false)
 const previewRecipesError = ref('')
 let previewRecipeSeq = 0
 
-/** 风格摘要：直接从骨架 tokens 里挑几个主色画色卡，不另调接口 */
-const previewSwatches = computed(() => {
-  const tokens = parseTokenColors(previewSkeleton.value?.tokensJson)
-  const labels: Array<[string, string]> = [
-    ['colorBg', '底色'],
-    ['colorPrimary', '主色'],
-    ['colorText', '文字'],
-    ['colorBorder', '描边']
-  ]
-  return labels
-    .filter(([key]) => tokens[key])
-    .map(([key, label]) => ({ label, color: tokens[key] }))
-})
+/** 风格摘要：色卡解析与 token 键名收在 designTokens.ts，视图不再抄一份白名单 */
+const previewSwatches = computed(() => themeSwatchesFromJson(previewSkeleton.value?.tokensJson))
 
-function parseTokenColors(raw: string | null | undefined): Record<string, string> {
-  if (!raw) return {}
-  try {
-    const parsed = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object') return {}
-    const out: Record<string, string> = {}
-    for (const key of ['colorBg', 'colorPrimary', 'colorText', 'colorBorder', 'colorSurface']) {
-      const value = (parsed as Record<string, unknown>)[key]
-      if (typeof value === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(value)) out[key] = value
-    }
-    return out
-  } catch {
-    return {}
-  }
+/** 卡片封面上的小色点：和预览抽屉同一份解析，只认 tokensJson */
+function swatchesOf(skeleton: SkeletonView) {
+  return themeSwatchesFromJson(skeleton.tokensJson).slice(0, 4)
 }
 
 async function loadPreviewRecipes(skeletonKey: string) {
@@ -676,6 +679,12 @@ function goTab(tab: 'presets' | 'recipes') {
 function openApply(skeleton: SkeletonView) {
   applyKey.value = skeleton.skeletonKey
   applyOpen.value = true
+}
+
+/** 预览抽屉里点「应用到站点」：先收起预览，再带着这套骨架打开建站抽屉 */
+function applyFromPreview(skeleton: SkeletonView) {
+  closePreview()
+  openApply(skeleton)
 }
 
 /** 换站点或换骨架：旧计划立刻作废，确认执行不能作用在一份对不上的计划上 */
@@ -945,102 +954,425 @@ onMounted(async () => {
 </script>
 
 <style scoped lang="less">
+/* 骨架库（模板库 tab）：令牌只用 --ui-*；内容卡片纯白不透明，玻璃只给工具条/抽屉/浮层 */
 .skeleton-library {
-  /* 页底与留白由 .admin-page 一处给（admin-tokens.less），页面不再自写 padding */
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  min-height: 100%;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
+
+  /* 嵌入模板中心时页级标题由外层给，这里不再重复留白 */
+  :deep(.page-title) {
+    margin-bottom: 0;
+  }
 
   &__kpis {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    gap: 10px;
-    margin-bottom: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ui-gap);
   }
 
   &__notice {
-    margin-bottom: 12px;
+    margin: 0;
+    border-radius: var(--ui-radius-tile);
   }
 
-  &__row-actions {
-    flex-wrap: nowrap;
-    white-space: nowrap;
+  /* 统一工具条：搜索 + 计数 + 刷新，玻璃底只出现在这一条上 */
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    min-height: var(--ui-toolbar-height);
+    padding: 6px 12px;
+    background: var(--ui-glass-nav-bg);
+    border: 1px solid var(--ui-glass-border);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-control);
+    -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+    backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  }
 
-    :deep(.ant-btn) {
-      flex: 0 0 auto;
+  &__search {
+    width: 280px;
+    max-width: 100%;
+    height: var(--ui-control-height-md);
+    padding: 0 11px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: var(--ui-radius-field);
+    box-shadow: none;
+
+    &::placeholder {
+      color: var(--ui-placeholder);
     }
+
+    &:hover,
+    &:focus {
+      border-color: var(--ui-accent);
+    }
+
+    &:focus {
+      box-shadow: var(--ui-shadow-focus);
+    }
+  }
+
+  &__toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+  }
+
+  /* 资产画廊：一张 a-table 只承载卡片网格，表头隐藏，tbody 排成 3 列 */
+  &__gallery {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-gap);
+    min-width: 0;
+  }
+
+  &__grid {
+    min-width: 0;
+
+    :deep(.ant-table),
+    :deep(.ant-table-container),
+    :deep(.ant-table-content) {
+      background: transparent;
+    }
+
+    :deep(.ant-table-container) {
+      border: 0;
+    }
+
+    :deep(table) {
+      display: block;
+      width: 100%;
+      table-layout: fixed;
+    }
+
+    :deep(colgroup),
+    :deep(.ant-table-measure-row) {
+      display: none;
+    }
+
+    :deep(.ant-table-tbody) {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--ui-gap);
+    }
+
+    :deep(.ant-table-tbody > tr) {
+      display: flex;
+      min-width: 0;
+    }
+
+    :deep(.ant-table-tbody > tr > td),
+    :deep(.ant-table-tbody > tr.ant-table-row:hover > td) {
+      display: flex;
+      flex: 1;
+      min-width: 0;
+      padding: 0 !important;
+      background: transparent !important;
+      border: 0 !important;
+    }
+  }
+
+  /* 纯白卡片：不透明、无 backdrop-filter；hover 抬起 */
+  &__card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 10px;
+    color: var(--ui-label);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-card);
+    box-shadow: var(--ui-shadow-card);
+    cursor: pointer;
+    outline: none;
+    transition:
+      transform var(--ui-dur-popover) var(--ui-ease-spring),
+      box-shadow var(--ui-dur-fast) ease,
+      border-color var(--ui-dur-fast) ease;
+
+    &:hover,
+    &:focus-visible {
+      transform: translateY(-2px);
+      border-color: var(--ui-separator);
+      box-shadow: var(--ui-shadow-card-hover);
+    }
+
+    &:focus-visible {
+      box-shadow: var(--ui-shadow-focus);
+    }
+  }
+
+  /* 封面预览 16:10：纯 CSS 线框 + tokensJson 色点，不引入任何外部图 */
+  &__cover {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    aspect-ratio: 16 / 10;
+    min-height: 0;
+    padding: 12px;
+    overflow: hidden;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+  }
+
+  &__wire {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 0;
+  }
+
+  &__wire-bar {
+    display: block;
+    flex: 0 0 auto;
+    width: 100%;
+    height: 6px;
+    background: var(--ui-fill);
+    border-radius: var(--ui-radius-pill);
+
+    &--title {
+      width: 56%;
+      height: 10px;
+      background: var(--ui-fill-strong);
+    }
+
+    &--short {
+      width: 38%;
+    }
+  }
+
+  &__wire-tiles {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+    min-height: 0;
+
+    span {
+      flex: 1;
+      background: var(--ui-fill);
+      border-radius: var(--ui-radius-sm);
+    }
+  }
+
+  &__cover-swatches {
+    display: flex;
+    gap: 4px;
+
+    i {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 1px solid var(--ui-hairline);
+      border-radius: var(--ui-radius-pill);
+    }
+  }
+
+  &__card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  &__card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  &__card-name {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.35;
+    letter-spacing: -0.015em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__card-key {
+    margin: 0;
+    overflow: hidden;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__card-desc {
+    display: -webkit-box;
+    min-height: calc(var(--ui-font-caption) * 1.5 * 2);
+    margin: 0;
+    overflow: hidden;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  &__card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  &__chip {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-micro);
+    line-height: 1;
+    white-space: nowrap;
+    background: var(--ui-fill);
+    border-radius: var(--ui-radius-pill);
+  }
+
+  &__card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid var(--ui-hairline);
   }
 
   &__bundle {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 12px;
-    margin-bottom: 12px;
-    border: 1px solid var(--admin-border-soft);
-    border-radius: 8px;
-    background: var(--admin-surface-subtle);
+    gap: 10px;
+    margin-bottom: var(--ui-gap);
+    padding: 12px 14px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
   }
 
   &__bundle-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: 8px;
+  }
+
+  &__bundle-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+
+    b {
+      color: var(--ui-label);
+      font-size: var(--ui-font-body);
+      font-weight: 600;
+    }
   }
 
   &__bundle-row {
     display: flex;
     align-items: baseline;
     gap: 10px;
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__bundle-label {
     flex: 0 0 56px;
+    color: var(--ui-label-3);
     font-weight: 600;
-    color: var(--admin-text-muted);
+  }
+
+  &__bundle-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--ui-hairline);
   }
 
   &__swatch {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    font-size: var(--admin-font-size-caption);
+    gap: 5px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
 
     i {
       display: inline-block;
-      width: 14px;
-      height: 14px;
-      border-radius: 3px;
-      border: 1px solid var(--admin-border-soft);
+      width: 13px;
+      height: 13px;
+      border: 1px solid var(--ui-hairline);
+      border-radius: var(--ui-radius-pill);
     }
   }
 
   &__modal-note {
-    margin: 0 0 12px;
+    margin: 0 0 var(--ui-gap);
   }
 
   &__page {
-    margin-bottom: 12px;
+    margin-bottom: var(--ui-gap);
+    overflow: hidden;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+    box-shadow: var(--ui-shadow-card);
   }
 
   &__page-alert {
-    margin-bottom: 12px;
+    margin-bottom: 10px;
   }
 
   &__drawer-title {
     margin: 0 0 12px;
-    font-size: var(--admin-font-size-body);
-    font-weight: 600;
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.35;
   }
 
   &__drawer-title--gap {
     margin-top: 20px;
     padding-top: 16px;
-    border-top: 1px solid var(--admin-border-soft);
+    border-top: 1px solid var(--ui-hairline);
   }
 
   &__plan-title {
     margin: 12px 0;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
+    line-height: var(--ui-font-body-line);
   }
 
   &__confirm-row {
@@ -1053,38 +1385,75 @@ onMounted(async () => {
 
   &__evidence {
     margin-top: 12px;
-    padding: 12px;
-    background: var(--admin-table-header-bg);
+    padding: 12px 14px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
   }
 
   &__evidence-title {
     margin: 0 0 8px;
+    color: var(--ui-label);
     font-weight: 600;
   }
 
   &__evidence-sub {
     margin: 8px 0 4px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__evidence-list {
     margin: 0 0 8px;
     padding-left: 20px;
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__pending-row {
     padding: 12px 0;
-    border-bottom: 1px solid var(--admin-border-soft);
+    border-bottom: 1px solid var(--ui-hairline);
   }
 
   &__confirm-tip {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__muted {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+  }
+}
+
+@media (max-width: 1080px) {
+  .skeleton-library__grid :deep(.ant-table-tbody) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .skeleton-library__kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .skeleton-library__grid :deep(.ant-table-tbody) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-library__card {
+    transition: none;
+
+    &:hover,
+    &:focus-visible {
+      transform: none;
+    }
   }
 }
 </style>

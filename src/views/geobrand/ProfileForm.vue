@@ -94,8 +94,8 @@ const emit = defineEmits<{ (e: 'save'): void; (e: 'cancel'): void }>()
   &__label {
     width: 88px;
     flex-shrink: 0;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-dense);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-body);
   }
 
   // 桌面那一档保持原来的观感：控件最小 240，能撑就撑。
@@ -143,8 +143,8 @@ const emit = defineEmits<{ (e: 'save'): void; (e: 'cancel'): void }>()
 
   &__guide {
     margin-top: 8px;
-    color: var(--admin-text-muted);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__guide-line {

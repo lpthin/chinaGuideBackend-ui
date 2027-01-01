@@ -1,59 +1,88 @@
 <template>
   <div class="article-edit-page">
     <a-spin :spinning="loading">
-      <PageTitle :title="isEdit ? '编辑文章' : '新建文章'">
-        <template #extra>
-          <a-space>
-            <a-button @click="goBack">返回</a-button>
-            <a-button :loading="savingDraft" :disabled="isPlatformMode" @click="handleSaveDraft">保存草稿</a-button>
-            <a-button type="primary" :loading="submittingReview" :disabled="isPlatformMode" @click="handleSubmitReview">
-              提交审核
-            </a-button>
-            <a-dropdown :disabled="isPlatformMode">
-              <a-button :disabled="isPlatformMode">
-                更多操作
-                <template #icon><DownOutlined /></template>
-              </a-button>
-              <template #overlay>
-                <a-menu>
-                  <a-menu-item key="preview" @click="handlePreview">
-                    <EyeOutlined /> 预览文章
-                  </a-menu-item>
-                  <a-menu-divider v-if="articleForm.status === 'approved'" />
-                  <a-menu-item key="publish" v-if="articleForm.status === 'approved'" @click="handlePublish">
-                    <RocketOutlined /> 发布文章
-                  </a-menu-item>
-                  <a-menu-divider v-if="isEdit" />
-                  <a-menu-item key="delete" v-if="isEdit" @click="handleDelete" danger>
-                    <DeleteOutlined /> 删除文章
-                  </a-menu-item>
-                </a-menu>
-              </template>
-            </a-dropdown>
-            <a-button type="primary" v-if="articleForm.status === 'approved'" :loading="publishing" :disabled="isPlatformMode" @click="handlePublish">
-              发布文章
-            </a-button>
-          </a-space>
-        </template>
-      </PageTitle>
+      <header class="edit-toolbar">
+        <div class="edit-toolbar__left">
+          <button type="button" class="icon-btn" aria-label="返回" title="返回" @click="goBack">
+            <ArrowLeftOutlined />
+          </button>
+          <div class="edit-heading">
+            <input
+              v-model="articleForm.title"
+              class="title-input"
+              placeholder="未命名文章"
+              :maxlength="100"
+              aria-label="文章标题"
+            />
+            <span class="title-count">{{ articleForm.title.length }}/100</span>
+            <span class="status-pill" :class="`is-${statusTone}`">
+              <span class="status-dot"></span>
+              {{ statusText }}
+            </span>
+            <Transition name="fade">
+              <span v-if="saveStateText" class="save-state">{{ saveStateText }}</span>
+            </Transition>
+          </div>
+        </div>
+        <div class="edit-toolbar__actions">
+          <button type="button" class="tool-btn" @click="asideCollapsed = !asideCollapsed">
+            {{ asideCollapsed ? '显示辅助栏' : '专注写作' }}
+          </button>
+          <button type="button" class="tool-btn" @click="aiDrawerOpen = true">
+            <BulbOutlined />
+            AI 助手
+          </button>
+          <a-dropdown :disabled="isPlatformMode">
+            <button type="button" class="tool-btn" :disabled="isPlatformMode">
+              更多操作
+              <DownOutlined />
+            </button>
+            <template #overlay>
+              <a-menu>
+                <a-menu-item key="preview" @click="handlePreview">
+                  <EyeOutlined /> 预览文章
+                </a-menu-item>
+                <a-menu-divider v-if="articleForm.status === 'approved'" />
+                <a-menu-item key="publish" v-if="articleForm.status === 'approved'" @click="handlePublish">
+                  <RocketOutlined /> 发布文章
+                </a-menu-item>
+                <a-menu-divider v-if="isEdit" />
+                <a-menu-item key="delete" v-if="isEdit" @click="handleDelete" danger>
+                  <DeleteOutlined /> 删除文章
+                </a-menu-item>
+              </a-menu>
+            </template>
+          </a-dropdown>
+          <button
+            type="button"
+            class="tool-btn"
+            :disabled="isPlatformMode || savingDraft"
+            @click="handleSaveDraft"
+          >
+            <LoadingOutlined v-if="savingDraft" spin />
+            <CheckOutlined v-else-if="saveOk" />
+            <SaveOutlined v-else />
+            保存草稿
+          </button>
+          <button
+            type="button"
+            class="tool-btn tool-btn--primary"
+            :disabled="isPlatformMode || submittingReview"
+            @click="handleSubmitReview"
+          >
+            <LoadingOutlined v-if="submittingReview" spin />
+            提交审核
+          </button>
+        </div>
+      </header>
 
       <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
       <p class="scope-hint">{{ scopeNotice }}</p>
 
-      <a-row :gutter="24" style="margin-top: 16px">
-        <a-col :span="18">
-          <a-card :bordered="false">
+      <div class="edit-layout" :class="{ 'is-focus': asideCollapsed }">
+        <main class="edit-main">
+          <UiCard class="editor-card" padding="md">
             <a-form layout="vertical" :model="articleForm">
-              <a-form-item label="文章标题" required>
-                <a-input
-                  v-model:value="articleForm.title"
-                  placeholder="请输入文章标题"
-                  size="large"
-                  :maxlength="100"
-                  show-count
-                />
-              </a-form-item>
-
               <a-form-item label="文章摘要">
                 <a-textarea
                   v-model:value="articleForm.summary"
@@ -67,45 +96,49 @@
               <a-form-item id="article-content-field" label="文章内容" required>
                 <div class="editor-container">
                   <div class="editor-toolbar">
-                    <a-space>
-                      <a-button size="small" @click="formatText('bold')">
-                        <BoldOutlined />
-                      </a-button>
-                      <a-button size="small" @click="formatText('italic')">
-                        <ItalicOutlined />
-                      </a-button>
-                      <a-button size="small" @click="formatText('underline')">
-                        <UnderlineOutlined />
-                      </a-button>
-                      <a-divider type="vertical" />
-                      <a-button size="small" @click="formatText('h1')">H1</a-button>
-                      <a-button size="small" @click="formatText('h2')">H2</a-button>
-                      <a-button size="small" @click="formatText('h3')">H3</a-button>
-                      <a-divider type="vertical" />
-                      <a-button size="small" @click="formatText('ul')">
-                        <UnorderedListOutlined />
-                      </a-button>
-                      <a-button size="small" @click="formatText('ol')">
-                        <OrderedListOutlined />
-                      </a-button>
-                      <a-divider type="vertical" />
-                      <a-button size="small" @click="handleInsertImage">
-                        <PictureOutlined />
-                      </a-button>
-                      <a-button size="small" :loading="backfillingImages" :disabled="isPlatformMode || !isEdit" @click="handleBackfillImages">
-                        自动配图
-                      </a-button>
-                      <a-button size="small" @click="handleInsertLink">
-                        <LinkOutlined />
-                      </a-button>
-                      <a-divider type="vertical" />
-                      <a-button size="small" @click="handlePreview">
-                        <EyeOutlined />
-                      </a-button>
-                      <a-button size="small" @click="handleFullscreen">
-                        <FullscreenOutlined />
-                      </a-button>
-                    </a-space>
+                    <button type="button" class="md-btn" title="加粗" @click="formatText('bold')">
+                      <BoldOutlined />
+                    </button>
+                    <button type="button" class="md-btn" title="斜体" @click="formatText('italic')">
+                      <ItalicOutlined />
+                    </button>
+                    <button type="button" class="md-btn" title="下划线" @click="formatText('underline')">
+                      <UnderlineOutlined />
+                    </button>
+                    <span class="md-sep"></span>
+                    <button type="button" class="md-btn md-btn--text" @click="formatText('h1')">H1</button>
+                    <button type="button" class="md-btn md-btn--text" @click="formatText('h2')">H2</button>
+                    <button type="button" class="md-btn md-btn--text" @click="formatText('h3')">H3</button>
+                    <span class="md-sep"></span>
+                    <button type="button" class="md-btn" title="无序列表" @click="formatText('ul')">
+                      <UnorderedListOutlined />
+                    </button>
+                    <button type="button" class="md-btn" title="有序列表" @click="formatText('ol')">
+                      <OrderedListOutlined />
+                    </button>
+                    <span class="md-sep"></span>
+                    <button type="button" class="md-btn" title="插入图片" @click="handleInsertImage">
+                      <PictureOutlined />
+                    </button>
+                    <button
+                      type="button"
+                      class="md-btn md-btn--text"
+                      :disabled="isPlatformMode || !isEdit || backfillingImages"
+                      @click="handleBackfillImages"
+                    >
+                      <LoadingOutlined v-if="backfillingImages" spin />
+                      自动配图
+                    </button>
+                    <button type="button" class="md-btn" title="插入链接" @click="handleInsertLink">
+                      <LinkOutlined />
+                    </button>
+                    <span class="md-sep"></span>
+                    <button type="button" class="md-btn" title="预览" @click="handlePreview">
+                      <EyeOutlined />
+                    </button>
+                    <button type="button" class="md-btn" title="全屏" @click="handleFullscreen">
+                      <FullscreenOutlined />
+                    </button>
                   </div>
                   <textarea
                     ref="contentEl"
@@ -117,244 +150,341 @@
                 </div>
               </a-form-item>
             </a-form>
-          </a-card>
-        </a-col>
+          </UiCard>
 
-        <a-col :span="6">
-          <a-card title="发布设置" :bordered="false">
-            <a-form layout="vertical" :model="articleForm">
-              <a-form-item label="文章状态">
-                <a-tag :color="statusColor" class="status-tag">{{ statusText }}</a-tag>
-                <div class="status-flow-desc">
-                  <a-steps :current="statusStepIndex" size="small" direction="vertical" class="status-steps">
-                    <a-step title="草稿" description="编辑中，可随时保存" />
-                    <a-step title="审核中" description="已提交，等待审核" />
-                    <a-step title="已通过" description="审核通过，可发布" />
-                    <a-step title="已发布" description="文章已上线" />
-                    <a-step title="已下架" description="文章已下线，不再对外展示" />
-                  </a-steps>
-                </div>
-                <div v-if="articleForm.status === 'rejected'" class="reject-reason">
-                  <a-alert type="error" show-icon message="审核未通过">
-                    <template #description>
-                      {{ rejectReason || '请修改后重新提交审核' }}
-                    </template>
-                  </a-alert>
-                </div>
-              </a-form-item>
-
-              <a-form-item id="article-column-field" label="所属栏目" required>
-                <!-- 页面即栏目（2026-11-16）：栏目就是门户里的栏目页，这里直接选页面，不再选一份「分类」副本 -->
-                <a-select
-                  v-model:value="articleForm.columnPageId"
-                  style="width: 100%; min-width: 180px"
-                  placeholder="选择栏目页"
-                  show-search
-                  option-filter-prop="label"
-                  :dropdown-match-select-width="false"
-                  :not-found-content="columnPageList.length ? undefined : '还没有栏目页，请先到「页面搭建」把栏目页建好'"
-                >
-                  <a-select-option v-for="page in columnPageList" :key="page.id" :value="page.id"
-                    :label="page.title">
-                    {{ page.title }}
-                  </a-select-option>
-                </a-select>
-              </a-form-item>
-
-              <a-form-item label="文章标签">
-                <a-select
-                  v-model:value="selectedTags"
-                  mode="tags"
-                  style="width: 100%"
-                  placeholder="输入标签后按回车"
-                >
-                  <a-select-option v-for="tag in hotTags" :key="tag">{{ tag }}</a-select-option>
-                </a-select>
-              </a-form-item>
-
-              <a-form-item id="article-cover-field" label="封面图片">
-                <!-- GEN-09：没封面不等发布才暴露；生成链路落下的稿子在这里直接看见当前封面/黄条 -->
-                <div v-if="articleForm.coverImage" class="cover-preview">
-                  <img :src="articleForm.coverImage" alt="封面" />
-                </div>
-                <a-alert v-if="isEdit && !articleForm.coverImage" type="warning" show-icon
-                  message="这篇还没有封面，发布门禁会拦下"
-                  description="可以上传，或点下面「AI 补封面」按正文生成一张" style="margin-bottom: 8px" />
-                <a-button v-if="isEdit && !articleForm.coverImage" size="small" :loading="generatingCover"
-                  :disabled="isPlatformMode" @click="handleGenerateCover">
-                  <PictureOutlined /> AI 补封面
-                </a-button>
-                <a-upload
-                  v-model:file-list="coverFileList"
-                  list-type="picture-card"
-                  :before-upload="beforeUpload"
-                  :max-count="1"
-                  accept="image/*"
-                >
-                  <div>
-                    <PlusOutlined />
-                    <div style="margin-top: 8px">上传封面</div>
-                  </div>
-                </a-upload>
-                <div class="form-tip">建议尺寸：1200x600px</div>
-              </a-form-item>
-
-              <a-form-item label="文章来源">
-                <a-input v-model:value="articleForm.source" placeholder="原创/转载/翻译等" />
-              </a-form-item>
-
-              <a-form-item label="作者">
-                <a-input v-model:value="articleForm.author" placeholder="请输入作者名" />
-              </a-form-item>
-
-              <a-form-item label="发布时间">
-                <a-date-picker
-                  v-model:value="publishDate"
-                  show-time
-                  style="width: 100%"
-                  placeholder="选择发布时间"
-                />
-              </a-form-item>
-
-              <a-form-item label="是否置顶">
-                <a-switch v-model:value="articleForm.isTop" />
-              </a-form-item>
-
-              <a-form-item label="是否推荐">
-                <a-switch v-model:value="articleForm.isRecommend" />
-              </a-form-item>
-            </a-form>
-          </a-card>
-
-          <a-card id="article-seo-card" title="SEO设置" :bordered="false" style="margin-top: 16px">
-            <template #extra>
-              <a-button size="small" type="link" :loading="generatingSeo" :disabled="isPlatformMode" @click="handleGenerateSeo">
-                <BulbOutlined /> 智能生成
+          <UiCard class="cover-card" padding="md">
+            <template #header>
+              <div class="section-heading">
+                <h3 class="section-title">封面图片</h3>
+                <p class="section-sub">建议尺寸：1200x600px</p>
+              </div>
+            </template>
+            <div id="article-cover-field" class="cover-field">
+              <!-- GEN-09：没封面不等发布才暴露；生成链路落下的稿子在这里直接看见当前封面/黄条 -->
+              <div v-if="articleForm.coverImage" class="cover-preview">
+                <img :src="articleForm.coverImage" alt="封面" />
+              </div>
+              <a-alert v-if="isEdit && !articleForm.coverImage" type="warning" show-icon
+                message="这篇还没有封面，发布门禁会拦下"
+                description="可以上传，或点下面「AI 补封面」按正文生成一张" style="margin-bottom: 8px" />
+              <a-button v-if="isEdit && !articleForm.coverImage" size="small" :loading="generatingCover"
+                :disabled="isPlatformMode" @click="handleGenerateCover">
+                <PictureOutlined /> AI 补封面
               </a-button>
-            </template>
-            <a-form layout="vertical" :model="seoForm">
-              <a-form-item label="SEO标题">
-                <a-input
-                  v-model:value="seoForm.title"
-                  placeholder="默认为文章标题"
-                  :maxlength="60"
-                  show-count
-                />
-              </a-form-item>
-              <a-form-item label="SEO描述">
-                <a-textarea
-                  v-model:value="seoForm.description"
-                  placeholder="默认为文章摘要"
-                  :maxlength="160"
-                  :rows="2"
-                  show-count
-                />
-              </a-form-item>
-              <a-form-item label="SEO关键词">
-                <a-select
-                  v-model:value="seoKeywords"
-                  mode="tags"
-                  style="width: 100%"
-                  placeholder="输入关键词后按回车"
-                />
-              </a-form-item>
-            </a-form>
-          </a-card>
+              <a-upload
+                v-model:file-list="coverFileList"
+                list-type="picture-card"
+                :before-upload="beforeUpload"
+                :max-count="1"
+                accept="image/*"
+              >
+                <div class="cover-upload-trigger">
+                  <PlusOutlined />
+                  <div>上传封面</div>
+                </div>
+              </a-upload>
+              <div class="form-tip">建议尺寸：1200x600px</div>
+            </div>
+          </UiCard>
+        </main>
 
-          <!-- GEO & SEO 设置 -->
-          <a-card id="article-geo-card" :bordered="false" style="margin-top: 16px">
-            <template #title>
-              <a-space>
-                <span>GEO & SEO 设置</span>
-                <a-tag color="blue" v-if="geoForm.llmsSummary">已优化</a-tag>
-              </a-space>
-            </template>
-            <template #extra>
-              <a-tooltip title="GEO字段帮助AI搜索引擎理解和引用你的内容">
-                <QuestionCircleOutlined />
-              </a-tooltip>
-            </template>
+        <Transition name="aside-slide">
+          <aside v-if="!asideCollapsed" class="edit-aside">
+            <UiCard class="aside-card" padding="md">
+              <template #header>
+                <h3 class="section-title">发布设置</h3>
+              </template>
+              <a-form layout="vertical" :model="articleForm">
+                <a-form-item label="文章状态">
+                  <span class="status-pill" :class="`is-${statusTone}`">
+                    <span class="status-dot"></span>
+                    {{ statusText }}
+                  </span>
+                  <div class="status-flow-desc">
+                    <a-steps :current="statusStepIndex" size="small" direction="vertical" class="status-steps">
+                      <a-step title="草稿" description="编辑中，可随时保存" />
+                      <a-step title="审核中" description="已提交，等待审核" />
+                      <a-step title="已通过" description="审核通过，可发布" />
+                      <a-step title="已发布" description="文章已上线" />
+                      <a-step title="已下架" description="文章已下线，不再对外展示" />
+                    </a-steps>
+                  </div>
+                  <div v-if="articleForm.status === 'rejected'" class="reject-reason">
+                    <a-alert type="error" show-icon message="审核未通过">
+                      <template #description>
+                        {{ rejectReason || '请修改后重新提交审核' }}
+                      </template>
+                    </a-alert>
+                  </div>
+                </a-form-item>
 
-            <a-collapse v-model:activeKey="activeGeoKeys" :bordered="false" ghost>
-              <a-collapse-panel key="llmsSummary" header="AI搜索引擎摘要 (llmsSummary)">
-                <template #extra>
-                  <span style="color: #999; font-size: var(--admin-font-size-caption)">{{ (geoForm.llmsSummary || '').length }}/200</span>
-                </template>
-                <a-textarea
-                  v-model:value="geoForm.llmsSummary"
-                  placeholder="200字以内的精炼摘要，用于AI搜索引擎理解页面内容。AI生成文章时会自动填充，可手动调整优化。"
-                  :rows="4"
-                  :maxlength="200"
-                  show-count
-                />
-              </a-collapse-panel>
+                <a-form-item id="article-column-field" label="所属栏目" required>
+                  <!-- 页面即栏目（2026-11-16）：栏目就是门户里的栏目页，这里直接选页面，不再选一份「分类」副本 -->
+                  <a-select
+                    v-model:value="articleForm.columnPageId"
+                    style="width: 100%; min-width: 180px"
+                    placeholder="选择栏目页"
+                    show-search
+                    option-filter-prop="label"
+                    :dropdown-match-select-width="false"
+                    :not-found-content="columnPageList.length ? undefined : '还没有栏目页，请先到「页面搭建」把栏目页建好'"
+                  >
+                    <a-select-option v-for="page in columnPageList" :key="page.id" :value="page.id"
+                      :label="page.title">
+                      {{ page.title }}
+                    </a-select-option>
+                  </a-select>
+                </a-form-item>
 
-              <a-collapse-panel key="geoCitationSummary" header="AI引用摘要 (geoCitationSummary)">
-                <!-- GEO 四格口径已搬进引导机器人：首访说一句，全文留在页头问号里 -->
-                <a-textarea
-                  v-model:value="geoForm.geoCitationSummary"
-                  placeholder="1-2句话的核心观点，便于AI搜索引擎直接引用。建议突出文章最核心的结论或数据。"
-                  :rows="3"
-                  :maxlength="300"
-                  show-count
-                />
-              </a-collapse-panel>
+                <a-form-item label="文章标签">
+                  <a-select
+                    v-model:value="selectedTags"
+                    mode="tags"
+                    style="width: 100%"
+                    placeholder="输入标签后按回车"
+                  >
+                    <a-select-option v-for="tag in hotTags" :key="tag">{{ tag }}</a-select-option>
+                  </a-select>
+                </a-form-item>
 
-              <a-collapse-panel key="schemaJson" header="Schema.org 结构化数据">
-                <a-textarea
-                  v-model:value="geoForm.schemaJson"
-                  placeholder='JSON-LD格式的Article schema，如：{"@context":"https://schema.org","@type":"Article","headline":"文章标题"...}'
-                  :rows="8"
-                  :maxlength="2000"
-                />
-                <a-space style="margin-top: 8px">
-                  <a-button size="small" @click="validateJson('schemaJson')">
-                    <template #icon><CheckCircleOutlined /></template>
-                    校验JSON
+                <a-form-item label="作者">
+                  <a-input v-model:value="articleForm.author" placeholder="请输入作者名" />
+                </a-form-item>
+              </a-form>
+            </UiCard>
+
+            <UiCard id="article-seo-card" class="aside-card" padding="md">
+              <template #header>
+                <div class="aside-head">
+                  <h3 class="section-title">SEO 设置</h3>
+                  <a-button size="small" type="link" :loading="generatingSeo" :disabled="isPlatformMode" @click="handleGenerateSeo">
+                    <BulbOutlined /> 智能生成
                   </a-button>
-                  <a-button size="small" @click="formatJson('schemaJson')">
-                    格式化
-                  </a-button>
-                </a-space>
-              </a-collapse-panel>
+                </div>
+              </template>
+              <a-form layout="vertical" :model="seoForm">
+                <a-form-item label="SEO标题">
+                  <a-input
+                    v-model:value="seoForm.title"
+                    placeholder="默认为文章标题"
+                    :maxlength="60"
+                    show-count
+                  />
+                </a-form-item>
+                <a-form-item label="SEO描述">
+                  <a-textarea
+                    v-model:value="seoForm.description"
+                    placeholder="默认为文章摘要"
+                    :maxlength="160"
+                    :rows="2"
+                    show-count
+                  />
+                </a-form-item>
+                <a-form-item label="SEO关键词">
+                  <a-select
+                    v-model:value="seoKeywords"
+                    mode="tags"
+                    style="width: 100%"
+                    placeholder="输入关键词后按回车"
+                  />
+                </a-form-item>
+              </a-form>
+            </UiCard>
 
-              <a-collapse-panel key="faqJson" header="FAQ 问答结构化数据">
-                <a-textarea
-                  v-model:value="geoForm.faqJson"
-                  placeholder='JSON-LD格式的FAQPage schema，如：{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[...]}'
-                  :rows="8"
-                  :maxlength="3000"
-                />
-                <a-space style="margin-top: 8px">
-                  <a-button size="small" @click="validateJson('faqJson')">
-                    <template #icon><CheckCircleOutlined /></template>
-                    校验JSON
-                  </a-button>
-                  <a-button size="small" @click="formatJson('faqJson')">
-                    格式化
-                  </a-button>
-                </a-space>
-              </a-collapse-panel>
-            </a-collapse>
-          </a-card>
-
-          <a-card title="操作记录" :bordered="false" style="margin-top: 16px">
-            <a-timeline>
-              <a-timeline-item color="blue">
-                <template #dot><EditOutlined /></template>
-                <p>创建文章</p>
-                <p class="time">2024-03-15 10:00:00</p>
-              </a-timeline-item>
-              <a-timeline-item color="green">
-                <template #dot><SaveOutlined /></template>
-                <p>保存草稿</p>
-                <p class="time">2024-03-15 10:30:00</p>
-              </a-timeline-item>
-            </a-timeline>
-          </a-card>
-        </a-col>
-      </a-row>
+            <UiCard class="aside-card" padding="md">
+              <template #header>
+                <h3 class="section-title">更多设置</h3>
+              </template>
+              <div class="aside-actions">
+                <button type="button" class="aside-action" @click="advancedDrawerOpen = true">
+                  <span>高级 SEO 与结构化数据</span>
+                  <RightOutlined />
+                </button>
+                <button type="button" class="aside-action" @click="publishDrawerOpen = true">
+                  <span>定时发布与发布属性</span>
+                  <RightOutlined />
+                </button>
+              </div>
+              <p class="aside-hint">高级 SEO、GEO 摘要与定时发布收进抽屉，正文区留给写作。</p>
+            </UiCard>
+          </aside>
+        </Transition>
+      </div>
     </a-spin>
+
+    <!-- 高级 SEO / GEO 抽屉：AI 搜索引擎摘要、引用摘要与 JSON-LD 结构化数据 -->
+    <UiDrawer
+      v-model:open="advancedDrawerOpen"
+      title="高级 SEO 与结构化数据"
+      subtitle="GEO 字段帮助 AI 搜索引擎理解和引用你的内容"
+      :width="480"
+    >
+      <div id="article-geo-card" class="geo-drawer">
+        <div class="geo-head">
+          <span class="section-title">GEO &amp; SEO 设置</span>
+          <span v-if="geoForm.llmsSummary" class="meta-pill">已优化</span>
+        </div>
+
+        <a-collapse v-model:activeKey="activeGeoKeys" :bordered="false" ghost>
+          <a-collapse-panel key="llmsSummary" header="AI搜索引擎摘要 (llmsSummary)">
+            <template #extra>
+              <span class="panel-count">{{ (geoForm.llmsSummary || '').length }}/200</span>
+            </template>
+            <a-textarea
+              v-model:value="geoForm.llmsSummary"
+              placeholder="200字以内的精炼摘要，用于AI搜索引擎理解页面内容。AI生成文章时会自动填充，可手动调整优化。"
+              :rows="4"
+              :maxlength="200"
+              show-count
+            />
+          </a-collapse-panel>
+
+          <a-collapse-panel key="geoCitationSummary" header="AI引用摘要 (geoCitationSummary)">
+            <!-- GEO 四格口径已搬进引导机器人：首访说一句，全文留在页头问号里 -->
+            <a-textarea
+              v-model:value="geoForm.geoCitationSummary"
+              placeholder="1-2句话的核心观点，便于AI搜索引擎直接引用。建议突出文章最核心的结论或数据。"
+              :rows="3"
+              :maxlength="300"
+              show-count
+            />
+          </a-collapse-panel>
+
+          <a-collapse-panel key="schemaJson" header="Schema.org 结构化数据">
+            <a-textarea
+              v-model:value="geoForm.schemaJson"
+              placeholder='JSON-LD格式的Article schema，如：{"@context":"https://schema.org","@type":"Article","headline":"文章标题"...}'
+              :rows="8"
+              :maxlength="2000"
+            />
+            <a-space style="margin-top: 8px">
+              <a-button size="small" @click="validateJson('schemaJson')">
+                <template #icon><CheckCircleOutlined /></template>
+                校验JSON
+              </a-button>
+              <a-button size="small" @click="formatJson('schemaJson')">
+                格式化
+              </a-button>
+            </a-space>
+          </a-collapse-panel>
+
+          <a-collapse-panel key="faqJson" header="FAQ 问答结构化数据">
+            <a-textarea
+              v-model:value="geoForm.faqJson"
+              placeholder='JSON-LD格式的FAQPage schema，如：{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[...]}'
+              :rows="8"
+              :maxlength="3000"
+            />
+            <a-space style="margin-top: 8px">
+              <a-button size="small" @click="validateJson('faqJson')">
+                <template #icon><CheckCircleOutlined /></template>
+                校验JSON
+              </a-button>
+              <a-button size="small" @click="formatJson('faqJson')">
+                格式化
+              </a-button>
+            </a-space>
+          </a-collapse-panel>
+        </a-collapse>
+      </div>
+    </UiDrawer>
+
+    <!-- 定时发布与发布属性抽屉 -->
+    <UiDrawer
+      v-model:open="publishDrawerOpen"
+      title="发布属性"
+      subtitle="定时发布、来源与排序设置"
+      :width="420"
+    >
+      <a-form layout="vertical" :model="articleForm">
+        <a-form-item label="文章来源">
+          <a-input v-model:value="articleForm.source" placeholder="原创/转载/翻译等" />
+        </a-form-item>
+
+        <a-form-item label="发布时间">
+          <a-date-picker
+            v-model:value="publishDate"
+            show-time
+            style="width: 100%"
+            placeholder="选择发布时间"
+          />
+        </a-form-item>
+
+        <a-form-item label="是否置顶">
+          <a-switch v-model:value="articleForm.isTop" />
+        </a-form-item>
+
+        <a-form-item label="是否推荐">
+          <a-switch v-model:value="articleForm.isRecommend" />
+        </a-form-item>
+      </a-form>
+
+      <div class="timeline-block">
+        <h4 class="section-title">操作记录</h4>
+        <a-timeline>
+          <a-timeline-item color="blue">
+            <template #dot><EditOutlined /></template>
+            <p>创建文章</p>
+            <p class="time">2024-03-15 10:00:00</p>
+          </a-timeline-item>
+          <a-timeline-item color="green">
+            <template #dot><SaveOutlined /></template>
+            <p>保存草稿</p>
+            <p class="time">2024-03-15 10:30:00</p>
+          </a-timeline-item>
+        </a-timeline>
+      </div>
+    </UiDrawer>
+
+    <!-- AI 助手抽屉：可唤起，不常驻占屏 -->
+    <UiDrawer
+      v-model:open="aiDrawerOpen"
+      title="AI 助手"
+      subtitle="写稿与配图辅助，不常驻占屏"
+      :width="420"
+    >
+      <div class="ai-panel">
+        <p class="ai-hint">按当前标题、摘要与正文调用已有 AI 能力；生成结果会写回表单，保存草稿后生效。</p>
+        <div class="ai-actions">
+          <button
+            type="button"
+            class="ai-action"
+            :disabled="isPlatformMode || generatingSeo"
+            @click="handleGenerateSeo"
+          >
+            <BulbOutlined />
+            <span>
+              <strong>智能生成 SEO</strong>
+              <small>按标题与正文生成 SEO 标题、描述与关键词</small>
+            </span>
+          </button>
+          <button
+            type="button"
+            class="ai-action"
+            :disabled="isPlatformMode || !isEdit || backfillingImages"
+            @click="handleBackfillImages"
+          >
+            <PictureOutlined />
+            <span>
+              <strong>自动配图</strong>
+              <small>按正文内容补齐正文配图</small>
+            </span>
+          </button>
+          <button
+            type="button"
+            class="ai-action"
+            :disabled="isPlatformMode || !isEdit || generatingCover"
+            @click="handleGenerateCover"
+          >
+            <PictureOutlined />
+            <span>
+              <strong>AI 补封面</strong>
+              <small>按正文生成一张封面图</small>
+            </span>
+          </button>
+        </div>
+      </div>
+    </UiDrawer>
 
     <a-modal
       v-model:open="previewVisible"
@@ -423,6 +553,7 @@ import { useAuthStore } from '../../stores/auth'
 import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 import {
+  ArrowLeftOutlined,
   BoldOutlined,
   ItalicOutlined,
   UnderlineOutlined,
@@ -439,7 +570,9 @@ import {
   DeleteOutlined,
   RocketOutlined,
   BulbOutlined,
-  QuestionCircleOutlined,
+  RightOutlined,
+  LoadingOutlined,
+  CheckOutlined,
   CheckCircleOutlined,
 } from '@ant-design/icons-vue'
 import { articleApi, publishApi, reviewApi } from '../../api/workspace'
@@ -453,7 +586,7 @@ import { formatDate } from '../../utils/format'
 import MediaImageLibraryModal from '../../components/MediaImageLibraryModal.vue'
 import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
-import PageTitle from '../../components/PageTitle.vue'
+import { UiCard, UiDrawer } from '../../components/ui'
 
 const router = useRouter()
 const route = useRoute()
@@ -497,6 +630,15 @@ const generatingCover = ref(false)
 const previewVisible = ref(false)
 const deleteVisible = ref(false)
 const rejectReason = ref('')
+/** 抽屉与辅助栏：高级 SEO / 定时发布 / AI 助手收纳在右侧抽屉，辅助栏可收起进入专注写作 */
+const advancedDrawerOpen = ref(false)
+const publishDrawerOpen = ref(false)
+const aiDrawerOpen = ref(false)
+const asideCollapsed = ref(false)
+/** 保存态与脏标记：只驱动顶栏状态文字淡入，不改变保存/提交接口行为 */
+const saveOk = ref(false)
+const dirty = ref(false)
+let suppressDirty = false
 
 const isEdit = computed(() => !!route.params.id)
 const articleId = computed(() => Number(route.params.id) || 0)
@@ -543,7 +685,49 @@ const geoForm = reactive({
 
 const statusText = computed(() => articleStatusMeta(articleForm.status).label)
 
-const statusColor = computed(() => articleStatusMeta(articleForm.status).color)
+const statusTone = computed(() => {
+  const status = articleForm.status
+  if (status === 'published' || status === 'approved') return 'green'
+  if (status === 'rejected') return 'danger'
+  if (status === 'pending_review') return 'accent'
+  if (status === 'draft' || status === 'scheduled' || status === 'offline') return 'orange'
+  return 'neutral'
+})
+
+const saveStateText = computed(() => {
+  if (savingDraft.value) return '保存中…'
+  if (saveOk.value && !dirty.value) return '已保存'
+  if (dirty.value) return '有未保存更改'
+  return ''
+})
+
+watch(
+  () => [
+    articleForm.title,
+    articleForm.summary,
+    articleForm.content,
+    articleForm.coverImage,
+    articleForm.columnPageId,
+    articleForm.source,
+    articleForm.author,
+    articleForm.isTop,
+    articleForm.isRecommend,
+    selectedTags.value,
+    seoForm.title,
+    seoForm.description,
+    seoKeywords.value,
+    geoForm.llmsSummary,
+    geoForm.geoCitationSummary,
+    geoForm.schemaJson,
+    geoForm.faqJson,
+  ],
+  () => {
+    if (suppressDirty) return
+    dirty.value = true
+    saveOk.value = false
+  },
+  { deep: true }
+)
 
 const statusStepIndex = computed(() => {
   const map: Record<ArticleStatus, number> = {
@@ -823,6 +1007,8 @@ async function handleSaveDraft() {
       message.success('草稿保存成功（新建模式）')
     }
     articleForm.status = 'draft'
+    saveOk.value = true
+    dirty.value = false
   } catch (error: any) {
     // 后端会给出中文原因（例如结构化数据不是合法 JSON），吞成「保存失败」用户就不知道该改哪里
     message.error(error?.message || '保存失败')
@@ -863,6 +1049,8 @@ async function handleSubmitReview() {
     await articleApi.update(articleId.value, data, requestedTenantId.value ?? undefined)
     const result = await reviewApi.submitForReview(articleId.value, requestedTenantId.value ?? undefined)
     articleForm.status = (result?.status as ArticleStatus) || 'pending_review'
+    saveOk.value = true
+    dirty.value = false
     message.success('已提交审核')
   } catch (error: any) {
     message.error(error?.message || '提交审核失败')
@@ -997,6 +1185,7 @@ async function loadArticleDetail() {
   }
 
   loading.value = true
+  suppressDirty = true
   try {
     const article = await articleApi.get(articleId.value, requestedTenantId.value ?? undefined)
 
@@ -1036,6 +1225,9 @@ async function loadArticleDetail() {
     loading.value = false
   }
   await nextTick()
+  suppressDirty = false
+  dirty.value = false
+  saveOk.value = false
   applyFocusTarget()
 }
 
@@ -1043,10 +1235,15 @@ async function loadArticleDetail() {
 async function applyFocusTarget() {
   const target = String(route.query.focus || '').trim()
   if (!target) return
+  if (target === 'faq') {
+    advancedDrawerOpen.value = true
+    activeGeoKeys.value = Array.from(new Set([...activeGeoKeys.value, 'faqJson']))
+  } else if (target === 'seo' || target === 'column' || target === 'cover') {
+    asideCollapsed.value = false
+  }
+  await nextTick()
   let element: HTMLElement | null = null
   if (target === 'faq') {
-    activeGeoKeys.value = Array.from(new Set([...activeGeoKeys.value, 'faqJson']))
-    await nextTick()
     element = document.getElementById('article-geo-card')
   } else if (target === 'seo') {
     element = document.getElementById('article-seo-card')
@@ -1085,81 +1282,516 @@ watch(requestedTenantId, () => {
 <style scoped lang="less">
 .article-edit-page {
   width: 100%;
+  padding-bottom: 28px;
 }
 
-.scope-hint {
-  margin-bottom: 12px;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
-}
+.edit-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: var(--ui-gap);
+  padding: 10px 14px;
+  background: var(--ui-glass-nav-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
+  backdrop-filter: blur(var(--ui-glass-nav-blur)) saturate(var(--ui-glass-nav-saturate));
 
-.editor-container {
-  border: 1px solid var(--admin-border-soft);
-  border-radius: 4px;
-  overflow: hidden;
-}
+  &__left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
 
-.editor-toolbar {
-  background: var(--admin-surface-subtle);
-  border-bottom: 1px solid var(--admin-border-soft);
-  padding: 8px 12px;
-}
-
-.editor-textarea {
-  width: 100%;
-  border: none;
-  outline: none;
-  padding: 16px;
-  font-size: var(--admin-font-size-body);
-  line-height: 1.8;
-  resize: vertical;
-  min-height: 400px;
-  font-family: 'Consolas', 'Monaco', monospace;
-}
-
-.form-tip {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-  margin-top: 8px;
-}
-
-/* GEN-09：已有封面直接显示缩略图，缺图时黄条与「AI 补封面」在其位上 */
-.cover-preview {
-  margin-bottom: 8px;
-
-  img {
-    max-width: 240px;
-    max-height: 160px;
-    border-radius: 6px;
-    border: 1px solid var(--admin-border-soft);
-    object-fit: cover;
+  &__actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 }
 
-.status-tag {
-  font-size: var(--admin-font-size-body);
-  padding: 4px 12px;
-  margin-bottom: 12px;
+.icon-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: var(--ui-label-2);
+  font-size: 13px;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover {
+    color: var(--ui-label);
+    background: var(--ui-control-bg-hover);
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+}
+
+.edit-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.title-input {
+  width: 260px;
+  max-width: 42vw;
+  height: 30px;
+  padding: 0 8px;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-btn);
+  outline: none;
+  transition:
+    background var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease,
+    box-shadow var(--ui-dur-fast) ease;
+
+  &::placeholder {
+    color: var(--ui-placeholder);
+    font-weight: 500;
+  }
+
+  &:hover {
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+  }
+
+  &:focus {
+    background: var(--ui-control-bg);
+    border-color: var(--ui-accent);
+    box-shadow: var(--ui-shadow-focus);
+  }
+}
+
+.title-count {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.save-state {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-micro);
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-pill);
+
+  &.is-green {
+    color: var(--ui-green-text);
+    background: color-mix(in srgb, var(--ui-green-text) 12%, transparent);
+  }
+
+  &.is-orange {
+    color: var(--ui-orange-text);
+    background: color-mix(in srgb, var(--ui-orange-text) 12%, transparent);
+  }
+
+  &.is-danger {
+    color: var(--ui-danger-text);
+    background: color-mix(in srgb, var(--ui-danger-text) 12%, transparent);
+  }
+
+  &.is-accent {
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
+  }
+}
+
+.status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--ui-control-height-md);
+  padding: 0 12px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover:not(:disabled) {
+    background: var(--ui-control-bg-hover);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  /* 每屏唯一一颗蓝色实心主按钮 */
+  &--primary {
+    color: #ffffff;
+    background: var(--ui-accent-fill);
+    border-color: transparent;
+    box-shadow: 0 4px 12px rgba(0, 113, 236, 0.24);
+  }
+
+  &--primary:hover:not(:disabled) {
+    background: var(--ui-accent-hover);
+  }
+}
+
+.scope-hint {
+  margin: 0 0 var(--ui-gap);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+}
+
+.edit-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: var(--ui-gap);
+  align-items: start;
+  transition: grid-template-columns var(--ui-dur-sheet) var(--ui-ease-spring);
+
+  &.is-focus {
+    grid-template-columns: minmax(0, 1fr);
+
+    .edit-main {
+      width: 100%;
+      max-width: 920px;
+      margin: 0 auto;
+    }
+  }
+}
+
+.edit-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  min-width: 0;
+}
+
+.editor-card,
+.cover-card {
+  :deep(.ant-form-item) {
+    margin-bottom: 16px;
+  }
+
+  :deep(.ant-form-item:last-child) {
+    margin-bottom: 0;
+  }
+
+  :deep(.ant-form-item-label > label) {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+
+  :deep(.ant-input),
+  :deep(.ant-input-lg),
+  :deep(.ant-input-affix-wrapper) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: var(--ui-radius-field);
+  }
+
+  :deep(.ant-input:focus),
+  :deep(.ant-input-focused),
+  :deep(.ant-input-affix-wrapper-focused) {
+    border-color: var(--ui-accent);
+    box-shadow: var(--ui-shadow-focus);
+  }
+}
+
+.editor-container {
+  overflow: hidden;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-tile);
+  transition:
+    border-color var(--ui-dur-fast) ease,
+    box-shadow var(--ui-dur-fast) ease;
+
+  &:hover {
+    border-color: var(--ui-accent);
+  }
+
+  &:focus-within {
+    border-color: var(--ui-accent);
+    box-shadow: var(--ui-shadow-focus);
+  }
+}
+
+.editor-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 7px 10px;
+  background: var(--ui-surface-subtle);
+  border-bottom: 1px solid var(--ui-hairline);
+}
+
+.md-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  color: var(--ui-label-2);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-sm);
+  cursor: pointer;
+  transition: background var(--ui-dur-fast) ease;
+
+  &:hover:not(:disabled) {
+    color: var(--ui-label);
+    background: var(--ui-fill);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 1px;
+  }
+
+  &--text {
+    padding: 0 8px;
+  }
+}
+
+.md-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--ui-hairline);
+}
+
+.editor-textarea {
+  display: block;
+  width: 100%;
+  min-height: 400px;
+  padding: 14px 16px;
+  color: var(--ui-label);
+  font-family: 'Consolas', 'Monaco', monospace;
+  font-size: var(--ui-font-body);
+  line-height: 1.75;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: vertical;
+}
+
+.cover-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+
+  :deep(.ant-alert) {
+    width: 100%;
+    border-radius: 12px;
+  }
+
+  :deep(.ant-btn) {
+    border-radius: var(--ui-radius-btn);
+  }
+
+  :deep(.ant-upload-wrapper),
+  :deep(.ant-upload-list) {
+    margin-top: 10px;
+  }
+}
+
+.cover-preview {
+  margin-bottom: 10px;
+
+  img {
+    display: block;
+    max-width: 240px;
+    max-height: 160px;
+    object-fit: cover;
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+  }
+}
+
+.cover-upload-trigger {
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+}
+
+.form-tip {
+  margin-top: 8px;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+}
+
+.edit-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap);
+  min-width: 0;
+}
+
+.aside-card {
+  :deep(.ui-card__header) {
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  :deep(.ant-form-item) {
+    margin-bottom: 12px;
+  }
+
+  :deep(.ant-form-item:last-child) {
+    margin-bottom: 0;
+  }
+
+  :deep(.ant-form-item-label > label) {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+
+  :deep(.ant-input),
+  :deep(.ant-input-affix-wrapper) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: var(--ui-radius-field);
+  }
+
+  :deep(.ant-select-selector) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-control-bg) !important;
+    border-color: var(--ui-control-border) !important;
+    border-radius: var(--ui-radius-field) !important;
+  }
+}
+
+.aside-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.section-heading {
+  min-width: 0;
+}
+
+.section-title {
+  margin: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+.section-sub {
+  margin: 3px 0 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
 }
 
 .status-flow-desc {
   margin-top: 12px;
-  background: var(--admin-surface-subtle);
   padding: 12px;
-  border-radius: 4px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
 }
 
 .status-steps {
   :deep(.ant-steps-item) {
     padding-bottom: 12px;
   }
+
   :deep(.ant-steps-item-title) {
-    font-size: var(--admin-font-size-dense);
+    font-size: var(--ui-font-caption);
   }
+
   :deep(.ant-steps-item-description) {
-    font-size: var(--admin-font-size-caption);
-    color: var(--admin-text-muted);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
   }
 }
 
@@ -1167,85 +1799,354 @@ watch(requestedTenantId, () => {
   margin-top: 12px;
 }
 
+.aside-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.aside-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  text-align: left;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover {
+    background: var(--ui-control-bg-hover);
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  :deep(.anticon) {
+    color: var(--ui-label-3);
+    font-size: 10px;
+  }
+}
+
+.aside-hint {
+  margin: 10px 0 0;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+  line-height: 1.6;
+}
+
+/* 抽屉内：高级 SEO / GEO */
+.geo-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.geo-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.meta-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  color: var(--ui-accent-text);
+  font-size: var(--ui-font-micro);
+  background: var(--ui-accent-soft);
+  border-radius: var(--ui-radius-pill);
+}
+
+.panel-count {
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-micro);
+}
+
+.geo-drawer {
+  :deep(.ant-collapse-header) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    font-weight: 500;
+  }
+
+  :deep(.ant-input) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-control-bg);
+    border-color: var(--ui-control-border);
+    border-radius: var(--ui-radius-field);
+  }
+
+  :deep(.ant-btn) {
+    border-radius: var(--ui-radius-btn);
+  }
+}
+
+.timeline-block {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ui-hairline);
+
+  .section-title {
+    margin-bottom: 10px;
+  }
+
+  p {
+    margin: 0 0 2px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+  }
+
+  .time {
+    margin: 0;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* 抽屉内：AI 助手 */
+.ai-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-hint {
+  margin: 0;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: 1.65;
+}
+
+.ai-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-action {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  color: var(--ui-label);
+  font-family: inherit;
+  text-align: left;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-control);
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover:not(:disabled) {
+    background: var(--ui-control-bg-hover);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.99);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  > :deep(.anticon) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--ui-accent-text);
+    font-size: 15px;
+  }
+
+  span {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  strong {
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+  }
+
+  small {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-micro);
+    line-height: 1.5;
+  }
+}
+
+/* 预览弹窗 */
 .article-preview {
   padding: 24px;
 
   h1 {
-    font-size: var(--admin-font-size-display);
-    font-weight: 600;
-    color: var(--admin-text-primary);
-    margin-bottom: 16px;
+    margin: 0 0 16px;
+    color: var(--ui-label);
+    font-family: var(--ui-font-family);
+    font-size: var(--ui-font-page-title);
+    font-weight: var(--ui-font-page-title-weight);
+    line-height: var(--ui-font-page-title-line);
+    letter-spacing: -0.03em;
     text-align: center;
   }
 
   .preview-meta {
     display: flex;
     justify-content: center;
+    flex-wrap: wrap;
     gap: 24px;
-    font-size: var(--admin-font-size-body);
-    color: var(--admin-text-muted);
     margin-bottom: 24px;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   .preview-summary {
-    padding: 16px;
-    background: var(--admin-border-soft);
-    border-radius: 4px;
-    font-size: var(--admin-font-size-body);
-    color: var(--admin-text-secondary);
-    line-height: 1.8;
-    font-style: italic;
+    padding: 12px 14px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-body);
+    line-height: 1.75;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
   }
 
   .preview-content {
-    font-size: var(--admin-font-size-body);
-    line-height: 2;
-    color: var(--admin-text-primary);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    line-height: 1.85;
+    word-break: break-word;
 
     h2 {
-      font-size: var(--admin-font-size-page);
+      margin: 28px 0 12px;
+      color: var(--ui-label);
+      font-size: 18px;
       font-weight: 600;
-      margin: 32px 0 16px;
-      color: var(--admin-text-primary);
       padding-bottom: 8px;
-      border-bottom: 2px solid var(--admin-primary);
+      border-bottom: 1px solid var(--ui-hairline);
     }
 
     h3 {
-      font-size: var(--admin-font-size-title);
-      font-weight: 600;
-      margin: 24px 0 12px;
-      color: var(--admin-text-primary);
+      margin: 22px 0 10px;
+      color: var(--ui-label);
+      font-size: var(--ui-font-section-title);
+      font-weight: var(--ui-font-section-title-weight);
     }
 
     p {
-      margin: 16px 0;
-      text-indent: 2em;
+      margin: 14px 0;
     }
 
-    ul {
-      margin: 16px 0;
-      padding-left: 2em;
+    ul,
+    ol {
+      margin: 14px 0;
+      padding-left: 22px;
     }
 
     li {
-      margin: 8px 0;
+      margin: 6px 0;
+    }
+
+    pre {
+      margin: 14px 0;
+      padding: 14px;
+      overflow-x: auto;
+      background: var(--ui-surface-subtle);
+      border: 1px solid var(--ui-hairline);
+      border-radius: var(--ui-radius-field);
+    }
+
+    code {
+      font-family: 'Consolas', 'Monaco', monospace;
+      font-size: var(--ui-font-caption);
     }
 
     strong {
-      color: var(--admin-text-primary);
+      color: var(--ui-label);
       font-weight: 600;
     }
 
     em {
-      color: var(--admin-text-secondary);
+      color: var(--ui-label-2);
     }
   }
 }
 
-.time {
-  font-size: var(--admin-font-size-caption);
-  color: var(--admin-text-muted);
-  margin: 4px 0 0;
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity var(--ui-dur-fast) ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+.aside-slide-enter-active,
+.aside-slide-leave-active {
+  transition:
+    opacity var(--ui-dur-fast) ease,
+    transform var(--ui-dur-sheet) var(--ui-ease-spring);
+}
+
+.aside-slide-enter-from,
+.aside-slide-leave-to {
+  opacity: 0;
+  transform: translateX(16px);
+}
+
+@media (max-width: 1024px) {
+  .edit-layout,
+  .edit-layout.is-focus {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .edit-aside {
+    order: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-btn,
+  .tool-btn,
+  .aside-action,
+  .ai-action,
+  .edit-layout,
+  .fade-enter-active,
+  .fade-leave-active,
+  .aside-slide-enter-active,
+  .aside-slide-leave-active {
+    transition: none;
+  }
 }
 </style>

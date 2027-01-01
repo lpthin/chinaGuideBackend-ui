@@ -39,8 +39,8 @@ const hovering = ref(false)
   vertical-align: top;
 }
 .adm-hint__label {
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
 }
 .adm-hint__mark {
   display: inline-flex;
@@ -49,9 +49,9 @@ const hovering = ref(false)
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--admin-run-bg, var(--admin-primary-soft));
-  color: var(--admin-primary);
-  font-size: var(--admin-font-size-caption);
+  background: var(--ui-accent-soft, rgba(0, 113, 236, 0.1));
+  color: var(--ui-accent-text, #0062ce);
+  font-size: var(--ui-font-caption, 12.5px);
   font-weight: 700;
   cursor: help;
   flex: none;
@@ -66,12 +66,12 @@ const hovering = ref(false)
   width: max-content;
   max-width: min(420px, 80vw);
   padding: 8px 10px;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border-soft);
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(17, 24, 39, 0.12);
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
   line-height: 1.6;
   white-space: normal;
   word-break: break-word;

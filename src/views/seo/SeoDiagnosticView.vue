@@ -7,6 +7,7 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ReloadOutlined } from '@ant-design/icons-vue'
 import message from 'ant-design-vue/es/message'
 import { describeHttpError } from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
@@ -29,11 +30,11 @@ import {
   numText,
   pctOrZero,
   pctText,
-  scoreColor,
   severityMeta,
   categoryMeta,
   verdictMeta
 } from './seoModel'
+import { UiCard, UiDrawer, UiSegmented } from '../../components/ui'
 
 const route = useRoute()
 const router = useRouter()
@@ -55,6 +56,11 @@ const latestFixLog = computed(() =>
 )
 
 const days = ref(30)
+const dayOptions = [
+  { label: '近 7 天', value: 7 },
+  { label: '近 30 天', value: 30 },
+  { label: '近 90 天', value: 90 }
+]
 const loading = ref(false)
 const loadError = ref<string | null>(null)
 const overview = ref<SeoOverview | null>(null)
@@ -329,6 +335,50 @@ function ruleScoreText(score: number | null | undefined): string {
   return String(Math.round(score * 10) / 10)
 }
 
+/** 分数与漏斗状态配色：全部走 --ui-* 语义令牌，不在样式里另抄十六进制 */
+function scoreColorVar(score: number | null | undefined): string {
+  if (score === null || score === undefined) return 'var(--ui-label-3)'
+  if (score >= 80) return 'var(--ui-green-text)'
+  if (score >= 60) return 'var(--ui-orange-text)'
+  return 'var(--ui-danger-text)'
+}
+
+function funnelStroke(status: string | null | undefined): string {
+  switch (String(status || 'unknown')) {
+    case 'ok':
+      return 'var(--ui-green-text)'
+    case 'warn':
+      return 'var(--ui-orange-text)'
+    case 'fail':
+      return 'var(--ui-danger-text)'
+    default:
+      return 'var(--ui-label-3)'
+  }
+}
+
+/** 问题详情抽屉：行点击仍走 focusIssue 定位筛选，这里是显式「详情」入口，长示例与完整建议收进抽屉 */
+const issueDrawerOpen = ref(false)
+const activeIssue = ref<SeoIssueRow | null>(null)
+
+function openIssueDetail(issue: SeoIssueRow) {
+  activeIssue.value = issue
+  issueDrawerOpen.value = true
+}
+
+function focusActiveIssue() {
+  const issue = activeIssue.value
+  if (!issue) return
+  issueDrawerOpen.value = false
+  focusIssue(issue)
+}
+
+function fixActiveIssue() {
+  const issue = activeIssue.value
+  if (!issue) return
+  issueDrawerOpen.value = false
+  fixIssue(issue)
+}
+
 watch(days, () => {
   reloadAll()
 })
@@ -348,8 +398,8 @@ onMounted(() => {
 
 <template>
   <div class="seo-diag">
-    <!-- 顶部工具条：站点 + 时间窗 + 刷新 -->
-    <div class="seo-diag__bar admin-card">
+    <!-- 顶部玻璃工具条：站点 + 时间窗 + 刷新；玻璃只在这类工具条上，下面内容卡仍是纯白不透明 -->
+    <div class="seo-diag__bar">
       <div class="seo-diag__site">
         <template v-if="overview?.site">
           <span class="seo-diag__site-name">{{ siteName }}</span>
@@ -361,13 +411,27 @@ onMounted(() => {
         </span>
       </div>
       <div class="seo-diag__actions">
-        <a-radio-group v-model:value="days" size="small" button-style="solid">
-          <a-radio-button :value="7">近 7 天</a-radio-button>
-          <a-radio-button :value="30">近 30 天</a-radio-button>
-          <a-radio-button :value="90">近 90 天</a-radio-button>
-        </a-radio-group>
-        <a-button size="small" :loading="loading" :disabled="loading" @click="reloadAll">刷新</a-button>
-        <a-button size="small" @click="goSearch">外部搜索接入</a-button>
+        <UiSegmented
+          class="seo-diag__days"
+          :model-value="days"
+          :options="dayOptions"
+          size="md"
+          aria-label="诊断时间窗"
+          @change="(value: string | number) => (days = Number(value))"
+        />
+        <button
+          type="button"
+          class="glass-control"
+          :class="{ 'is-spinning': loading }"
+          :disabled="loading"
+          aria-label="刷新"
+          title="刷新"
+          @click="reloadAll"
+        >
+          <ReloadOutlined />
+          <span>刷新</span>
+        </button>
+        <a-button @click="goSearch">外部搜索接入</a-button>
       </div>
     </div>
 
@@ -385,13 +449,13 @@ onMounted(() => {
       />
 
       <template v-else-if="overview">
-        <!-- 一、健康分英雄区 -->
-        <div class="seo-diag__block admin-card">
+        <!-- 一、健康分英雄区：纯白卡片（不透明、不模糊） -->
+        <UiCard class="seo-diag__block seo-health-card" padding="md">
           <div class="seo-health">
             <div class="seo-health__score">
               <div class="seo-health__score-main">
                 <template v-if="health && health.score !== null && health.score !== undefined">
-                  <span class="seo-health__num" :style="{ color: scoreColor(health.score) }">{{ health.score }}</span>
+                  <span class="seo-health__num" :style="{ color: scoreColorVar(health.score) }">{{ health.score }}</span>
                   <span class="seo-health__unit">/ 100</span>
                   <a-tag :color="gradeMeta(health.grade, health.gradeLabel).color">
                     {{ gradeMeta(health.grade, health.gradeLabel).label }}
@@ -427,7 +491,7 @@ onMounted(() => {
                   :percent="pctOrZero(dim.score)"
                   :show-info="false"
                   size="small"
-                  :stroke-color="scoreColor(dim.score)"
+                  :stroke-color="scoreColorVar(dim.score)"
                 />
                 <div class="seo-dim__desc">
                   {{ dim.description }}
@@ -484,20 +548,22 @@ onMounted(() => {
               </a-table>
             </a-collapse-panel>
           </a-collapse>
-        </div>
+        </UiCard>
 
-        <!-- 二、五步漏斗 -->
-        <div class="seo-diag__block">
+        <!-- 二、五步漏斗：每步一张纯白卡，状态只染左缘色条 -->
+        <section class="seo-diag__block seo-diag__block--plain">
           <div class="seo-section-head">
             <h3>五步 SEO 漏斗</h3>
             <span>从「能抓到」到「搜得到」，每一步都要上一环节先成立；标红处就是当前最该修的断点</span>
           </div>
           <div class="seo-funnel">
-            <div
+            <UiCard
               v-for="(step, idx) in overview.funnel"
               :key="step.key"
               class="seo-funnel__step"
               :data-status="step.status"
+              radius="tile"
+              padding="sm"
             >
               <div class="seo-funnel__top">
                 <span class="seo-funnel__idx">{{ idx + 1 }}</span>
@@ -521,22 +587,22 @@ onMounted(() => {
                 :percent="pctOrZero(step.rate)"
                 :show-info="false"
                 size="small"
-                :stroke-color="funnelMeta(step.status).stroke"
+                :stroke-color="funnelStroke(step.status)"
               />
               <div class="seo-funnel__desc">{{ step.description }}</div>
               <div v-if="step.note" class="seo-funnel__note">{{ step.note }}</div>
-            </div>
+            </UiCard>
           </div>
-        </div>
+        </section>
 
-        <!-- 三、核心 KPI 卡 -->
-        <div class="seo-diag__block">
+        <!-- 三、核心 KPI 卡：纯白指标卡（不透明、不毛玻璃） -->
+        <section class="seo-diag__block seo-diag__block--plain">
           <div class="seo-section-head">
             <h3>核心指标</h3>
             <span>覆盖规模、质量、抓取、搜索与外部接入；未接入/未测量的指标明确标注，不当成 0</span>
           </div>
           <div class="seo-kpis">
-            <div v-for="card in kpiCards" :key="card.key" class="seo-kpi">
+            <UiCard v-for="card in kpiCards" :key="card.key" class="seo-kpi" radius="tile" padding="sm">
               <div class="seo-kpi__label">{{ card.label }}</div>
               <div class="seo-kpi__value" :class="{ 'is-muted': card.muted }">{{ card.value }}</div>
               <div class="seo-kpi__hint">{{ card.hint }}</div>
@@ -549,16 +615,19 @@ onMounted(() => {
               >
                 {{ card.actionLabel }}
               </a-button>
-            </div>
+            </UiCard>
           </div>
-        </div>
+        </section>
 
-        <!-- 四、优先修复问题 -->
-        <div class="seo-diag__block admin-card">
-          <div class="seo-section-head">
-            <h3>需要优先修复的问题</h3>
-            <span>{{ issueSummary }}</span>
-          </div>
+        <!-- 四、优先修复问题：纯白内容卡 + 行级勾选/表头全选/批量一键修复与步骤日志 -->
+        <UiCard class="seo-diag__block seo-issues-card" padding="none">
+          <template #header>
+            <div class="seo-section-head seo-section-head--card">
+              <h3>需要优先修复的问题</h3>
+              <span>{{ issueSummary }}</span>
+            </div>
+          </template>
+          <div class="seo-issues-card__body">
           <StateBlock
             v-if="!overview.topIssues.length"
             state="empty"
@@ -642,38 +711,44 @@ onMounted(() => {
               v-for="issue in overview.topIssues"
               :key="issue.code"
               class="seo-issue"
+              :class="{ 'is-selected': isIssueSelected(issue) }"
               role="button"
               tabindex="0"
               @click="focusIssue(issue)"
               @keydown.enter.prevent="focusIssue(issue)"
             >
-              <div class="seo-issue__top">
-                <span v-if="canFixIssues" class="seo-issue__check" @click.stop>
-                  <a-checkbox
-                    :checked="isIssueSelected(issue)"
-                    :disabled="fixingIssues"
-                    @change="() => toggleIssueSelection(issue)"
-                  />
-                </span>
-                <a-tag :color="severityMeta(issue.severity).color">{{ severityMeta(issue.severity).label }}</a-tag>
-                <a-tag :color="categoryMeta(issue.category).color">{{ categoryMeta(issue.category).label }}</a-tag>
-                <span class="seo-issue__title">{{ issue.title }}</span>
-                <span class="seo-issue__count">影响 {{ issue.count }} 个 URL</span>
-              </div>
-              <div class="seo-issue__suggestion">{{ issue.suggestion }}</div>
-              <div v-if="issue.samples?.length" class="seo-issue__samples">
-                示例：{{ issue.samples.join('、') }}
-              </div>
-              <div class="seo-issue__actions">
-                <span class="seo-issue__action-hint">点卡片查看明细并筛选</span>
-                <a-button size="small" type="primary" @click.stop="fixIssue(issue)">去修复</a-button>
+              <span v-if="canFixIssues" class="seo-issue__check" @click.stop>
+                <a-checkbox
+                  :checked="isIssueSelected(issue)"
+                  :disabled="fixingIssues"
+                  @change="() => toggleIssueSelection(issue)"
+                />
+              </span>
+              <div class="seo-issue__main">
+                <div class="seo-issue__top">
+                  <a-tag :color="severityMeta(issue.severity).color">{{ severityMeta(issue.severity).label }}</a-tag>
+                  <a-tag :color="categoryMeta(issue.category).color">{{ categoryMeta(issue.category).label }}</a-tag>
+                  <span class="seo-issue__title">{{ issue.title }}</span>
+                  <span class="seo-issue__count">影响 {{ issue.count }} 个 URL</span>
+                </div>
+                <div class="seo-issue__suggestion">{{ issue.suggestion }}</div>
+                <div v-if="issue.samples?.length" class="seo-issue__samples">
+                  示例：{{ issue.samples.join('、') }}
+                </div>
+                <div class="seo-issue__actions">
+                  <span class="seo-issue__action-hint">点卡片查看明细并筛选</span>
+                  <a-button size="small" type="link" @click.stop="openIssueDetail(issue)">详情</a-button>
+                  <a-button size="small" @click.stop="fixIssue(issue)">去修复</a-button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+          </div>
+        </UiCard>
 
-        <!-- 五、明细页签 -->
-        <div ref="detailRef" class="seo-diag__detail admin-card">
+        <!-- 五、明细页签：纯白内容卡 -->
+        <div ref="detailRef" class="seo-diag__detail">
+          <UiCard class="seo-tabs-card" padding="none">
           <a-tabs v-model:activeKey="activeTab" class="seo-tabs">
             <a-tab-pane key="pages" tab="页面 SEO">
               <SeoPagesPanel
@@ -717,27 +792,106 @@ onMounted(() => {
               />
             </a-tab-pane>
           </a-tabs>
+          </UiCard>
         </div>
       </template>
 
       <div v-else class="seo-diag__placeholder">正在读取 SEO 诊断数据…</div>
     </a-spin>
+
+    <!-- 问题详情抽屉（右侧玻璃抽屉）：长示例与完整建议收在这里，动作与行内一致 -->
+    <UiDrawer
+      v-model:open="issueDrawerOpen"
+      title="问题详情"
+      :subtitle="activeIssue ? `影响 ${activeIssue.count} 个 URL` : ''"
+      :width="440"
+    >
+      <div v-if="activeIssue" class="issue-detail">
+        <div class="issue-detail__hero">
+          <div class="issue-detail__hero-main">
+            <strong class="issue-detail__title">{{ activeIssue.title }}</strong>
+            <div class="issue-detail__tags">
+              <a-tag :color="severityMeta(activeIssue.severity).color">{{ severityMeta(activeIssue.severity).label }}</a-tag>
+              <a-tag :color="categoryMeta(activeIssue.category).color">{{ categoryMeta(activeIssue.category).label }}</a-tag>
+            </div>
+          </div>
+          <span class="issue-detail__code">{{ activeIssue.code }}</span>
+        </div>
+
+        <section class="issue-detail__section">
+          <h4 class="issue-detail__section-title">修复建议</h4>
+          <p class="issue-detail__text">{{ activeIssue.suggestion }}</p>
+        </section>
+
+        <section class="issue-detail__section">
+          <h4 class="issue-detail__section-title">影响范围</h4>
+          <dl class="issue-detail__list">
+            <div class="issue-detail__row">
+              <dt>影响 URL</dt>
+              <dd>{{ activeIssue.count }} 个</dd>
+            </div>
+            <div class="issue-detail__row">
+              <dt>问题编号</dt>
+              <dd>{{ activeIssue.code }}</dd>
+            </div>
+            <div class="issue-detail__row">
+              <dt>示例</dt>
+              <dd>
+                <template v-if="activeIssue.samples?.length">
+                  <div v-for="(sample, idx) in activeIssue.samples" :key="`sample-${idx}`" class="issue-detail__sample">
+                    {{ sample }}
+                  </div>
+                </template>
+                <span v-else>{{ PH_NONE }}</span>
+              </dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+      <template #footer>
+        <a-button size="small" @click="issueDrawerOpen = false">关闭</a-button>
+        <a-button size="small" @click="focusActiveIssue">查看明细并筛选</a-button>
+        <a-button size="small" @click="fixActiveIssue">去修复</a-button>
+      </template>
+    </UiDrawer>
   </div>
 </template>
 
 <style scoped lang="less">
+/* 留白归外壳（.workspace-area）：本页只负责排版，不再叠第二层 padding */
 .seo-diag {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--ui-gap);
+  width: 100%;
+  min-width: 0;
+  color: var(--ui-label);
+  font-family: var(--ui-font-family);
+  font-size: var(--ui-font-body);
+  line-height: var(--ui-font-body-line);
 
+  /* a-spin 的容器里现在是多张卡，需要它自己给纵向节奏（原来靠 .admin-card 的 margin-bottom） */
+  :deep(.ant-spin-container) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-gap);
+    min-width: 0;
+  }
+
+  /* 玻璃工具条：玻璃只在这条工具条、抽屉与弹层上；下面内容卡仍是纯白不透明 */
   &__bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 10px 16px;
-    padding: 12px 16px;
+    padding: 10px 12px;
+    background: var(--ui-glass-popover-bg);
+    border: 1px solid var(--ui-glass-border);
+    border-radius: var(--ui-radius-tile);
+    box-shadow: var(--ui-shadow-control);
+    -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+    backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
   }
 
   &__site {
@@ -749,23 +903,28 @@ onMounted(() => {
   }
 
   &__site-name {
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-title, 16px);
-    font-weight: 600;
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.3;
+    letter-spacing: -0.015em;
   }
 
   &__site-domain {
     padding: 1px 8px;
-    border-radius: 999px;
-    background: var(--admin-surface-subtle, #f6f8fc);
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-pill);
+    background: var(--ui-surface-subtle);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.5;
     word-break: break-all;
   }
 
   &__generated {
-    color: var(--admin-text-muted, #8c99ae);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__actions {
@@ -775,18 +934,88 @@ onMounted(() => {
     gap: 8px;
   }
 
+  &__days {
+    flex: none;
+  }
+
   &__block {
-    padding: 16px;
+    min-width: 0;
+  }
+
+  &__block--plain {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
 
   &__detail {
-    padding: 8px 16px 16px;
+    min-width: 0;
+    scroll-margin-top: 12px;
   }
 
   &__placeholder {
     padding: 48px 0;
     text-align: center;
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+}
+
+/* 页头玻璃控件（刷新）：玻璃只在这类工具控件上 */
+.glass-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--ui-control-height-md);
+  padding: 0 11px;
+  color: var(--ui-label);
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ui-glass-popover-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-btn);
+  box-shadow: var(--ui-shadow-control);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  svg {
+    color: var(--ui-label-2);
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--ui-control-bg);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  &.is-spinning svg {
+    animation: seo-diag-spin 0.9s linear infinite;
+  }
+}
+
+@keyframes seo-diag-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 
@@ -795,18 +1024,35 @@ onMounted(() => {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 12px;
-  margin-bottom: 12px;
 
   h3 {
     margin: 0;
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-title, 16px);
+    color: var(--ui-label);
+    font-size: var(--ui-font-section-title);
+    font-weight: var(--ui-font-section-title-weight);
+    line-height: 1.3;
+    letter-spacing: -0.015em;
   }
 
   span {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
-    line-height: 1.5;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
+  }
+
+  &--card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+/* ── 健康分英雄区（纯白卡） ── */
+.seo-health-card {
+  :deep(.ui-card__body) {
+    min-width: 0;
   }
 }
 
@@ -821,9 +1067,9 @@ onMounted(() => {
     flex-direction: column;
     gap: 4px;
     padding: 12px 16px;
-    border: 1px solid var(--admin-border-soft, #e4e9f2);
-    border-radius: var(--admin-radius-control, 8px);
-    background: var(--admin-surface-subtle, #f6f8fc);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+    background: var(--ui-surface-subtle);
   }
 
   &__score-main {
@@ -842,27 +1088,28 @@ onMounted(() => {
     font-weight: 700;
     line-height: 1;
     letter-spacing: -1px;
+    font-variant-numeric: tabular-nums;
 
     &.is-muted {
-      color: var(--admin-text-muted, #8c99ae);
+      color: var(--ui-label-3);
     }
   }
 
   &__unit {
-    color: var(--admin-text-muted, #8c99ae);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__caption {
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-body, 14px);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
   }
 
   &__meta {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
-    line-height: 1.5;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__formula {
@@ -897,55 +1144,85 @@ onMounted(() => {
   }
 
   &__label {
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-body, 14px);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
   }
 
   &__weight {
-    color: var(--admin-text-muted, #8c99ae);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &__score {
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-body, 14px);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
 
     &.is-muted {
-      color: var(--admin-text-muted, #8c99ae);
+      color: var(--ui-label-3);
       font-weight: 500;
     }
   }
 
   &__desc {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
-    line-height: 1.5;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__rules {
     margin-left: 6px;
-    color: var(--admin-text-muted, #8c99ae);
+    color: var(--ui-label-3);
   }
 }
 
 .seo-rules {
-  margin-top: 10px;
-  border-top: 1px dashed var(--admin-border-soft, #e4e9f2);
+  margin-top: 12px;
+  border-top: 1px solid var(--ui-hairline);
 
   &__header {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-dense, 13px);
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
     font-weight: 600;
   }
 
+  :deep(.ant-collapse-header) {
+    align-items: center !important;
+    padding: 10px 2px !important;
+    color: var(--ui-label);
+  }
+
+  :deep(.ant-collapse-content-box) {
+    padding: 0 2px 2px !important;
+  }
+
+  :deep(.ant-table) {
+    color: var(--ui-label);
+    font-size: var(--ui-font-caption);
+    background: var(--ui-surface);
+  }
+
+  :deep(.ant-table-thead > tr > th) {
+    color: var(--ui-label-2) !important;
+    font-size: var(--ui-font-caption);
+    font-weight: 600;
+    background: var(--ui-surface-subtle) !important;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-table-tbody > tr > td) {
+    font-size: var(--ui-font-caption);
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
   :deep(.seo-rule-unmeasured) {
-    color: var(--admin-text-muted, #8c99ae);
-    background: var(--admin-surface-subtle, #f6f8fc);
+    color: var(--ui-label-3);
+    background: var(--ui-surface-subtle);
   }
 }
 
@@ -956,52 +1233,58 @@ onMounted(() => {
 
   &__code {
     margin-top: 2px;
-    color: var(--admin-text-muted, #8c99ae);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
   }
 
   &__observed {
     color: inherit;
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
     word-break: break-word;
   }
 
   &__suggestion {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
     line-height: 1.5;
     word-break: break-word;
   }
 }
 
+/* ── 五步漏斗：每步一张纯白卡，状态只染左缘色条 ── */
 .seo-funnel {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--ui-gap);
 
-  &__step {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 12px 14px;
-    border: 1px solid var(--admin-border-soft, #e4e9f2);
+  > .seo-funnel__step {
+    position: relative;
+    overflow: hidden;
     border-left-width: 3px;
     border-left-style: solid;
-    border-radius: var(--admin-radius-control, 8px);
-    background: var(--admin-surface, #fff);
     min-width: 0;
+    transition:
+      box-shadow var(--ui-dur-fast) ease,
+      transform var(--ui-dur-popover) var(--ui-ease-spring);
 
     &[data-status='ok'] {
-      border-left-color: var(--admin-success-text, #52c41a);
+      border-left-color: var(--ui-green-text);
     }
     &[data-status='warn'] {
-      border-left-color: var(--admin-warning-text, #faad14);
+      border-left-color: var(--ui-orange-text);
     }
     &[data-status='fail'] {
-      border-left-color: var(--admin-danger-text, #ff4d4f);
+      border-left-color: var(--ui-danger-text);
     }
     &[data-status='unknown'] {
-      border-left-color: var(--admin-border-soft, #d9d9d9);
+      border-left-color: var(--ui-label-3);
+    }
+
+    :deep(.ui-card__body) {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
     }
   }
 
@@ -1023,16 +1306,16 @@ onMounted(() => {
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    background: var(--admin-primary-soft, #e8f0ff);
-    color: var(--admin-primary, #245bff);
-    font-size: var(--admin-font-size-caption);
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent-text);
+    font-size: var(--ui-font-micro);
     font-weight: 700;
     flex: none;
   }
 
   &__label {
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-body, 14px);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
   }
 
@@ -1041,58 +1324,61 @@ onMounted(() => {
     align-items: baseline;
     flex-wrap: wrap;
     gap: 4px;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
 
     strong {
-      color: var(--admin-text-primary);
-      font-size: var(--admin-font-size-display, 22px);
-      line-height: 1.2;
+      color: var(--ui-label);
+      font-size: var(--ui-font-metric);
+      font-weight: var(--ui-font-metric-weight);
+      line-height: var(--ui-font-metric-line);
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
     }
 
     em {
       margin-left: auto;
-      color: var(--admin-text-primary);
+      color: var(--ui-label);
       font-style: normal;
       font-weight: 600;
+      font-variant-numeric: tabular-nums;
 
       &.is-muted {
-        color: var(--admin-text-muted, #8c99ae);
+        color: var(--ui-label-3);
         font-weight: 500;
       }
     }
   }
 
   &__desc {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
-    line-height: 1.5;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__note {
     padding-top: 6px;
-    border-top: 1px dashed var(--admin-border-soft, #e4e9f2);
-    color: var(--admin-text-muted, #8c99ae);
-    font-size: var(--admin-font-size-caption);
-    line-height: 1.5;
+    border-top: 1px dashed var(--ui-hairline);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 }
 
+/* ── 核心 KPI：纯白指标卡（不透明、不毛玻璃） ── */
 .seo-kpis {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
+  gap: var(--ui-gap);
 }
 
 .seo-kpi {
-  padding: 12px 14px;
-  border: 1px solid var(--admin-border-soft, #e4e9f2);
-  border-radius: var(--admin-radius-control, 8px);
-  background: var(--admin-surface, #fff);
+  min-width: 0;
 
   &__label {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__action {
@@ -1103,22 +1389,45 @@ onMounted(() => {
 
   &__value {
     margin: 4px 0;
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-display, 24px);
-    font-weight: 700;
-    line-height: 1.2;
+    color: var(--ui-label);
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
 
     &.is-muted {
-      color: var(--admin-text-muted, #8c99ae);
-      font-size: var(--admin-font-size-title, 16px);
+      color: var(--ui-label-3);
+      font-size: var(--ui-font-section-title);
     }
   }
 
   &__hint {
-    color: var(--admin-text-muted, #8c99ae);
-    font-size: var(--admin-font-size-caption);
-    line-height: 1.5;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
     word-break: break-word;
+  }
+}
+
+/* ── 问题清单：纯白内容卡，卡内用细分割线排列表 ── */
+.seo-issues-card {
+  overflow: hidden;
+
+  :deep(.ui-card__header) {
+    align-items: center;
+    padding: 13px 16px 11px;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ui-card__body) {
+    padding: 0;
+  }
+
+  &__body {
+    min-width: 0;
+    padding: 12px 16px 16px;
   }
 }
 
@@ -1132,17 +1441,18 @@ onMounted(() => {
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
-    margin-bottom: 4px;
+    padding-bottom: 2px;
   }
 
   &__hint {
-    color: var(--admin-text-muted, #8a94a6);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__current {
-    color: var(--admin-primary, #2563eb);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-accent-text);
+    font-size: var(--ui-font-caption);
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1150,11 +1460,10 @@ onMounted(() => {
   }
 
   &__log {
-    border: 1px solid var(--admin-border-soft, #e5e7eb);
-    border-radius: 8px;
-    background: var(--admin-surface-soft, #fafbfc);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-surface-subtle);
     padding: 8px 10px;
-    margin-bottom: 4px;
   }
 
   &__log-head {
@@ -1166,16 +1475,17 @@ onMounted(() => {
   }
 
   &__log-title {
-    font-size: var(--admin-font-size-caption);
+    font-size: var(--ui-font-caption);
     font-weight: 600;
-    color: var(--admin-text-primary, #1f2937);
+    color: var(--ui-label);
   }
 
   &__log-status {
-    font-size: 12px;
-    color: var(--admin-text-muted, #8a94a6);
+    font-size: var(--ui-font-caption);
+    color: var(--ui-label-3);
+
     &.is-running {
-      color: var(--admin-primary, #2563eb);
+      color: var(--ui-accent-text);
     }
   }
 
@@ -1185,9 +1495,9 @@ onMounted(() => {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 12px;
+    font-size: var(--ui-font-caption);
     line-height: 1.5;
-    color: var(--admin-text-secondary, #4b5563);
+    color: var(--ui-label-2);
   }
 
   &__log-line {
@@ -1197,55 +1507,72 @@ onMounted(() => {
 
   &__log-time {
     flex-shrink: 0;
-    color: var(--admin-text-muted, #8a94a6);
+    color: var(--ui-label-3);
     font-variant-numeric: tabular-nums;
   }
 
   &__result {
-    margin-bottom: 4px;
+    margin-bottom: 0;
   }
 }
 
 .seo-issue {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: flex-start;
+  gap: 10px;
   width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--admin-border-soft, #e4e9f2);
-  border-radius: var(--admin-radius-control, 8px);
-  background: var(--admin-surface, #fff);
+  padding: 11px 2px;
+  border-top: 1px solid var(--ui-hairline);
+  background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: background var(--ui-dur-fast) ease;
 
   &__check {
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
+    padding-top: 1px;
+  }
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
 
   &__actions {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 6px;
     margin-top: 2px;
+
+    :deep(.ant-btn) {
+      border-radius: var(--ui-radius-btn);
+    }
   }
 
   &__action-hint {
-    color: var(--admin-text-muted, #8a94a6);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
   }
 
   &:hover {
-    border-color: var(--admin-primary, #245bff);
-    box-shadow: 0 2px 8px rgba(36, 91, 255, 0.08);
+    background: var(--ui-fill-hover);
+  }
+
+  &.is-selected {
+    background: var(--ui-accent-soft);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--admin-primary, #245bff);
-    outline-offset: 2px;
+    outline: 3px solid var(--ui-accent);
+    outline-offset: -2px;
+    border-radius: var(--ui-radius-sm);
   }
 
   &__top {
@@ -1261,34 +1588,196 @@ onMounted(() => {
 
   &__title {
     margin-left: 4px;
-    color: var(--admin-text-primary);
-    font-size: var(--admin-font-size-body, 14px);
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
     font-weight: 600;
   }
 
   &__count {
     margin-left: auto;
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
 
   &__suggestion {
-    color: var(--admin-text-secondary);
-    font-size: var(--admin-font-size-caption);
-    line-height: 1.5;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
   }
 
   &__samples {
-    color: var(--admin-text-muted, #8c99ae);
-    font-size: var(--admin-font-size-caption);
-    line-height: 1.5;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-caption);
+    line-height: var(--ui-font-caption-line);
     word-break: break-all;
+  }
+}
+
+/* ── 明细页签：纯白内容卡 ── */
+.seo-tabs-card {
+  overflow: hidden;
+}
+
+.seo-tabs {
+  :deep(.ant-tabs-nav) {
+    margin: 0;
+    padding: 0 12px;
+  }
+
+  :deep(.ant-tabs-nav::before) {
+    border-bottom: 1px solid var(--ui-hairline);
+  }
+
+  :deep(.ant-tabs-tab) {
+    padding: 12px 4px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-body);
+  }
+
+  :deep(.ant-tabs-tab:hover) {
+    color: var(--ui-label);
+  }
+
+  :deep(.ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn) {
+    color: var(--ui-accent-text);
+    font-weight: 600;
+  }
+
+  :deep(.ant-tabs-ink-bar) {
+    background: var(--ui-accent);
+  }
+
+  :deep(.ant-tabs-content-holder) {
+    min-width: 0;
+  }
+
+  :deep(.ant-tabs-tabpane) {
+    padding: 14px 16px 16px;
   }
 }
 
 .seo-crawl-embed {
   scroll-margin-top: 12px;
+}
+
+/* ── 问题详情抽屉（玻璃抽屉由 UiDrawer 提供，这里只排内容） ── */
+.issue-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  &__hero {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 12px 13px;
+    background: var(--ui-surface-subtle);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+  }
+
+  &__hero-main {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  &__title {
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    line-height: 1.45;
+    word-break: break-word;
+  }
+
+  &__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+
+    :deep(.ant-tag) {
+      margin-inline-end: 0;
+    }
+  }
+
+  &__code {
+    flex: none;
+    color: var(--ui-label-3);
+    font-size: var(--ui-font-micro);
+    font-variant-numeric: tabular-nums;
+    word-break: break-all;
+  }
+
+  &__section-title {
+    margin: 0 0 8px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  &__text {
+    margin: 0;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-body);
+    line-height: 1.6;
+    word-break: break-word;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    overflow: hidden;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-radius-tile);
+  }
+
+  &__row {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 8px 12px;
+
+    &:not(:last-child) {
+      border-bottom: 1px solid var(--ui-hairline);
+    }
+
+    dt {
+      flex: none;
+      width: 76px;
+      color: var(--ui-label-2);
+      font-size: var(--ui-font-caption);
+      line-height: var(--ui-font-caption-line);
+    }
+
+    dd {
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+      color: var(--ui-label);
+      font-size: var(--ui-font-body);
+      line-height: var(--ui-font-body-line);
+      font-variant-numeric: tabular-nums;
+      word-break: break-word;
+    }
+  }
+
+  &__sample {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.6;
+    word-break: break-all;
+
+    & + & {
+      margin-top: 2px;
+    }
+  }
 }
 
 @media (max-width: 1280px) {
@@ -1310,6 +1799,27 @@ onMounted(() => {
 @media (max-width: 640px) {
   .seo-funnel {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .seo-diag__bar,
+  .glass-control {
+    background: var(--ui-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-control,
+  .seo-funnel__step,
+  .seo-issue {
+    transition: none;
+  }
+
+  .glass-control.is-spinning svg {
+    animation: none;
   }
 }
 </style>

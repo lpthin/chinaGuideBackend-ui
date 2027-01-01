@@ -213,8 +213,8 @@ onMounted(() => {
 .spec-diff__notices {
   margin: 8px 0 0;
   padding-left: 18px;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-2, rgba(60, 60, 67, 0.73));
+  font-size: var(--ui-font-caption, 12.5px);
 }
 .spec-diff__pick {
   display: flex;
@@ -223,11 +223,11 @@ onMounted(() => {
   margin-top: 16px;
 }
 .spec-diff__arrow {
-  color: var(--admin-text-muted);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
 }
 .spec-diff__section {
   margin-top: 16px;
-  border-top: 1px solid var(--admin-border-soft);
+  border-top: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
   padding-top: 12px;
 }
 .spec-diff__section-head {
@@ -241,8 +241,8 @@ onMounted(() => {
 }
 .spec-diff__delta {
   margin-left: auto;
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  font-size: var(--ui-font-caption, 12.5px);
 }
 .spec-diff__columns {
   display: grid;
@@ -250,18 +250,18 @@ onMounted(() => {
   gap: 12px;
 }
 .spec-diff__col-label {
-  color: var(--admin-text-muted);
-  font-size: var(--admin-font-size-caption);
+  color: var(--ui-label-3, rgba(60, 60, 67, 0.5));
+  font-size: var(--ui-font-caption, 12.5px);
   margin-bottom: 4px;
 }
 .spec-diff__body {
   margin: 0;
   padding: 8px;
-  background: var(--admin-surface-subtle);
+  background: var(--ui-surface-subtle, #f7f8fb);
   border-radius: 4px;
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: var(--admin-font-size-dense);
+  font-size: var(--ui-font-body, 13px);
   line-height: 1.6;
   max-height: 320px;
   overflow: auto;

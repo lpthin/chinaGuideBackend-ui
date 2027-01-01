@@ -1,11 +1,12 @@
 <template>
   <div class="interaction-page">
-    <!-- 口径说明已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号 -->
+    <!-- 口径说明已搬进引导机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号；顶栏另给一颗「口径说明」开 Sheet -->
     <PageTitle>
       <template #extra>
         <a-space wrap>
           <a-button id="interaction-open-config" @click="configOpen = true">互动设置</a-button>
           <a-button id="interaction-open-seed" @click="seedOpen = true">排产计划</a-button>
+          <a-button id="interaction-open-explain" @click="explainOpen = true">口径说明</a-button>
         </a-space>
       </template>
     </PageTitle>
@@ -16,44 +17,44 @@
       互动设置、待审评论、排产计划与补写异常指标都按客户分开：请先在右上角切到「客户」并选一家，再读、再改。平台档这里不发业务请求。
     </p>
 
-    <!-- 页头收成七张数字卡（样式走 admin-tokens.less 的 .admin-kpi）：
+    <!-- 页头收成七张纯白数字卡（--ui-surface / hairline / radius-tile / shadow-card）：
          前四张是「等我处理」里只数读者写的那一个数与队列 counts 里的待审/已对外/已驳回，
          后三张是补写异常三项（还在等时刻 / 到点没补 / 补写失败）——需要盯的都摆在页面上，不再另开总账抽屉。
          「只数读者写的」必须写出来——下面队列那一行数的是全部评论，两个数天生不一样。 -->
     <div class="interaction-head-block">
       <div class="interaction-head">
-        <div class="admin-kpi admin-kpi--primary">
+        <div class="head-tile head-tile--primary">
           <b class="interaction-head__value" data-kpi="pendingReaderComments">{{ statsCountValue('pendingReaderComments') }}</b>
           <span class="interaction-head__label">等我处理的读者评论
             <ExplainHint text="只数读者写的，不含系统补的" />
           </span>
         </div>
-        <div class="admin-kpi admin-kpi--wait">
+        <div class="head-tile head-tile--wait">
           <b class="interaction-head__value" data-kpi="pending">{{ queueCountValue('pending') }}</b>
           <span class="interaction-head__label">待审（全部评论）</span>
         </div>
-        <div class="admin-kpi admin-kpi--success">
+        <div class="head-tile head-tile--success">
           <b class="interaction-head__value" data-kpi="approved">{{ queueCountValue('approved') }}</b>
           <span class="interaction-head__label">已对外</span>
         </div>
-        <div class="admin-kpi admin-kpi--fail">
+        <div class="head-tile head-tile--fail">
           <b class="interaction-head__value" data-kpi="rejected">{{ queueCountValue('rejected') }}</b>
           <span class="interaction-head__label">已驳回</span>
         </div>
-        <div class="admin-kpi admin-kpi--wait">
+        <div class="head-tile head-tile--wait">
           <b class="interaction-head__value" data-kpi="seedPending">{{ statsCountValue('seedPending') }}</b>
           <span class="interaction-head__label">还在等时刻的补写计划</span>
-          <a-button size="small" type="link" style="padding: 0" @click="openSeedPlan">查看计划</a-button>
+          <a-button size="small" type="link" class="head-tile__link" @click="openSeedPlan">查看计划</a-button>
         </div>
-        <div class="admin-kpi">
+        <div class="head-tile">
           <b class="interaction-head__value" data-kpi="seedSkipped">{{ statsCountValue('seedSkipped') }}</b>
           <span class="interaction-head__label">到点没补（已说明原因）</span>
-          <a-button size="small" type="link" style="padding: 0" @click="openSeedPlan">查看计划</a-button>
+          <a-button size="small" type="link" class="head-tile__link" @click="openSeedPlan">查看计划</a-button>
         </div>
-        <div class="admin-kpi admin-kpi--fail">
+        <div class="head-tile head-tile--fail">
           <b class="interaction-head__value" data-kpi="seedFailed">{{ statsCountValue('seedFailed') }}</b>
           <span class="interaction-head__label">补写失败</span>
-          <a-button size="small" type="link" style="padding: 0" @click="openSeedPlan">查看失败计划</a-button>
+          <a-button size="small" type="link" class="head-tile__link" @click="openSeedPlan">查看失败计划</a-button>
         </div>
       </div>
     </div>
@@ -61,12 +62,21 @@
     <!-- 读失败就老实说读失败：补写异常三格摆 —，不拿 0 冒充「真的没有」 -->
     <p v-if="statsError" class="stats-error">
       补写异常指标没读到：{{ statsError }}
-      <a-button size="small" type="link" style="padding: 0" @click="loadStats">重新读取</a-button>
+      <a-button size="small" type="link" class="head-tile__link" @click="loadStats">重新读取</a-button>
     </p>
 
+    <!-- 顶部分段（Spec §10 I 收件箱）：待审评论 / 已通过 / 点赞明细。
+         评论两档与队列那五档筛选共用一个 statusFilter（「已通过」= 已对外那一格），不另发第二份请求；
+         点赞明细只读总账里那两格点赞数 + 当前队列里出现过的文章，同样不发新请求。 -->
+    <div class="interaction-views">
+      <UiSegmented v-model="viewMode" :options="viewOptions" size="md" aria-label="读者互动视图" />
+    </div>
+
     <!-- 待审评论这一块的壳走 Spec-Q 的 RecordListPage（B 型：第一条读数是「等我处理」）。
-         这一屏不止一块，所以是 `section` 形：页头由上面那份 PageTitle 摆，这里只报这一块是谁。 -->
+         这一屏不止一块，所以是 `section` 形：页头由上面那份 PageTitle 摆，这里只报这一块是谁。
+         点一行正文的「看全文」从右侧抽屉看全文与机器判语（左列表右详情那一半交给抽屉，列表照旧横向可滚）。 -->
     <record-list-page
+      v-if="viewMode !== 'likes'"
       section
       card-title="待审评论"
       :loading="queueLoading"
@@ -97,26 +107,7 @@
       <template #actions>
         <a-space wrap>
           <a-button size="small" :loading="queueLoading" :disabled="queueLoading" @click="reloadQueue">刷新</a-button>
-          <template v-if="canManage">
-            <span v-if="selectedIds.length" class="muted">已选 {{ selectedIds.length }} 条</span>
-            <a-button size="small" type="link" @click="selectAllOnPage">全选本页</a-button>
-            <a-button
-              v-if="selectedIds.length"
-              id="interaction-batch-approve"
-              size="small"
-              type="primary"
-              :loading="batchLoading" :disabled="batchLoading"
-              @click="runBatch('approve')"
-            >批量放行</a-button>
-            <a-button
-              v-if="selectedIds.length"
-              id="interaction-batch-reject"
-              size="small"
-              danger
-              :loading="batchLoading" :disabled="batchLoading"
-              @click="runBatch('reject')"
-            >批量驳回</a-button>
-          </template>
+          <a-button v-if="canManage" size="small" type="link" @click="selectAllOnPage">全选本页</a-button>
         </a-space>
       </template>
       <template #bodyCell="{ column, record }">
@@ -183,6 +174,46 @@
       </template>
     </record-list-page>
 
+    <!-- 点赞明细（Spec §10）：汇总条读总账里那两格点赞数（读不到就摆 —），
+         下面是当前队列里出现过的文章按文章归并的评论条数——点赞按客户汇总，后端没有按文章拆的明细口。 -->
+    <template v-else>
+      <UiCard class="likes-card" padding="md">
+        <div class="likes-summary">
+          <div class="likes-stat">
+            <b class="likes-stat__value">{{ statsCountValue('virtualLikes') }}</b>
+            <span class="likes-stat__label">系统按开关补的点赞</span>
+          </div>
+          <div class="likes-stat">
+            <b class="likes-stat__value">{{ statsCountValue('readerLikes') }}</b>
+            <span class="likes-stat__label">真人点的点赞</span>
+          </div>
+          <div class="likes-stat likes-stat--accent">
+            <b class="likes-stat__value">{{ likesTotalValue }}</b>
+            <span class="likes-stat__label">点赞合计</span>
+          </div>
+        </div>
+        <p class="likes-caption">点赞数按客户汇总（来自总账），不按文章拆分；下面的文章列表按当前队列这一档里出现过的文章归并评论条数，只读。</p>
+      </UiCard>
+
+      <UiCard class="likes-card" padding="md">
+        <h4 class="likes-card__title">文章列表</h4>
+        <ul v-if="likeArticles.length" class="like-articles">
+          <li v-for="item in likeArticles" :key="item.title" class="like-article">
+            <span class="like-article__title">{{ item.title }}</span>
+            <span class="like-article__meta">
+              这一档评论 {{ formatNumber(item.total) }} 条 · 最近一条 {{ formatDateTime(item.latestAt, true) }}
+            </span>
+          </li>
+        </ul>
+        <UiEmpty
+          v-else
+          size="sm"
+          title="这一档还没有文章"
+          description="队列里没有行，按文章归并也就空着——不是「这一家没有点赞」。"
+        />
+      </UiCard>
+    </template>
+
     <interaction-comment-drawer
       v-model:open="detailOpen"
       :comment="detailComment"
@@ -227,6 +258,63 @@
       :not-sent="seedNotSent"
       @reload="loadSeedTasks"
     />
+
+    <!-- 批量放行 / 驳回：勾上之后从底部浮出的玻璃条（玻璃只用于浮层），
+         一次上限 50 条、不跨页；那颗蓝色实心主按钮一屏只有这一颗。
+         入场走 CSS 动画而不是 Transition：批量成功之后那条得立刻从 DOM 里退场，不留一份「已选」的旧读数 -->
+    <div v-if="canManage && selectedIds.length > 0" class="batch-bar" role="region" aria-label="批量操作">
+      <span class="batch-bar__count">已选 {{ selectedIds.length }} 条</span>
+      <a-button
+        id="interaction-batch-approve"
+        size="small"
+        type="primary"
+        :loading="batchLoading"
+        :disabled="batchLoading"
+        @click="runBatch('approve')"
+      >批量放行</a-button>
+      <a-button
+        id="interaction-batch-reject"
+        size="small"
+        danger
+        :loading="batchLoading"
+        :disabled="batchLoading"
+        @click="runBatch('reject')"
+      >批量驳回</a-button>
+      <button type="button" class="batch-bar__ghost" @click="clearSelection">取消选择</button>
+    </div>
+
+    <!-- 口径说明 Sheet：把页头那两个「待处理」数、后端那句 disclosure 与补写异常三项的口径收在一处 -->
+    <UiSheet
+      v-model:open="explainOpen"
+      title="口径说明"
+      :width="520"
+      confirm-text="知道了"
+      :show-cancel="false"
+    >
+      <section class="explain-block">
+        <h4 class="explain-block__title">两个「待处理」数不是同一个</h4>
+        <p class="explain-block__text">
+          页头「等我处理的读者评论」只数读者写的，不含系统补的；队列读数那一行数的是这一档的全部评论，读者写的和系统补的都在内。
+        </p>
+        <p class="explain-block__text">{{ QUEUE_COUNT_PAREN }}</p>
+      </section>
+      <section class="explain-block">
+        <h4 class="explain-block__title">系统替你补了多少</h4>
+        <p class="explain-block__text">{{ disclosure || '这一家还没读到开关口径（平台档或配置读失败时会是这样）。' }}</p>
+      </section>
+      <section class="explain-block">
+        <h4 class="explain-block__title">补写异常那三项</h4>
+        <p class="explain-block__text">
+          「还在等时刻的补写计划」是排产里还没到点的条数；「到点没补（已说明原因）」是到点跳过且带原因的条数；「补写失败」是到点执行失败的条数。
+        </p>
+      </section>
+      <section class="explain-block">
+        <h4 class="explain-block__title">几个状态与动作</h4>
+        <p class="explain-block__text">
+          「已对外」的评论前台会显示；「已摘除」是从站点撤下但查得回来、也放得回去；「已驳回」不能再改状态；「已通过」那一档可以撤回（摘除）。
+        </p>
+      </section>
+    </UiSheet>
   </div>
 </template>
 
@@ -237,6 +325,7 @@ import RecordListPage from '../../components/RecordListPage.vue'
 import InteractionConfigDrawer from './interaction/InteractionConfigDrawer.vue'
 import InteractionSeedPlanDrawer from './interaction/InteractionSeedPlanDrawer.vue'
 import InteractionCommentDrawer from './interaction/InteractionCommentDrawer.vue'
+import { UiCard, UiEmpty, UiSegmented, UiSheet } from '../../components/ui'
 import {
   interactionApi,
   type InteractionCommentItem,
@@ -248,7 +337,7 @@ import {
 } from '../../api/interaction'
 import { useAuthStore } from '../../stores/auth'
 import { useReaderInteractionOpen } from '../../composables/useReaderInteractionOpen'
-import { formatNumber } from '../../utils/format'
+import { formatDateTime, formatNumber } from '../../utils/format'
 import { JUMP_BACK_NOTICE, asEmptyReason, shouldJumpBackToFirstPage, type EmptyReason } from '../../utils/emptyPage'
 import PageTitle from '../../components/PageTitle.vue'
 import ExplainHint from '../../components/ExplainHint.vue'
@@ -256,7 +345,7 @@ import { ROBOT_PAGE_CARDS } from '../../copy/robot'
 import { useRobotNotices } from '../../composables/useRobotNotices'
 
 /**
- * 后台「读者互动」（P9-C，G-08；Spec-R R1 重排）。
+ * 后台「读者互动」（P9-C，G-08；Spec-R R1 重排；全站 UI 升级 Spec §10 I 收件箱）。
  *
  * 这一页最坏的形状是「开关开着，但补了多少、什么时候补、哪几条已经对外，租户一个都看不到」——
  * 那就是谎报。所以 `disclosure` 那句实话交给引导机器人原样念出（后端发什么念什么），
@@ -284,6 +373,8 @@ const { syncReaderInteraction } = useReaderInteractionOpen()
 
 const configOpen = ref(false)
 const seedOpen = ref(false)
+/** 口径说明 Sheet：页头那颗「口径说明」开它 */
+const explainOpen = ref(false)
 // 页首口径说明与后端那句 disclosure 都交给机器人（SPEC-UI-11 R-9）：首访说一句，全文在页头问号
 const robot = useRobotNotices()
 
@@ -320,6 +411,35 @@ const seedEmptyLine = ref('')
 const seedEmptyReason = ref<EmptyReason>(null)
 
 /**
+ * 顶部分段（Spec §10 I 收件箱）：待审评论 / 已通过 / 点赞明细。
+ * 评论两档与下面那五档筛选共用同一格 `statusFilter`（「已通过」就是「已对外」那一档），
+ * 换档只发队列那一发（与点 chip 同一条路，页数回 1、勾选清掉）；
+ * 点赞明细只读总账与当前队列，不发新请求。
+ */
+const likesView = ref(false)
+const viewOptions = [
+  { label: '待审评论', value: 'review' },
+  { label: '已通过', value: 'approved' },
+  { label: '点赞明细', value: 'likes' }
+]
+const viewMode = computed<string>({
+  get: () => (likesView.value ? 'likes' : statusFilter.value === 'approved' ? 'approved' : 'review'),
+  set: (value: string | number) => {
+    const next = String(value)
+    if (next === 'likes') {
+      likesView.value = true
+      return
+    }
+    likesView.value = false
+    const target = next === 'approved' ? 'approved' : 'pending'
+    if (statusFilter.value !== target) {
+      statusFilter.value = target
+      reloadQueue()
+    }
+  }
+})
+
+/**
  * 五档筛选（Q8 拍的「一排带计数的选项」）。「已摘除」是一档，不是一个查不回来的动作（那一条拍板）；
  * 「全部」把已摘除也算进来，所以四个数相加就是这一家现在查得到的全部评论。
  * 计数只认后端 `counts` 那一格：平台档 / 读失败时没有数，chip 只摆档名，不编一个 0。
@@ -348,6 +468,8 @@ const statusChips = computed(() => {
 
 function pickStatus(value: string) {
   if (statusFilter.value === value) return
+  // 点筛选就回到评论视图：点赞明细是另一块，不能留着一个旧的档标
+  likesView.value = false
   statusFilter.value = value
   reloadQueue()
 }
@@ -360,6 +482,32 @@ function statsCountValue(key: keyof InteractionStats): string {
   if (isPlatformMode.value || statsError.value || !stats.value) return '—'
   return formatNumber(stats.value[key] ?? 0)
 }
+
+/** 点赞明细的汇总条来自总账那两格（系统补的 + 真人点的）；读不到摆 —，不编 0 */
+const likesTotalValue = computed(() => {
+  if (isPlatformMode.value || statsError.value || !stats.value) return '—'
+  return formatNumber((stats.value.virtualLikes ?? 0) + (stats.value.readerLikes ?? 0))
+})
+
+/**
+ * 点赞明细里的「文章列表」：后端没有按文章拆的点赞口，这里只按当前队列这一档里出现过的文章归并，
+ * 说的是评论条数与最近一条的时间，不冒充点赞数。
+ */
+const likeArticles = computed(() => {
+  const map = new Map<string, { title: string, total: number, latestAt: string }>()
+  for (const row of comments.value) {
+    const title = row.articleTitle || '（没有标题的文章）'
+    const current = map.get(title)
+    const createdAt = row.createdAt || ''
+    if (current) {
+      current.total += 1
+      if (createdAt && createdAt > current.latestAt) current.latestAt = createdAt
+    } else {
+      map.set(title, { title, total: 1, latestAt: createdAt })
+    }
+  }
+  return [...map.values()]
+})
 
 /** 原来缀在读数行尾的括号注释：整句原文不变，仍挂在隐藏的读数行里供守卫测试核对 */
 const QUEUE_COUNT_PAREN = '（这四个数按这一家全部评论分开数，读者写的和系统补的都在内，不随下面的状态筛选变）'
@@ -592,6 +740,10 @@ function reloadQueue() {
 /** 勾选上限与后端同数（50）：超了当场说，不让人勾完一整页点下去才被后端拒 */
 const BATCH_MAX = 50
 
+function clearSelection() {
+  selectedIds.value = []
+}
+
 function toggleSelect(id: number, checked: boolean) {
   if (checked) {
     if (selectedIds.value.length >= BATCH_MAX) {
@@ -718,26 +870,28 @@ onMounted(() => {
 </script>
 
 <style scoped lang="less">
-/* 这一屏是「页头 + 七张数字卡 + 队列」，块与块的间距只在这一处定 */
+/* 这一屏是「页头 + 七张数字卡 + 顶部分段 + 队列」，块与块的间距只在这一处定 */
 .interaction-page {
   width: 100%;
-  padding: 0;
+  padding: 0 0 24px;
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-2);
+  gap: var(--ui-gap);
+  font-family: var(--ui-font-family);
+  color: var(--ui-label);
 }
 
 /* 前置条件说明：一行灰字，不占色块（SPEC-UI-11 B 类） */
 .scope-hint {
   margin: 0;
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
-/* 页头收成七张数字卡（.admin-kpi）：主卡=读者写的待评，橙/绿/红=队列 counts 的待审/已对外/已驳回，
+/* 页头收成七张纯白数字卡：主卡=读者写的待评，橙/绿/红=队列 counts 的待审/已对外/已驳回，
    后三张=补写异常三项（还在等时刻 / 到点没补 / 补写失败）。
-   七张固定一排（minmax(0,1fr) 防止长标签把列撑宽）。 */
+   七张固定一排（minmax(0,1fr) 防止长标签把列撑宽）；内容卡片一律纯白、不透明、不模糊。 */
 .interaction-head-block {
   display: flex;
   flex-direction: column;
@@ -747,12 +901,75 @@ onMounted(() => {
 .interaction-head {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: var(--admin-space-2);
+  gap: var(--ui-gap);
+
+  &__value {
+    display: block;
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-label);
+  }
 
   &__label {
-    font-size: var(--admin-font-size-dense);
-    color: var(--admin-text-secondary);
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
     line-height: 1.4;
+  }
+}
+
+.head-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 11px 14px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-left-width: 3px;
+  border-radius: var(--ui-radius-tile);
+  box-shadow: var(--ui-shadow-card);
+
+  &__link {
+    align-self: flex-start;
+    height: auto;
+    padding: 0;
+    font-size: var(--ui-font-caption);
+    color: var(--ui-accent-text);
+  }
+
+  &--primary {
+    border-left-color: var(--ui-accent);
+
+    .interaction-head__value {
+      color: var(--ui-accent-text);
+    }
+  }
+
+  &--success {
+    border-left-color: var(--ui-green-text);
+
+    .interaction-head__value {
+      color: var(--ui-green-text);
+    }
+  }
+
+  &--wait {
+    border-left-color: var(--ui-orange-text);
+
+    .interaction-head__value {
+      color: var(--ui-orange-text);
+    }
+  }
+
+  &--fail {
+    border-left-color: var(--ui-danger-text);
+
+    .interaction-head__value {
+      color: var(--ui-danger-text);
+    }
   }
 }
 
@@ -775,45 +992,123 @@ onMounted(() => {
   display: none;
 }
 
+/* 顶部分段：玻璃只用于工具控件，分段滑块自身的动效由 UiSegmented 给 */
+.interaction-views {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* 统计读失败那一句：小字一行，不占色块 */
 .stats-error {
   margin: 0;
-  color: var(--admin-danger-text);
-  font-size: var(--admin-font-size-dense);
-  line-height: 20px;
+  color: var(--ui-danger-text);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
 }
 
 .muted {
-  color: var(--admin-text-secondary);
-  font-size: var(--admin-font-size-dense);
+  color: var(--ui-label-2);
+  font-size: var(--ui-font-caption);
 }
 
-/* Q8：五个档平铺成一排，计数跟在档名后面；选中的那颗反白 */
+/* 队列卡：纯白内容卡，圆角 16 / hairline / shadow-card */
+.interaction-page :deep(.record-list-page .ant-card) {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.interaction-page :deep(.record-list-page .ant-card-head) {
+  border-bottom: 1px solid var(--ui-hairline);
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+}
+
+.interaction-page :deep(.ant-table) {
+  background: var(--ui-surface);
+  color: var(--ui-label);
+  font-size: var(--ui-font-body);
+}
+
+.interaction-page :deep(.ant-table-thead > tr > th) {
+  background: var(--ui-surface-subtle) !important;
+  color: var(--ui-label-2) !important;
+  font-size: var(--ui-font-caption);
+}
+
+.interaction-page :deep(.ant-table-tbody > tr > td) {
+  border-bottom-color: var(--ui-hairline);
+  color: var(--ui-label);
+}
+
+/* 通过 / 隐藏之后队列重新取回来，新行淡入（配合旧的收拢：行高由表格自己收） */
+.interaction-page :deep(.ant-table-tbody > tr) {
+  animation: interaction-row-in var(--ui-dur-popover) var(--ui-ease-spring) both;
+}
+
+@keyframes interaction-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Q8：五个档平铺成一排，计数跟在档名后面；选中的那颗走主色浅底 + 主色字（不占蓝色实心按钮） */
 .status-chips {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--admin-space-1);
+  gap: 6px;
 }
 
 .status-chip {
-  border: 1px solid var(--admin-border-color, var(--admin-border-soft));
-  background: transparent;
-  border-radius: 999px;
-  padding: 2px 12px;
-  font-size: var(--admin-font-size-dense);
-  color: var(--admin-text-secondary);
+  border: 1px solid var(--ui-hairline);
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius-pill);
+  padding: 3px 12px;
+  font-family: inherit;
+  font-size: var(--ui-font-caption);
+  line-height: 1.5;
+  color: var(--ui-label-2);
   cursor: pointer;
+  transition:
+    background var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    border-color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-press);
+
+  &:hover {
+    background: var(--ui-fill-hover);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ui-accent);
+    outline-offset: 1px;
+  }
 
   &--active {
-    background: var(--admin-primary);
-    border-color: var(--admin-primary);
-    color: #fff;
+    background: var(--ui-accent-soft);
+    border-color: color-mix(in srgb, var(--ui-accent) 34%, transparent);
+    color: var(--ui-accent-text);
+    font-weight: 600;
   }
 
   &__count {
     margin-left: 4px;
-    font-variant-numeric: var(--admin-font-nums);
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -826,10 +1121,205 @@ onMounted(() => {
   overflow: hidden;
   word-break: break-word;
   line-height: 1.6;
+  color: var(--ui-label);
 
   &__more {
     padding-left: 0;
     height: auto;
+    font-size: var(--ui-font-caption);
+    color: var(--ui-accent-text);
+  }
+}
+
+/* 点赞明细：汇总条 + 按文章归并的文章列表 */
+.likes-card {
+  gap: 0;
+}
+
+.likes-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ui-gap);
+}
+
+.likes-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 14px;
+  background: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-hairline);
+  border-radius: var(--ui-radius-tile);
+
+  &__value {
+    font-size: var(--ui-font-metric);
+    font-weight: var(--ui-font-metric-weight);
+    line-height: var(--ui-font-metric-line);
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-label);
+  }
+
+  &__label {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+  }
+
+  &--accent {
+    background: var(--ui-accent-soft);
+    border-color: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+
+    .likes-stat__value {
+      color: var(--ui-accent-text);
+    }
+  }
+}
+
+.likes-caption {
+  margin: 10px 0 0;
+  color: var(--ui-label-3);
+  font-size: var(--ui-font-caption);
+  line-height: var(--ui-font-caption-line);
+}
+
+.likes-card__title {
+  margin: 0 0 10px;
+  color: var(--ui-label);
+  font-size: var(--ui-font-section-title);
+  font-weight: var(--ui-font-section-title-weight);
+}
+
+.like-articles {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.like-article {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 2px;
+  border-top: 1px solid var(--ui-hairline);
+
+  &:first-child {
+    border-top: 0;
+  }
+
+  &__title {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__meta {
+    flex: none;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* 底部悬浮批量操作条：玻璃只用于浮层，选中后才出现 */
+.batch-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  color: var(--ui-label);
+  background: var(--ui-glass-popover-bg);
+  border: 1px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-pill);
+  box-shadow: var(--ui-shadow-overlay);
+  -webkit-backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  backdrop-filter: blur(var(--ui-glass-popover-blur)) saturate(var(--ui-glass-popover-saturate));
+  transform: translateX(-50%);
+  animation: batch-bar-in var(--ui-dur-popover) var(--ui-ease-spring) both;
+
+  &__count {
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__ghost {
+    height: 28px;
+    padding: 0 8px;
+    color: var(--ui-label-2);
+    font-family: inherit;
+    font-size: var(--ui-font-caption);
+    line-height: 1;
+    white-space: nowrap;
+    background: transparent;
+    border: 0;
+    border-radius: var(--ui-radius-btn);
+    cursor: pointer;
+    transition:
+      background var(--ui-dur-fast) ease,
+      color var(--ui-dur-fast) ease;
+
+    &:hover {
+      color: var(--ui-label);
+      background: var(--ui-fill-hover);
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--ui-accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+@keyframes batch-bar-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+
+/* 口径说明 Sheet 里的小块 */
+.explain-block {
+  &__title {
+    margin: 0 0 4px;
+    color: var(--ui-label);
+    font-size: var(--ui-font-body);
+    font-weight: 600;
+  }
+
+  &__text {
+    margin: 0 0 6px;
+    color: var(--ui-label-2);
+    font-size: var(--ui-font-caption);
+    line-height: 1.65;
+  }
+}
+
+@media (max-width: 720px) {
+  .likes-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interaction-page :deep(.ant-table-tbody > tr),
+  .batch-bar {
+    animation: none;
   }
 }
 </style>
