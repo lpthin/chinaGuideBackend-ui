@@ -29,6 +29,10 @@ export const ADMIN_THEME_TOKEN = {
   colorInfo: '#0071ec',
   colorLink: '#0062ce',
   colorSuccess: '#1f7a36',
+  // 2027-01-02：antd 用 colorSuccess 当色板基准反推浅底色，深绿种子会被算成灰绿（如 rgb(175,186,176)）；
+  // 这里直接钉住成功的浅底与边框，保证「审核通过」等 success 标签是干净的浅绿而不是灰绿。
+  colorSuccessBg: '#e7f5ec',
+  colorSuccessBorder: '#b6dfc5',
   colorWarning: '#b76300',
   colorError: '#d70015',
   colorText: '#1d1d1f',
@@ -55,6 +59,8 @@ export interface AdminSkinThemeToken {
   colorInfo: string
   colorLink: string
   colorSuccess: string
+  colorSuccessBg?: string
+  colorSuccessBorder?: string
   colorWarning: string
   colorError: string
   colorText: string
@@ -75,6 +81,8 @@ export const ADMIN_SKIN_THEME_TOKENS: Record<AdminSkinName, AdminSkinThemeToken>
     colorInfo: '#0071ec',
     colorLink: '#0062ce',
     colorSuccess: '#1f7a36',
+    colorSuccessBg: '#e7f5ec',
+    colorSuccessBorder: '#b6dfc5',
     colorWarning: '#b76300',
     colorError: '#d70015',
     colorText: '#1d1d1f',
@@ -91,6 +99,8 @@ export const ADMIN_SKIN_THEME_TOKENS: Record<AdminSkinName, AdminSkinThemeToken>
     colorInfo: '#b4462f',
     colorLink: '#9a3a25',
     colorSuccess: '#2f7d46',
+    colorSuccessBg: '#eaf4ec',
+    colorSuccessBorder: '#bfdcc8',
     colorWarning: '#b76300',
     colorError: '#c0261c',
     colorText: '#2b2620',
@@ -108,6 +118,8 @@ export const ADMIN_SKIN_THEME_TOKENS: Record<AdminSkinName, AdminSkinThemeToken>
     colorInfo: '#0f766e',
     colorLink: '#0b665e',
     colorSuccess: '#1f7a36',
+    colorSuccessBg: '#e6f4ee',
+    colorSuccessBorder: '#b3dcc9',
     colorWarning: '#b76300',
     colorError: '#c0261c',
     colorText: '#1b2423',
@@ -125,6 +137,8 @@ export const ADMIN_SKIN_THEME_TOKENS: Record<AdminSkinName, AdminSkinThemeToken>
     colorInfo: '#2f6bf0',
     colorLink: '#8ab4ff',
     colorSuccess: '#4fd16b',
+    colorSuccessBg: 'rgba(79, 209, 107, 0.16)',
+    colorSuccessBorder: 'rgba(79, 209, 107, 0.36)',
     colorWarning: '#ff9f0a',
     colorError: '#ff6961',
     colorText: '#eef3fb',
@@ -143,6 +157,8 @@ export const ADMIN_SKIN_THEME_TOKENS: Record<AdminSkinName, AdminSkinThemeToken>
     colorInfo: '#533afd',
     colorLink: '#4b34e0',
     colorSuccess: '#0e9f6e',
+    colorSuccessBg: '#e6f6f1',
+    colorSuccessBorder: '#a7dccb',
     colorWarning: '#d97706',
     colorError: '#df1b41',
     colorText: '#0a2540',
@@ -161,6 +177,8 @@ export const ADMIN_SKIN_THEME_TOKENS: Record<AdminSkinName, AdminSkinThemeToken>
     colorInfo: '#5e6ad2',
     colorLink: '#828fff',
     colorSuccess: '#27a644',
+    colorSuccessBg: 'rgba(39, 166, 68, 0.18)',
+    colorSuccessBorder: 'rgba(39, 166, 68, 0.38)',
     colorWarning: '#f2c94c',
     colorError: '#ff6369',
     colorText: '#f7f8f8',
@@ -179,6 +197,8 @@ export const ADMIN_SKIN_THEME_TOKENS: Record<AdminSkinName, AdminSkinThemeToken>
     colorInfo: '#5645d4',
     colorLink: '#4c3dc4',
     colorSuccess: '#1aae39',
+    colorSuccessBg: '#e9f7ec',
+    colorSuccessBorder: '#b9e3c2',
     colorWarning: '#dd5b00',
     colorError: '#e03131',
     colorText: '#37352f',

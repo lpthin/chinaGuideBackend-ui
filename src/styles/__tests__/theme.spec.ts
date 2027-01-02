@@ -160,6 +160,10 @@ describe('后台主题单源（styles/theme.ts）', () => {
       const token = ADMIN_SKIN_THEME_TOKENS[skin]
       expect(token.colorPrimary, `${skin} 缺 colorPrimary`).toBeTruthy()
       expect(token.colorInfo, `${skin} 的 info 必须并到主色`).toBe(token.colorPrimary)
+      // 2027-01-02：antd 拿深绿 colorSuccess 反推浅底色会算出灰绿（审核通过标签发脏），
+      // 每套皮肤都必须显式给出干净的浅绿底与描边。
+      expect(token.colorSuccessBg, `${skin} 缺 colorSuccessBg`).toBeTruthy()
+      expect(token.colorSuccessBorder, `${skin} 缺 colorSuccessBorder`).toBeTruthy()
       const block = (less.match(new RegExp(`html\\[data-admin-skin='${skin}'\\]\\s*\\{([\\s\\S]*?)\\n\\}`)) || [])[1] ?? ''
       expect(block, `${skin} 的令牌块没找到`).toContain(`--ui-accent: ${token.colorPrimary};`)
       for (const name of coreTokens) {
