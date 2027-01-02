@@ -3258,28 +3258,28 @@ onMounted(() => {
   border-radius: var(--ui-radius-sm);
 
   &--src {
-    color: var(--ui-surface);
-    background: var(--ui-label);
-    border-color: var(--ui-label);
+    color: #fff;
+    background: var(--ui-accent-fill);
+    border-color: transparent;
   }
 
   &--ok {
-    color: var(--ui-green-text);
-    background: var(--ui-surface-subtle);
-    border-color: var(--ui-green-text);
+    color: var(--ui-accent-text);
+    background: var(--ui-accent-soft);
+    border-color: transparent;
   }
 
   &--stale {
     color: var(--ui-orange-text);
-    background: var(--ui-surface-subtle);
-    border-color: var(--ui-orange-text);
+    background: var(--ui-orange-soft);
+    border-color: transparent;
   }
 
   &--miss,
   &--failed {
     color: var(--ui-danger-text);
-    background: var(--ui-surface-subtle);
-    border-color: var(--ui-danger-text);
+    background: var(--ui-danger-soft);
+    border-color: transparent;
   }
 }
 
