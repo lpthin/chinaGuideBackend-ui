@@ -51,7 +51,9 @@ describe('后台主题单源（styles/theme.ts）', () => {
     expect(ADMIN_THEME_TOKEN.colorPrimary).toBe('#0071ec')
     expect(ADMIN_THEME_TOKEN.colorInfo).toBe(ADMIN_THEME_TOKEN.colorPrimary)
     const less = sourceOf('src/styles/admin-tokens.less').replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(less).toContain('--admin-primary: #0071ec;')
+    // 2027-01-02 换肤重写：--ui-accent 是唯一颜色真相，--admin-primary 退成别名跟着它走
+    expect(less).toContain('--ui-accent: #0071ec;')
+    expect(less).toContain('--admin-primary: var(--ui-accent);')
   })
 
   it('语义色的令牌自己得指着 theme.ts，且站点内容那四页不再抄十六进制（Spec-Q P1）', () => {
@@ -59,8 +61,10 @@ describe('后台主题单源（styles/theme.ts）', () => {
     const tokenValue = (name: string) =>
       (less.match(new RegExp(`${name}:\\s*([^;]+);`)) || [])[1]?.trim()
     // 令牌若指向另一支抄来的色，「单源」只是把抄写挪了个地方
-    expect(tokenValue('--admin-warning-text')).toBe(ADMIN_THEME_TOKEN.colorWarning)
-    expect(tokenValue('--admin-danger-text')).toBe(ADMIN_THEME_TOKEN.colorError)
+    expect(tokenValue('--ui-orange-text')).toBe(ADMIN_THEME_TOKEN.colorWarning)
+    expect(tokenValue('--ui-danger-text')).toBe(ADMIN_THEME_TOKEN.colorError)
+    expect(tokenValue('--admin-warning-text')).toBe('var(--ui-orange-text)')
+    expect(tokenValue('--admin-danger-text')).toBe('var(--ui-danger-text)')
 
     for (const file of [
       'src/views/portal/BannerManageView.vue',
@@ -138,16 +142,35 @@ describe('后台主题单源（styles/theme.ts）', () => {
     expect(main).toMatch(/theme\s*:\s*themeConfig\.value/)
   })
 
-  it('三套品牌肤（Stripe / Linear / Notion）：antd 覆盖 token 的 info 并到主色，且与 less 令牌同值', () => {
+  it('七套皮肤：antd 覆盖 token 的 info 并到主色，且与 less 令牌同值；每套都整族覆盖 --ui-*', () => {
     // 与上一档同理：antd 的 colorInfo 不跟 colorPrimary 走，覆盖项里漏了它就是「同一屏两支主色」；
-    // less 那边的 --admin-primary 与这里必须同值，否则按钮一块色、页面自绘另一块色。
+    // less 那边的 --ui-accent 与这里必须同值，否则按钮一块色、页面自绘另一块色。
+    // 2027-01-02 换肤重写后七套皮肤都必须真的覆盖核心令牌（旧版只覆盖 --admin-*，
+    // 而全站页面只读 --ui-*，于是切肤几乎看不出变化）。
     const less = sourceOf('src/styles/admin-tokens.less').replace(/\/\*[\s\S]*?\*\//g, '')
-    for (const skin of ['stripe', 'linear', 'notion'] as const) {
+    const skins = ['frost', 'xuan', 'stone', 'ink', 'stripe', 'linear', 'notion'] as const
+    const coreTokens = [
+      '--ui-page-bg', '--ui-surface', '--ui-label', '--ui-label-2', '--ui-accent', '--ui-accent-fill',
+      '--ui-accent-hover', '--ui-accent-text', '--ui-accent-soft', '--ui-focus-ring', '--ui-hairline',
+      '--ui-glass-nav-bg', '--ui-glass-sheet-bg', '--ui-glass-popover-bg', '--ui-control-bg',
+      '--ui-shadow-card', '--ui-ambient-1', '--ui-segment-thumb'
+    ]
+    expect(Object.keys(ADMIN_SKIN_THEME_TOKENS).sort()).toEqual([...skins].sort())
+    for (const skin of skins) {
       const token = ADMIN_SKIN_THEME_TOKENS[skin]
       expect(token.colorPrimary, `${skin} 缺 colorPrimary`).toBeTruthy()
-      expect(token.colorInfo).toBe(token.colorPrimary)
+      expect(token.colorInfo, `${skin} 的 info 必须并到主色`).toBe(token.colorPrimary)
       const block = (less.match(new RegExp(`html\\[data-admin-skin='${skin}'\\]\\s*\\{([\\s\\S]*?)\\n\\}`)) || [])[1] ?? ''
-      expect(block, `${skin} 的令牌块没找到`).toContain(`--admin-primary: ${token.colorPrimary};`)
+      expect(block, `${skin} 的令牌块没找到`).toContain(`--ui-accent: ${token.colorPrimary};`)
+      for (const name of coreTokens) {
+        expect(block, `${skin} 的令牌块缺 ${name}：切肤时这一项不会变`).toContain(`${name}:`)
+      }
+    }
+    // 深色只给墨蓝与 Linear：其余皮肤若带 dark 会被 antd 深色算法盖成黑底
+    expect(ADMIN_SKIN_THEME_TOKENS.ink.dark).toBe(true)
+    expect(ADMIN_SKIN_THEME_TOKENS.linear.dark).toBe(true)
+    for (const skin of ['frost', 'xuan', 'stone', 'stripe', 'notion'] as const) {
+      expect(ADMIN_SKIN_THEME_TOKENS[skin].dark, `${skin} 不该走深色算法`).toBeFalsy()
     }
   })
 
@@ -192,7 +215,9 @@ describe('后台主题单源（styles/theme.ts）', () => {
     // 而 antd 4 的 CSS-in-JS 按组件元素各写一条 font-family，所以只挂 `body{...}` 那一层
     // 对表格头 / 按钮 / 表单标签根本不生效（2026-11-06 在门店页 7 个采样点实量，全部仍是 antd 那支）。
     const less = sourceOf('src/styles/admin-tokens.less').replace(/\/\*[\s\S]*?\*\//g, '')
-    const fromLess = (less.match(/--admin-font-family:\s*([\s\S]*?);/) || [])[1] ?? ''
+    // 2027-01-02 换肤重写：字体栈的真相收成 --ui-font-family，--admin-font-family 是它的别名
+    const fromLess = (less.match(/--ui-font-family:\s*([\s\S]*?);/) || [])[1] ?? ''
+    expect(less).toContain('--admin-font-family: var(--ui-font-family);')
     const fromToken = ADMIN_THEME_TOKEN.fontFamily
     // 两份都得真含中文字体：只写 -apple-system / Arial 那一套，中文照样落到 sans-serif 兜底，
     // 名字写错一档（比如少一个 'SC'）不会报错，只会静默退回默认字面。

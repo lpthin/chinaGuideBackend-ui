@@ -148,31 +148,31 @@ withDefaults(
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-ui-theme='light']) .ui-stat {
-    &__icon {
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-    }
+// 2027-01-02：深色图标底只跟两套深色皮肤走，不再跟系统 prefers-color-scheme。
+html[data-admin-skin='ink'] .ui-stat,
+html[data-admin-skin='linear'] .ui-stat {
+  &__icon {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
 
-    &--blue &__icon {
-      color: #6aa9ff;
-      background: linear-gradient(180deg, rgba(0, 113, 236, 0.34), rgba(0, 113, 236, 0.16));
-    }
+  &--blue &__icon {
+    color: #6aa9ff;
+    background: linear-gradient(180deg, rgba(0, 113, 236, 0.34), rgba(0, 113, 236, 0.16));
+  }
 
-    &--green &__icon {
-      color: #4fd16b;
-      background: linear-gradient(180deg, rgba(48, 209, 88, 0.28), rgba(48, 209, 88, 0.12));
-    }
+  &--green &__icon {
+    color: #4fd16b;
+    background: linear-gradient(180deg, rgba(48, 209, 88, 0.28), rgba(48, 209, 88, 0.12));
+  }
 
-    &--indigo &__icon {
-      color: #a8a6ff;
-      background: linear-gradient(180deg, rgba(94, 92, 230, 0.34), rgba(94, 92, 230, 0.14));
-    }
+  &--indigo &__icon {
+    color: #a8a6ff;
+    background: linear-gradient(180deg, rgba(94, 92, 230, 0.34), rgba(94, 92, 230, 0.14));
+  }
 
-    &--orange &__icon {
-      color: #ffb057;
-      background: linear-gradient(180deg, rgba(255, 159, 10, 0.3), rgba(255, 159, 10, 0.12));
-    }
+  &--orange &__icon {
+    color: #ffb057;
+    background: linear-gradient(180deg, rgba(255, 159, 10, 0.3), rgba(255, 159, 10, 0.12));
   }
 }
 </style>

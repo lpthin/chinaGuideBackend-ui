@@ -57,15 +57,16 @@ const head = createHead()
 const app = createApp({
   name: 'Root',
   setup() {
-    // 2026-12-19 三套品牌肤：主色 / 圆角跟着所选皮肤下发给 antd，Linear 走深色算法；
-    // 旧四套肤没有覆盖项，仍是 ADMIN_THEME_TOKEN 的默认值
+    // 2027-01-02 换肤重写：七套皮肤各自给出 antd 令牌覆盖（主色 / 文字 / 纸面 / 圆角），
+    // 深色皮肤（墨蓝 / Linear）按 dark 标记切深色算法；less 侧 --ui-* 同值，两边一起换。
     const skinStore = useAdminSkinStore()
     const themeConfig = computed(() => {
       const skin = skinStore.skin
       const override = (ADMIN_SKIN_THEME_TOKENS as Partial<Record<AdminSkin, AdminSkinThemeToken>>)[skin]
+      const { dark, ...token } = override || {}
       return {
-        algorithm: skin === 'linear' ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
-        token: { ...ADMIN_THEME_TOKEN, ...(override || {}) },
+        algorithm: dark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+        token: { ...ADMIN_THEME_TOKEN, ...token },
       }
     })
     return () => h(ConfigProvider, { theme: themeConfig.value, locale: zhCN }, () => h(App))

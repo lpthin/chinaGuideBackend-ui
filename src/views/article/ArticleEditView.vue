@@ -120,6 +120,9 @@
                     <button type="button" class="md-btn" title="插入图片" @click="handleInsertImage">
                       <PictureOutlined />
                     </button>
+                    <button type="button" class="md-btn" title="插入视频" @click="showVideoModal = true">
+                      <VideoCameraOutlined />
+                    </button>
                     <button
                       type="button"
                       class="md-btn md-btn--text"
@@ -542,6 +545,13 @@
       title="插入图片"
       @pick="insertImageMarkdown"
     />
+    <MediaImageLibraryModal
+      v-if="showVideoModal"
+      v-model:open="showVideoModal"
+      title="插入视频"
+      file-type="video"
+      @pick="insertVideoMarkdown"
+    />
   </div>
 </template>
 
@@ -560,6 +570,7 @@ import {
   UnorderedListOutlined,
   OrderedListOutlined,
   PictureOutlined,
+  VideoCameraOutlined,
   LinkOutlined,
   EyeOutlined,
   FullscreenOutlined,
@@ -580,7 +591,7 @@ import { confirmStaleBeforePublish } from '../../composables/confirmStalePublish
 import { portalPagesApi } from '../../api/portalPages'
 import { customerCaseApi } from '../../api/operation'
 import { aiGenerateApi } from '../../api/ai-model'
-import { marked } from 'marked'
+import { renderMarkdown } from '../../portal/portalMarkdown'
 import { articleStatusMeta, type ArticleStatus } from '../../utils/contentStatus'
 import { formatDate } from '../../utils/format'
 import MediaImageLibraryModal from '../../components/MediaImageLibraryModal.vue'
@@ -650,6 +661,7 @@ const publishDate = ref<any>(null)
 const isFullscreen = ref(false)
 const showLinkModal = ref(false)
 const showImageModal = ref(false)
+const showVideoModal = ref(false)
 const contentEl = ref<HTMLTextAreaElement | null>(null)
 /** 审核弹窗「手动修改」带 ?focus= 过来时定位的缺项落点，并展开对应折叠面板 */
 const activeGeoKeys = ref<string[]>([])
@@ -867,7 +879,16 @@ async function handleBackfillImages() {
  * 插入的人当场改最省事，留空等于这张图对搜索引擎不存在。</p>
  */
 async function insertImageMarkdown(url: string, name?: string) {
-  const alt = (name || '图片说明').replace(/[\[\]()]/g, '')
+  await insertMediaMarkdown(url, name || '图片说明')
+}
+
+/** 视频沿用图片语法：![说明](xxx.mp4)，门户与预览会按扩展名渲染成 <video controls> */
+async function insertVideoMarkdown(url: string, name?: string) {
+  await insertMediaMarkdown(url, name || '视频说明')
+}
+
+async function insertMediaMarkdown(url: string, altSource: string) {
+  const alt = altSource.replace(/\.[a-z0-9]+$/i, '').replace(/[\[\]()]/g, '') || '图片说明'
   const snippet = `\n![${alt}](${url})\n`
   const el = contentEl.value
   const text = articleForm.content
@@ -917,7 +938,8 @@ function formatPreviewContent(content: string): string {
     return '<p style="color: #8c8c8c; text-align: center; padding: 40px;">暂无内容</p>'
   }
   try {
-    return marked.parse(content) as string
+    // 与门户详情页同一套渲染：白名单净化 + 视频语法转 <video>
+    return renderMarkdown(content)
   } catch {
     return content
       .replace(/\n/g, '<br>')

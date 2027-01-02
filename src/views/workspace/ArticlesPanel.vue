@@ -426,7 +426,7 @@
             <!-- 列表视图 -->
             <div v-if="viewMode === 'list'" :key="`list-${listRenderKey}`" class="view-content">
               <DataTable
-                :scroll="{ x: 'max-content' }"
+                :scroll="{ x: 1120 }"
                 :data-source="filteredArticles"
                 :columns="tableColumns"
                 :pagination="tablePagination"
@@ -461,7 +461,7 @@
                       </div>
                       <div class="article-title-info">
                         <div class="title">
-                          {{ record.titleInLocale || record.title }}
+                          <span class="title-text">{{ record.titleInLocale || record.title }}</span>
                           <span
                             v-if="serverMode && record.translationState"
                             class="translation-state-badge"
@@ -704,13 +704,10 @@
                   <a-textarea v-model:value="articleForm.summary" :rows="3" placeholder="请输入文章摘要" show-count :maxlength="200" />
                 </a-form-item>
                 <a-form-item label="文章内容">
-                  <div class="editor-wrapper">
-                    <textarea
-                      v-model="articleForm.content"
-                      placeholder="在这里编写文章内容，支持富文本编辑..."
-                      class="simple-editor"
-                    />
-                  </div>
+                  <UiMarkdownEditor
+                    v-model="articleForm.content"
+                    placeholder="在这里编写 Markdown 文章内容，左侧编辑、右侧实时预览；点右上角「全屏」可放大编辑"
+                  />
                 </a-form-item>
               </a-col>
               <a-col :xs="24" :lg="7">
@@ -849,7 +846,7 @@ import { logError } from '../../utils/errorLog'
 import { createSubmitGuard } from '../../utils/submitGuard'
 import PageTitle from '../../components/PageTitle.vue'
 import MediaImageLibraryModal from '../../components/MediaImageLibraryModal.vue'
-import { UiCard, UiSegmented, UiDrawer, UiPopover } from '../../components/ui'
+import { UiCard, UiSegmented, UiDrawer, UiPopover, UiMarkdownEditor } from '../../components/ui'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -1509,15 +1506,17 @@ function categoryNameOf(record: any) {
   return categoryNames.value.get(record?.columnPageId) || ''
 }
 
+// 列宽合计（含勾选列 32）＝ scroll.x 1120：1440 档内容区 1128 正好放得下，
+// 不会再出现「操作」固定列压住「更新时间」、滚动前看不到浏览量/更新时间的情况。
 const tableColumns = computed(() => [
-  { title: serverMode.value && localeFilter.value ? `标题（${langName(localeFilter.value)}）` : '标题', dataIndex: 'title', key: 'title', width: 320, ellipsis: true },
-  { title: '栏目', dataIndex: 'categoryName', key: 'category', width: 100 },
-  { title: '状态', dataIndex: 'status', key: 'status', width: 96 },
+  { title: serverMode.value && localeFilter.value ? `标题（${langName(localeFilter.value)}）` : '标题', dataIndex: 'title', key: 'title', width: 344, ellipsis: true },
+  { title: '栏目', dataIndex: 'categoryName', key: 'category', width: 90 },
+  { title: '状态', dataIndex: 'status', key: 'status', width: 86 },
   // 译文状态是加注列：没有状态时整格念「—」，不拿徽章占位
-  { title: '译文', key: 'locale', width: 120 },
-  { title: '作者', dataIndex: 'authorName', key: 'authorName', width: 100, ellipsis: true },
-  { title: '浏览量', dataIndex: 'viewCount', key: 'views', width: 88 },
-  { title: '更新时间', dataIndex: 'updatedAt', key: 'publishTime', width: 150 },
+  { title: '译文', key: 'locale', width: 94 },
+  { title: '作者', dataIndex: 'authorName', key: 'authorName', width: 82, ellipsis: true },
+  { title: '浏览量', dataIndex: 'viewCount', key: 'views', width: 76 },
+  { title: '更新时间', dataIndex: 'updatedAt', key: 'publishTime', width: 132 },
   { title: '操作', key: 'action', width: 184, fixed: 'right' as const },
 ])
 
@@ -3058,6 +3057,7 @@ onMounted(() => {
     font-size: var(--ui-font-micro);
     font-weight: 600;
     letter-spacing: 0.02em;
+    white-space: nowrap;
     background: var(--ui-surface);
     border-bottom: 1px solid var(--ui-hairline);
 
@@ -3092,6 +3092,11 @@ onMounted(() => {
 
   :deep(.ant-table-tbody > tr:hover > td) {
     background: var(--ui-fill-hover) !important;
+  }
+
+  /* 固定列必须是实底：hover 底是半透明的，直接叠上去会把底下「更新时间」那列的字透出来 */
+  :deep(.ant-table-tbody > tr:hover > td.ant-table-cell-fix-right) {
+    background: linear-gradient(var(--ui-fill-hover), var(--ui-fill-hover)), var(--ui-surface) !important;
   }
 
   :deep(.ant-table-tbody > tr:last-child > td) {
@@ -3144,14 +3149,31 @@ onMounted(() => {
   flex: 1;
   min-width: 0;
 
+  /* 标题文字自己省略，徽标（可用 / 待补封面）不跟着被截掉 */
   .title {
-    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
     color: var(--ui-label);
     font-size: var(--ui-font-body);
     font-weight: 500;
     line-height: 1.3;
-    text-overflow: ellipsis;
     white-space: nowrap;
+
+    > :not(.title-text) {
+      flex-shrink: 0;
+    }
+
+    :deep(.ant-tag) {
+      margin-inline-end: 0;
+    }
+  }
+
+  .title-text {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
   }
 
   .subtitle {
@@ -3166,7 +3188,6 @@ onMounted(() => {
 
 .translation-state-badge {
   display: inline-block;
-  margin-left: 6px;
   padding: 0 6px;
   color: var(--ui-accent-text);
   font-size: 11px;
@@ -3593,27 +3614,6 @@ onMounted(() => {
   margin: 0;
   color: var(--ui-label-3);
   font-size: var(--ui-font-micro);
-}
-
-.editor-wrapper {
-  min-height: 300px;
-  padding: 12px;
-  background: var(--ui-surface-subtle);
-  border: 1px solid var(--ui-hairline);
-  border-radius: var(--ui-radius-tile);
-
-  .simple-editor {
-    width: 100%;
-    min-height: 280px;
-    color: var(--ui-label);
-    font-family: inherit;
-    font-size: var(--ui-font-body);
-    line-height: 1.8;
-    background: transparent;
-    border: none;
-    outline: none;
-    resize: none;
-  }
 }
 
 .editor-actions {

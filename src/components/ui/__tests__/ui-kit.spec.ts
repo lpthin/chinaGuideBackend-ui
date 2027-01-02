@@ -52,7 +52,12 @@ describe('Spec v1.1 设计令牌（admin-tokens.less 的 --ui-*）', () => {
     expect(token('--ui-accent-text')).toBe('#0062ce')
     expect(token('--ui-ease-spring')).toContain('cubic-bezier')
     expect(less).toContain('prefers-reduced-motion')
-    expect(less).toContain('prefers-color-scheme: dark')
+    // 2027-01-02 换肤重写：深色不再跟系统 prefers-color-scheme 走，改由皮肤自己决定（墨蓝 / Linear），
+    // 七套皮肤都必须在 less 里有一块整族覆盖。
+    expect(less).not.toContain('prefers-color-scheme')
+    for (const skin of ['frost', 'xuan', 'stone', 'ink', 'stripe', 'linear', 'notion']) {
+      expect(less).toContain(`html[data-admin-skin='${skin}']`)
+    }
   })
 })
 

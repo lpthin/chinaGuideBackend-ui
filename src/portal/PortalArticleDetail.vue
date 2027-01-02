@@ -419,6 +419,15 @@ watch(reviewToken, token => activate(token), { immediate: true })
       height: auto;
     }
 
+    :deep(video) {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      margin: 0 0 16px;
+      background: #000;
+      border-radius: 8px;
+    }
+
     :deep(pre) {
       background: #f3f4f6;
       padding: 16px;

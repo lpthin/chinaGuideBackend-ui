@@ -39,6 +39,23 @@ describe('portalMarkdown 白名单净化', () => {
     expect(rendered).not.toMatch(/onerror/i)
   })
 
+  it('图片语法指向视频文件时转成可播放的 <video>', () => {
+    const html = renderMarkdown('![演示视频](/uploads/demo.mp4)')
+    expect(html).toContain('<video')
+    expect(html).toContain('controls')
+    expect(html).toContain('src="/uploads/demo.mp4"')
+    expect(html).toContain('aria-label="演示视频"')
+    expect(html).not.toContain('<img')
+  })
+
+  it('视频标签只保留安全属性，事件属性与 javascript: 源被丢掉', () => {
+    const html = sanitizeHtml('<video src="javascript:alert(1)" poster="javascript:x" onerror="alert(1)" controls></video>')
+    expect(html).toContain('<video')
+    expect(html).not.toMatch(/javascript:/i)
+    expect(html).not.toMatch(/onerror/i)
+    expect(html).toContain('controls')
+  })
+
   it('排版标签不被误伤', () => {
     const html = sanitizeHtml('<blockquote><p>引用</p></blockquote><ul><li><strong>加粗</strong></li></ul><table><tr><td>格</td></tr></table>')
     expect(html).toContain('<blockquote>')

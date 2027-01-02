@@ -10,8 +10,29 @@ import { marked } from 'marked'
 const ALLOWED_TAGS = new Set([
   'P', 'BR', 'HR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
   'UL', 'OL', 'LI', 'BLOCKQUOTE', 'PRE', 'CODE', 'EM', 'STRONG', 'DEL',
-  'A', 'IMG', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'SPAN', 'SUP', 'SUB'
+  'A', 'IMG', 'VIDEO', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'SPAN', 'SUP', 'SUB', 'U'
 ])
+
+const VIDEO_EXTENSIONS = ['.mp4', '.webm', '.mov', '.m4v']
+
+/** 正文里的「图片语法」如果指向视频文件，渲染时当视频播：编辑端与门户共用同一判断 */
+export function isVideoUrl(url: string): boolean {
+  const path = url.trim().toLowerCase().split(/[?#]/)[0]
+  return VIDEO_EXTENSIONS.some(ext => path.endsWith(ext))
+}
+
+function toVideoElement(source: Element, document: Document): Element {
+  const video = document.createElement('video')
+  video.setAttribute('src', source.getAttribute('src') || '')
+  video.setAttribute('controls', '')
+  video.setAttribute('playsinline', '')
+  video.setAttribute('preload', 'metadata')
+  const alt = source.getAttribute('alt')
+  if (alt) {
+    video.setAttribute('aria-label', alt)
+  }
+  return video
+}
 
 /** 仅 http/https/mailto 与站内绝对路径，javascript: 与 data: 一律丢弃 */
 function isSafeUrl(value: string): boolean {
@@ -58,11 +79,21 @@ function scrub(node: Element, document: Document): void {
       element.replaceWith(text)
       return
     }
+    // 图片语法指向视频（.mp4/.webm/...）时转成可播放的 <video>，插入视频沿用同一套 Markdown 语法
+    if (element.tagName === 'IMG') {
+      const src = element.getAttribute('src') || ''
+      if (src && isSafeUrl(src) && isVideoUrl(src)) {
+        element.replaceWith(toVideoElement(element, document))
+        return
+      }
+    }
     Array.from(element.attributes).forEach(attribute => {
       const name = attribute.name.toLowerCase()
       const keep = (name === 'href' && element.tagName === 'A' && isSafeUrl(attribute.value))
-          || (name === 'src' && element.tagName === 'IMG' && isSafeUrl(attribute.value))
+          || (name === 'src' && (element.tagName === 'IMG' || element.tagName === 'VIDEO') && isSafeUrl(attribute.value))
+          || (name === 'poster' && element.tagName === 'VIDEO' && isSafeUrl(attribute.value))
           || (name === 'alt' && element.tagName === 'IMG')
+          || (element.tagName === 'VIDEO' && ['controls', 'playsinline', 'preload', 'muted', 'loop'].includes(name))
       if (!keep) {
         element.removeAttribute(attribute.name)
       }

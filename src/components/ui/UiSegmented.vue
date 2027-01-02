@@ -124,8 +124,8 @@ watch(
     left: 0;
     z-index: 0;
     border-radius: var(--ui-radius-sm, 6px);
-    background: #ffffff;
-    box-shadow: 0 1px 2px rgba(31, 64, 120, 0.14), 0 2px 6px rgba(31, 64, 120, 0.07);
+    background: var(--ui-segment-thumb, #ffffff);
+    box-shadow: var(--ui-shadow-control, 0 1px 2px rgba(31, 64, 120, 0.14), 0 2px 6px rgba(31, 64, 120, 0.07));
     opacity: 0;
     pointer-events: none;
     transition:
@@ -181,15 +181,6 @@ watch(
     height: 26px;
     padding: 0 12px;
     font-size: 13px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-ui-theme='light']) .ui-segmented {
-    &__thumb {
-      background: #636366;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.25);
-    }
   }
 }
 

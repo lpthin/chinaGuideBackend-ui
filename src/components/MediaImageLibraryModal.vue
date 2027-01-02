@@ -29,11 +29,14 @@ const props = withDefaults(defineProps<{
   title?: string
   /** 素材类型：横幅从 2026-12 起也要收视频，这里按类型列库、按类型限制上传 */
   fileType?: 'image' | 'video'
+  /** 弹窗挂载容器：编辑器全屏时传编辑器根节点，否则弹窗会被原生全屏挡在外面看不见 */
+  getContainer?: string | HTMLElement | (() => HTMLElement) | false
 }>(), {
   open: false,
   tenantId: null,
   title: '从素材库挑一张图',
-  fileType: 'image'
+  fileType: 'image',
+  getContainer: undefined
 })
 
 const emit = defineEmits<{
@@ -160,7 +163,7 @@ watch(() => props.open, (opened) => {
 </script>
 
 <template>
-  <a-modal :open="open" :title="title" width="860px" :footer="null" @update:open="close">
+  <a-modal :open="open" :title="title" width="860px" :footer="null" :get-container="getContainer" @update:open="close">
     <div class="media-library__bar">
       <a-input-search
         v-model:value="keyword"

@@ -44,11 +44,11 @@ withDefaults(
     width: 46px;
     height: 46px;
     margin-bottom: 8px;
-    color: #4f83d8;
+    color: var(--ui-empty-icon, #4f83d8);
     border: 1px solid var(--ui-hairline, rgba(60, 60, 67, 0.14));
     border-radius: 50%;
-    background: linear-gradient(180deg, #f4f8ff, #eef3fc);
-    box-shadow: 0 8px 20px rgba(31, 64, 120, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    background: var(--ui-empty-icon-bg, linear-gradient(180deg, #f4f8ff, #eef3fc));
+    box-shadow: 0 8px 20px rgba(31, 64, 120, 0.08), inset 0 1px 0 var(--ui-glass-highlight, rgba(255, 255, 255, 0.9));
   }
 
   &__title {
@@ -79,16 +79,6 @@ withDefaults(
     width: 36px;
     height: 36px;
     margin-bottom: 6px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-ui-theme='light']) .ui-empty {
-    &__icon {
-      color: #6aa9ff;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    }
   }
 }
 </style>

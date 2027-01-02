@@ -17,24 +17,16 @@ withDefaults(defineProps<{ fixed?: boolean }>(), { fixed: false })
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
+  // 2027-01-02：三团光晕与底色都走皮肤令牌（--ui-ambient-1/2/3、--ui-page-bg），
+  // 不再跟系统 prefers-color-scheme——选哪套肤就画哪套氛围。
   background:
-    radial-gradient(760px 520px at 4% -10%, rgba(190, 220, 255, 0.95) 0%, rgba(190, 220, 255, 0) 62%),
-    radial-gradient(640px 460px at 100% 0%, rgba(226, 210, 255, 0.9) 0%, rgba(226, 210, 255, 0) 60%),
-    radial-gradient(760px 560px at 58% 112%, rgba(204, 235, 255, 0.9) 0%, rgba(204, 235, 255, 0) 64%),
+    radial-gradient(760px 520px at 4% -10%, var(--ui-ambient-1, rgba(190, 220, 255, 0.95)) 0%, transparent 62%),
+    radial-gradient(640px 460px at 100% 0%, var(--ui-ambient-2, rgba(226, 210, 255, 0.9)) 0%, transparent 60%),
+    radial-gradient(760px 560px at 58% 112%, var(--ui-ambient-3, rgba(204, 235, 255, 0.9)) 0%, transparent 64%),
     linear-gradient(180deg, var(--ui-page-bg, #f1f4fa) 0%, var(--ui-page-bg, #f1f4fa) 100%);
 
   &.is-fixed {
     position: fixed;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-ui-theme='light']) .ui-ambient {
-    background:
-      radial-gradient(760px 520px at 4% -10%, rgba(30, 64, 130, 0.55) 0%, rgba(30, 64, 130, 0) 62%),
-      radial-gradient(640px 460px at 100% 0%, rgba(72, 46, 120, 0.45) 0%, rgba(72, 46, 120, 0) 60%),
-      radial-gradient(760px 560px at 58% 112%, rgba(24, 80, 120, 0.42) 0%, rgba(24, 80, 120, 0) 64%),
-      linear-gradient(180deg, var(--ui-page-bg, #0d1117) 0%, var(--ui-page-bg, #0d1117) 100%);
   }
 }
 

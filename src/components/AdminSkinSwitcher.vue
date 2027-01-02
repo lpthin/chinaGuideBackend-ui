@@ -37,13 +37,13 @@ interface SkinOption {
 
 // 色板只在这里当「示意块」：dot 是每套肤的「侧栏 → 画布」过渡，具体色值仍只落在令牌里
 const SKIN_OPTIONS: SkinOption[] = [
-  { key: 'frost', name: '霜白', desc: '冷光 · 默认', swatch: 'linear-gradient(135deg, #ffffff 0%, #dbe5f6 100%)' },
-  { key: 'xuan', name: '宣纸', desc: '暖光', swatch: 'linear-gradient(135deg, #fffdf7 0%, #e8dcc6 100%)' },
-  { key: 'stone', name: '青石', desc: '硬光', swatch: 'linear-gradient(135deg, #ffffff 0%, #cfd8d5 100%)' },
-  { key: 'ink', name: '墨蓝', desc: '深色', swatch: 'linear-gradient(135deg, #0e1b30 0%, #245bff 100%)' },
-  { key: 'stripe', name: 'Stripe', desc: '靛紫 · 渐变网格', swatch: 'linear-gradient(135deg, #0a2540 0%, #533afd 100%)' },
+  { key: 'frost', name: '霜白', desc: '冷蓝 · 品牌蓝（默认）', swatch: 'linear-gradient(135deg, #ffffff 0%, #dbe5f6 100%)' },
+  { key: 'xuan', name: '宣纸', desc: '暖纸 · 朱砂', swatch: 'linear-gradient(135deg, #fffdf7 0%, #e8d4c6 100%)' },
+  { key: 'stone', name: '青石', desc: '石板 · 青绿', swatch: 'linear-gradient(135deg, #ffffff 0%, #cfe3e0 100%)' },
+  { key: 'ink', name: '墨蓝', desc: '深色 · 墨蓝', swatch: 'linear-gradient(135deg, #121b2e 0%, #2f6bf0 100%)' },
+  { key: 'stripe', name: 'Stripe', desc: '靛紫 · 冷白', swatch: 'linear-gradient(135deg, #f6f9fc 0%, #533afd 100%)' },
   { key: 'linear', name: 'Linear', desc: '深色 · 工程感', swatch: 'linear-gradient(135deg, #0f1011 0%, #5e6ad2 100%)' },
-  { key: 'notion', name: 'Notion', desc: '暖白 · 深蓝粉彩', swatch: 'linear-gradient(135deg, #0a1530 0%, #ffe8d4 55%, #e6e0f5 100%)' }
+  { key: 'notion', name: 'Notion', desc: '暖白 · 粉彩', swatch: 'linear-gradient(135deg, #ffffff 0%, #ffe8d4 55%, #e6e0f5 100%)' }
 ]
 
 const skinStore = useAdminSkinStore()

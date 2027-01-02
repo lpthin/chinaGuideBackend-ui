@@ -559,62 +559,64 @@ onUnmounted(() => {
 
 <style scoped lang="less">
 .login-container {
-  --login-primary: var(--admin-primary, #245bff);
-  --login-primary-2: var(--admin-primary-2, #4d7bff);
-  --login-primary-soft: var(--admin-primary-soft, #eef3ff);
-  --login-primary-line: var(--admin-primary-line, #dbe5ff);
-  --login-primary-glow: var(--admin-primary-glow, rgba(36, 91, 255, 0.32));
-  --login-text: var(--admin-text-primary, #111e34);
-  --login-text-2: var(--admin-text-secondary, #55627a);
-  --login-text-3: var(--admin-text-muted, #8b98ad);
-  --login-border: var(--admin-border-soft, #e4e9f2);
-  --login-surface: var(--admin-surface, #ffffff);
-  --login-surface-subtle: var(--admin-surface-subtle, #f5f8fd);
-  --login-danger: var(--admin-danger-text, #e5484d);
-  --login-link: var(--login-primary);
-  --login-link-hover: var(--login-primary-2);
-  --login-page-glow-core: #ffffff;
-  --login-page-glow: rgba(255, 255, 255, 0.72);
-  --login-page-top: #f9fbff;
-  --login-page-bottom: #f4f8ff;
-  --login-grid: rgba(36, 91, 255, 0.055);
-  --login-wm-fill: rgba(36, 91, 255, 0.035);
-  --login-wm-stroke: rgba(36, 91, 255, 0.13);
-  --login-wm-line: rgba(36, 91, 255, 0.14);
-  --login-wm-star-fill: rgba(36, 91, 255, 0.05);
-  --login-wm-star-stroke: rgba(36, 91, 255, 0.15);
-  --login-brand-1: #2f68ff;
-  --login-brand-2: #1844e6;
-  --login-brand-line: #245bff;
-  --login-brand-shadow: rgba(24, 68, 230, 0.7);
-  --login-card-bg: rgba(255, 255, 255, 0.93);
-  --login-card-border: rgba(36, 91, 255, 0.16);
-  --login-card-shadow: rgba(16, 44, 104, 0.4);
-  --login-card-inset: rgba(255, 255, 255, 0.9);
-  --login-input-bg: #f8fbff;
-  --login-input-border: #dbe5f4;
-  --login-input-hover-border: #9fb9ff;
-  --login-input-focus-bg: #ffffff;
-  --login-input-placeholder: #9dabc1;
-  --login-focus-ring: rgba(36, 91, 255, 0.1);
-  --login-captcha-bg-1: #eef4ff;
-  --login-captcha-bg-2: #e2edff;
-  --login-captcha-border: #c9d9f5;
-  --login-captcha-stripe: rgba(36, 91, 255, 0.1);
-  --login-captcha-hover: #8fb0ff;
-  --login-btn-bg: #245bff;
-  --login-btn-hover: #1a4ceb;
-  --login-btn-disabled: #b9c8f4;
-  --login-btn-shadow: rgba(36, 91, 255, 0.75);
-  --login-btn-shadow-hover: rgba(36, 91, 255, 0.85);
-  --login-line-strong: rgba(36, 91, 255, 0.18);
-  --login-line-soft: rgba(36, 91, 255, 0.14);
-  --login-kicker-line: rgba(36, 91, 255, 0.45);
-  --login-loop-line: rgba(36, 91, 255, 0.35);
-  --login-security-icon: #5b8cff;
-  --login-dot-ring: rgba(36, 91, 255, 0.12);
-  --login-meteor: rgba(36, 91, 255, 0.7);
-  --login-meteor-glow: rgba(36, 91, 255, 0.45);
+  /* 2027-01-02 换肤重写：登录页不再自己维护七套色值，全部从 --ui-* 皮肤令牌派生，
+     选哪套肤（含墨蓝 / Linear 两套深色）登录页一起换。 */
+  --login-primary: var(--ui-accent);
+  --login-primary-2: var(--ui-accent-hover);
+  --login-primary-soft: var(--ui-accent-soft);
+  --login-primary-line: var(--ui-accent-line);
+  --login-primary-glow: var(--ui-focus-ring);
+  --login-text: var(--ui-label);
+  --login-text-2: var(--ui-label-2);
+  --login-text-3: var(--ui-label-3);
+  --login-border: var(--ui-hairline);
+  --login-surface: var(--ui-surface);
+  --login-surface-subtle: var(--ui-surface-subtle);
+  --login-danger: var(--ui-danger-text);
+  --login-link: var(--ui-accent-text);
+  --login-link-hover: var(--ui-accent-hover);
+  --login-page-glow-core: var(--ui-surface);
+  --login-page-glow: color-mix(in srgb, var(--ui-surface) 72%, transparent);
+  --login-page-top: var(--ui-page-bg);
+  --login-page-bottom: var(--ui-surface-subtle);
+  --login-grid: color-mix(in srgb, var(--ui-accent) 5.5%, transparent);
+  --login-wm-fill: color-mix(in srgb, var(--ui-accent) 3.5%, transparent);
+  --login-wm-stroke: color-mix(in srgb, var(--ui-accent) 13%, transparent);
+  --login-wm-line: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+  --login-wm-star-fill: color-mix(in srgb, var(--ui-accent) 5%, transparent);
+  --login-wm-star-stroke: color-mix(in srgb, var(--ui-accent) 15%, transparent);
+  --login-brand-1: var(--ui-accent-hover);
+  --login-brand-2: var(--ui-accent-pressed);
+  --login-brand-line: var(--ui-accent);
+  --login-brand-shadow: color-mix(in srgb, var(--ui-accent-pressed) 70%, transparent);
+  --login-card-bg: var(--ui-glass-sheet-bg);
+  --login-card-border: var(--ui-hairline);
+  --login-card-shadow: color-mix(in srgb, #000 32%, transparent);
+  --login-card-inset: var(--ui-glass-highlight);
+  --login-input-bg: var(--ui-surface-subtle);
+  --login-input-border: var(--ui-control-border);
+  --login-input-hover-border: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-control-border));
+  --login-input-focus-bg: var(--ui-surface);
+  --login-input-placeholder: var(--ui-placeholder);
+  --login-focus-ring: var(--ui-accent-soft);
+  --login-captcha-bg-1: var(--ui-surface-subtle);
+  --login-captcha-bg-2: var(--ui-fill);
+  --login-captcha-border: var(--ui-hairline);
+  --login-captcha-stripe: var(--ui-accent-soft);
+  --login-captcha-hover: color-mix(in srgb, var(--ui-accent) 55%, var(--ui-control-border));
+  --login-btn-bg: var(--ui-accent-fill);
+  --login-btn-hover: var(--ui-accent-hover);
+  --login-btn-disabled: color-mix(in srgb, var(--ui-accent-fill) 35%, var(--ui-surface));
+  --login-btn-shadow: color-mix(in srgb, var(--ui-accent) 65%, transparent);
+  --login-btn-shadow-hover: color-mix(in srgb, var(--ui-accent) 78%, transparent);
+  --login-line-strong: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+  --login-line-soft: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+  --login-kicker-line: color-mix(in srgb, var(--ui-accent) 45%, transparent);
+  --login-loop-line: color-mix(in srgb, var(--ui-accent) 35%, transparent);
+  --login-security-icon: color-mix(in srgb, var(--ui-accent) 70%, var(--ui-label-3));
+  --login-dot-ring: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+  --login-meteor: color-mix(in srgb, var(--ui-accent) 70%, transparent);
+  --login-meteor-glow: color-mix(in srgb, var(--ui-accent) 45%, transparent);
 
   position: relative;
   display: flex;
@@ -623,7 +625,7 @@ onUnmounted(() => {
   color: var(--login-text);
   font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
   background:
-    radial-gradient(circle at 50% 36%, var(--login-page-glow-core) 0%, var(--login-page-glow) 34%, rgba(255, 255, 255, 0) 64%),
+    radial-gradient(circle at 50% 36%, var(--login-page-glow-core) 0%, var(--login-page-glow) 34%, transparent 64%),
     linear-gradient(180deg, var(--login-page-top) 0%, var(--login-page-bottom) 100%);
 
   &::before {
@@ -640,195 +642,8 @@ onUnmounted(() => {
   }
 }
 
-/* ── 换肤：登录页只消费系统皮肤令牌，默认（未存储 / frost / ink）沿用霜白浅蓝 ── */
-html[data-admin-skin='xuan'] .login-container {
-  --login-page-glow-core: #fffdf7;
-  --login-page-glow: rgba(255, 253, 247, 0.78);
-  --login-page-top: #fbf7ee;
-  --login-page-bottom: #f4ecdd;
-  --login-grid: rgba(120, 96, 60, 0.06);
-  --login-wm-fill: rgba(120, 96, 60, 0.04);
-  --login-wm-stroke: rgba(120, 96, 60, 0.14);
-  --login-wm-line: rgba(120, 96, 60, 0.16);
-  --login-wm-star-fill: rgba(120, 96, 60, 0.05);
-  --login-wm-star-stroke: rgba(120, 96, 60, 0.16);
-  --login-card-bg: rgba(255, 253, 247, 0.94);
-  --login-card-border: rgba(120, 96, 60, 0.2);
-  --login-card-shadow: rgba(84, 66, 38, 0.28);
-  --login-card-inset: rgba(255, 255, 255, 0.8);
-  --login-input-bg: #faf5ea;
-  --login-input-border: #e4dac8;
-  --login-input-hover-border: #c9b99c;
-  --login-input-focus-bg: #fffdf7;
-  --login-input-placeholder: #a79c89;
-  --login-captcha-bg-1: #faf5ea;
-  --login-captcha-bg-2: #f2e9d7;
-  --login-captcha-border: #ddcfb8;
-  --login-captcha-hover: #c2ac8c;
-  --login-captcha-stripe: rgba(120, 96, 60, 0.1);
-}
-
-html[data-admin-skin='stone'] .login-container {
-  --login-page-glow-core: #ffffff;
-  --login-page-glow: rgba(255, 255, 255, 0.8);
-  --login-page-top: #f3f6f5;
-  --login-page-bottom: #e8eded;
-  --login-grid: rgba(40, 70, 68, 0.05);
-  --login-wm-fill: rgba(40, 70, 68, 0.035);
-  --login-wm-stroke: rgba(40, 70, 68, 0.12);
-  --login-wm-line: rgba(40, 70, 68, 0.14);
-  --login-wm-star-fill: rgba(40, 70, 68, 0.05);
-  --login-wm-star-stroke: rgba(40, 70, 68, 0.14);
-  --login-card-bg: rgba(255, 255, 255, 0.94);
-  --login-card-border: rgba(40, 70, 68, 0.16);
-  --login-card-shadow: rgba(24, 44, 42, 0.3);
-  --login-input-bg: #f4f7f6;
-  --login-input-border: #d5dedc;
-  --login-input-hover-border: #a9bdbb;
-  --login-input-focus-bg: #ffffff;
-  --login-input-placeholder: #9aa6a3;
-  --login-captcha-bg-1: #f2f5f4;
-  --login-captcha-bg-2: #e6eceb;
-  --login-captcha-border: #cbd6d4;
-  --login-captcha-hover: #a3b7b5;
-  --login-captcha-stripe: rgba(36, 91, 255, 0.08);
-}
-
-html[data-admin-skin='stripe'] .login-container {
-  --login-page-glow-core: #ffffff;
-  --login-page-glow: rgba(255, 255, 255, 0.85);
-  --login-page-top: #f6f9fc;
-  --login-page-bottom: #eef2fa;
-  --login-grid: rgba(83, 58, 253, 0.05);
-  --login-wm-fill: rgba(83, 58, 253, 0.035);
-  --login-wm-stroke: rgba(83, 58, 253, 0.13);
-  --login-wm-line: rgba(83, 58, 253, 0.14);
-  --login-wm-star-fill: rgba(83, 58, 253, 0.05);
-  --login-wm-star-stroke: rgba(83, 58, 253, 0.15);
-  --login-brand-1: #6f56ff;
-  --login-brand-2: #533afd;
-  --login-brand-line: #533afd;
-  --login-brand-shadow: rgba(83, 58, 253, 0.65);
-  --login-card-bg: rgba(255, 255, 255, 0.94);
-  --login-card-border: rgba(83, 58, 253, 0.16);
-  --login-card-shadow: rgba(10, 37, 64, 0.28);
-  --login-input-bg: #f6f9fc;
-  --login-input-border: #dbe2ee;
-  --login-input-hover-border: #b3a6ff;
-  --login-input-focus-bg: #ffffff;
-  --login-input-placeholder: #8792a2;
-  --login-focus-ring: rgba(83, 58, 253, 0.12);
-  --login-captcha-bg-1: #efecff;
-  --login-captcha-bg-2: #e4defe;
-  --login-captcha-border: #d3c9fb;
-  --login-captcha-stripe: rgba(83, 58, 253, 0.1);
-  --login-captcha-hover: #a28fff;
-  --login-btn-bg: #533afd;
-  --login-btn-hover: #6f56ff;
-  --login-btn-disabled: #c6bcf8;
-  --login-btn-shadow: rgba(83, 58, 253, 0.6);
-  --login-btn-shadow-hover: rgba(83, 58, 253, 0.75);
-  --login-line-strong: rgba(83, 58, 253, 0.18);
-  --login-line-soft: rgba(83, 58, 253, 0.14);
-  --login-kicker-line: rgba(83, 58, 253, 0.45);
-  --login-loop-line: rgba(83, 58, 253, 0.35);
-  --login-security-icon: #7c68ff;
-  --login-dot-ring: rgba(83, 58, 253, 0.12);
-  --login-meteor: rgba(83, 58, 253, 0.65);
-  --login-meteor-glow: rgba(83, 58, 253, 0.45);
-}
-
-html[data-admin-skin='linear'] .login-container {
-  --login-page-glow-core: rgba(94, 106, 210, 0.16);
-  --login-page-glow: rgba(94, 106, 210, 0.06);
-  --login-page-top: #010102;
-  --login-page-bottom: #0a0b0f;
-  --login-grid: rgba(255, 255, 255, 0.035);
-  --login-wm-fill: rgba(94, 106, 210, 0.05);
-  --login-wm-stroke: rgba(94, 106, 210, 0.18);
-  --login-wm-line: rgba(94, 106, 210, 0.2);
-  --login-wm-star-fill: rgba(94, 106, 210, 0.07);
-  --login-wm-star-stroke: rgba(94, 106, 210, 0.22);
-  --login-brand-1: #6e7ae0;
-  --login-brand-2: #5e6ad2;
-  --login-brand-line: #5e6ad2;
-  --login-brand-shadow: rgba(0, 0, 0, 0.55);
-  --login-card-bg: rgba(15, 16, 17, 0.92);
-  --login-card-border: #23252a;
-  --login-card-shadow: rgba(0, 0, 0, 0.6);
-  --login-card-inset: rgba(255, 255, 255, 0.06);
-  --login-input-bg: #141516;
-  --login-input-border: #23252a;
-  --login-input-hover-border: #3a3e4a;
-  --login-input-focus-bg: #18191a;
-  --login-input-placeholder: #62666d;
-  --login-focus-ring: rgba(94, 106, 210, 0.18);
-  --login-captcha-bg-1: #141516;
-  --login-captcha-bg-2: #18191a;
-  --login-captcha-border: #2a2d35;
-  --login-captcha-stripe: rgba(94, 106, 210, 0.18);
-  --login-captcha-hover: #5e6ad2;
-  --login-btn-bg: #5e6ad2;
-  --login-btn-hover: #6e7ae0;
-  --login-btn-disabled: #2b2f4a;
-  --login-btn-shadow: rgba(0, 0, 0, 0.45);
-  --login-btn-shadow-hover: rgba(94, 106, 210, 0.35);
-  --login-line-strong: rgba(255, 255, 255, 0.1);
-  --login-line-soft: rgba(255, 255, 255, 0.07);
-  --login-kicker-line: rgba(94, 106, 210, 0.6);
-  --login-loop-line: rgba(94, 106, 210, 0.5);
-  --login-security-icon: #828fff;
-  --login-dot-ring: rgba(94, 106, 210, 0.22);
-  --login-link: #828fff;
-  --login-link-hover: #a3adff;
-  --login-meteor: rgba(130, 143, 255, 0.95);
-  --login-meteor-glow: rgba(94, 106, 210, 0.75);
-}
-
-html[data-admin-skin='notion'] .login-container {
-  --login-page-glow-core: #ffffff;
-  --login-page-glow: rgba(255, 255, 255, 0.9);
-  --login-page-top: #ffffff;
-  --login-page-bottom: #faf9f7;
-  --login-grid: rgba(86, 69, 212, 0.035);
-  --login-wm-fill: rgba(86, 69, 212, 0.03);
-  --login-wm-stroke: rgba(86, 69, 212, 0.11);
-  --login-wm-line: rgba(86, 69, 212, 0.12);
-  --login-wm-star-fill: rgba(86, 69, 212, 0.04);
-  --login-wm-star-stroke: rgba(86, 69, 212, 0.13);
-  --login-brand-1: #6a5ae0;
-  --login-brand-2: #5645d4;
-  --login-brand-line: #5645d4;
-  --login-brand-shadow: rgba(86, 69, 212, 0.55);
-  --login-card-bg: rgba(255, 255, 255, 0.96);
-  --login-card-border: #e5e3df;
-  --login-card-shadow: rgba(15, 15, 15, 0.1);
-  --login-card-inset: rgba(255, 255, 255, 0.9);
-  --login-input-bg: #fafaf9;
-  --login-input-border: #e5e3df;
-  --login-input-hover-border: #c9c2ec;
-  --login-input-focus-bg: #ffffff;
-  --login-input-placeholder: #a4a097;
-  --login-focus-ring: rgba(86, 69, 212, 0.12);
-  --login-captcha-bg-1: #f4f2fc;
-  --login-captcha-bg-2: #ece8fa;
-  --login-captcha-border: #ddd6f5;
-  --login-captcha-stripe: rgba(86, 69, 212, 0.09);
-  --login-captcha-hover: #a99eea;
-  --login-btn-bg: #5645d4;
-  --login-btn-hover: #6a5ae0;
-  --login-btn-disabled: #c9c1ee;
-  --login-btn-shadow: rgba(86, 69, 212, 0.5);
-  --login-btn-shadow-hover: rgba(86, 69, 212, 0.65);
-  --login-line-strong: rgba(86, 69, 212, 0.16);
-  --login-line-soft: rgba(86, 69, 212, 0.12);
-  --login-kicker-line: rgba(86, 69, 212, 0.4);
-  --login-loop-line: rgba(86, 69, 212, 0.3);
-  --login-security-icon: #7a5af8;
-  --login-dot-ring: rgba(86, 69, 212, 0.12);
-  --login-meteor: rgba(86, 69, 212, 0.65);
-  --login-meteor-glow: rgba(86, 69, 212, 0.4);
-}
+/* 换肤：登录页的 --login-* 已全部从 --ui-* 皮肤令牌派生（见 .login-container 顶部），
+   七套皮肤（含墨蓝 / Linear 深色）不再需要单独写覆盖块。 */
 
 .login-meteors {
   position: absolute;
