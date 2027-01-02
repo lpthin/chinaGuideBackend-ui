@@ -31,7 +31,7 @@ vi.mock('../../../api/portalShowcase', () => ({
 }))
 
 vi.mock('../../../api/portalSites', () => ({
-  portalSitesApi: { listMine: vi.fn() }
+  portalSitesApi: { listMine: vi.fn(), listOptions: vi.fn() }
 }))
 
 vi.mock('../../../stores/auth', () => ({
@@ -199,7 +199,7 @@ beforeEach(() => {
   routeQuery.current = {}
   vi.mocked(portalShowcaseApi.kinds).mockResolvedValue(KINDS as any)
   vi.mocked(portalShowcaseApi.list).mockResolvedValue(rowsFixture() as any)
-  vi.mocked(portalSitesApi.listMine).mockResolvedValue([{ id: 7, name: '测试站' }] as any)
+  vi.mocked(portalSitesApi.listOptions).mockResolvedValue([{ id: 7, name: '测试站' }] as any)
   vi.mocked(fetchMediaUrl).mockResolvedValue('https://cdn.test/seeded.png')
 })
 
@@ -367,7 +367,7 @@ describe('展示内容页的入口归属（Spec-C §2.1 纪律）', () => {
 describe('交棒链接的站点定位（D5-3 那条 ?siteId=）', () => {
   it('query 带的 siteId 在可选清单里：取数取的是它指的那个站，不回落 sites[0]', async () => {
     routeQuery.current = { siteId: '8' }
-    vi.mocked(portalSitesApi.listMine).mockResolvedValue([{ id: 7, name: '甲站' }, { id: 8, name: '乙站' }] as any)
+    vi.mocked(portalSitesApi.listOptions).mockResolvedValue([{ id: 7, name: '甲站' }, { id: 8, name: '乙站' }] as any)
     const wrapper = await mountView()
     expect(portalShowcaseApi.list).toHaveBeenLastCalledWith(8)
     wrapper.unmount()
@@ -375,7 +375,7 @@ describe('交棒链接的站点定位（D5-3 那条 ?siteId=）', () => {
 
   it('query 带的 siteId 不在清单里：回落既有默认，绝不拿一个幽灵 id 去读写', async () => {
     routeQuery.current = { siteId: '99' }
-    vi.mocked(portalSitesApi.listMine).mockResolvedValue([{ id: 7, name: '甲站' }, { id: 8, name: '乙站' }] as any)
+    vi.mocked(portalSitesApi.listOptions).mockResolvedValue([{ id: 7, name: '甲站' }, { id: 8, name: '乙站' }] as any)
     const wrapper = await mountView()
     expect(portalShowcaseApi.list).toHaveBeenLastCalledWith(null)
     wrapper.unmount()
@@ -389,16 +389,23 @@ describe('交棒链接的站点定位（D5-3 那条 ?siteId=）', () => {
 })
 
 describe('站点下拉走的是租户侧自己的口（Q-3）', () => {
-  it('下拉的站点来自 /portal/sites，不再打建设域那个 /admin/sites', async () => {
+  it('下拉的站点来自 /portal/site-options（带语言方案），不再打建设域那个 /admin/sites', async () => {
+    vi.mocked(portalSitesApi.listOptions).mockResolvedValue([
+      { id: 7, name: '测试站', defaultLocale: 'zh-CN', enabledLocales: 'zh-CN,en' }
+    ] as any)
     const wrapper = await mountView()
-    expect(portalSitesApi.listMine).toHaveBeenCalled()
+    expect(portalSitesApi.listOptions).toHaveBeenCalledWith({ scope: 'content' })
     // a-select 桩把 options 当 prop 收，不渲染成文字，所以这里读 prop
     expect(wrapper.findComponent({ name: 'ASelect' }).props('options')).toEqual([{ value: 7, label: '测试站' }])
+    // 查看语言下拉必须有值：站点语言方案回填到筛选组件
+    const localeFilter = wrapper.findComponent({ name: 'ContentLocaleFilter' })
+    expect(localeFilter.props('enabledLocales')).toEqual(['zh-CN', 'en'])
+    expect(localeFilter.props('locale')).toBe('zh-CN')
     wrapper.unmount()
   })
 
   it('站点口读失败只说站点读失败，内容表格照旧渲染', async () => {
-    vi.mocked(portalSitesApi.listMine).mockRejectedValue(new Error('缺少权限: portal:build:manage'))
+    vi.mocked(portalSitesApi.listOptions).mockRejectedValue(new Error('缺少权限: portal:build:manage'))
     const wrapper = await mountView()
     // 站点那条失败说的是「选不到站」，与内容读失败是两件事：它只上屏一句提醒，不整页报死
     expect(document.body.textContent).toContain('缺少权限: portal:build:manage')

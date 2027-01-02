@@ -3,9 +3,9 @@
     <div class="content-locale-filter__row">
       <span class="content-locale-filter__label">查看语言</span>
       <a-select
-        :value="locale"
+        :value="locale || undefined"
         class="content-locale-filter__select"
-        style="width: 130px"
+        style="width: 136px"
         :disabled="!siteId"
         :placeholder="siteId ? '选择语言' : '先选站点'"
         @change="onLocaleChange"
@@ -93,27 +93,30 @@ function onLocaleChange(value: string) {
 
 <style scoped lang="less">
 .content-locale-filter {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
-  border: 1px solid var(--ui-hairline, #e5e7eb);
-  border-radius: 6px;
-  background: var(--ui-surface-subtle, #fafafa);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
 }
 
 .content-locale-filter__row,
 .content-locale-filter__states {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .content-locale-filter__label {
+  flex-shrink: 0;
   color: var(--ui-label-3, #6b7280);
   font-size: 13px;
+}
+
+.content-locale-filter__select {
+  flex-shrink: 0;
 }
 
 .content-locale-filter__hint {

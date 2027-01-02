@@ -213,7 +213,6 @@ import { PlusOutlined } from '@ant-design/icons-vue'
 import MediaImageLibraryModal from '../../components/MediaImageLibraryModal.vue'
 import RecordListPage from '../../components/RecordListPage.vue'
 import { portalSitesApi } from '../../api/portalSites'
-import { contentSitesOf } from '../../utils/portalSites'
 import { portalTranslationApi } from '../../api/portalTranslations'
 import ContentLocaleFilter from '../../components/ContentLocaleFilter.vue'
 import { localeStateText } from '../../utils/localeStamps'
@@ -280,7 +279,8 @@ const currentSiteLocale = computed(() => {
 })
 
 function onSiteChange() {
-  localeFilter.value = ''
+  const active = sites.value.find(site => site.id === siteId.value)
+  localeFilter.value = active?.defaultLocale || active?.enabledLocales?.[0] || ''
   translationStateFilter.value = 'ok'
   localeSummary.value = {}
   loadRows()
@@ -408,16 +408,18 @@ async function loadKinds() {
 async function loadSites() {
   try {
     // 租户侧自己的站点口：/api/admin/sites 要 portal:build:manage（V93：租户不做建站），
-    // 以前这一页无条件打它，租户档就是一条 403 摆在这里
-    const list = contentSitesOf(await portalSitesApi.listMine())
+    // 以前这一页无条件打它，租户档就是一条 403 摆在这里；
+    // 用 site-options（scope=content）而不是 listMine：后者不回 defaultLocale/enabledLocales，
+    // 导致「查看语言」下拉没有任何选项。
+    const list = await portalSitesApi.listOptions({ scope: 'content' })
     const localesOf = (raw: any): string[] => Array.isArray(raw)
       ? raw.map((v: any) => String(v).trim()).filter(Boolean)
       : String(raw || '').split(',').map((v: string) => v.trim()).filter(Boolean)
-    sites.value = (list || []).map((site: any) => {
+    sites.value = (Array.isArray(list) ? list : []).filter((site: any) => site?.id != null).map((site: any) => {
       const enabledLocales = localesOf(site.enabledLocales)
       return {
-        id: site.id,
-        name: site.name,
+        id: Number(site.id),
+        name: String(site.name || site.code || site.id),
         defaultLocale: String(site.defaultLocale || enabledLocales[0] || '').trim(),
         enabledLocales,
       }
@@ -429,6 +431,11 @@ async function loadSites() {
       siteId.value = wanted
     } else if (sites.value.length === 1) {
       siteId.value = sites.value[0].id
+    }
+    // 默认语言：选了站点就落到查看语言上，避免下拉一直是空板
+    if (siteId.value != null) {
+      const active = sites.value.find(site => site.id === siteId.value)
+      localeFilter.value = active?.defaultLocale || active?.enabledLocales?.[0] || ''
     }
   } catch (error: any) {
     siteError.value = error?.message || '站点列表读取失败'
