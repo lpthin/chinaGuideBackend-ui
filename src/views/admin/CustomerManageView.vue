@@ -1,7 +1,7 @@
 <template>
   <div class="customer-manage-page">
     <PageTitle :summary="pageSummary" />
-    <a-spin :spinning="loading">
+    <a-spin :spinning="loading && !tableLoading">
       <!-- 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类） -->
       <div class="scope-line">
         <span class="scope-dot"></span>

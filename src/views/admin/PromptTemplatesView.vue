@@ -171,7 +171,7 @@
               </header>
 
               <div class="editor-body">
-                <a-spin :spinning="detailLoading">
+                <a-spin :spinning="detailLoading && !overridesLoading">
                   <a-alert v-if="detailError" type="error" show-icon>
                     <template #message>
                       正文没读到（后端原话：{{ detailError }}）

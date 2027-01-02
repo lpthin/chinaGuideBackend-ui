@@ -3,7 +3,7 @@
     <PageTitle />
     <!-- 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
-    <a-spin :spinning="loading">
+    <a-spin :spinning="loading && !tableLoading">
       <!-- 两列主体：左侧大号纯白余额卡（唯一蓝色主操作「充值」），右侧最近流水卡 -->
       <div class="wallet-grid">
         <UiCard class="balance-card" padding="lg">

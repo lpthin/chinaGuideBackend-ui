@@ -92,7 +92,7 @@
       />
     </UiCard>
 
-    <a-spin v-else :spinning="detailLoading">
+    <template v-else>
       <template v-if="detail">
         <div class="model-eval__overview">
           <div class="model-eval__summary">
@@ -210,7 +210,7 @@
           </div>
         </UiCard>
       </template>
-    </a-spin>
+    </template>
     <a-modal
       v-model:open="createOpen"
       title="新建评测批次"

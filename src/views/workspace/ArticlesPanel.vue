@@ -83,7 +83,7 @@
         </a-button>
       </template>
     </a-alert>
-    <a-spin :spinning="loading">
+    <a-spin :spinning="loading && viewMode !== 'list'">
 
       <!-- 主内容区：列表占满整行，快捷动作都收进页头按钮 -->
       <div class="articles-main">

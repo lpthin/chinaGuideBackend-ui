@@ -108,7 +108,7 @@
     </UiCard>
 
     <a-drawer v-model:open="drawerOpen" placement="right" :width="760" :title="drawerTitle">
-      <a-spin :spinning="detailLoading">
+      <a-spin :spinning="detailLoading && !usageLoading && !versionLoading">
         <a-alert v-if="detailError" type="error" show-icon class="recipe-library__notice" :message="detailError" />
 
         <template v-else-if="detail">

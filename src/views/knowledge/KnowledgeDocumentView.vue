@@ -537,7 +537,7 @@
                 <span class="ocr-text">{{ previewMediaData.ocrText }}</span>
               </div>
             </div>
-            <div v-else-if="previewMediaData?.ocrStatus === 'ANALYZING'" class="ocr-result-section">
+            <div v-else-if="previewMediaData?.ocrStatus === 'ANALYZING' && !!previewFileUrl" class="ocr-result-section">
               <a-spin tip="图片分析中..." />
             </div>
             <div v-else-if="previewMediaData?.ocrStatus === 'FAILED'" class="ocr-result-section">

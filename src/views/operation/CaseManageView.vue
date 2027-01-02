@@ -3,7 +3,7 @@
     <PageTitle />
     <!-- 没选定客户：这一屏的统计与案例都按客户记，前置条件只占一行灰字（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
-    <a-spin :spinning="loading || tableLoading">
+    <a-spin :spinning="loading && !tableLoading">
       <!-- 三张纯白指标卡：服务端全量统计，空态如实展示 0/'-' -->
       <div class="stat-grid">
         <UiCard radius="tile" padding="sm" class="stat-card stat-card--accent">

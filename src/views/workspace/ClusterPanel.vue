@@ -2,8 +2,6 @@
   <div class="cluster-panel-page">
     <!-- 屏名只认路由那一份：原来这块页头自己写了「聚类蒸馏」，菜单和菜单名都不叫这个 -->
     <PageTitle :embedded="embedded" description="智能聚类，一键生成优质内容建议" />
-    <a-spin :spinning="loading">
-
       <div class="topic-layout">
         <!-- 左 320px：种子词/筛选 + 统计/分布（可滚动） -->
         <aside class="topic-side">
@@ -633,7 +631,6 @@
           </div>
         </template>
       </a-drawer>
-    </a-spin>
   </div>
 </template>
 

@@ -5,7 +5,6 @@
     <!-- 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
 
-    <a-spin :spinning="loading">
       <!-- 开票统计四片（SPEC 批3）：纯白指标砖，.stat-value / .stat-title 是守卫测试的取数口 -->
       <div class="stat-grid">
         <UiCard radius="tile" padding="sm" class="stat-tile stat-tile--primary">
@@ -123,7 +122,6 @@
           </DataTable>
         </div>
       </UiCard>
-    </a-spin>
 
     <!-- 申请开票弹窗（保留 a-modal：守卫测试按 .modal-stub / .modal-title 认这一格） -->
     <a-modal

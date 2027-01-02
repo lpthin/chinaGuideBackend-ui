@@ -4,9 +4,7 @@
     <PageTitle v-if="!embedded" :embedded="embedded" description="智能驱动，一键生成高质量内容" />
     <!-- 平台档前置条件：未选客户就读不了、也存不进去。轻量内联，不交给机器人（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
-    <a-spin :spinning="loading">
-
-      <!-- 统计卡片 -->
+    <!-- 统计卡片 -->
       <a-row :gutter="16" class="stat-row">
         <a-col :xs="12" :sm="6" v-for="item in statItems" :key="item.key">
           <div class="stat-card" :class="`stat-card--${item.color}`" @click="navigateTo(item.path)">
@@ -708,7 +706,6 @@
         </div>
         <a-spin v-else />
       </a-modal>
-    </a-spin>
   </div>
 </template>
 

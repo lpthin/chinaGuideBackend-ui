@@ -3,7 +3,7 @@
     <PageTitle />
     <!-- 前置条件：一行灰字，不占色块（SPEC-UI-11 B 类） -->
     <p v-if="requestedTenantId === null" class="scope-hint">{{ scopeNotice }}</p>
-    <a-spin :spinning="loading">
+    <a-spin :spinning="loading && !tableLoading">
       <div class="orders-body">
         <!-- 订单统计四片（SPEC 批3）：纯白指标卡；待付橙（等待）、已付绿（成功）、退款灰（中性）；
              .stat-value 类名保留，守卫测试按它取读数 -->

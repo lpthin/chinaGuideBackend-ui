@@ -2,7 +2,6 @@
   <div class="model-config-page">
     <PageTitle />
     <!-- 「这一套归谁」的口径已搬进引导机器人（SPEC-UI-11 R-6）：首访说一句，全文在页头问号里 -->
-    <a-spin :spinning="loading">
       <div class="model-body">
       <!-- 四张纯白指标卡：不透明、不模糊（内容卡片一律 --ui-surface，玻璃只在外壳/工具栏/浮层） -->
       <a-row :gutter="14" class="metric-row">
@@ -213,7 +212,6 @@
         </div>
       </UiCard>
       </div>
-    </a-spin>
 
     <!-- 配置面板：密钥 / 接口协议 / 调用参数 / 重试配置全收在这一层里（规范：配置进抽屉，主按钮只留一个「保存」）。
          这里保留 a-modal 而不换成右侧抽屉：现有单测按 a-modal 的 ok 事件与表单项 label 找这一层，
