@@ -9,7 +9,8 @@ import { env } from '../lib/env';
  * 身份：超管。六屏不是一次到位的：Spec-H H-3/Q9-a 把侧栏分成互斥的两档 ——
  * 「租户日常」与「平台管理」，选了租户档就看不见建站与计费（`workspaceMenu.ts:100-104` 的 domain，
  * `WorkspaceView.vue:291-298` 那段注释就是这条纪律）。所以这一条用例按人真走的路线分两档看屏：
- * 租户档五屏（工作台 / 内容工作台 / 站内信 / GEO 总览 / 页面搭建）+ 平台档一屏（账单）。
+ * 租户档四屏（工作台 / 内容工作台 / 站内信 / 页面搭建）+ 平台档一屏（账单）。
+ * （2027-01-02：旧「GEO 总览」页随平台菜单「搜索可见度」组下线，路由 redirect 到工作台，不再重放。）
  * （页面搭建挂在 domain=tenant 的「搭建与设置」组，只对超管显示，所以在租户档这一眼里点。）
  * 真实租户只读 —— 全程一句写接口都不调，动作只有点登录、点切换、点分组、点导航。
  *
@@ -38,8 +39,6 @@ interface Screen {
 const PLATFORM_HINT = '平台口径：全部客户合计，不与单客户相加';
 
 const TENANT_SCREENS: Screen[] = [
-  // 2026-12-14 归组：GEO 总览从租户段「效果与经营」（现已改名「AI 增长」）迁到平台段「搜索可见度」
-  // —— 它的口径是跨租户汇总、只授 SUPER_ADMIN，所以在平台档那一段判它（见 PLATFORM_SCREENS）。
   {
     名字: '工作台',
     短名: 'dashboard',
@@ -86,19 +85,7 @@ const TENANT_SCREENS: Screen[] = [
 ];
 
 const PLATFORM_SCREENS: Screen[] = [
-  {
-    名字: 'GEO 看板',
-    短名: 'geoseo',
-    path: '/workspace/geoseo/dashboard',
-    分组: '搜索可见度',
-    入口: 'GEO 总览',
-    要有: ['文章总数', 'GEO 总分已下线：这里没有真观测值可显示'],
-    不许有: [],
-    说明: '要 geo:overview:view（V143 起只发超管）；那句 METRIC_HARD_RULES 是屏上字面判据；'
-      + '2026-12-14 起这一屏挂在平台段「搜索可见度」组（因口径是跨租户汇总，租户段不再摆）。'
-      + '「GEO 总分已下线」那句不是失败态而是 Spec-G Q2-A 定稿的诚实态（假总分已删，屏上必须说出来），'
-      + '10-03 现场抓到它就印在卡上 —— 原来把它放进「不许有」是这条用例自己写反了',
-  },
+  // 2027-01-02：旧「GEO 总览」屏已下线（平台侧跨租户口径从未实现），平台档只剩「账单」一屏。
   {
     名字: '账单',
     短名: 'billing',
@@ -199,7 +186,7 @@ async function assertScreen(page: Page, j: Journal, s: Screen): Promise<void> {
   j.expect(`${s.名字}：点进去停在 ${s.path}`, page.url().includes(s.path), true);
 }
 
-test('SYS-J13 六屏浏览器重放（N-04 / N-05）', async ({ page }, testInfo) => {
+test('SYS-J13 五屏浏览器重放（N-04 / N-05）', async ({ page }, testInfo) => {
   testInfo.setTimeout(600_000);
   const j = new Journal('SYS-J13');
   const noise: string[] = [];
@@ -219,7 +206,7 @@ test('SYS-J13 六屏浏览器重放（N-04 / N-05）', async ({ page }, testInfo
   // 选哪一家：从平台口现场查，不写死租户号（由 E2E_SCREEN_TENANT_ID 指定本机有 GEO 轮次与账单数据的一家）
   const sa = await Api.login(env.apiBase, j, env.superAdmin.username, env.superAdmin.password);
   const principals = sa.api.principal(sa.res);
-  j.check('浏览器这六屏用的身份确有 SUPER_ADMIN', principals.roles, principals.roles.includes('SUPER_ADMIN'));
+  j.check('浏览器这五屏用的身份确有 SUPER_ADMIN', principals.roles, principals.roles.includes('SUPER_ADMIN'));
   const tenants = await sa.api.get('/api/admin/tenants?page=1&size=200');
   const rows = (tenants.data as { records?: Array<{ id: number; name: string; code: string }> })?.records
     ?? (tenants.data as Array<{ id: number; name: string; code: string }>) ?? [];
@@ -246,8 +233,8 @@ test('SYS-J13 六屏浏览器重放（N-04 / N-05）', async ({ page }, testInfo
       `每屏判之前先等屏上所有 a-spin 转圈停下（settle）：卡片还在 loading 时判文案，判的是转圈`,
     ],
     期望: [
-      '六屏各自的「要有」文案都渲染出来（摘自组件源码的字面串）',
-      '六屏各自的「不许有」失败态一个字都不出现',
+      '五屏各自的「要有」文案都渲染出来（摘自组件源码的字面串）',
+      '五屏各自的「不许有」失败态一个字都不出现',
       '平台档提示出现→切租户后消失；收合后侧栏变窄；分组标题点得动（前后子项可见性翻转）',
       'console/pageerror 为空、/api 无 4xx·5xx —— 有就原样列进报告',
     ],
@@ -257,7 +244,7 @@ test('SYS-J13 六屏浏览器重放（N-04 / N-05）', async ({ page }, testInfo
     收尾: '不改任何数据；每屏一张整页截图 + 屏上正文前 1200 字进证据目录，runs.log 记一行总账',
   });
 
-  // ── 1 登录必须走界面：这六屏的第一条判据是「人真进得去」 ──────────────────
+  // ── 1 登录必须走界面：这五屏的第一条判据是「人真进得去」 ──────────────────
   await page.goto(`${env.uiBase}/login`, { waitUntil: 'domcontentloaded' });
   await page.getByPlaceholder('用户名').fill(env.superAdmin.username);
   await page.getByPlaceholder('密码').fill(env.superAdmin.password);
@@ -303,7 +290,7 @@ test('SYS-J13 六屏浏览器重放（N-04 / N-05）', async ({ page }, testInfo
     await page.waitForTimeout(700);
   }
 
-  // ── 6~10 租户档五屏（W-10 起页面搭建走真实菜单点击） ──────────────────────
+  // ── 6~9 租户档四屏（W-10 起页面搭建走真实菜单点击） ───────────────────────
   j.note('N-04 菜单事实（本轮实测）', {
     页面搭建: 'W-10 已修：超管客户档保留「搭建与设置」组（仅 requiresSuperAdmin 的项退场），页面搭建点得到',
   });
@@ -312,7 +299,7 @@ test('SYS-J13 六屏浏览器重放（N-04 / N-05）', async ({ page }, testInfo
     await assertScreen(page, j, s);
   }
 
-  // ── 9~12 平台档三屏 ───────────────────────────────────────────────────────
+  // ── 10 平台档一屏 ─────────────────────────────────────────────────────────
   await switchScope(page, '平台');
   const backToPlatform = await page.evaluate(() => localStorage.getItem('selected_tenant_id'));
   j.expect('点回「平台」之后前端不再记着任何租户', backToPlatform === null, true);

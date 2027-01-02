@@ -436,8 +436,8 @@ describe('平台段与租户段分家', () => {
     // 2026-12-14 起平台段第一组就是「站点与客户」（原「建站」组已删除），资产链紧跟其后
     expect(platformGroups.slice(0, 2), '「站点与客户」没有排在「建站资产」前面')
       .toEqual(['build-assets', 'build-library'])
-    expect(platformGroups, '平台段 8 组：GEO/SEO 独立成「搜索可见度」，诊断报告归平台管理段末尾')
-      .toEqual(['build-assets', 'build-library', 'search-visibility', 'build-quality', 'billing', 'ai', 'system', 'diagnosis'])
+    expect(platformGroups, '平台段 7 组：原「搜索可见度」组随旧 GEO 总览页下线，诊断报告归平台管理段末尾')
+      .toEqual(['build-assets', 'build-library', 'build-quality', 'billing', 'ai', 'system', 'diagnosis'])
     expect(renderOrder('build-library'), '资产链顺序被路由声明顺序带乱了')
       .toEqual(['模板中心', '组件库'])
     // W-12：合同台账与站点/客户同组；2026-12-14 向导并进后排在栏目之后
@@ -589,7 +589,7 @@ describe('选中态与面包屑', () => {
     })
     // 删了那批字符串之后，界面那一行还是算得出来：当前级 = meta.title，父级 = 组表
     expect(menuCrumb('content-studio', leaves)).toEqual({ parent: 'AI 写稿', current: '写稿工作台' })
-    expect(menuCrumb('geoseo/dashboard', leaves)).toEqual({ parent: '搜索可见度', current: 'GEO 总览' })
+    expect(menuCrumb('knowledge/dashboard', leaves)).toEqual({ parent: '知识库', current: '知识总览' })
     // 跨组再验一条（巡检项挪过组）：父级跟着组表走，不是跟着某个写死的数组走
     expect(menuCrumb('portal/health', leaves).parent).toBe('平台质量')
   })
@@ -618,8 +618,9 @@ describe('选中态与面包屑', () => {
       /^(workspace-geoseo-|workspace-geo-)/.test(leaf.routeName))
     // H-4 把品牌档案/诊断向导/诊断工作台三颗收成一颗「诊断工作台」，所以从 ≥6 降到 ≥4；
     // 可抓取性体检收编进 SEO 诊断台（独立菜单项摘掉）后再从 ≥4 降到 ≥3；
-    // 2026-12-26 GEO 单次诊断并入诊断工作台后再从 ≥3 降到 ≥2（只剩 GEO 总览 + 诊断工作台）
-    expect(geoFamily.length).toBeGreaterThanOrEqual(2)
+    // 2026-12-26 GEO 单次诊断并入诊断工作台后再从 ≥3 降到 ≥2（只剩 GEO 总览 + 诊断工作台）；
+    // 2027-01-02 旧 GEO 总览页下线，这一族只剩「诊断工作台」一颗
+    expect(geoFamily.length).toBeGreaterThanOrEqual(1)
     geoFamily.forEach(leaf => {
       // 这一族一项都不靠「没写权限要求 = 人人可见」兜底：
       // 之前 geoseo/dashboard 正是因为 meta 里没有 requiredPermission，被 collectMenuLeaves
@@ -634,16 +635,17 @@ describe('选中态与面包屑', () => {
         ['seo:audit:view', 'geo:brand:view', 'geo:campaign:view', 'geo:report:view', 'analytics:view'].includes(code),
       openContentEntries: null
     }
-    const dashboard = grouped.find(leaf => leaf.routeName === 'workspace-geoseo-dashboard')
-    expect(dashboard && leafVisible(dashboard, siteAdmin), 'GEO 总览不在租户段菜单里（已迁平台段搜索可见度）').toBe(false)
+    const dashboard = leaves.find(leaf => leaf.routeName === 'workspace-geoseo-dashboard')
+    expect(dashboard, '旧地址保留一条 redirect，收藏夹与文档链接不断').toBeTruthy()
+    expect(dashboard!.group, '旧 GEO 总览已从菜单摘除，不许再挂回任何一组').toBe('')
+    expect(MENU_EXCLUDED['workspace-geoseo-dashboard'], '摘掉菜单项必须留理由').toBeTruthy()
+    expect(grouped.some(leaf => leaf.routeName === 'workspace-geoseo-dashboard')).toBe(false)
     // 反向对照：同一份视图下真授了码的项照常可见，别把这条修成「整族都藏」
     // H-4 后诊断工作台是 workspace-geo-diagnostic（读码 geo:brand:view）
     const diagnostic = grouped.find(leaf => leaf.routeName === 'workspace-geo-diagnostic')!
     expect(leafVisible(diagnostic, siteAdmin)).toBe(true)
     // 2026-12-20：可抓取性体检收编进诊断工作台的 SEO 诊断台页签，不再单占菜单项
     expect(grouped.find(leaf => leaf.routeName === 'workspace-geoseo-crawlability')).toBeUndefined()
-    // 超管进得去这一页（菜单是藏入口，不是把页拆了）
-    expect(dashboard && leafVisible(dashboard, SUPER)).toBe(true)
   })
 })
 
@@ -658,10 +660,10 @@ describe('选中态与面包屑', () => {
 describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () => {
   const itemsOf = (key: string) => grouped.filter(leaf => leaf.group === key)
 
-  it('组数 = 15：租户 7 组 + 平台 8 组（2026-12-13 拆出建站资产，2026-12-14 删「建站」、GEO/SEO 独立；2026-12-24 加「诊断报告」并归属平台管理段）', () => {
-    expect(MENU_GROUPS).toHaveLength(15)
+  it('组数 = 14：租户 7 组 + 平台 7 组（2026-12-13 拆出建站资产，2026-12-14 删「建站」；2026-12-24 加「诊断报告」；2027-01-02 删「搜索可见度」）', () => {
+    expect(MENU_GROUPS).toHaveLength(14)
     expect(MENU_GROUPS.filter(g => g.domain === 'tenant')).toHaveLength(7)
-    expect(MENU_GROUPS.filter(g => g.domain === 'platform')).toHaveLength(8)
+    expect(MENU_GROUPS.filter(g => g.domain === 'platform')).toHaveLength(7)
     // 顺序 = 界面上的上下顺序：租户段整体在前，平台段整体在后（两段分家这条不许被插队打破）
     const domains = MENU_GROUPS.map(g => g.domain)
     expect(domains.slice(0, 7).every(d => d === 'tenant')).toBe(true)
@@ -749,9 +751,10 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     // 2026-12-30 全站性能优化：系统与告警组新增「慢SQL」超管治理页 ⇒ 平台段 34 → 35、总数 60 → 61；租户段不变（26）。
     // 2026-12-30 待办通知并入报警中心页签，平台菜单不再单列 ⇒ 平台段 35 → 34、总数 61 → 60；租户段不变（26）。
     // 2026-12-31 慢SQL 入口收进报警记录（按类型筛），平台菜单不再单列 ⇒ 平台段 34 → 33、总数 60 → 59；租户段不变（26）。
-    expect(grouped).toHaveLength(59)
+    // 2027-01-02 下线旧「GEO 总览」页并整组摘掉「搜索可见度」（组里只剩这一项）⇒ 平台段 33 → 32、总数 59 → 58；租户段不变（26）。
+    expect(grouped).toHaveLength(58)
     expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'tenant' && g.key === leaf.group))).toHaveLength(26)
-    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(33)
+    expect(grouped.filter(leaf => MENU_GROUPS.some(g => g.domain === 'platform' && g.key === leaf.group))).toHaveLength(32)
   })
 
   /**
@@ -810,12 +813,8 @@ describe('Spec-H 硬规则：组数、字数、不成单项组、不撞名', () 
     expect(withParen, '括号补充语该进 tooltip，不该进菜单').toEqual([])
   })
 
-  it('没有单项组（C-1）：每组至少两项（搜索可见度例外：旧引用探测已退场，只剩 GEO 总览）', () => {
+  it('没有单项组（C-1）：每组至少两项', () => {
     MENU_GROUPS.forEach(group => {
-      if (group.key === 'search-visibility') {
-        expect(itemsOf(group.key).map(leaf => leaf.routeName)).toEqual(['workspace-geoseo-dashboard'])
-        return
-      }
       expect(itemsOf(group.key).length, `组「${group.label}」只剩一项，应该并到隔壁去`).toBeGreaterThanOrEqual(2)
     })
   })
@@ -1113,7 +1112,7 @@ describe('M-P103：菜单上的名字不许用定稿词表的左列', () => {
     expect(label('workspace-ai-models')).toBe('模型配置') // 拍板 ②
     expect(label('workspace-ai-embedding')).toBe('向量化配置') // 拍板 ②
     expect(label('workspace-knowledge-dashboard')).toBe('知识总览') // 拍板 ⑦
-    expect(label('workspace-geoseo-dashboard')).toBe('GEO 总览') // 拍板 ⑦
+    // 原拍板 ⑦ 的「GEO 总览」已随旧页下线（2027-01-02，路由 redirect 到工作台），不再是菜单项
     // 原拍板 ⑦ 的「运营总览」已并入经营大盘页，不再是菜单项（旧地址 redirect 保留）
     expect(label('workspace-portal-wizard')).toBe('新建站点') // 拍板 ⑥
     expect(label('workspace-portal-banners')).toBe('横幅') // 拍板 ⑧

@@ -102,7 +102,8 @@ const SupportTicketView = () => import('../views/portal/SupportTicketView.vue')
 // 🔍 SEO & GEO 模块
 // Spec-C §7 P5：站点级 SEO/GEO 那两页（GeoSeoConfigView、GeoSeoCompanyView）已并入「网站信息」
 // （portal/site-info，租户可读可写），这两个视图与其路由一起删除；企业信息只剩 portal/company 一处。
-const GeoSeoDashboardView = () => import('../views/geoseo/GeoSeoDashboardView.vue')
+// 2027-01-02：旧「GEO 总览」（GeoSeoDashboardView）随平台菜单「搜索可见度」组一起下线，
+// 路由改 redirect 到工作台（见下方路由表与 workspaceMenu.ts 的 MENU_EXCLUDED）。
 
 // 🧭 GEO 品牌诊断（Spec-F §11.2 P1）：品牌档案/竞品组/两类题池 + 五步向导（第⑤步 P2 才落地）
 const GeoBrandProfileView = () => import('../views/geobrand/GeoBrandProfileView.vue')
@@ -1021,20 +1022,16 @@ export const routes: RouteRecordRaw[] = [
       },
 
       // ===== 🔍 SEO & GEO =====
-      // GEO 总览仪表盘（Spec-G G1）：这一页的数据口径是平台侧跨租户汇总，后端
-      // GeoDashboardController 挂的是 geo:overview:view，而 V143 那一档只把它授给 SUPER_ADMIN
-      // （库里再没有第二处授码）。之前路由不挂码 = 菜单不做过滤 ⇒ 租户看得见、点进去必 403。
-      // 拍板口径是「不授、只藏」：不摘页（平台侧仍要用），也不给 SITE_ADMIN 补码
-      // （那会在「读给租户、跑给平台」的边界上再开一个口）。挂上读码后菜单与守卫读同一份。
-      // 2026-12-14 归组：从租户段「AI 增长」（原「效果与经营」）迁到平台段「搜索可见度」——菜单里那一格本来就
-      // 只有超管点得进去，留在租户段等于摆了一个谁都点不动的位子。
+      // 2027-01-02 下线旧「GEO 总览」页：它的口径号称「平台侧跨租户汇总」，但后端在未选客户时
+      // 只回全 0 + 五条通用建议（一键修复直接 TENANT_REQUIRED），跨租户大盘从未实现；
+      // 租户侧「AI 增长 → 诊断工作台」的 SEO 诊断台 / GEO 诊断台与经营大盘已有更完整、真实的口径。
+      // 菜单「搜索可见度」组随之整组退场（组里只剩这一项）；旧地址 redirect 到工作台，
+      // 路由名保留供 MENU_EXCLUDED 登记理由，收藏夹与文档链接不断。
       {
         path: 'geoseo/dashboard',
         name: 'workspace-geoseo-dashboard',
-        component: GeoSeoDashboardView,
-        // 2026-12：V264 把 VIEWER 手里的 geo:overview:view 收回，只留 SUPER_ADMIN；
-        // 路由再补一道 requiresSuperAdmin，权限码被误授给其他角色时也进不来。
-        meta: { title: 'GEO 总览', icon: 'dashboard', requiredPermission: 'geo:overview:view', requiresSuperAdmin: true }
+        redirect: { path: '/workspace/dashboard' },
+        meta: { title: 'GEO 总览' }
       },
       // 可抓取性体检（Spec-F §8、§10-7，P5）：2026-12-20 收编进「诊断工作台 → SEO 诊断台」的
       // 「抓取与索引」页签（组件仍是 GeoCrawlabilityView，以 embedded 方式内嵌，后端读码照旧

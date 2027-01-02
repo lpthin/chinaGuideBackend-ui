@@ -34,7 +34,7 @@ describe('I-6：界面上没有任何一处还在读那三处旧 SEO 来源', ()
   it('扫到了源码本身（glob 写错会让这条用例静默通过）', () => {
     expect(files.length).toBeGreaterThan(150)
     // 光看数量不够：真要扫到 api 层与路由层，这几份文件得在名单里（键是相对本文件的路径，只验结尾）
-    for (const probe of ['api/portal.ts', 'api/geoseo.ts', 'router/index.ts', 'types/geoseo.ts']) {
+    for (const probe of ['api/portal.ts', 'api/geoCrawlability.ts', 'router/index.ts', 'types/portal.ts']) {
       expect(files.some(([path]) => path.endsWith(probe)), `没扫到 ${probe}`).toBe(true)
     }
   })

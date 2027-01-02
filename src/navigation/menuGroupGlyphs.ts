@@ -68,14 +68,6 @@ export const MENU_GROUP_GLYPHS: Record<string, string> = {
     '<rect x="4" y="9.5" width="16" height="5" rx="1.5" fill="#8b5cf6"/>' +
     '<rect x="4" y="15.5" width="16" height="5" rx="1.5" fill="#f59e0b"/>' +
     '<path d="M7 6h10M7 12h10M7 18h6" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round"/>',
-  // 搜索可见度：天蓝放大镜 + 右侧三条绿色「答案里的品牌」（GEO 在被引用、SEO 在被搜到）
-  'search-visibility':
-    '<circle cx="9.4" cy="10.4" r="5.2" fill="#0ea5e9"/>' +
-    '<circle cx="9.4" cy="10.4" r="2" fill="#e0f2fe"/>' +
-    '<path d="M13.4 14.4L17 18" stroke="#0369a1" stroke-width="2.2" stroke-linecap="round"/>' +
-    '<rect x="15.4" y="3.2" width="4.4" height="1.6" rx="0.8" fill="#22c55e"/>' +
-    '<rect x="15.4" y="6.2" width="3.4" height="1.6" rx="0.8" fill="#4ade80"/>' +
-    '<rect x="15.4" y="9.2" width="4" height="1.6" rx="0.8" fill="#86efac"/>',
   // 平台质量：红盾 + 白勾
   'build-quality':
     '<path d="M12 2.8l7 2.6v5.3c0 4.4-2.9 8-7 9.3-4.1-1.3-7-4.9-7-9.3V5.4l7-2.6z" fill="#dc2626"/>' +

@@ -121,7 +121,7 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // 企业信息（租户自己的内容底稿）已挪去「站点内容」，租户要填的东西不该锁在超管专属的组里。
   // 2026-12-11 W-10：超管切客户档时这一组仍摆出来（页面搭建必须点得到），组内超管专属项照旧退场。
   { key: 'site-setup', label: '搭建与设置', domain: 'tenant', superAdminOnly: true, icon: 'template', hint: '门户上线、站点设置、页面搭建：站点怎么搭起来、参数定在哪里（仅超级管理员可见）' },
-  // ===== 平台管理（8 组 37 项）=====
+  // ===== 平台管理（7 组 32 项）=====
   // 「站点与客户」是**真实依赖**：建站点之前必须先有客户（后端 TenantGuard.requireTenantId
   // 没有租户就直接拒），栏目又是挂在站点上的，所以「新建站点」向导也归这一组。
   // 2026-12-14：原「建站」组整个删除——向导挪进本组，平台提示词并入「系统与告警 → 提示词模板」；
@@ -130,12 +130,9 @@ export const MENU_GROUPS: MenuGroupDef[] = [
   // 建站资产（2026-12-25 收敛）：五个一级入口收成两个——模板中心（模板库/风格主题/行业配置/参考站导入）
   // 与组件库。旧的一级入口地址全部 redirect 到模板中心对应 tab，菜单不再重复。
   { key: 'build-library', label: '建站资产', domain: 'platform', icon: 'template', hint: '模板中心（模板/风格/行业配置/参考站导入）与组件库：建站资产只留这两个入口' },
-  // 搜索可见度（2026-12-14）：GEO/SEO 是主打业务，从「平台质量」里独立成组。
-  // 旧的超管「品牌引用探测」独立入口已下线，这一组只剩 GEO 总览（跨租户汇总；
-  // geo:overview:view 只授 SUPER_ADMIN，租户本来就看不见）。
-  // 效果数字仍然只在租户端看（经营大盘的引用与来源页签、诊断报告），这一组不摆第二份效果看板。
-  // 组名受 ≤5 字符硬门约束，「GEO 与 SEO」全称写进 hint，菜单只留短名。
-  { key: 'search-visibility', label: '搜索可见度', domain: 'platform', icon: 'search', hint: 'GEO 与 SEO：全平台大盘（GEO 总览）；效果数字在客户站内看' },
+  // 2027-01-02：「搜索可见度」组整组删除——组里只剩旧「GEO 总览」一项，而它的跨租户大盘口径
+  // 从未实现（未选客户时后端全 0 + 通用建议），租户侧「AI 增长 → 诊断工作台（SEO 诊断台 / GEO 诊断台）」
+  // 已有更完整口径。旧地址 redirect 到工作台，见 MENU_EXCLUDED。
   { key: 'build-quality', label: '平台质量', domain: 'platform', icon: 'safety', hint: '页面巡检、整站组装、改版工单、配方质量与模型评测' },
   { key: 'billing', label: '计费', domain: 'platform', icon: 'account-book', hint: '账单、订单、钱包与发票' },
   { key: 'ai', label: 'AI 配置', domain: 'platform', icon: 'robot', hint: '模型、向量化与用量监控' },
@@ -207,8 +204,7 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   // AI 增长（原「效果与经营」：原「效果与引用」7 项 + 原「运营管理」4 项，都是看结果、跟客户）
   'workspace-portal-analytics': 'site-effect',
   // 2026-12-26：「引用与来源」并入经营大盘的「引用与来源」页签，旧地址 redirect（见 MENU_EXCLUDED）
-  // 2026-12-14：GEO 总览迁到平台段的「搜索可见度」——它的口径是跨租户汇总、只授 SUPER_ADMIN，
-  // 租户在这一组里根本点不进去，留在租户段只是占一个看不见的位置（见下面对应注释）。
+  // 2027-01-02：旧「GEO 总览」页下线，路由 redirect 到工作台（见 MENU_EXCLUDED）
   // 可抓取性体检（Spec-F §8）：2026-12-20 收编进「诊断工作台 → SEO 诊断台」的「抓取与索引」页签，
   // 不再单占菜单项；旧地址在 router 里用无名 redirect 落到
   // /workspace/geo/diagnostic?tab=seo&section=crawlability（收藏夹与文档链接不断）。
@@ -238,8 +234,8 @@ export const MENU_GROUP_BY_ROUTE: Record<string, string> = {
   'workspace-portal-sections': 'build-assets',
   // W-12 To B 台账：回答「谁快到期、谁欠续费、谁还没交付」，与站点/客户同组
   'workspace-contracts': 'build-assets',
-  // 搜索可见度：旧的超管品牌引用探测入口已退场，该组只剩 GEO 总览（读码只授 SUPER_ADMIN）。
-  'workspace-geoseo-dashboard': 'search-visibility',
+  // 2027-01-02：旧「GEO 总览」随「搜索可见度」组整组摘除（平台侧跨租户口径从未实现；
+  // 能力在租户「AI 增长 → 诊断工作台」），旧地址 redirect 到工作台，见 MENU_EXCLUDED。
   // 平台质量（原样保留；**「整站组装」不挪回建站**——Spec-C N-2 已定它服务的是已上线站改版，
   // 挪回去等于推翻拍板）
   'workspace-portal-health': 'build-quality',
@@ -323,9 +319,8 @@ export const MENU_ITEM_ORDER: Record<string, string[]> = {
     'workspace-operation-reports'
   ],
   // 诊断报告：先看/建诊断项目（含工作台），再配对外报告品牌。
-  diagnosis: ['workspace-diagnosis', 'workspace-diagnosis-brand'],
-  // 搜索可见度：旧引用探测已退场，只剩 GEO 总览；保留这条名单是为了明确该组仅此一项。
-  'search-visibility': ['workspace-geoseo-dashboard']
+  diagnosis: ['workspace-diagnosis', 'workspace-diagnosis-brand']
+  // 2027-01-02：「搜索可见度」组随旧「GEO 总览」页一起下线（见 MENU_EXCLUDED）
 }
 
 /**
@@ -368,6 +363,10 @@ export const MENU_EXCLUDED: Record<string, string> = {
   // 2026-12-26 GEO 单次诊断并入诊断工作台：收进「GEO 诊断台 → 单次诊断」分段，独立菜单退场；
   // 旧地址 redirect 到 workspace-geo-diagnostic?tab=campaign&section=v2（路由名保留，结果页返回不断）。
   'workspace-geo-v2': 'GEO 单次诊断并入「诊断工作台 → GEO 诊断台 → 单次诊断」分段；旧地址 redirect 到 workspace-geo-diagnostic?tab=campaign&section=v2',
+  // 2027-01-02 旧「GEO 总览」页下线：平台侧跨租户大盘口径从未实现（未选客户时后端全 0 + 通用建议，
+  // 一键修复直接 TENANT_REQUIRED）；租户侧「诊断工作台 → SEO 诊断台 / GEO 诊断台」与经营大盘已覆盖更完整口径。
+  // 「搜索可见度」组随之整组退场（组里只剩这一项）；旧地址 redirect 到工作台，收藏夹与文档链接不断。
+  'workspace-geoseo-dashboard': '旧「GEO 总览」页已下线（平台侧跨租户口径从未实现）：能力在租户「AI 增长 → 诊断工作台」的 SEO 诊断台 / GEO 诊断台；旧地址 redirect 到工作台',
   // geoseo/competitors 与 geoseo/keywords 那两条不再需要排除理由——路由与视图整体删除了
   // （Spec-F Q6/Q7-A：排名与竞品数字全是人工抄录，`/keywords/{id}/check` 现在返回 501）。
   // 排除表里留一条指向不存在路由的记录，本身就是第二份假真相（与上面 geoseo/company 同一判据）。

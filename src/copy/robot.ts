@@ -92,13 +92,6 @@ export const ROBOT_MODULE_CARDS: Record<string, RobotModuleCard> = {
       '流程是：需求单 → 说明书 → 出方案 → 候选 → 转正。' +
       'AI 出方案会消耗额度；候选不转正不会影响线上站点。'
   },
-  'search-visibility': {
-    title: '搜索可见度',
-    text: '这里看 GEO 大盘与诊断入口',
-    detail:
-      'GEO 与 SEO 的生产侧：GEO 诊断负责跑轮次、收证据，GEO 总览看全客户大盘。' +
-      '效果数字不在这里——客户在自己站内的「AI 增长」看引用、体检与诊断报告。'
-  },
   'build-quality': {
     title: '平台质量',
     text: '这里检查页面与整站组装',
